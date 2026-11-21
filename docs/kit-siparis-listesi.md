@@ -134,7 +134,7 @@ Tasarım ve L2'nin teknik değerleri: [tarama-kiti.md](tarama-kiti.md#lidar-unit
 | 7.2 | **Raspberry Pi 4 Model B** | 1 | Soğutucu. Saat pili (RTC) yok: saat açılışta GNSS ile kurulur. Bellek açılışta `free -h` ile okunur; ROS 2 ile kayıt için en az 2 GB, tercihen 4 GB | **Elde var** | — |
 | 7.3 | Pi sistem kartı (microSD) | 1 | 32–128 GB, "high endurance" ya da endüstriyel | **Elde var** | — |
 | 7.4 | **Kayıt SSD'si** (USB 3) | 1 | Lexar SL300 512 GB | **Alındı** | 3.999 TL |
-| 7.5 | DC-DC düşürücü, akü → 12 V | 1 | Ayarlı; çıkış 12 V'a ayarlanır, en az 1,5 A; LiDAR için. Fiş DC 3,5 × 1,35 mm | **Elde var** | — |
+| 7.5 | DC-DC düşürücü, akü → 12 V | 1 | Ayarlı; çıkış 12 V'a ayarlanır, **en az 3 A**; LiDAR için. Fiş DC 3,5 × 1,35 mm, orta uç artı. L2 kâğıtta 12 V 1 A ister, ama IMU (ısıtıcısıyla) açıkken kutudan çıkan 12 V 1 A adaptör yetmedi: birkaç dakika sonra motor durdu, sonraki açılışlarda adaptör aşırı akım korumasına geçti (21 Kasım 2026). Kalkış ve ısıtma payı için 3 A. Eldeki düşürücünün akım değeri etiketinden okunur, 3 A'in altındaysa yenisi alınır | **Elde var** (akımı kontrol edilecek) | — |
 | 7.6 | DC-DC düşürücü, akü → 5 V, en az 3 A | 1 | Ayarlı; çıkış 5,1 V'a ayarlanır. Pi için. Pi 4'ün USB portları toplam 1,2 A verir; SSD ve alıcı bunu paylaşır. Girişin 18 V aküyü kaldırdığı ve yük altında çıkışın 5,0–5,2 V kaldığı masada multimetreyle doğrulanır | **Elde var** | — |
 | 7.7 | Ethernet kablosu | 1 | Kısa (0,3–0,5 m), Cat5e; LiDAR'ın RJ45 ucu ile Pi arasına | Alınacak | 2–5 $ |
 | 7.8 | USB-C veri kablosu | 1 | Kısa; RTK alıcısından Pi'a ham GNSS | Alınacak | 3–6 $ |

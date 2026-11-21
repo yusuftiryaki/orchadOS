@@ -56,7 +56,7 @@ Değerler üreticinin kullanım kılavuzundandır (v1.1); sahada doğrulanmadı.
 | Doğruluk | ≤ 2 cm; mesafe çözünürlüğü 4,5 mm |
 | IMU | 3 eksen ivme + 3 eksen jiroskop; 1 kHz örnekleme, 500 Hz çıkış |
 | Bağlantı | Ethernet (UDP) ya da TTL UART (4 Mbps). Varsayılan: LiDAR `192.168.1.62`, hedef `192.168.1.2`, UDP 6101 → 6201 |
-| Besleme | 12 V DC, 1 A; 10 W (soğukta kendini ısıtırken 13 W'a kadar). Fiş DC 3,5 × 1,35 mm |
+| Besleme | 12 V DC, 1 A; 10 W (soğukta kendini ısıtırken 13 W'a kadar). Fiş DC 3,5 × 1,35 mm. IMU açıkken kutudan çıkan 12 V 1 A adaptör yetmedi; kitte en az 3 A verilir ([kit-siparis-listesi.md](kit-siparis-listesi.md) 7.5) |
 | Dayanım | IP54 (montaj açısına göre değişir); −10 °C ile 50 °C; 100 klux güneş ışığı |
 | Boyut | 75 × 75 × 65 mm, 230 g; tabanda 4 × M3 delik; her yönde monte edilebilir |
 | Lazer | 905 nm, Sınıf 1 (göz güvenli) |
