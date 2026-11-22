@@ -112,8 +112,9 @@ def add_parser(sub) -> None:
         cal.add_argument(
             "--calibration-from-db",
             action="store_true",
-            help="read the calibration record named by session.json's calibration_id from "
-            "the database (env: as for upload); without one, the default lever arm",
+            help="read the calibration record from the database (env: as for upload): the one "
+            "named by session.json's calibration_id, else the kit's rig-level record valid at "
+            "the session's start; when none can be chosen, the default lever arm",
         )
         return p
 
@@ -344,11 +345,12 @@ def _registration_params(args: argparse.Namespace):
 
 def _calibration(args: argparse.Namespace):
     """The calibration row for registration.run(): from --calibration, from the database
-    (--calibration-from-db), or the default (<session>/calibration.json when present).
+    (--calibration-from-db: session.json's calibration_id, else the kit's record valid at
+    the session's start), or the default (<session>/calibration.json when present).
     Raises CalibrationError."""
     import json
 
-    from .calibration import fetch_calibration, read_calibration_file
+    from .calibration import fetch_calibration, find_calibration, read_calibration_file
     from .registration import SESSION_CALIBRATION
 
     if args.calibration:
@@ -361,13 +363,19 @@ def _calibration(args: argparse.Namespace):
         info = json.loads((Path(args.session) / "session.json").read_text(encoding="utf-8"))
     except (OSError, ValueError):
         info = {}
+    if not isinstance(info, dict):
+        info = {}
     calibration_id = info.get("calibration_id")
-    if not calibration_id:
-        print("calibration: session.json names no calibration_id; default lever arm")
-        return None
     with SupabaseClient.sign_in(Credentials.from_env()) as client:
-        row = fetch_calibration(client, calibration_id)
-    print(f"calibration from the database: {row['id']} ({row.get('version')})")
+        if calibration_id:
+            row = fetch_calibration(client, calibration_id)
+            print(f"calibration from the database: {row['id']} ({row.get('version')})")
+            return row
+        row, message = find_calibration(client, Path(args.session), info)
+    if row is None:
+        print(f"calibration: {message}; default lever arm")
+    else:
+        print(f"calibration from the database: {message}")
     return row
 
 
