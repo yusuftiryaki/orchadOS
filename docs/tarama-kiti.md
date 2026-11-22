@@ -229,7 +229,7 @@ Kalibrasyon iki katmanlıdır: sensörlerin birbirine göre konumu (blok kalibra
     - **Ne ölçülür:**
         - Kameranın iç parametreleri
         - Kamera–LiDAR arasındaki konum ve açı (baskılı bir kalibrasyon hedefiyle)
-        - LiDAR–GNSS anteni ve kamera–anten arasındaki mesafe (şerit metreyle, santimetre doğruluğunda). Bu mesafe, direk eğildiğinde antenin konumunu LiDAR'a taşımak için kullanılır; hatası, mesafe hatası ile eğimin sinüsünün çarpımı kadar konum hatası yapar (3 cm'lik hata 10° eğimde ~5 mm). LiDAR–anten mesafesi kalibrasyon kaydına LiDAR'ın eksenlerinde `extrinsics.lidar_to_antenna_m = [x, y, z]` olarak girilir; işleme hattı onu oradan okur. Kayıtta yoksa hat varsayılan 1,1 m'yi kullanır ve LiDAR kaydını incelemeye düşürür ([arayuzler.md](arayuzler.md#kayıtlı-nokta-bulutu)).
+        - LiDAR–GNSS anteni ve kamera–anten arasındaki mesafe (şerit metreyle, santimetre doğruluğunda). Bu mesafe, direk eğildiğinde antenin konumunu LiDAR'a taşımak için kullanılır; hatası, mesafe hatası ile eğimin sinüsünün çarpımı kadar konum hatası yapar (3 cm'lik hata 10° eğimde ~5 mm). LiDAR–anten mesafesi kitin rig düzeyindeki kalibrasyon kaydına LiDAR'ın eksenlerinde `extrinsics.lidar_to_antenna_m = [x, y, z]` olarak girilir; işleme hattı kaydı oturumun kitine ve tarihine göre bulur. Bu yüzden yeni kaydın `valid_from`'u bloğun yeniden kalibre edildiği an, eski kaydın `valid_to`'su da aynı an yapılır. Kayıtta yoksa hat varsayılan 1,1 m'yi kullanır ve LiDAR kaydını incelemeye düşürür ([arayuzler.md](arayuzler.md#kayıtlı-nokta-bulutu)).
 - **Yükseklik:** Taşıyıcıya ve taşıyıcı direğin kademesine göre değişir. Kamera yüksekliği her ziyarette ön kontrolde ölçülür; LiDAR'ın ve antenin yüksekliği bloktaki sabit mesafelerden çıkar.
 - **Kit robota takılacaksa:** Anten, kamera ve LiDAR'ın kit tabanına göre konumu ve kameranın ön yüzünün yönü (aşağıda).
 - **Nereye yazılır:** Sürüm numaralı bir kalibrasyon dosyasına. Her kayıt, hangi kalibrasyon sürümüyle yapıldığını taşır ([veri-modeli.md](veri-modeli.md) dosyasındaki Calibration varlığı).
@@ -248,7 +248,7 @@ Robot, kitin sensörlerinin nerede olduğunu kitin kimlik çipinden okur ([arayu
 
 Değerler `public.calibration` kaydının `extrinsics.kit_mount` alanına girilir, sonra çip `orchados-kit from-calibration` ile yazılır ([services/kit-chip/README.md](../services/kit-chip/README.md)). Kayıt yazıldıktan sonra bu pozlar değiştirilemez; yanlış ölçüm yeni bir kalibrasyon sürümüyle düzeltilir ve çip yeniden yazılır.
 
-Pozlar, blok kalibrasyonuna taşıyıcı direğin robottaki boyu eklenerek bulunur. Robotta taşıyıcı direk işaretli tek bir kademede kullanılır. Başka bir kademeye alınırsa ya da blok yeniden kalibre edilirse pozlar değişir: yeni kalibrasyon kaydı açılır ve çip yeniden yazılır.
+Pozlar, blok kalibrasyonuna taşıyıcı direğin robottaki boyu eklenerek bulunur. Robotta taşıyıcı direk işaretli tek bir kademede kullanılır. Başka bir kademeye alınırsa ya da blok yeniden kalibre edilirse pozlar değişir: yeni kalibrasyon kaydı açılır ve çip yeniden yazılır. Yeni kayıt `lidar_to_antenna_m`'yi de taşır (blok değişmediyse öncekinden aynen alınır); işleme hattı oturum tarihinde geçerli tek kaydı okuduğu için, taşımazsa o tarihten sonraki LiDAR kayıtları incelemeye düşer.
 
 ## Maliyet
 

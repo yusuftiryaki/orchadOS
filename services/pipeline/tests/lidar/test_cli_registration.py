@@ -256,14 +256,52 @@ def test_register_calibration_from_db(small_ppk, tmp_path, capsys, monkeypatch):
     assert f"calibration {cid} not found" in cap.out + cap.err
 
 
-def test_calibration_from_db_without_an_id(small_ppk, tmp_path, capsys):
+def test_calibration_from_db_by_the_kit_and_date(small_ppk, tmp_path, capsys, monkeypatch):
+    from orchados_pipeline import supabase
+
     src = small_ppk[0]
     session = link_session(src, tmp_path / "s", calibration=False)
     info = json.loads((src / "session.json").read_text())
     (session / "session.json").unlink()
     (session / "session.json").write_text(json.dumps({**info, "calibration_id": None}))
+    org, kit = "11111111-1111-4111-8111-111111111111", "33333333-3333-4333-8333-333333333331"
+    cal = {"id": "cal-kit", "version": "v5", "extrinsics": {"lidar_to_antenna_m": [0, 0, 1.08]}}
+    calibrations = [cal]
+    seen = []
+
+    class Client:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *exc):
+            return None
+
+        def select(self, table, params):
+            seen.append((table, params))
+            if table == "session":
+                return [{"id": info["session_id"], "org_id": org, "rig_id": None}]
+            if table == "rig":
+                assert params["name"] == "eq.kit-synth"
+                return [{"id": kit, "name": "kit-synth"}]
+            assert table == "calibration"
+            assert params["rig_id"] == f"eq.{kit}"
+            assert params["valid_from"] == "lte.2026-10-15T08:00:00Z"
+            return calibrations
+
+    monkeypatch.setattr(supabase.Credentials, "from_env", classmethod(lambda cls: None))
+    monkeypatch.setattr(supabase.SupabaseClient, "sign_in", classmethod(lambda cls, c: Client()))
     args = ["lidar", "register", str(session), "--frontend", "fake", "--calibration-from-db"]
-    assert main(args) == 0  # no database call: nothing to look up
+    assert main(args) == 0
     out = capsys.readouterr().out
-    assert "session.json names no calibration_id; default lever arm" in out
+    assert "calibration from the database: calibration cal-kit (v5) of kit kit-synth" in out
+    (run,) = _runs(session)
+    report = _report(run)
+    assert report["metrics"]["lever_arm_m"] == [0.0, 0.0, 1.08]
+    assert report["calibration_id"] == "cal-kit"
+    assert [t for t, _ in seen] == ["session", "rig", "calibration"]
+
+    calibrations.clear()
+    assert main(args) == 0
+    out = capsys.readouterr().out
+    assert "calibration: kit kit-synth has no rig-level calibration valid at" in out
     assert "lever_arm_default" in out

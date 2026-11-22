@@ -8,7 +8,9 @@ extrinsics.lidar_to_antenna_m = [x, y, z]. The sensor block is rigid (docs/taram
 
 Sources of the row, for lidar register / lidar process:
 1. --calibration FILE: the row as JSON;
-2. --calibration-from-db: the row whose id is session.json's calibration_id (ops user);
+2. --calibration-from-db: from the database (ops user): the row whose id is session.json's
+   calibration_id; without one, the kit's rig-level row valid at the session's start
+   (find_calibration);
 3. otherwise <session>/calibration.json when present.
 Without a row, or with a row that has no lever arm, the registration uses the parameters'
 lever arm and the verdict is at best review (reason lever_arm_default).
@@ -18,11 +20,15 @@ from __future__ import annotations
 
 import json
 import math
+import re
 from dataclasses import dataclass
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, Literal
 
 CALIBRATION_FILE = "calibration.json"
+CALIBRATION_COLUMNS = "id,rig_id,sensor_id,version,extrinsics,valid_from,valid_to"
+_UUID = re.compile(r"^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$")
 LEVER_ARM_KEY = "lidar_to_antenna_m"
 # A lever arm outside this length is a unit or typing mistake, not a kit (antenna ~1.1 m
 # above the LiDAR on the sensor block).
@@ -116,9 +122,115 @@ def fetch_calibration(client, calibration_id: str) -> dict[str, Any]:
         "calibration",
         {
             "id": f"eq.{calibration_id}",
-            "select": "id,rig_id,sensor_id,version,extrinsics,valid_from,valid_to",
+            "select": CALIBRATION_COLUMNS,
         },
     )
     if not rows:
         raise CalibrationError(f"calibration {calibration_id} not found in the database")
     return rows[0]
+
+
+# --- finding the record by the session's kit and date ----------------------------------
+
+
+def _is_uuid(value: object) -> bool:
+    return isinstance(value, str) and bool(_UUID.match(value))
+
+
+def _parse_time(value: object) -> datetime | None:
+    if not isinstance(value, str) or not value:
+        return None
+    try:
+        t = datetime.fromisoformat(value)
+    except ValueError:
+        return None
+    return t if t.tzinfo else t.replace(tzinfo=UTC)
+
+
+def _iso(t: datetime) -> str:
+    return t.astimezone(UTC).isoformat().replace("+00:00", "Z")
+
+
+def recorder_start(session_dir: Path) -> datetime | None:
+    """The recording's start (gnss/session.json start.utc), None when unknown."""
+    try:
+        logger = json.loads((Path(session_dir) / "gnss" / "session.json").read_text("utf-8"))
+    except (OSError, ValueError):
+        return None
+    start = logger.get("start") if isinstance(logger, dict) else None
+    return _parse_time(start.get("utc")) if isinstance(start, dict) else None
+
+
+def _rig(client, org_id: str, ref: str) -> dict[str, Any]:
+    key = "id" if _is_uuid(ref) else "name"
+    rows = client.select("rig", {key: f"eq.{ref}", "org_id": f"eq.{org_id}", "select": "id,name"})
+    if not rows:
+        raise CalibrationError(f"kit {ref} not found in the database (public.rig)")
+    return rows[0]
+
+
+def find_calibration(
+    client, session_dir: Path, info: dict[str, Any]
+) -> tuple[dict[str, Any] | None, str]:
+    """The kit's rig-level calibration row valid at the session's start, for a session.json
+    (info) that names no calibration_id. Returns (row, message); row is None when no record
+    can be chosen, and the message says why (the registration then uses the default lever
+    arm and goes to review).
+
+    The kit: session.json rig_id (public.rig id or name), else public.session.rig_id, else
+    the organisation's only kit. The time: gnss/session.json start.utc, else
+    public.session.started_at. The record: rig-level (sensor_id null) with
+    valid_from <= time < valid_to (open end when valid_to is null); when several are valid
+    at once, the newest valid_from. Raises CalibrationError when a named kit does not
+    exist or the two kit references disagree."""
+    sid = info.get("session_id")
+    db: dict[str, Any] = {}
+    if _is_uuid(sid):
+        rows = client.select(
+            "session", {"id": f"eq.{sid}", "select": "id,org_id,rig_id,started_at"}
+        )
+        db = rows[0] if rows else {}
+    org_id = db.get("org_id") or info.get("org_id")
+    if not org_id:
+        return None, f"session {sid} is not in the database and session.json names no org_id"
+
+    ref = info.get("rig_id")
+    if ref:
+        rig = _rig(client, org_id, str(ref))
+        if db.get("rig_id") and db["rig_id"] != rig["id"]:
+            raise CalibrationError(
+                f"session.json names kit {ref}, the session in the database kit {db['rig_id']}"
+            )
+    elif db.get("rig_id"):
+        rig = _rig(client, org_id, db["rig_id"])
+    else:
+        rigs = client.select("rig", {"org_id": f"eq.{org_id}", "select": "id,name"})
+        if len(rigs) != 1:
+            return None, (
+                f"the organisation has {len(rigs)} kits and the session names none (rig_id)"
+            )
+        rig = rigs[0]
+    kit = rig.get("name") or rig["id"]
+
+    t = recorder_start(session_dir) or _parse_time(db.get("started_at"))
+    if t is None:
+        return None, f"session {sid}: start time unknown (gnss/session.json, public.session)"
+    at = _iso(t)
+    rows = client.select(
+        "calibration",
+        {
+            "rig_id": f"eq.{rig['id']}",
+            "sensor_id": "is.null",
+            "valid_from": f"lte.{at}",
+            "or": f"(valid_to.is.null,valid_to.gt.{at})",
+            "order": "valid_from.desc,id",
+            "select": CALIBRATION_COLUMNS,
+        },
+    )
+    if not rows:
+        return None, f"kit {kit} has no rig-level calibration valid at {at}"
+    row = rows[0]
+    message = f"calibration {row['id']} ({row.get('version')}) of kit {kit}, valid at {at}"
+    if len(rows) > 1:
+        message += f"; {len(rows)} records valid at once, the newest valid_from taken"
+    return row, message

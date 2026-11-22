@@ -60,7 +60,7 @@ erDiagram
 | Device | Üretici, model, seri no, yazılım sürümü; insan kiti ya da robot |
 | Sensor | Bir cihaza bağlı sensör: 360° kamera, LiDAR, GNSS, termal, telefon kamerası |
 | Rig | Bir oturumda birlikte kullanılan sensörlerin düzeni |
-| Calibration | Sensörlerin iç parametreleri ve birbirlerine göre konumları; geçerlilik tarihleri. Rig düzeyindeki kayıtta `extrinsics.lidar_to_antenna_m` LiDAR'dan GNSS antenine kaldıraç kolunu (LiDAR gövde çerçevesi, m) tutar; LiDAR kayıt adımı onu buradan okur ([arayuzler.md](arayuzler.md#kayıtlı-nokta-bulutu)). Kit robota takılacaksa `extrinsics.kit_mount` sensör pozlarını robotun `kit_mount` frame'inde tutar; `chip_id` kitin kimlik çipine yazılan numaradır. İkisi de yazıldıktan sonra değişmez, yeniden kalibrasyon yeni kayıttır ([arayuzler.md](arayuzler.md#kit-kimlik-çipi)) |
+| Calibration | Sensörlerin iç parametreleri ve birbirlerine göre konumları; geçerlilik tarihleri. Rig düzeyindeki kayıtta `extrinsics.lidar_to_antenna_m` LiDAR'dan GNSS antenine kaldıraç kolunu (LiDAR gövde çerçevesi, m) tutar; LiDAR kayıt adımı onu buradan okur; kaydı oturumun kitine ve başlangıç zamanına göre (`valid_from ≤ t < valid_to`) kendisi bulur ([arayuzler.md](arayuzler.md#kayıtlı-nokta-bulutu)). Kit robota takılacaksa `extrinsics.kit_mount` sensör pozlarını robotun `kit_mount` frame'inde tutar; `chip_id` kitin kimlik çipine yazılan numaradır. İkisi de yazıldıktan sonra değişmez, yeniden kalibrasyon yeni kayıttır ([arayuzler.md](arayuzler.md#kit-kimlik-çipi)) |
 | Capture | Ham kayıt: dosya, zaman aralığı, rig, kalibrasyon sürümü (video, MCAP, GNSS ham, fotoğraf) |
 
 ### 3. Ürün: ham veriden ne ürettik
