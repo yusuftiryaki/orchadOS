@@ -43,6 +43,7 @@ from ..geo import LocalFrame
 from ..models import PpkStatus, Producer, Trajectory, read_model, write_model
 from ..position import trajectory_from_nav_pvt
 from . import CLOUD_FILE, CLOUD_META_FILE
+from .calibration import CalibrationError, resolve_lever_arm, session_calibration_file
 from .frontend import SCANS_DIR, Frontend, FrontendResult, frontend_dir, get_frontend, load_scan
 from .fusion import FusionResult, fuse, quat_to_rot, rigid_drift, sample_gnss
 from .models import (
@@ -65,6 +66,10 @@ _NS = 1_000_000_000
 
 class RegistrationError(RuntimeError):
     pass
+
+
+# run(calibration=...): read <session>/calibration.json when present (calibration.py).
+SESSION_CALIBRATION = object()
 
 
 class NoLidarData(RegistrationError):
@@ -561,6 +566,9 @@ def decide(metrics: dict, ppk: bool, params: RegistrationParams) -> tuple[str, l
     fixes = metrics.get("gnss_fix_fraction")
     if ppk and (fixes is None or fixes < t.min_fix_fraction):
         add("few_fixes")
+    # The lever arm was not in a calibration record: the parameters' default was used.
+    if metrics.get("lever_arm_source") == "default":
+        add("lever_arm_default")
     if metrics.get("imu_rate_low_segments"):
         add("imu_rate_low")
     if metrics.get("restamped_segments"):
@@ -617,17 +625,29 @@ def run(
     keep_frontend_scans: bool = False,
     trajectory: Path | None = None,
     processed_root: Path | None = None,
+    calibration: dict | None | object = SESSION_CALIBRATION,
 ) -> tuple[Path, RegistrationReport]:
     """Register the session's raw LiDAR log. Returns the run folder and its report.
     The front end's scans are removed at the end unless keep_frontend_scans.
     trajectory / processed_root: where the position stage's trajectory is
     (find_trajectory); processed_root also moves the default out_root to
     <processed_root>/lidar/registration.
+    calibration: the kit's calibration row (lever arm, calibration.py); None for none;
+    by default <session>/calibration.json when present.
 
     Raises NoLidarData when there is nothing to register, RegistrationError when the
-    given trajectory cannot be read."""
+    given trajectory cannot be read or the calibration record is malformed or names
+    another calibration than session.json."""
     session_dir = Path(session_dir)
     params = params or RegistrationParams()
+    try:
+        if calibration is SESSION_CALIBRATION:
+            calibration = session_calibration_file(session_dir)
+        lever = resolve_lever_arm(calibration, params.lever_arm_m)
+    except CalibrationError as exc:
+        raise RegistrationError(str(exc)) from exc
+    # The lever arm used is part of the parameters (params.json, params_hash).
+    params = params.model_copy(update={"lever_arm_m": lever.value})
     frontend = frontend or get_frontend(params.frontend, params)
     if out_root is None:
         out_root = (
@@ -642,12 +662,19 @@ def run(
     if not segments:
         raise NoLidarData(f"{session_dir}: no LiDAR data in {RAW_DIR}")
     session_id, parcel_id, calibration_id = _session_ids(session_dir, recording)
+    if lever.calibration_id is not None:
+        if calibration_id is not None and calibration_id != lever.calibration_id:
+            raise RegistrationError(
+                f"{session_dir}: session.json names calibration {calibration_id}, "
+                f"the calibration record is {lever.calibration_id}"
+            )
+        calibration_id = lever.calibration_id
     traj, traj_src = find_trajectory(session_dir, processed_root, trajectory)
     run_id = str(uuid.uuid4())
     params_hash = params.params_hash()
     work = out_root / f".work-{run_id}"
     work.mkdir(parents=True)
-    notes: list[str] = []
+    notes: list[str] = [lever.note] if lever.note else []
     try:
         runnable = []
         for s in segments:
@@ -791,6 +818,8 @@ def run(
             "points": n_points,
             "clock_state": (recording or {}).get("clock_state_at_start"),
             "recording_json": recording is not None,
+            "lever_arm_m": list(lever.value),
+            "lever_arm_source": lever.source,
         }
         verdict, reasons = decide(metrics, ppk, params)
         report = RegistrationReport(
@@ -804,6 +833,7 @@ def run(
             created_utc=datetime.now(UTC).isoformat(timespec="microseconds").replace("+00:00", "Z"),
             session_id=session_id,
             parcel_id=parcel_id,
+            calibration_id=calibration_id,
             method=method,
             method_version=method_version,
             params_hash=params_hash,

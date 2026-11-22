@@ -121,7 +121,8 @@ step "orchados-pipeline ${args[*]}"
 orchados-pipeline "${args[@]}"
 
 if [ "$lidar" = "1" ]; then
-  largs=(lidar process "$SESSION" --frontend "$frontend" --out "$OUT/lidar/registration")
+  # The lever arm comes from the kit calibration record that session.json names.
+  largs=(lidar process "$SESSION" --frontend "$frontend" --out "$OUT/lidar/registration" --calibration-from-db)
   # The camera run just written (the newest v<version>_<hash>/ under $OUT): its
   # trajectory (PPK) places the cloud, its panoramas colour the world. They are not in
   # <session>.processed, where lidar process would look by default.

@@ -55,6 +55,8 @@ from . import ros2msg
 
 SESSION_ID = "00000000-0000-4000-8000-0000000000c1"
 PARCEL_ID = "00000000-0000-4000-8000-0000000000b1"
+# The kit calibration record written as <session>/calibration.json (lever arm).
+CALIBRATION_ID = "00000000-0000-4000-8000-0000000000d1"
 ORIGIN = (37.0662, 37.3833, 850.0)
 START_UTC = datetime(2026, 10, 15, 8, 0, 0, tzinfo=UTC)
 TOPICS = {"points": "/unilidar/cloud", "imu": "/unilidar/imu", "ubx": "/orchados/gnss_ubx"}
@@ -99,6 +101,8 @@ class MovingConfig:
     ppk: bool = True
     points_per_s: int = 64_000
     lever_arm_m: tuple[float, float, float] = LEVER_ARM_M  # recorded in truth.json
+    # Write <session>/calibration.json with the true lever arm (and name it in session.json).
+    calibration: bool = True
 
 
 @dataclass
@@ -737,7 +741,7 @@ def make_moving_session(dest: Path, cfg: MovingConfig | None = None) -> MovingTr
             "kind": "scan",
             "methodology_version": "scan-v1",
             "rig_id": "kit-synth",
-            "calibration_id": None,
+            "calibration_id": CALIBRATION_ID if cfg.calibration else None,
             "scan_platform": "robot",
             "app_version": "synthetic",
         },
@@ -750,6 +754,19 @@ def make_moving_session(dest: Path, cfg: MovingConfig | None = None) -> MovingTr
             {"tree_id": tid, "slot_code": f"S{r}-{p}", "lat": float(lat), "lon": float(lon)}
         )
     _write_json(dest / "trees.json", trees)
+    if cfg.calibration:
+        _write_json(
+            dest / "calibration.json",
+            {
+                "id": CALIBRATION_ID,
+                "rig_id": None,
+                "sensor_id": None,
+                "version": "synthetic",
+                "extrinsics": {"lidar_to_antenna_m": [float(v) for v in cfg.lever_arm_m]},
+                "valid_from": gps_ns_to_iso(t0),
+                "valid_to": None,
+            },
+        )
 
     if cfg.ppk:
         traj = antenna_trajectory(truth, rng)

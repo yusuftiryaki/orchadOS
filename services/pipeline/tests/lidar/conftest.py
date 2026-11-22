@@ -57,16 +57,20 @@ def link_session(
     *,
     recording: dict | None | bool = True,
     trees: bool = True,
+    calibration: bool = True,
     ppk_points=None,
 ) -> Path:
     """A session folder linking src's files. recording: True keeps recording.json, False
-    drops it, a dict replaces it. ppk_points: a function filtering the PPK trajectory's
-    points (a copy is written), None links it unchanged."""
+    drops it, a dict replaces it. calibration: False leaves calibration.json out.
+    ppk_points: a function filtering the PPK trajectory's points (a copy is written), None
+    links it unchanged."""
     dest.mkdir(parents=True)
     for name in ("session.json", "truth.json", "gnss"):
         (dest / name).symlink_to(src / name)
     if trees:
         (dest / "trees.json").symlink_to(src / "trees.json")
+    if calibration and (src / "calibration.json").is_file():
+        (dest / "calibration.json").symlink_to(src / "calibration.json")
     raw = dest / "lidar" / "raw"
     raw.mkdir(parents=True)
     for bag in (src / "lidar" / "raw").iterdir():

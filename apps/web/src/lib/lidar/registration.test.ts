@@ -93,6 +93,7 @@ describe("reason labels", () => {
     "no_ppk",
     "clock_unlocked",
     "no_recording_json",
+    "lever_arm_default",
     "imu_rate_low",
     "restamped",
   ];
