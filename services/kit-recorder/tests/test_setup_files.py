@@ -331,8 +331,13 @@ def test_lidar_driver_runs_the_node_alone_with_our_parameters():
     cmd = next(line for line in env.splitlines() if line.startswith("UNILIDAR_CMD="))
     assert "launch" not in cmd
     assert cmd.split("=", 1)[1].split() == [
-        "ros2", "run", "unitree_lidar_ros2", "unitree_lidar_ros2_node",
-        "--ros-args", "--params-file", "/etc/orchados/unilidar-params.yaml",
+        "ros2",
+        "run",
+        "unitree_lidar_ros2",
+        "unitree_lidar_ros2_node",
+        "--ros-args",
+        "--params-file",
+        "/etc/orchados/unilidar-params.yaml",
     ]
     params = (SETUP / "unilidar-params.yaml").read_text()
     script = (SETUP / "install.sh").read_text()
@@ -367,14 +372,26 @@ def test_ros_exec_gives_ros_a_log_directory_without_home(tmp_path):
     assert "/opt/ros/jazzy/setup.bash" in text
     wrapper.write_text(text.replace("/opt/ros/jazzy/setup.bash", str(ros_setup)))
     log_root = tmp_path / "run"
-    env = {"PATH": "/usr/bin:/bin", "ORCHADOS_ROS_WS": str(tmp_path / "ws"),
-           "ORCHADOS_RUN_DIR": str(log_root)}
-    out = subprocess.run(["bash", str(wrapper), "printenv", "ROS_LOG_DIR"],
-                         env=env, capture_output=True, text=True, check=True).stdout.strip()
+    env = {
+        "PATH": "/usr/bin:/bin",
+        "ORCHADOS_ROS_WS": str(tmp_path / "ws"),
+        "ORCHADOS_RUN_DIR": str(log_root),
+    }
+    out = subprocess.run(
+        ["bash", str(wrapper), "printenv", "ROS_LOG_DIR"],
+        env=env,
+        capture_output=True,
+        text=True,
+        check=True,
+    ).stdout.strip()
     assert out == str(log_root / "ros-log")
     assert (log_root / "ros-log").is_dir()
     # An explicit ROS_LOG_DIR is kept.
-    out = subprocess.run(["bash", str(wrapper), "printenv", "ROS_LOG_DIR"],
-                         env={**env, "ROS_LOG_DIR": "/elsewhere"},
-                         capture_output=True, text=True, check=True).stdout.strip()
+    out = subprocess.run(
+        ["bash", str(wrapper), "printenv", "ROS_LOG_DIR"],
+        env={**env, "ROS_LOG_DIR": "/elsewhere"},
+        capture_output=True,
+        text=True,
+        check=True,
+    ).stdout.strip()
     assert out == "/elsewhere"
