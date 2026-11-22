@@ -191,3 +191,79 @@ def test_results_carry_the_run_id(small_ppk, tmp_path, capsys):
     text = capsys.readouterr().out
     assert f"cloud: registration run {run.name}" in text
     assert json.loads((out / "crown.json").read_text())["run_id"] == body["run_id"]
+
+
+# --- the calibration record (lever arm) -------------------------------------------------
+
+
+def _report(run: Path) -> dict:
+    return json.loads((run / "registration.json").read_text())
+
+
+def test_register_with_a_calibration_file(small_ppk, tmp_path, capsys):
+    session = link_session(small_ppk[0], tmp_path / "s", calibration=False)
+    cal = tmp_path / "cal.json"
+    cal.write_text(
+        json.dumps(
+            {
+                "id": json.loads((session / "session.json").read_text())["calibration_id"],
+                "version": "v3",
+                "extrinsics": {"lidar_to_antenna_m": [0.0, 0.0, 1.12]},
+            }
+        )
+    )
+    args = ["lidar", "register", str(session), "--frontend", "fake"]
+    assert main([*args, "--calibration", str(cal)]) == 0
+    (run,) = _runs(session)
+    assert _report(run)["metrics"]["lever_arm_m"] == [0.0, 0.0, 1.12]
+    cal.write_text(json.dumps({"id": "x", "extrinsics": {"lidar_to_antenna_m": [0, 0]}}))
+    capsys.readouterr()
+    assert main([*args, "--calibration", str(cal)]) == 1
+    cap = capsys.readouterr()
+    assert "lidar_to_antenna_m" in cap.out + cap.err
+
+
+def test_register_calibration_from_db(small_ppk, tmp_path, capsys, monkeypatch):
+    from orchados_pipeline import supabase
+
+    session = link_session(small_ppk[0], tmp_path / "s", calibration=False)
+    cid = json.loads((session / "session.json").read_text())["calibration_id"]
+    row = {"id": cid, "version": "v4", "extrinsics": {"lidar_to_antenna_m": [0.0, 0.0, 1.09]}}
+
+    class Client:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *exc):
+            return None
+
+        def select(self, table, params):
+            assert table == "calibration"
+            return [row] if params["id"] == f"eq.{row['id']}" else []
+
+    monkeypatch.setattr(supabase.Credentials, "from_env", classmethod(lambda cls: None))
+    monkeypatch.setattr(supabase.SupabaseClient, "sign_in", classmethod(lambda cls, c: Client()))
+    args = ["lidar", "register", str(session), "--frontend", "fake", "--calibration-from-db"]
+    assert main(args) == 0
+    assert f"calibration from the database: {cid} (v4)" in capsys.readouterr().out
+    (run,) = _runs(session)
+    report = _report(run)
+    assert report["metrics"]["lever_arm_m"] == [0.0, 0.0, 1.09]
+    assert report["metrics"]["lever_arm_source"] == "calibration"
+    row["id"] = "gone"
+    assert main(args) == 1
+    cap = capsys.readouterr()
+    assert f"calibration {cid} not found" in cap.out + cap.err
+
+
+def test_calibration_from_db_without_an_id(small_ppk, tmp_path, capsys):
+    src = small_ppk[0]
+    session = link_session(src, tmp_path / "s", calibration=False)
+    info = json.loads((src / "session.json").read_text())
+    (session / "session.json").unlink()
+    (session / "session.json").write_text(json.dumps({**info, "calibration_id": None}))
+    args = ["lidar", "register", str(session), "--frontend", "fake", "--calibration-from-db"]
+    assert main(args) == 0  # no database call: nothing to look up
+    out = capsys.readouterr().out
+    assert "session.json names no calibration_id; default lever arm" in out
+    assert "lever_arm_default" in out

@@ -373,7 +373,7 @@ Kalite ayarları işleme hattının varsayılanlarıyla aynıdır (`PanoramaPara
 
 ## LiDAR ölçümleri
 
-LiDAR'lı kitin kayıtlı nokta bulutundan ağaç başına ölçümler (İP16, araştırma). Yöntemler, sentetik doğruluk ve açık kararlar: [docs/lidar-olcumleri.md](../../docs/lidar-olcumleri.md). Girdi biçimi (`<oturum>/lidar/cloud.ply` + `cloud.json`): [docs/arayuzler.md](../../docs/arayuzler.md#kayıtlı-nokta-bulutu). Ham MCAP'ten bu bulutu üreten kayıt adımı henüz yok.
+LiDAR'lı kitin kayıtlı nokta bulutundan ağaç başına ölçümler (İP16, araştırma). Yöntemler, sentetik doğruluk ve açık kararlar: [docs/lidar-olcumleri.md](../../docs/lidar-olcumleri.md). Girdi biçimi (`<oturum>/lidar/cloud.ply` + `cloud.json`): [docs/arayuzler.md](../../docs/arayuzler.md#kayıtlı-nokta-bulutu). Ham MCAP'ten bu bulutu kayıt adımı üretir (`lidar register`, `lidar process`); kaldıraç kolunu kitin kalibrasyon kaydından okur (`--calibration <dosya>`, `--calibration-from-db` ya da `<oturum>/calibration.json`; yoksa varsayılan ve en iyi `review`). Kurallar: [docs/arayuzler.md](../../docs/arayuzler.md#kayıtlı-nokta-bulutu).
 
 ```bash
 uv run orchados-pipeline lidar synth /tmp/yaz                       # sentetik yapraklı parsel

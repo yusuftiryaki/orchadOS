@@ -229,7 +229,7 @@ Kalibrasyon iki katmanlıdır: sensörlerin birbirine göre konumu (blok kalibra
     - **Ne ölçülür:**
         - Kameranın iç parametreleri
         - Kamera–LiDAR arasındaki konum ve açı (baskılı bir kalibrasyon hedefiyle)
-        - LiDAR–GNSS anteni ve kamera–anten arasındaki mesafe (şerit metreyle, santimetre doğruluğunda). Bu mesafe, direk eğildiğinde antenin konumunu LiDAR'a taşımak için kullanılır; hatası, mesafe hatası ile eğimin sinüsünün çarpımı kadar konum hatası yapar (3 cm'lik hata 10° eğimde ~5 mm).
+        - LiDAR–GNSS anteni ve kamera–anten arasındaki mesafe (şerit metreyle, santimetre doğruluğunda). Bu mesafe, direk eğildiğinde antenin konumunu LiDAR'a taşımak için kullanılır; hatası, mesafe hatası ile eğimin sinüsünün çarpımı kadar konum hatası yapar (3 cm'lik hata 10° eğimde ~5 mm). LiDAR–anten mesafesi kalibrasyon kaydına LiDAR'ın eksenlerinde `extrinsics.lidar_to_antenna_m = [x, y, z]` olarak girilir; işleme hattı onu oradan okur. Kayıtta yoksa hat varsayılan 1,1 m'yi kullanır ve LiDAR kaydını incelemeye düşürür ([arayuzler.md](arayuzler.md#kayıtlı-nokta-bulutu)).
 - **Yükseklik:** Taşıyıcıya ve taşıyıcı direğin kademesine göre değişir. Kamera yüksekliği her ziyarette ön kontrolde ölçülür; LiDAR'ın ve antenin yüksekliği bloktaki sabit mesafelerden çıkar.
 - **Kit robota takılacaksa:** Anten, kamera ve LiDAR'ın kit tabanına göre konumu ve kameranın ön yüzünün yönü (aşağıda).
 - **Nereye yazılır:** Sürüm numaralı bir kalibrasyon dosyasına. Her kayıt, hangi kalibrasyon sürümüyle yapıldığını taşır ([veri-modeli.md](veri-modeli.md) dosyasındaki Calibration varlığı).

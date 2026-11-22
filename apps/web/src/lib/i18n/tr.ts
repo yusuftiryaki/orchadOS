@@ -1814,6 +1814,7 @@ export const tr = {
       no_ppk: "PPK yok",
       clock_unlocked: "Saat GNSS'e kilitli değildi",
       no_recording_json: "Kayıt bilgisi (recording.json) yok",
+      lever_arm_default: "Kaldıraç kolu kalibrasyonda yok, varsayılan kullanıldı",
       imu_rate_low: "IMU hızı düşük, parça atlandı",
       restamped: "Zaman damgaları düzeltildi",
     } as Record<string, string>,

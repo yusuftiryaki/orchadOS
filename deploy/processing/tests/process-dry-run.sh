@@ -84,7 +84,7 @@ absent "^docker"
 # session).
 RUN="$W/out/v0.1.0_abcdef012345"
 p FAKE_LIDAR=1 || fail "LiDAR session failed"
-expect "^$LIDAR --frontend point_lio --out $W/out/lidar/registration --trajectory $RUN/trajectory.json --panoramas $RUN/panoramas.json --trees $RUN/trees.json --upload TMPDIR=$W/tmp\$"
+expect "^$LIDAR --frontend point_lio --out $W/out/lidar/registration --calibration-from-db --trajectory $RUN/trajectory.json --panoramas $RUN/panoramas.json --trees $RUN/trees.json --upload TMPDIR=$W/tmp\$"
 expect "^docker image inspect orchados-lio-point-lio:local"
 [ "$(grep -n 'orchados-pipeline run' "$LOG" | cut -d: -f1)" -lt "$(grep -n 'lidar process' "$LOG" | cut -d: -f1)" ] ||
   fail "lidar process ran before the pipeline"
@@ -94,7 +94,7 @@ expect "^docker image inspect orchados-lio-point-lio:local"
 
 # The camera run made no trajectory: the registration falls back to NAV-PVT itself.
 p FAKE_LIDAR=1 FAKE_NO_TRAJECTORY=1 || fail "LiDAR session without trajectory failed"
-expect "^$LIDAR --frontend point_lio --out $W/out/lidar/registration --panoramas $RUN/panoramas.json --trees"
+expect "^$LIDAR --frontend point_lio --out $W/out/lidar/registration --calibration-from-db --panoramas $RUN/panoramas.json --trees"
 absent "--trajectory"
 
 # Another front-end image name.

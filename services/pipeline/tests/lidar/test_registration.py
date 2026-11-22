@@ -274,6 +274,7 @@ GOOD_METRICS = {
     "clock_state": "pps",
     "recording_json": True,
     "gnss_fix_fraction": 0.95,
+    "lever_arm_source": "calibration",
 }
 
 
@@ -303,6 +304,8 @@ GOOD_METRICS = {
         ({"gnss_fix_fraction": 0.3}, True, "review", "few_fixes"),
         ({"gnss_fix_fraction": None}, True, "review", "few_fixes"),
         ({"gnss_fix_fraction": 0.5}, True, "accepted_auto", None),
+        # No lever arm in the calibration record: the parameters' default was used.
+        ({"lever_arm_source": "default"}, True, "review", "lever_arm_default"),
     ],
 )
 def test_decide(change, ppk, verdict, reason):
