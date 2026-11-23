@@ -1,0 +1,85 @@
+# TechGreen DemoDay 2026
+
+25 Kasım 2026 · Yusuf (sunan). Sunum 3–5 dakika, ardından kısa soru-cevap.
+
+orchadOS DemoDay'e katılmaya hak kazandı (23 Kasım 2026). Başvuru formu `basvuru/` klasöründe. Sunum ve sahnede gösterilecek her şey bu klasörde ve internet olmadan çalışır.
+
+## 1. Dosyalar
+
+| Dosya | Ne |
+| --- | --- |
+| [index.html](index.html) | Sunum: 11 slayt ve soru-cevap için 1 yedek slayt (tarama kiti). Konuşma notları, süre sayacı ve portal turu videosu içinde |
+| [soru-cevap.md](soru-cevap.md) | Muhtemel sorular ve kısa cevaplar |
+| `assets/portal-turu.mp4`, `.webm` | Portal turu, 52 sn, sessiz. 4. slaytta kendiliğinden oynar. Bölümler: karne, sağlık haritası, 360° gezi, kış ve yaz karşılaştırması, 3D bahçe (LiDAR), budama, ağaç karnesi ve hash doğrulaması, hizmetin öncesi ve sonrası |
+| `assets/dunya*.jpg`, `gezi*.jpg`, `harita.jpg`, `once-sonra.jpg` | Portaldan alınan durağan görüntüler. `dunya.jpg`, `dunya-budama.jpg` ve `once-sonra.jpg` slaytlarda kullanılıyor (1., 5. ve 6. slayt); öbürleri sosyal medya ve basın için yedek |
+| `assets/demo-qr.svg` | Canlı demonun QR kodu: `https://orchados-demo.vercel.app` (son slayt) |
+| `assets/maraba-*` | MARABA-I'nın temsili görselleri |
+| `drive/` | Başvuruda Drive'a koyacağımızı yazdığımız dosyalar (§4) |
+| `fonts/` | DM Sans ve Domine (SIL Open Font License). Google Fonts'tan indirildi, internet gerekmesin diye yerel |
+| `uretim/` | Videoyu, görüntüleri, PDF'leri yeniden üreten betikler (§5) |
+| `basvuru/` | Başvuru formunun 2. ve 3. sayfası (3 Kasım 2026'da gönderildi) |
+
+Görüntülerin hepsi demo turunun **sentetik** örnek bahçesinden alındı. Slaytlarda da bu yazıyor; gerçek bir bahçe ya da kişi yok.
+
+## 2. Sunumu açmak
+
+1. `index.html`'i Chrome'da açın (çift tıklama yeter; sunucu gerekmez).
+2. `F`: tam ekran. Sağ ok, boşluk ya da tıklama: sonraki slayt. Sol ok: önceki slayt.
+3. `N`: konuşma notları. Notların üstünde slayt numarası, geçen süre ve plana göre konum görünür. Sayaç ilk ilerlemede başlar; `T` sıfırlar.
+4. 4. slayta gelince video baştan oynar ve sağdaki bölüm adı videoyla birlikte ilerler. `V` videoyu durdurur ya da sürdürür. Bölüm adına tıklayınca video o bölüme atlar.
+5. Yedek slayt (tarama kiti) son slaytın ardından gelir. Soru gelirse `End` tuşuyla açılır.
+
+**Süre:** Notlar ~510 kelime, yani rahat bir hızla ~4 dakika 15 saniye. Slayt başına hedef süreler HTML'de (`data-target`) tanımlı ve not panelinde görünür. Video 52 saniye; 4. slaytın notu videoyla aynı hızda okunur.
+
+**Yedek:** `drive/orchados-demoday-sunum.pdf`. USB bellekte de bulunsun. PDF'te video yerine durağan bir görüntü var.
+
+## 3. Sahne günü kontrol listesi
+
+- [ ] Sunumu sahnede kullanılacak bilgisayarda, internet kapalıyken baştan sona bir kez oynatın: yazı tipleri, video ve QR yerel dosyadan gelmeli.
+- [ ] Ekran 16:9 olmalı. Görüntü bağlantısının (HDMI ya da USB-C) adaptörü yanınızda olsun.
+- [ ] Chrome dışında bir tarayıcı kullanılacaksa videoyu kontrol edin. Sunum MP4'ü (H.264) oynatamazsa WebM'e geçer.
+- [ ] **Demo sınırları:** Canlı demo, ziyaretçinin IP adresi başına saatte 10, günde 40 başlatmaya izin veriyor ([demo-turu.md](../../demo-turu.md) §4). Salonun Wi-Fi'ı herkesi tek IP'den çıkarır; QR'ı okutan 11. kişi bekletilir. Etkinlik sabahı demonun barındırıldığı Supabase projesinde (şimdilik test projesi) sınırı yükseltin ve ertesi gün geri alın:
+  ```sql
+  -- etkinlik günü
+  update private.demo_org set ip_hourly_limit = 100, ip_daily_limit = 300;
+  -- ertesi gün
+  update private.demo_org set ip_hourly_limit = 10, ip_daily_limit = 40;
+  ```
+  Aynı anda en fazla 200, günde en fazla 500 demo açılabilir. Bu sınırlar yeterli.
+- [ ] QR'ı bir telefonla salonun ağından okutup demonun açıldığını görün.
+- [ ] Soru-cevaptan önce [soru-cevap.md](soru-cevap.md)'yi bir kez okuyun.
+
+## 4. Drive'a yüklenecekler
+
+Başvuru formunda (sayfa 3, "Destekleyici unsurlar") bir Drive klasörü ve içindekiler sözü verildi. Klasör henüz boş. Formdaki "[Drive klasör linki]" alanı da boş kaldı; jüri bakarsa klasör dolu olmalı.
+
+| Formda | Dosya | Durum |
+| --- | --- | --- |
+| DemoDay sunumu (PDF) | `drive/orchados-demoday-sunum.pdf` | Hazır |
+| Demo turunun ekran kaydı (~2 dk) | `assets/portal-turu.mp4` | Hazır, 52 sn |
+| Örnek parsel karnesi ve envanter raporu ("ÖRNEK RAPOR" filigranlı) | `drive/ornek-parsel-karnesi.pdf`, `drive/ornek-envanter-raporu.pdf` | Hazır, demodan indirildi |
+| Tarama kiti ve robot kit soketinin şemaları | `drive/tarama-kiti-semasi.png` (kaynak: [docs/img/tarama-kiti.svg](../../img/tarama-kiti.svg)) | Kit şeması hazır. Kit soketi şeması robot reposunda (`maraba/docs/kit-soketi.md`) |
+| MARABA-I'nın temsili görseli | `assets/maraba-i.png`, `assets/maraba-dijital-ikiz.jpg` | Hazır |
+| MARABA-I Gazebo simülasyon videosu | Yok | **Eksik.** Kaydı ancak robot reposundaki simülasyondan alınabilir. Formdan çıkarmak da bir seçenek |
+
+## 5. Yeniden üretmek
+
+Video, görüntüler ve örnek PDF'ler yerel demo verisinden üretildi (`uretim/`):
+
+1. Yerel Supabase çalışır ve migration'lar güncel olmalı. Demo verisi yüklenir: `pnpm db:demo-tour` (full profil).
+2. Web uygulaması üretim derlemesiyle başlatılır, port 3400: `ORCHADOS_DEMO_ENABLED=1 pnpm --filter web build && pnpm --filter web start --port 3400`. Ortam değişkenleri yerel Supabase'in adresi ve anahtarlarıdır.
+3. Yerelde Edge Function'lar kapalıdır. Bu yüzden `uretim/demo-login.mjs`, `demo-start`'ın yaptığını servis anahtarıyla taklit eder: `demo_admit` → ziyaretçi hesabı → `demo_start` → sihirli bağlantı → tarayıcıya oturum çerezi. **Yalnız yerelde çalışır.**
+4. Komutlar (`SERVICE_ROLE_KEY` ve `ANON_KEY`, `supabase status`'tan):
+   - `node uretim/capture.mjs <çıktı>`: Chrome DevTools ekran akışıyla bölüm bölüm kare kaydı ve durağan görüntüler.
+   - `python3 uretim/assemble.py <çıktı>`: her bölümü hedef süresine sıkıştırır; ffmpeg listesini ve bölüm zamanlarını yazar. Bölüm zamanları değişirse `index.html`'deki `#chap li[data-t]` değerleri güncellenir.
+   - `ffmpeg -f concat -safe 0 -i <çıktı>/list.txt -vf "fps=30,scale=1600:900:flags=lanczos,format=yuv420p" -c:v libx264 -crf 25 -movflags +faststart -an assets/portal-turu.mp4`. WebM için aynı girdiyle `-c:v libvpx-vp9 -b:v 0 -crf 40` kullanılır.
+   - `node uretim/pdfs.mjs drive`: demo PDF'leri. `node uretim/render-deck.mjs <index.html> <png klasörü> drive/orchados-demoday-sunum.pdf`: slayt görüntüleri ve sunum PDF'i.
+
+3D sahneler (360° gezi, LiDAR dünyası) yazılımla (SwiftShader) çizildiği için kayıt gerçek zamandan yavaştır. `assemble.py` bu bölümleri hedef süreye sıkıştırır; bu bölümlerde video ~12 kare/sn'dir.
+
+## 6. Kararlar ve açık noktalar
+
+- **Yatırım talebi "~1 milyon ₺":** Başvuru formundaki 12 aylık bütçeden (~960.000 TL) türetildi. Farklı bir tutar istenecekse 11. slaytı ve notunu değiştirin.
+- **E-posta ve alan adı:** Şirket e-postası ve alan adı henüz yok. Son slaytta bunların yerine canlı demonun QR kodu ve adresi var.
+- **Fiyatlar:** Lansman fiyat listesinden ([fiyatlandirma.md](../../fiyatlandirma.md)) alındı, KDV hariç ve dönüm başına yıllık: Temel 416, Standart 720, Kapsamlı 1.008 TL. Başvuru formu fiyat için "pilotta kesinleşecek" diyor; slaytta da "lansman fiyat listesi" diye geçiyor.
+- **Sentetik veri:** LiDAR ölçümleri, budama analizi ve portal sentetik bahçede çalışıyor. Gerçek ilk tarama Aralık 2026'da. Slaytlar ve notlar bunu açıkça söylüyor ([../README.md](../README.md) §8, "ölçülmeyeni iddia etme").

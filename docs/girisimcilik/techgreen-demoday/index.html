@@ -1,0 +1,331 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>orchadOS · TechGreen DemoDay 2026</title>
+<!-- Offline: fonts (SIL OFL) and media are local; no network needed on stage. -->
+<style>
+@font-face{font-family:'DM Sans';font-style:normal;font-weight:400;font-display:swap;src:url(fonts/DMSans-latin-ext-0.woff2) format('woff2');unicode-range:U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF}
+@font-face{font-family:'DM Sans';font-style:normal;font-weight:400;font-display:swap;src:url(fonts/DMSans-latin-1.woff2) format('woff2');unicode-range:U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD}
+@font-face{font-family:'DM Sans';font-style:normal;font-weight:500;font-display:swap;src:url(fonts/DMSans-latin-ext-0.woff2) format('woff2');unicode-range:U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF}
+@font-face{font-family:'DM Sans';font-style:normal;font-weight:500;font-display:swap;src:url(fonts/DMSans-latin-1.woff2) format('woff2');unicode-range:U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD}
+@font-face{font-family:'DM Sans';font-style:normal;font-weight:700;font-display:swap;src:url(fonts/DMSans-latin-ext-0.woff2) format('woff2');unicode-range:U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF}
+@font-face{font-family:'DM Sans';font-style:normal;font-weight:700;font-display:swap;src:url(fonts/DMSans-latin-1.woff2) format('woff2');unicode-range:U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD}
+@font-face{font-family:'Domine';font-style:normal;font-weight:500;font-display:swap;src:url(fonts/Domine-latin-ext-2.woff2) format('woff2');unicode-range:U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF}
+@font-face{font-family:'Domine';font-style:normal;font-weight:500;font-display:swap;src:url(fonts/Domine-latin-3.woff2) format('woff2');unicode-range:U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD}
+@font-face{font-family:'Domine';font-style:normal;font-weight:700;font-display:swap;src:url(fonts/Domine-latin-ext-2.woff2) format('woff2');unicode-range:U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF}
+@font-face{font-family:'Domine';font-style:normal;font-weight:700;font-display:swap;src:url(fonts/Domine-latin-3.woff2) format('woff2');unicode-range:U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD}
+:root{--dark:#11261F;--dark2:#1B3A2F;--light:#F5F2E8;--card:#FBF9F2;--line:#DAD6C6;--green:#2F6B3A;--pist:#A8C256;--amber:#D9922B;--tint:#E3EBC6;--ink:#3D4A43;--mute:#5A665F}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%;background:#000;overflow:hidden;font-family:'DM Sans',Arial,sans-serif}
+#stage{position:absolute;left:50%;top:50%;width:1920px;height:1080px}
+.slide{position:absolute;inset:0;padding:128px 128px 160px;display:none;flex-direction:column;gap:52px;overflow:hidden}
+.slide.on{display:flex}
+.light{background:var(--light);color:var(--ink)}
+.dark{background:var(--dark);color:#C9D8CC}
+.eyebrow{font-size:28px;font-weight:700;letter-spacing:4px;text-transform:uppercase;position:relative}
+.light .eyebrow{color:var(--green)} .dark .eyebrow{color:var(--pist)}
+h1,h2,h3{font-family:'Domine',Georgia,serif;font-weight:700}
+h1{font-size:160px;line-height:1.05;color:var(--light)}
+h2{font-size:72px;line-height:1.1}
+.light h2,.light h3{color:var(--dark)} .dark h2,.dark h3{color:var(--light)}
+h3{font-size:42px;line-height:1.2}
+.row{display:flex;gap:32px}
+.card{flex:1;display:flex;flex-direction:column;gap:18px;padding:40px;border-radius:16px}
+.light .card{background:var(--card);border:1px solid var(--line)}
+.dark .card{background:var(--dark2)}
+.card p{font-size:32px;line-height:1.4}
+.num{font-family:'Domine',serif;font-size:72px;font-weight:700;color:var(--green)}
+.tag{align-self:flex-start;font-size:24px;font-weight:700;letter-spacing:1px;text-transform:uppercase;padding:6px 14px;border-radius:999px;background:var(--tint);color:var(--dark)}
+.tag.soon{background:#F1DDB8;color:#5E3D0A}
+.callout{font-size:32px;line-height:1.4;padding:26px 34px;border-radius:12px;background:var(--tint);color:var(--dark);font-weight:700}
+.dark .callout{background:var(--pist)}
+.quote{font-family:'Domine',serif;font-size:40px;line-height:1.35;color:var(--dark);border-left:8px solid var(--green);padding-left:36px}
+.quote small{display:block;font-family:'DM Sans',sans-serif;font-size:26px;color:var(--mute);margin-top:14px}
+.foot{position:absolute;left:128px;right:128px;bottom:64px;display:flex;justify-content:space-between;font-size:24px}
+.light .foot{color:var(--mute)} .dark .foot{color:#9DB3A3}
+.small-note{font-size:24px;color:#9DB3A3}
+.light .small-note{color:var(--mute)}
+.stat{font-family:'Domine',serif;font-size:104px;font-weight:700;line-height:1.05;color:var(--green)}
+table{border-collapse:collapse;width:100%;font-size:32px}
+th,td{text-align:left;padding:22px 24px;border-bottom:1px solid var(--line);line-height:1.3}
+th{font-size:26px;color:var(--mute);font-weight:700;text-transform:uppercase;letter-spacing:2px}
+tr.us td{background:var(--tint);color:var(--dark);font-weight:700}
+/* 1 */
+.hero{position:absolute;right:-140px;top:120px;width:860px;height:860px;border-radius:50%;
+ background:radial-gradient(circle at 50% 50%,transparent 52%,var(--dark) 71%),url(assets/dunya.jpg) 22% 60%/170% auto;opacity:.9}
+/* 4 */
+#tour{width:1280px;height:720px;border-radius:16px;background:#000;display:block}
+.chap{list-style:none;display:flex;flex-direction:column;gap:10px;flex:1;counter-reset:c}
+.chap li{counter-increment:c;font-size:28px;line-height:1.25;color:#9DB3A3;padding:14px 18px;border-radius:12px;border-left:6px solid transparent;transition:all .25s}
+.chap li::before{content:counter(c);display:inline-block;width:40px;font-weight:700;color:var(--pist)}
+.chap li.on{background:var(--dark2);color:var(--light);border-left-color:var(--pist);font-weight:700}
+/* 5 */
+.shot{flex:1;display:flex;flex-direction:column;gap:16px}
+.shot img{width:100%;height:470px;object-fit:cover;object-position:30% 30%;border-radius:16px;display:block}
+.shot figcaption{font-size:28px;line-height:1.35;color:#C9D8CC}
+.shot figcaption b{color:var(--light)}
+/* 6 */
+.step{font-size:32px;line-height:1.3;padding:18px 26px;border-radius:12px;background:var(--card);border:1px solid var(--line)}
+.step b{display:inline-block;width:160px;font-family:'Domine',serif;color:var(--green)}
+/* 9 */
+.band{display:flex;flex-direction:column;gap:22px}
+.band-title{font-size:26px;font-weight:700;color:var(--mute);text-transform:uppercase;letter-spacing:2px}
+.band-bar{position:relative;height:28px;border-radius:14px;background:linear-gradient(90deg,#E8E3D3,#D9D2BC);margin:52px 0 0}
+.band-bar .mk{position:absolute;top:-10px;width:0;height:48px;border-left:5px solid var(--dark)}
+.band-bar .mk .v{position:absolute;bottom:56px;transform:translateX(-50%);font-family:'Domine',serif;font-size:36px;font-weight:700;color:var(--dark);white-space:nowrap}
+.band-bar .mk .l{position:absolute;top:56px;transform:translateX(-50%);font-size:26px;color:var(--mute);white-space:nowrap}
+.band-bar .mk:first-child .v,.band-bar .mk:first-child .l{transform:none;left:-5px}
+.band-bar .mk:last-child .v,.band-bar .mk:last-child .l{transform:translateX(-100%)}
+.band-bar .us{position:absolute;top:-14px;height:56px;border-radius:14px;background:var(--green)}
+.band-bar .us span{position:absolute;top:66px;left:50%;transform:translateX(-50%);text-align:center;font-size:26px;line-height:1.3;color:var(--green);white-space:nowrap}
+.band-bar .us b{font-family:'Domine',serif;font-size:34px;color:var(--dark)}
+/* 10 */
+.tlv{flex:1;display:flex;flex-direction:column;gap:16px}
+.tlv div{padding:4px 0 4px 28px;border-left:8px solid var(--amber)}
+.tlv div.done{border-left-color:var(--pist)}
+.tlv .d{font-size:24px;font-weight:700;letter-spacing:1px;text-transform:uppercase;color:#E9B25E}
+.tlv .done .d{color:var(--pist)}
+.tlv p{font-size:30px;line-height:1.3;color:var(--light)}
+/* 11 */
+.qr{flex:0 0 380px;display:flex;flex-direction:column;align-items:center;gap:18px;padding:26px;border-radius:16px;background:var(--light)}
+.qr img{width:300px;height:300px;display:block}
+.qr p{font-size:26px;line-height:1.35;color:var(--dark);text-align:center}
+/* presenter */
+#notes{position:fixed;left:0;right:0;bottom:0;max-height:38vh;overflow:auto;background:#0b1712ee;color:#e8efe8;font-size:20px;line-height:1.5;padding:14px 24px;display:none;z-index:9}
+#notes.on{display:block}
+#meta{font-size:16px;color:#A8C256;margin-bottom:6px;font-weight:700;letter-spacing:.5px}
+aside{display:none}
+@media print{
+ @page{size:1920px 1080px;margin:0}
+ html,body{height:auto;overflow:visible;background:none}
+ #stage{position:static;transform:none!important}
+ .slide{display:flex!important;position:relative;width:1920px;height:1080px;break-after:page}
+ #notes{display:none!important}
+}
+</style>
+</head>
+<body>
+<div id="stage">
+
+<!-- 1 -->
+<section class="slide dark" style="justify-content:space-between" data-target="0:20">
+<div class="hero"></div>
+<p class="eyebrow">TechGreen DemoDay 2026</p>
+<div style="display:flex;flex-direction:column;gap:36px;position:relative">
+<h1>orchadOS</h1>
+<p style="font-size:56px;line-height:1.2;color:var(--light);width:900px;font-family:'Domine',serif">Meyve bahçelerinin dijital ikizi ve robotik bahçe hizmetleri</p>
+<p style="font-size:34px;color:#C9D8CC;width:900px">Gözden kaçan sorunları erken görün, bahçe işlerini hizmet olarak alın</p>
+</div>
+<p style="font-size:30px;color:#C9D8CC">Yusuf Tiryaki · Teknik lider</p>
+<aside>Merhaba, ben Yusuf Tiryaki, orchadOS’un teknik lideriyim. Ekibimizin hepsi gibi aile bahçemizde Antep fıstığı yetiştiriyorum. orchadOS meyve bahçelerinin dijital ikizini çıkarıyor: çiftçi sorunları erken görüyor, bahçe işlerini de bizden hizmet olarak alıyor.</aside>
+</section>
+
+<!-- 2 -->
+<section class="slide light" data-target="0:30">
+<p class="eyebrow">Sorun</p>
+<h2>Yüzlerce ağaç, gözden kaçan sorunlar,<br>bulunmayan işçi</h2>
+<div class="row">
+<div class="card"><h3>Görülemiyor</h3><p>Çiftçi bile yüzlerce ağacı tek tek izleyemez. Sorun çoğu zaman yayılınca fark ediliyor.</p></div>
+<div class="card"><h3>Kayıtsız</h3><p>Ağacın yıllar içindeki değişimi kayıtlı değil. İlaç ve su bütün bahçeye aynı veriliyor.</p></div>
+<div class="card"><h3>İşçi yok</h3><p>Ot biçme, toprak işleme için işçi bulmak zor ve pahalı. Uzaktaki sahip işi göremiyor bile.</p></div>
+</div>
+<div class="foot"><span>orchadOS</span><span>2</span></div>
+<aside>Bir fıstık bahçesinde yüzlerce ağaç var; bahçenin başındaki çiftçi bile her ağaca düzenli bakamıyor. Kuruyan ağacı, zararlıyı, dip sürgününü çoğu zaman yayıldıktan sonra fark ediyoruz. Ağacın geçen yılki halinin kaydı yok; ilaç, gübre ve su bütün bahçeye aynı gidiyor. Üstüne işçi bulmak her yıl zorlaşıyor. Bahçeden uzakta yaşayan hisseli sahip ise bahçesini hiç göremiyor.</aside>
+</section>
+
+<!-- 3 -->
+<section class="slide light" data-target="0:20">
+<p class="eyebrow">Çözüm</p>
+<h2>Bahçenin kanıtlı dijital ikizi</h2>
+<div class="row">
+<div class="card"><p class="num">1</p><h3>Tara</h3><p>Saha ekibimiz kendi tarama kitimizle bahçeyi ağaç ağaç tarar: RTK GPS, 360° kamera, LiDAR.</p></div>
+<div class="card"><p class="num">2</p><h3>Değerlendir</h3><p>Yapay zekâ ön değerlendirir, ziraat mühendisi onaylar ve imzalar.</p></div>
+<div class="card"><p class="num">3</p><h3>Gör</h3><p>Çiftçi karneyi, sağlık haritasını, bahçe gezisini ve 3D bahçesini telefonundan açar.</p></div>
+</div>
+<div class="foot"><span>orchadOS</span><span>3</span></div>
+<aside>Çözümümüz üç adım. Saha ekibimiz kendi geliştirdiğimiz kitle bahçeyi ağaç ağaç tarıyor: RTK GPS, 360 derece kamera ve LiDAR. Yapay zekâ ön değerlendiriyor; son kararı ve imzayı ziraat mühendisi veriyor. Çiftçi de uzaktaki sahip de sonucu telefonundan görüyor. Göstereyim.</aside>
+</section>
+
+<!-- 4 -->
+<section class="slide dark" id="s-video" style="padding:72px 96px 96px;gap:28px" data-target="0:55">
+<p class="eyebrow">Ürün · canlı portal, örnek bahçe</p>
+<div class="row" style="gap:48px;align-items:flex-start">
+<video id="tour" poster="assets/portal-turu-poster.jpg" muted playsinline preload="auto"><source src="assets/portal-turu.mp4" type="video/mp4"><source src="assets/portal-turu.webm" type="video/webm"></video>
+<ol class="chap" id="chap">
+<li data-t="0">Parsel karnesi</li>
+<li data-t="5.17">Sağlık haritası</li>
+<li data-t="10.11">360° bahçe gezisi</li>
+<li data-t="17.6">Aynı nokta, başka denetim</li>
+<li data-t="22.6">3D bahçe (LiDAR)</li>
+<li data-t="33.59">Kış iskeleti ve budama</li>
+<li data-t="40.05">Ağaç karnesi ve hash kanıtı</li>
+<li data-t="47.02">Hizmetin öncesi ve sonrası</li>
+</ol>
+</div>
+<p class="small-note">Sentetik örnek bahçe · demo: orchados-demo.vercel.app</p>
+<aside>Bu ürünün kendisi, örnek bir bahçe üzerinde. Bahçenin karnesi ve sağlık haritası sorunlu köşeleri gösteriyor. 360 derece gezide bahçede yürüyorsunuz; aynı noktayı yazın ve kışın, yıllar içinde karşılaştırabiliyorsunuz. Tek tıkla LiDAR taramasından çıkan 3D bahçeye geçiyoruz: her ağacın boyu ve taç çapı ölçülü. Kışın dal iskeletini görüyoruz, budanan dallar kırmızı. Her fotoğrafın sonradan değişmediği doğrulanabiliyor; yaptığımız işin öncesi ve sonrası da öyle.</aside>
+</section>
+
+<!-- 5 -->
+<section class="slide dark" style="gap:40px" data-target="0:25">
+<p class="eyebrow">Yeni · LiDAR ölçümleri</p>
+<h2>Ağacın boyu, tacı ve budaması ölçülüyor</h2>
+<div class="row" style="gap:40px">
+<figure class="shot"><img src="assets/dunya.jpg" alt="Örnek bahçenin LiDAR nokta bulutundan 3D görünümü; her ağacın üstünde kodu ve boyu"><figcaption><b>Yaz taraması</b> · her ağacın boyu, taç çapı ve hacmi otomatik</figcaption></figure>
+<figure class="shot"><img src="assets/dunya-budama.jpg" alt="Kış taramasında ağaçların dal iskeleti; budanan dallar kırmızı, 161 kesim"><figcaption><b>Kış taraması</b> · dal iskeleti; kırmızı: budanan dallar, 161 kesim</figcaption></figure>
+</div>
+<p class="small-note">Yazılım hazır, sentetik bahçede doğrulandı · gerçek tarama Aralık 2026’da</p>
+<div class="foot"><span>orchadOS</span><span>5</span></div>
+<aside>Bu en yeni parçamız. LiDAR bulutundan her ağacın boyunu, taç çapını ve hacmini otomatik ölçüyoruz. Kış taramasında dalları çıkarıyor, iki tarama arasında hangi dalın budandığını buluyoruz; bu örnek bahçede 161 kesim. Budamanın yapılıp yapılmadığı artık bir iddia değil, bir ölçüm.</aside>
+</section>
+
+<!-- 6 -->
+<section class="slide light" style="gap:40px" data-target="0:30">
+<p class="eyebrow">Hizmet</p>
+<h2>İzlemenin üstüne iş: gördüğümüzü yapıyoruz</h2>
+<div class="row" style="gap:56px;align-items:center">
+<img src="assets/once-sonra.jpg" alt="Ot biçme işinin öncesi ve sonrası fotoğrafları, SHA-256 bütünlük özetleriyle" style="width:700px;border-radius:16px;border:1px solid var(--line)">
+<div style="flex:1;display:flex;flex-direction:column;gap:22px">
+<div class="step"><b>Gör</b>Ziyarette otun uzadığı kayda geçer</div>
+<div class="step"><b>Öner</b>Mevsiminde, fiyatıyla teklif gider</div>
+<div class="step"><b>Yap</b>Önce ekibimiz, sonra MARABA-I biçer</div>
+<div class="step"><b>Kanıtla</b>Öncesi ve sonrası dijital ikizde</div>
+<p class="callout" style="margin-top:8px">Çiftçi rapor için değil, iş için ödüyor. İlk hizmet: yabani ot biçme, 2027 baharı.</p>
+</div>
+</div>
+<div class="foot"><span>orchadOS</span><span>6</span></div>
+<aside>Saha görüşmelerinden öğrendik: çiftçi rapor için değil, iş için ödüyor. O yüzden gördüğümüz işi yapıyoruz. Ziyarette otun uzadığı kayda geçiyor, mevsiminde fiyatıyla teklif gidiyor; önce ekibimiz, sonra robotumuz biçiyor. Öncesi ve sonrası fotoğrafla kanıtlanıyor, uzaktaki sahip görmeden ödemiyor. İlk hizmet yabani ot biçme, 2027 baharında.</aside>
+</section>
+
+<!-- 7 -->
+<section class="slide light" data-target="0:20">
+<p class="eyebrow">Fark</p>
+<h2>Ağaç ağaç, tekrarlanan, kanıtlı</h2>
+<table>
+<tr><th style="width:28%"></th><th style="width:24%">Ölçek</th><th style="width:24%">Kayıt</th><th style="width:24%">İşi de yapar</th></tr>
+<tr><td>Uydu, drone</td><td>Parsel, tepeden</td><td>Görüntü</td><td>Hayır</td></tr>
+<tr><td>Danışman ziyareti</td><td>Göz kararı</td><td>Yok</td><td>Hayır</td></tr>
+<tr><td>Çiftçi ve işçi</td><td>Göz kararı</td><td>Yok</td><td>İşçi bulunursa</td></tr>
+<tr class="us"><td>orchadOS</td><td>Her ağaç, yakından, 3D</td><td>Kanıt zinciri</td><td>Evet, robotla</td></tr>
+</table>
+<div class="foot"><span>orchadOS</span><span>7</span></div>
+<aside>Uydu ve drone bahçeye tepeden bakıyor; gövdeyi, dip sürgününü, dalı göremiyor. Danışman ziyareti kayıt bırakmıyor. Biz her ağacı yakından ve üç boyutlu, her ziyarette yeniden görüyoruz; uzman onaylıyor, kanıt saklanıyor ve gördüğümüz işi yapıyoruz.</aside>
+</section>
+
+<!-- 8 -->
+<section class="slide light" data-target="0:25">
+<p class="eyebrow">Su ve verim</p>
+<p class="quote">“Artık aynı suyla ya da daha az suyla daha çok üretmek zorundayız.”<small>Prof. Dr. Özlenen Özkan, Akdeniz Üniversitesi Rektörü · TechGreen DemoDay 2025</small></p>
+<div class="row">
+<div class="card"><span class="tag">Platformda</span><h3>Hedefli girdi</h3><p>Sorunlu bölge belli: ilaç, gübre ve su bütün bahçeye değil, gereken yere.</p></div>
+<div class="card"><span class="tag soon">Geliştiriliyor</span><h3>Verim tahmini</h3><p>Yaz taramasında salkım sayımıyla ağaç ve parsel başına verim aralığı.</p></div>
+<div class="card"><span class="tag soon">Yol haritası</span><h3>Su stresi</h3><p>Termal kamerayla ağaç bazında su stresi; kıraç bahçeler için.</p></div>
+</div>
+<div class="foot"><span>orchadOS</span><span>8</span></div>
+<aside>Rektörümüz geçen yıl bu sahnede şunu söyledi: aynı suyla ya da daha az suyla daha çok üretmek zorundayız. Sorunlu bölge belli olunca ilaç, gübre ve su yalnızca gereken yere gidiyor. Sırada iki ölçüm var: yaz taramasında salkım sayarak verim tahmini ve termal kamerayla ağaç bazında su stresi.</aside>
+</section>
+
+<!-- 9 -->
+<section class="slide light" style="gap:44px" data-target="0:30">
+<p class="eyebrow">Pazar ve gelir</p>
+<h2>38 milyon dekar meyve bahçesi</h2>
+<div class="row" style="gap:28px">
+<div class="card" style="flex:0 0 420px;padding:28px 36px;gap:6px"><p class="stat" style="font-size:76px">38 M da</p><p style="font-size:28px">Türkiye’de meyve alanı</p></div>
+<div class="card" style="flex:0 0 420px;padding:28px 36px;gap:6px"><p class="stat" style="font-size:76px">4,2 M da</p><p style="font-size:28px">Antep fıstığı: ilk pazar, Gaziantep</p></div>
+<div class="card" style="padding:28px 36px;gap:12px"><h3 style="font-size:36px">2 gelir</h3><p style="font-size:28px">Dönüm başına yıllık izleme aboneliği<br>İş başına bahçe hizmeti (ot biçme, toprak işleme)</p></div>
+</div>
+<div class="band">
+<p class="band-title">İzleme için dönüm başına yıllık fiyat (TL, KDV hariç)</p>
+<div class="band-bar">
+<div class="mk" style="left:0%"><span class="v">35–55</span><span class="l">Uydu takibi</span></div>
+<div class="us" style="left:23.1%;width:32.9%"><span>orchadOS paketleri<br><b>416 – 720 – 1.008</b></span></div>
+<div class="mk" style="left:97.8%"><span class="v">1.760</span><span class="l">Mühendis ziyareti</span></div>
+</div>
+</div>
+<div class="foot"><span>Kaynak: TÜİK 2024 · TEPGE 2024 · Agrovech · ZMO 2026 tarifesi (20 da, 4 ziyaret) · orchadOS lansman fiyat listesi</span><span>9</span></div>
+<aside>Türkiye’de 38 milyon dekar meyve bahçesi var; ilk pazarımız 4,2 milyon dekarlık Antep fıstığı. Bugün izleme için iki uç var: dönüm başına yılda 35 liralık uydu takibi ya da 1.760 lirayı bulan mühendis ziyareti. Paketlerimiz arada: dönüm başına yılda 416 ile 1.008 lira. İkinci gelirimiz iş başına bahçe hizmeti. Yöntem türe bağlı değil; sırada narenciye ve zeytin.</aside>
+</section>
+
+<!-- 10 -->
+<section class="slide dark" style="gap:40px" data-target="0:30">
+<p class="eyebrow">Yol haritası ve ölçek</p>
+<h2>Önce ekiple hizmet, sonra robotla ölçek</h2>
+<div class="row" style="gap:48px;align-items:center">
+<img src="assets/maraba-dijital-ikiz.jpg" alt="Temsili görsel: MARABA-I robotu bahçe koridorunda ilerlerken ağaçların dijital ikizi" style="width:760px;height:430px;object-fit:cover;border-radius:16px">
+<div class="tlv">
+<div class="done"><p class="d">Ekim 2026</p><p>Platform yazılımı hazır, sentetik veriyle test edildi</p></div>
+<div class="done"><p class="d">Kasım 2026</p><p>Kit parçaları alındı, kayıt bilgisayarı kuruldu</p></div>
+<div><p class="d">Aralık 2026</p><p>İlk saha taraması, aile bahçemizde</p></div>
+<div><p class="d">Mart 2027</p><p>İlk kış raporları; ot biçme sezonu</p></div>
+<div><p class="d">Sonra</p><p>MARABA-I sahada: bir operatör, 2–4 robot</p></div>
+</div>
+</div>
+<p class="small-note">Temsili görsel · MARABA-I otonomisi simülasyonda doğrulandı, sıradaki adım saha denemeleri</p>
+<div class="foot"><span>orchadOS</span><span>10</span></div>
+<aside>Platform yazılımı hazır; tarama kitimizin parçaları geldi, kayıt bilgisayarı bu ay kuruldu. Aralıkta ilk saha taramasını aile bahçemizde yapıyoruz, martta ilk raporları teslim ediyoruz. Büyüdükçe darboğaz saha ekibi olacak; bu yüzden aynı kiti taşıyan kendi robotumuzu geliştiriyoruz: MARABA-I. Otonomisi simülasyonda doğrulandı; bir operatör iki ila dört robot yönetecek.</aside>
+</section>
+
+<!-- 11 -->
+<section class="slide dark" style="gap:40px" data-target="0:35">
+<p class="eyebrow">Ekip ve talep</p>
+<h2>Antalya’dan büyümek istiyoruz</h2>
+<div class="row" style="gap:48px;align-items:stretch">
+<div style="flex:1;display:flex;flex-direction:column;gap:24px">
+<div class="row" style="gap:20px">
+<div class="card" style="padding:28px;gap:8px"><h3 style="font-size:32px">Furkan Özer</h3><p style="font-size:24px"><b>Kurucu, iş ve ürün</b><br>Muğla Sıtkı Koçman Üniv., İşletme</p></div>
+<div class="card" style="padding:28px;gap:8px"><h3 style="font-size:32px">Yusuf Tiryaki</h3><p style="font-size:24px"><b>Teknik lider</b><br>İTÜ Bilgisayar Müh. · 20 yıl yazılım</p></div>
+<div class="card" style="padding:28px;gap:8px"><h3 style="font-size:32px">Berkay Aslan</h3><p style="font-size:24px"><b>Makine öğrenmesi, donanım</b><br>Dokuz Eylül Üniv., Kimya Müh.</p></div>
+</div>
+<p style="font-size:26px;color:#C9D8CC">Üçümüz de aile işletmesinde Antep fıstığı yetiştiriyoruz · gönüllü ziraat mühendisi uzman ağı</p>
+<p class="callout" style="color:var(--dark)">Arıyoruz: ~1 milyon ₺ tohum yatırım · Tarım Teknokenti’nde yer · narenciye pilot ortakları</p>
+</div>
+<div class="qr"><img src="assets/demo-qr.svg" alt="Demo turunun QR kodu: orchados-demo.vercel.app"><p><b>Demoyu şimdi deneyin</b><br>orchados-demo.vercel.app</p></div>
+</div>
+<p style="font-size:40px;font-weight:700;color:var(--light);font-family:'Domine',serif">Teşekkürler</p>
+<div class="foot"><span>orchadOS</span><span>11</span></div>
+<aside>Ekibimiz üç kişi: Furkan iş ve ürün geliştirmede, ben teknik tarafta, Berkay makine öğrenmesi ve donanımda; yanımızda gönüllü ziraat mühendisleri var. Sizden üç şey istiyoruz: saha ekibini büyütmek ve robotu sahaya çıkarmak için yaklaşık 1 milyon liralık tohum yatırım, Tarım Teknokenti’nde bir yer ve Antalya’da narenciye pilotu için ortaklar. Demoyu şimdi telefonunuzdan deneyebilirsiniz. Teşekkürler.</aside>
+</section>
+
+<!-- Y1: backup for Q&A, after the closing slide -->
+<section class="slide light" style="padding:56px 96px 72px;gap:24px;align-items:center" data-target="0:00">
+<p class="eyebrow" style="align-self:flex-start">Yedek · tarama kiti</p>
+<img src="drive/tarama-kiti-semasi.png" alt="Tarama kiti: RTK GNSS, 360° kamera ve LiDAR'lı sensör bloğu ve bağlantıları" style="height:880px;border-radius:12px;border:1px solid var(--line)">
+<aside>Yedek slayt, yalnız soru gelirse: kit, direk, sensör yükseklikleri ve bağlantılar. Parçalar alındı, Pi kuruldu; montaj ve ilk saha taraması Aralık’ta.</aside>
+</section>
+
+</div>
+<div id="notes"><div id="meta"></div><div id="ntext"></div></div>
+<script>
+(function(){
+var slides=[].slice.call(document.querySelectorAll('.slide')),stage=document.getElementById('stage'),
+ notes=document.getElementById('notes'),meta=document.getElementById('meta'),ntext=document.getElementById('ntext'),
+ video=document.getElementById('tour'),chap=[].slice.call(document.querySelectorAll('#chap li')),i=0,t0=null;
+try{i=Math.min(slides.length-1,Math.max(0,parseInt(location.hash.slice(1),10)-1||0));}catch(e){}
+function fit(){var s=Math.min(innerWidth/1920,innerHeight/1080);stage.style.transform='translate(-50%,-50%) scale('+s+')';}
+function mmss(ms){var s=Math.max(0,Math.round(ms/1000));return Math.floor(s/60)+':'+('0'+s%60).slice(-2);}
+function plan(k){var sum=0;for(var j=0;j<k;j++){var p=(slides[j].dataset.target||'0:0').split(':');sum+=(+p[0])*60+(+p[1]);}return sum*1000;}
+function updateMeta(){var el=t0?Date.now()-t0:0;meta.textContent='Slayt '+(i+1)+'/'+slides.length+' · geçen '+mmss(el)+' · plana göre bu slayt '+mmss(plan(i))+'’de başlar · hedef bu slayt '+(slides[i].dataset.target||'')+' · toplam hedef '+mmss(plan(slides.length))+' (T: sayacı sıfırla)';}
+function show(n){i=Math.max(0,Math.min(slides.length-1,n));slides.forEach(function(s,k){s.classList.toggle('on',k===i);});
+ var a=slides[i].querySelector('aside');ntext.textContent=a?a.textContent:'';updateMeta();
+ try{history.replaceState(null,'','#'+(i+1));}catch(e){}
+ if(video){if(slides[i].id==='s-video'){try{video.currentTime=0;}catch(e){}var p=video.play();if(p&&p.catch)p.catch(function(){});}else{video.pause();}}}
+if(video){video.addEventListener('timeupdate',function(){var t=video.currentTime,on=0;chap.forEach(function(li,k){if(t>=parseFloat(li.dataset.t))on=k;});chap.forEach(function(li,k){li.classList.toggle('on',k===on);});});
+ chap.forEach(function(li){li.addEventListener('click',function(e){e.stopPropagation();video.currentTime=parseFloat(li.dataset.t);video.play();});});}
+addEventListener('resize',fit);fit();show(i);setInterval(updateMeta,1000);
+addEventListener('keydown',function(e){
+ if(!t0&&['ArrowRight','PageDown',' ','Enter'].indexOf(e.key)>-1)t0=Date.now();
+ if(['ArrowRight','PageDown',' ','Enter'].indexOf(e.key)>-1){show(i+1);e.preventDefault();}
+ else if(['ArrowLeft','PageUp','Backspace'].indexOf(e.key)>-1){show(i-1);e.preventDefault();}
+ else if(e.key==='Home')show(0);else if(e.key==='End')show(slides.length-1);
+ else if(e.key==='n'||e.key==='N')notes.classList.toggle('on');
+ else if(e.key==='t'||e.key==='T'){t0=Date.now();updateMeta();}
+ else if((e.key==='v'||e.key==='V')&&video){video.paused?video.play():video.pause();}
+ else if(e.key==='f'||e.key==='F'){document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen();}
+});
+addEventListener('click',function(e){if(!t0)t0=Date.now();show(e.clientX>innerWidth/2?i+1:i-1);});
+})();
+</script>
+</body>
+</html>
