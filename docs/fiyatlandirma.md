@@ -90,10 +90,10 @@ Formül `installments-v1`'dir ([musteri-yonetimi.md](musteri-yonetimi.md) §5.6;
 ## 5. Maliyet modeli
 
 **Girdiler (ürün sahibi):**
-- Saha personeli yevmiyesi 2.500 TL. Uzman desteği ücretsiz.
+- Saha personeli yevmiyesi 2.500 TL. Lisanslı uzman (ziraat mühendisi) ziyaret başına 400 TL; finansal planla aynı varsayım ([girisimcilik/finansal-plan.md](girisimcilik/finansal-plan.md) V7). Sözleşmeli bir uzman yok, ücret pilotta doğrulanır (§8).
 - Personel lansman köyünde oturuyor; bahçelerin hepsi aynı köyde, komşu parsellerde. Günde 20 dönümde ~3 ziyaret, 10 dönümde ~5 ziyaret; günde ~55–65 dönüm.
 
-**Periyodik ziyaret başına doğrudan maliyet:**
+**Periyodik ziyaret başına doğrudan saha maliyeti (uzman hariç):**
 
 | Bahçe | Olgunlukta (kit yılda ~300 ziyaret) | Pilotta (yılda ~16 ziyaret) |
 | --- | --- | --- |
@@ -103,7 +103,8 @@ Formül `installments-v1`'dir ([musteri-yonetimi.md](musteri-yonetimi.md) §5.6;
 
 - Pilotta farkı kit amortismanı yapar.
 - **Ödeme:** iyzico KDV dahil tutarın %4,29'u + 0,25 TL; net tutarın ~%5,15'i.
-- **Brüt marj (Standart, olgunlukta):** 20 dönümde ~%47, 10 dönümde ~%56. Pilotta düşüktür; sebep fiyat değil, kitin az kullanılmasıdır.
+- **Uzman:** ziyaret başına 400 TL, tabloya ek.
+- **Brüt marj (Standart, olgunlukta, uzman dahil):** 20 dönümde ~%36, 10 dönümde ~%42 (uzmansız ~%47 ve ~%56 olurdu). Finansal plan olgunlukta saha maliyetini 1.650 TL aldığı için 20 dönümde %38 buluyor. Pilotta marj düşüktür; sebep fiyat değil, kitin az kullanılmasıdır.
 
 ## 6. Operasyona etkisi
 
@@ -121,7 +122,7 @@ Formül `installments-v1`'dir ([musteri-yonetimi.md](musteri-yonetimi.md) §5.6;
 ## 8. Pilotta doğrulanacaklar
 
 - Dönüm başına gerçek sahada kalma süresi.
-- Ağaç başına uzman dakikası.
+- Ağaç başına uzman dakikası ve uzmanın ziyaret başı ücreti (varsayım 400 TL).
 - Ödeme isteği: sahiplerin bu fiyatlara cevabı ([MVP.md](MVP.md) başarı ölçütleri).
 - Kart ve havale payı.
 

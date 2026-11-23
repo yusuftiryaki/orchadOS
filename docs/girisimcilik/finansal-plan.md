@@ -14,9 +14,9 @@ TÜBİTAK BiGG iş planının finansal bölümü (AGY112 Bölüm G.3–G.4 ve I)
 | V4 | Yeni bahçe | 2027: 20 · 2028: 40 · 2029: 90 · 2030: 350. Kayıp (bırakan müşteri) yok sayıldı | V3'ten |
 | V5 | Ziyaret sayısı | Aktif bahçe × 4 + yeni bahçe × 1 (envanter) | V2–V4 |
 | V6 | Ziyaret başına doğrudan saha maliyeti (kit amortismanı hariç) | 2027: 2.000 · 2028: 1.800 · 2029–2030: 1.650 TL | fiyatlandirma §5 (olgunlukta ~1.720 TL, amortisman dahil); ilk yıllar az ziyaret ve yol yüzünden yüksek |
-| V7 | Uzman (ziraat mühendisi) ücreti | Ziyaret başına 400 TL | Varsayım. Fiyatlandırma modeli uzmanı ücretsiz sayıyordu; başvurularda lisanslı uzman ücretli kabul edildi |
+| V7 | Uzman (ziraat mühendisi) ücreti | Ziyaret başına 400 TL | Varsayım; lisanslı uzman ücretlidir. Aynı değer fiyatlandırmanın maliyet modelinde (fiyatlandirma §5) |
 | V8 | Ödeme payı | Gelirin %5,15'i (iyzico) | fiyatlandirma §5 |
-| V9 | Tarama kiti | LiDAR'lı kit ~3.200 $, baz istasyonu ~800 $, kur 1 $ = 45 TL [DOLDURULACAK: güncel kur]: kit **144.000 TL**, baz **36.000 TL**; GPU'lu işleme bilgisayarı 150.000 TL. Kit yılda ~300 ziyaret yapar. Amortisman 5 yıl | [tarama-kiti.md](../tarama-kiti.md), [kit-siparis-listesi.md](../kit-siparis-listesi.md), fiyatlandirma §5 |
+| V9 | Tarama kiti | LiDAR'lı kit ~3.200 $, kur 1 $ = 45 TL [DOLDURULACAK: güncel kur]: kit **144.000 TL**; GPU'lu işleme bilgisayarı 150.000 TL. Kendi baz istasyonu yok: baz verisi TUSAGA-Aktif aboneliğinden (karar 16 Kasım 2026, [kit-siparis-listesi.md](../kit-siparis-listesi.md) karar 2); abonelik V10'a girer [DOLDURULACAK: yıllık ücret]. Kit yılda ~300 ziyaret yapar. Amortisman 5 yıl | [tarama-kiti.md](../tarama-kiti.md), [kit-siparis-listesi.md](../kit-siparis-listesi.md), fiyatlandirma §5 |
 | V10 | Altyapı (bulut, AI, SMS, alan adı) | 2027: 150.000 · 2028: 200.000 · 2029: 300.000 · 2030: 500.000 TL | [teknik-mimari.md](../teknik-mimari.md) (50 bahçede bahçe başına yılda ~50 $, ölçekte 20–25 $) ve sabit abonelikler |
 | V11 | Personel (yönetim ve yazılım; saha personeli V6'nın içinde) | 2027: 900.000 · 2028: 1.300.000 · 2029: 1.700.000 · 2030: 2.400.000 TL | Varsayım: 2027'de kurucu ve bir mühendis, sonra yılda bir kişi |
 | V12 | Pazarlama ve satış | 2027: 50.000 · 2028: 100.000 · 2029: 200.000 · 2030: 400.000 TL | Varsayım |
@@ -75,7 +75,7 @@ Fiyat nasıl belirlendi: ikame hizmetlere göre (ZMO arazi raporu, uydu izleme, 
 
 | Yıl | Alım | Tutar (TL) |
 | --- | --- | --- |
-| 2027 | 1 LiDAR'lı kit, baz istasyonu, işleme bilgisayarı | 330.000 |
+| 2027 | 1 LiDAR'lı kit, işleme bilgisayarı | 294.000 |
 | 2028 | 1 kit (yılda 280 ziyaret, ikinci kit yedek ve tepe dönem için) | 144.000 |
 | 2029 | 1 kit (690 ziyaret, 3 kit) | 144.000 |
 | 2030 | 5 kit (2.350 ziyaret, 8 kit) ve ikinci işleme bilgisayarı | 870.000 |
@@ -85,11 +85,11 @@ Başlangıç yatırım sermayesi tablosu (AGY112 I.1, ilk yıl):
 | Kalem | Tutar (TL) | Açıklama |
 | --- | --- | --- |
 | Kira-depozito | 0 | Ofis yok; işleme bulutta, ekipman kurucuda |
-| Makine ve teçhizat | 330.000 | Kit, baz istasyonu, işleme bilgisayarı |
+| Makine ve teçhizat | 294.000 | Kit, işleme bilgisayarı |
 | Kuruluş işlemleri ve harçlar | [DOLDURULACAK] | Anonim şirket kuruluşu ([README.md](README.md) Yol 1); mali müşavirden teklif |
 | Genel giderler | 20.000 | Sarf, yedek kart ve SSD |
-| Beklenmeyen giderler | 35.000 | ~%10 |
-| **Toplam sabit yatırım** | **385.000 + kuruluş** | |
+| Beklenmeyen giderler | 31.000 | ~%10 |
+| **Toplam sabit yatırım** | **345.000 + kuruluş** | |
 
 ## 6. Kâra geçiş (AGY112 I)
 
@@ -97,9 +97,9 @@ Başlangıç yatırım sermayesi tablosu (AGY112 I.1, ilk yıl):
 | --- | --- | --- | --- | --- |
 | Satış gelirleri | 408.000 | 1.104.000 | 2.700.000 | 9.300.000 |
 | İşletme giderleri | 1.481.000 | 2.423.000 | 3.953.500 | 8.846.500 |
-| Amortisman (5 yıl) | 66.000 | 94.800 | 123.600 | 297.600 |
+| Amortisman (5 yıl) | 58.800 | 87.600 | 116.400 | 290.400 |
 | Finansman gideri | 0 | 0 | 0 | 0 |
-| **Vergi öncesi kâr** | **−1.139.000** | **−1.413.800** | **−1.377.100** | **+155.900** |
+| **Vergi öncesi kâr** | **−1.131.800** | **−1.406.600** | **−1.369.900** | **+163.100** |
 | Vergi | 0 | 0 | 0 | 0 (geçmiş yıl zararları mahsup edilir) |
 
 KOSGEB İş Geliştirme Desteği faizsiz olduğu için finansman gideri sıfırdır; geri ödemeler 2030'dan sonra nakit çıkışıdır (§7).
@@ -109,11 +109,11 @@ KOSGEB İş Geliştirme Desteği faizsiz olduğu için finansman gideri sıfırd
 | | 2027 | 2028 | 2029 | 2030 |
 | --- | --- | --- | --- | --- |
 | Gelir − gider | −1.073.000 | −1.319.000 | −1.253.500 | +453.500 |
-| Yatırım | −330.000 | −144.000 | −144.000 | −870.000 |
-| **Yıllık nakit ihtiyacı** | **−1.403.000** | **−1.463.000** | **−1.397.500** | **−416.500** |
-| Kümülatif | −1.403.000 | −2.866.000 | −4.263.500 | −4.680.000 |
+| Yatırım | −294.000 | −144.000 | −144.000 | −870.000 |
+| **Yıllık nakit ihtiyacı** | **−1.367.000** | **−1.463.000** | **−1.397.500** | **−416.500** |
+| Kümülatif | −1.367.000 | −2.830.000 | −4.227.500 | −4.644.000 |
 
-Dört yılda **~4,7 milyon TL** dış finansman gerekir. İki program için finansman yapısı ([README.md](README.md) §3: Yol 1'de önce BiGG, sonra KOSGEB; Yol 2'de yalnız KOSGEB) (AGY112 "İşletme Finansman Yapısı" tablosu bunlardan doldurulur):
+Dört yılda **~4,6 milyon TL** dış finansman gerekir. İki program için finansman yapısı ([README.md](README.md) §3: Yol 1'de önce BiGG, sonra KOSGEB; Yol 2'de yalnız KOSGEB) (AGY112 "İşletme Finansman Yapısı" tablosu bunlardan doldurulur):
 
 | Kaynak | KOSGEB | BiGG |
 | --- | --- | --- |
@@ -131,11 +131,11 @@ Geri ödeme (KOSGEB İş Geliştirme): Proje 24 ay sürer, geri ödemeler bitiş
 | Kalem | Tutar (TL) | Açıklama |
 | --- | --- | --- |
 | Personel | 720.000 | İki tam zamanlı kişi, 12 ay, kişi başı aylık brüt 30.000 TL: girişimci (Furkan) ve işe alınacak bir yazılım/saha mühendisi; bugün gönüllü olan ekip maaşlı hale gelir. Yusuf'un teknik danışmanlığı [DOLDURULACAK: hizmet alımı satırına ya da bu satırdan kaydırılarak] |
-| Alet, teçhizat, yazılım | 330.000 | LiDAR'lı tarama kiti (144.000), RTK baz istasyonu (36.000), GPU'lu işleme bilgisayarı (150.000) |
+| Alet, teçhizat, yazılım | 294.000 | LiDAR'lı tarama kiti (144.000), GPU'lu işleme bilgisayarı (150.000) |
 | Malzeme ve sarf | 36.000 | Hafıza kartları, SSD, bataryalar, mekanik yedekler |
-| Hizmet alımı | 170.000 | Ziraat mühendisi danışmanlığı: metodoloji v1 ve referans ölçümler (90.000); hukuk: KVKK ve sözleşmeler (60.000); GNSS düzeltme verisi ve ölçüm hizmeti (20.000) |
+| Hizmet alımı | 170.000 | Ziraat mühendisi danışmanlığı: metodoloji v1 ve referans ölçümler (90.000); hukuk: KVKK ve sözleşmeler (60.000); GNSS düzeltme verisi (TUSAGA-Aktif aboneliği) ve ölçüm hizmeti (20.000) |
 | Bulut ve yazılım abonelikleri | 54.000 | Veritabanı, barındırma, depolama, AI API, 12 ay |
-| Saha giderleri | 40.000 | Pilot bahçelerde ~16 ziyaretin saha personeli yevmiyesi |
+| Saha giderleri | 76.000 | Pilot bahçelerde ~16 ziyaretin ve doğrulama ziyaretlerinin (referans sıralar, kış iskeleti; [lidar-olcumleri.md](../lidar-olcumleri.md) §7) saha personeli yevmiyesi |
 | **Toplam** | **1.350.000** | |
 
 ### 8.2 KOSGEB İş Geliştirme gider bütçesi (24 ay)
@@ -145,7 +145,6 @@ Geri ödeme (KOSGEB İş Geliştirme): Proje 24 ay sürer, geri ödemeler bitiş
 | Personel giderleri | Yazılım geliştirici (bilişim personeli; lisans, bilgisayar ya da yazılım mühendisliği) | 1 kişi, 24 ay × 55.000 brüt | 1.320.000 |
 | Personel giderleri | Saha ve operasyon teknikeri (harita ya da tarım teknikeri) | 1 kişi, 12 ay × 40.000 brüt | 480.000 |
 | Makine-teçhizat | LiDAR'lı tarama kiti (LiDAR + IMU, RTK GNSS alıcı ve anten, 360° kamera, kayıt bilgisayarı, SSD, batarya, direk) | 2 adet | 288.000 |
-| Makine-teçhizat | RTK baz istasyonu (alıcı, anten, kaydedici, jalon) | 1 adet | 45.000 |
 | Makine-teçhizat | GPU'lu işleme bilgisayarı | 1 adet | 150.000 |
 | Makine-teçhizat | Saha telefonu (Android, saha uygulaması ve kaydedici durum ekranı) | 2 adet | 30.000 |
 | Yazılım | Bulut erişim hakkı: veritabanı, barındırma, nesne depolama | 24 ay × 4.500 | 108.000 |
@@ -155,8 +154,8 @@ Geri ödeme (KOSGEB İş Geliştirme): Proje 24 ay sürer, geri ödemeler bitiş
 | Hizmet alımı: pazarlama | Köy tanıtımları, basılı materyal, dijital tanıtım | 1 | 100.000 |
 | Hizmet alımı: tasarım | Marka kimliği, saha levhaları, rapor şablonları | 1 | 40.000 |
 | Hizmet alımı: sınai mülkiyet | Marka tescili (TÜRKPATENT) | 1 | 25.000 |
-| **Toplam proje gideri** | | | **2.811.000** |
-| **Talep edilen destek (%80)** | | | **2.248.800** |
+| **Toplam proje gideri** | | | **2.766.000** |
+| **Talep edilen destek (%80)** | | | **2.212.800** |
 
 Notlar:
 - Girişimci genç ise üst limit 2.500.000 TL'dir; gider bütçesi 3.125.000 TL'ye kadar büyütülebilir (örneğin teknikerin süresi 24 aya çıkarılır).

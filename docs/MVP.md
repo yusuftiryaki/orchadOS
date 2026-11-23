@@ -114,7 +114,7 @@ Envanter, her parselin dijital haritasını bir kez çıkarır. Sonraki tüm tar
 | --- | --- | --- |
 | Varış, kit kontrolü, sınırı gösterecek kişiyle buluşma | Saha | 20–30 dk |
 | Sınır yürüyüşü | Saha | 30–45 dk |
-| Grid tarama (robot, ATV ya da araba; süre taşıyıcının hızıyla yeniden ölçülecek) | Saha | 45–55 dk |
+| Grid tarama (~5,4 km rota; ölçülmedi, taşıyıcının hızıyla yeniden ölçülecek) | Saha | ATV ya da robotla 45–55 dk; elle çekilen arabayla ~2 saat |
 | Video işleme | İşleme istasyonu, gözetimsiz | 1–1,5 saat |
 | Gövde üçgenleme | Ofis | ~50 dk; model geldikçe azalır |
 | Ağaç özellikleri ve altyapı | Ofis | ~30 dk |

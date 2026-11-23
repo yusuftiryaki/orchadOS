@@ -15,7 +15,7 @@ Kural: en fazla 10 dakika, 100 MB, mp4/avi/mpeg. Kurul maddesi 3.21: "proje sunu
 | 1 | 0:00–0:30 | Giriş | Kurucu kamerada, arkada bahçe | Ad, şirket, proje adı; "Bahçesinden uzakta yaşayan sahiplere bahçesini ağaç ağaç gösteriyoruz" |
 | 2 | 0:30–1:15 | Problem | Hisseli bahçeler, köy, kuru ağaç, budanmamış dallar | Uzaktaki sahip, yevmiyeci, ağaç sayısını bilmemek, 2025'teki %61,5 verim kaybı, bugünkü seçeneklerin kanıt üretmemesi |
 | 3 | 1:15–1:45 | İş yeri | Ofis ya da çalışma alanı, kitlerin durduğu yer, yükleme bilgisayarı | Hizmet bahçede verilir, işleme bulutta; ofiste yükleme ve yönetim |
-| 4 | 1:45–3:15 | Hizmet aşamaları | Sırasıyla: (a) kit ve parçaları; (b) personel kiti sırtlayıp koridorda yürüyor, telefonda kaydedici durumu ve QR saat; (c) yakın plan çekimi; (d) bilgisayarda yükleme; (e) ofis aracında ağaç üçgenleme; (f) uzman panelinde ağaç inceleme ve imza | Envanter → periyodik tarama → işleme → yapay zekâ → uzman → yayın |
+| 4 | 1:45–3:15 | Hizmet aşamaları | Sırasıyla: (a) kit ve parçaları; (b) personel kitli arabayı koridorda çekiyor (ya da kit ATV'de), telefonda kaydedici durumu ve QR saat; (c) yakın plan çekimi; (d) bilgisayarda yükleme; (e) ofis aracında ağaç üçgenleme; (f) uzman panelinde ağaç inceleme ve imza | Envanter → periyodik tarama → işleme → yapay zekâ → uzman → yayın |
 | 5 | 3:15–4:30 | Sahibin gördüğü | Telefonda portal: karne, sağlık haritası, ağaç karnesi ve fotoğraf geçmişi, 360° gezi, 3D bahçe, PDF rapor | "Sahip ağacına tıklar, geçen kışla bu kışı yan yana görür" |
 | 6 | 4:30–5:15 | Proje ve bütçe | Basit grafikler | Kitler, iki istihdam, ziraat mühendisi, 24 ayda 60 bahçe, beklenen sonuçlar |
 | 7 | 5:15–5:45 | Kapanış | Kurucu | Neden şimdi, neden biz; il ekonomisine katkı (köyde istihdam) |
