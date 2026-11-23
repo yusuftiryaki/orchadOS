@@ -161,6 +161,7 @@ Başvurudan önce yazılı olmalı; avukatla:
 | [finansal-plan.md](finansal-plan.md) | Varsayımlar, 4 yıllık tahmin, iki programın bütçeleri |
 | [sunum-ve-video.md](sunum-ve-video.md) | KOSGEB videosu, jüri sunumu, BiGG sunum dosyası |
 | [kontrol-listesi.md](kontrol-listesi.md) | Hesaplar, ön şartlar, ekler, son günler |
+| [techgreen-demoday/](techgreen-demoday/README.md) | TechGreen DemoDay 2026 (25 Kasım): sunum, portal turu videosu, soru-cevap, Drive dosyaları, başvuru formu |
 
 ## 8. Yazarken uyulan kurallar
 
