@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="tr"><head><meta charset="utf-8">
+<title>OBA masa kartı (A4, ortadan katlanır)</title>
+<link rel="stylesheet" href="stand.css">
+<style>
+/* A4 210 × 297 mm, no bleed: prints on an office printer. Fold along the middle;
+   the top half is upside down so both faces read upright when the card stands. */
+@page{size:210mm 297mm;margin:0}
+.page{width:210mm;height:297mm;background:#fff}
+.face{position:absolute;left:0;width:210mm;height:148.5mm;padding:12mm;display:flex;flex-direction:column}
+.face.top{top:0;transform:rotate(180deg)}
+.face.bot{top:148.5mm}
+.in{flex:1;background:var(--dark);color:var(--light);border-radius:5mm;padding:11mm 12mm;display:flex;gap:10mm;align-items:center}
+.in .txt{flex:1;display:flex;flex-direction:column;height:100%;justify-content:space-between}
+.in .logo{--u:13mm}
+.in h2{font:700 9.6mm/1.12 'Domine',serif}
+.in p{font:400 4.4mm/1.4 'DM Sans';color:var(--pale);margin-top:3mm}
+.in .url{font-weight:700;color:var(--pist)}
+.in .qr{width:66mm;height:66mm;border-radius:2.5mm;flex:none}
+.in .prods{font:500 3.8mm/1.4 'DM Sans';color:var(--pale)}
+.in .prods b{color:var(--light)}
+.fold{position:absolute;top:148.5mm;width:6mm;border-top:.25mm dashed #999}
+.fold.l{left:2mm}.fold.r{right:2mm}
+</style></head>
+<body>
+<div class="page">
+  <div class="face top"><div class="in">
+    <div class="txt"><div class="logo on-dark"></div>
+      <div><h2>Örnek bahçeyi telefonunuzda gezin</h2><p>Karne, sağlık haritası, 360° gezi ve 3D bahçe.<br><span class="url">orchados-demo.vercel.app</span></p></div>
+      <div class="prods"><b>orchadOS</b> dijital ikiz · <b>MARABA-I</b> bahçe robotu</div></div>
+    <img class="qr" src="../assets/demo-qr.svg" alt=""></div></div>
+  <div class="face bot"><div class="in">
+    <div class="txt"><div class="logo on-dark"></div>
+      <div><h2>Örnek bahçeyi telefonunuzda gezin</h2><p>Karne, sağlık haritası, 360° gezi ve 3D bahçe.<br><span class="url">orchados-demo.vercel.app</span></p></div>
+      <div class="prods"><b>orchadOS</b> dijital ikiz · <b>MARABA-I</b> bahçe robotu</div></div>
+    <img class="qr" src="../assets/demo-qr.svg" alt=""></div></div>
+  <div class="fold l"></div><div class="fold r"></div>
+</div>
+<script src="stand.js"></script>
+</body></html>

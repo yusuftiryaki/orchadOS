@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="tr"><head><meta charset="utf-8">
+<title>MARABA-I afişi A2</title>
+<link rel="stylesheet" href="stand.css">
+<style>
+/* A2 420 × 594 mm + 3 mm bleed; text kept 20 mm inside the trim. */
+@page{size:426mm 600mm;margin:0}
+.page{width:426mm;height:600mm;display:flex;flex-direction:column}
+.pad{padding-left:23mm;padding-right:23mm}
+header{padding-top:23mm;padding-bottom:16mm}
+header .top{display:flex;justify-content:space-between;align-items:center}
+header .logo{--u:20mm}
+header .eyebrow{font-size:5.4mm}
+h1{font:700 40mm/1 'Domine',serif;margin-top:14mm}
+header p{font:400 9.6mm/1.3 'DM Sans';color:var(--pale);margin-top:5mm}
+.robot{height:266mm;position:relative;overflow:hidden}
+.robot img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+/* callouts: leader lines in mm (same box as the image), labels as dark pills */
+.robot .leaders{position:absolute;inset:0;width:100%;height:100%}
+.robot .leaders polyline{fill:none;stroke:#11261F;stroke-width:.45}
+.robot .leaders circle{fill:#F5F2E8;stroke:#11261F;stroke-width:.5}
+.robot .call{position:absolute;transform:translateY(-50%);background:rgba(17,38,31,.9);color:var(--light);
+  font:500 5.2mm/1 'DM Sans';padding:2.4mm 3.6mm;border-radius:6mm;white-space:nowrap}
+.robot .note{position:absolute;left:23mm;bottom:5mm;font-size:4.2mm;color:var(--light);background:rgba(17,38,31,.75);padding:1.5mm 3mm;border-radius:3mm}
+.does{display:grid;grid-template-columns:1fr 1fr;gap:7mm;margin-top:12mm}
+.does div{background:var(--card);border:.5mm solid var(--line);border-radius:4mm;padding:7mm 7.5mm 8mm}
+.does b{font:700 8.8mm/1.1 'Domine',serif}
+.does p{font:400 5.8mm/1.38 'DM Sans';color:var(--ink);margin-top:2.4mm}
+footer{margin-top:auto;padding-top:10mm;padding-bottom:21mm}
+footer .eyebrow{font-size:5mm}
+.road{display:grid;grid-template-columns:repeat(3,1fr);gap:6mm;margin-top:5mm}
+.road div{border-top:1.2mm solid var(--pist);padding-top:3.5mm}
+.road div.now{border-color:var(--amber)}
+.road b{font:700 8mm/1.1 'Domine',serif}
+.road p{font:400 5.6mm/1.35 'DM Sans';color:var(--pale);margin-top:1.8mm}
+</style></head>
+<body>
+<div class="page">
+  <header class="dark pad">
+    <div class="top"><div class="logo"></div><div class="eyebrow">Robot</div></div>
+    <h1>MARABA-I</h1>
+    <p>Tarama kitini taşıyan, otu biçen elektrikli bahçe robotu. Düzenli ziyaretleri otonom yapacak.</p>
+  </header>
+  <section class="robot">
+    <img src="maraba-3d/maraba-orchard.jpg" alt="">
+    <svg class="leaders" viewBox="0 0 426 266"><polyline points="210.8,33.9 262.5,34 270.5,34"/><circle cx="210.8" cy="33.9" r="1.6"/><polyline points="199.6,65.2 163.5,62 155.5,62"/><circle cx="199.6" cy="65.2" r="1.6"/><polyline points="210.8,103.4 262.5,100 270.5,100"/><circle cx="210.8" cy="103.4" r="1.6"/><polyline points="192.3,176.9 163.5,152 155.5,152"/><circle cx="192.3" cy="176.9" r="1.6"/><polyline points="179.6,181.7 163.5,186 155.5,186"/><circle cx="179.6" cy="181.7" r="1.6"/><polyline points="223.4,183.8 262.5,160 270.5,160"/><circle cx="223.4" cy="183.8" r="1.6"/><polyline points="246.9,205.6 262.5,198 270.5,198"/><circle cx="246.9" cy="205.6" r="1.6"/><polyline points="239.7,237.0 262.5,236 270.5,236"/><circle cx="239.7" cy="237.0" r="1.6"/></svg>
+    <span class="call" style="left:272mm;top:34mm">360° kamera, ~2 m yükseklikte</span>
+    <span class="call" style="right:272mm;top:62mm">RTK GNSS anteni</span>
+    <span class="call" style="left:272mm;top:100mm">Kit direği (alüminyum)</span>
+    <span class="call" style="right:272mm;top:152mm">Kit kutusu: Raspberry Pi 5, akü</span>
+    <span class="call" style="right:272mm;top:186mm">Acil stop</span>
+    <span class="call" style="left:272mm;top:160mm">Kit soketi: fiş ve kimlik çipi</span>
+    <span class="call" style="left:272mm;top:198mm">Ön kamera ve farlar</span>
+    <span class="call" style="left:272mm;top:236mm">Biçme kafası (planlı)</span>
+    <div class="note">Temsili 3D görsel · biçme kafası planlı</div>
+  </section>
+  <section class="pad">
+    <div class="does">
+      <div><b>Tarar</b><p>orchadOS kiti robota fişle takılır; robot kiti tanır ve kendini ayarlar. Veri ve rapor ekiple yapılan taramayla aynı.</p></div>
+      <div><b>Biçer</b><p>Ağaç sıraları arasında yabani ot biçme. İlk hizmet 2027 baharında; misinalı biçme kafası planlı.</p></div>
+      <div><b>Elektrikli</b><p>Dizel traktör yerine 36 V akü; batarya güneşle şarj olur. Sessiz ve egzozsuz.</p></div>
+      <div><b>Ölçeklenir</b><p>Bir operatör 2–4 robotu izler. Saha ekibi bahçe sayısıyla birlikte büyümek zorunda kalmaz.</p></div>
+    </div>
+  </section>
+  <footer class="dark pad">
+    <div class="eyebrow">Nerede</div>
+    <div class="road">
+      <div class="now"><b>Bugün</b><p>Otonomi simülasyonda doğrulandı; tarama kiti robota takılacak şekilde tasarlandı.</p></div>
+      <div><b>2027</b><p>Saha denemeleri, robotla ilk bahçe taramaları.</p></div>
+      <div><b>Sonra</b><p>Düzenli ziyaretler otonom; robot filosu.</p></div>
+    </div>
+  </footer>
+</div>
+<script src="stand.js"></script>
+</body></html>

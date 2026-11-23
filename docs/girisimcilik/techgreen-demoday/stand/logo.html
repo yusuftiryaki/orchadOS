@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="tr"><head><meta charset="utf-8">
+<title>OBA logosu</title>
+<link rel="stylesheet" href="stand.css">
+<style>
+/* Logo sheet: page 1 on light, page 2 on dark, page 3 mark only. 180 × 90 mm, no bleed. */
+@page{size:180mm 90mm;margin:0}
+.page{width:180mm;height:90mm;display:grid;place-items:center}
+.page .logo{--u:34mm}
+.mark .logo{--u:56mm}
+.mark .logo .word{display:none}
+</style></head>
+<body>
+<div class="page"><div class="logo"></div></div>
+<div class="page dark"><div class="logo"></div></div>
+<div class="page mark"><div class="logo"></div></div>
+</body>
+<script src="stand.js"></script>
+</html>
