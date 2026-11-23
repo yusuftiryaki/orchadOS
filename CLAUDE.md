@@ -1,4 +1,4 @@
-# orchadOS — Antep fıstığı bahçeleri için bağımsız denetim hizmeti
+# orchadOS — Meyve bahçeleri için bağımsız denetim hizmeti
 
 ## Dil
 - Kullanıcı Türkçe konuşuyor; her zaman Türkçe yanıt ver.

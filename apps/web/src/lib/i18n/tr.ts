@@ -7,7 +7,7 @@ import { opsServicesText } from "./messages/ops-services";
 export const tr = {
   app: {
     name: "orchadOS",
-    tagline: "Antep fıstığı bahçeleri için bağımsız denetim",
+    tagline: "Meyve bahçeleri için bağımsız denetim",
   },
   // Fruit species (lib/species.ts). The methodology is Antep pistachio's; the
   // other species get generic monitoring until the agronomist defines theirs.

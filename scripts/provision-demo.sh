@@ -37,6 +37,8 @@
 #   DEMO_HOST_VAR          the repository variable DEMO_HOST, for the summary
 #   VERCEL_TOKEN, VERCEL_TEAM_ID (required)
 #   TURNSTILE_SITE_KEY, TURNSTILE_SECRET_KEY  optional; without both the demo stays closed
+#   SITE_CONTACT           optional: the repository variable DEMO_SITE_CONTACT, a JSON
+#                          object for the web's ORCHADOS_SITE_CONTACT (footer lines)
 #   REGION (eu-central-1), DEMO_URL (https://orchados-demo.vercel.app),
 #   MAIN_SITE_URL (https://orchados-pilot-orchad-os.vercel.app),
 #   DRY_RUN (false: true reads only), REDEPLOY (false: true forces a Vercel deployment)
@@ -116,6 +118,10 @@ if [ -n "${TURNSTILE_SITE_KEY:-}" ] && [ -n "${TURNSTILE_SECRET_KEY:-}" ]; then
   turnstile=true
 elif [ -n "${TURNSTILE_SITE_KEY:-}" ] || [ -n "${TURNSTILE_SECRET_KEY:-}" ]; then
   fail "only one of TURNSTILE_SITE_KEY and TURNSTILE_SECRET_KEY is set; set both or neither."
+fi
+SITE_CONTACT=${SITE_CONTACT:-}
+if [ -n "$SITE_CONTACT" ] && ! jq -e 'type == "object"' >/dev/null 2>&1 <<<"$SITE_CONTACT"; then
+  fail "DEMO_SITE_CONTACT is not a JSON object."
 fi
 
 case "$REGION" in
@@ -509,6 +515,13 @@ export V_ORCHADOS_DEMO_ENABLED=1 V_ORCHADOS_MAIN_SITE_URL=$MAIN_SITE_URL V_ORCHA
 if [ "$turnstile" = true ]; then
   vercel_vars+=(NEXT_PUBLIC_TURNSTILE_SITE_KEY:encrypted)
   export V_NEXT_PUBLIC_TURNSTILE_SITE_KEY=$TURNSTILE_SITE_KEY
+fi
+# Footer contact lines while the company information is incomplete
+# (ORCHADOS_SITE_CONTACT, deployment.md › Demo turu); only when the repository
+# variable DEMO_SITE_CONTACT is set.
+if [ -n "$SITE_CONTACT" ]; then
+  vercel_vars+=(ORCHADOS_SITE_CONTACT:encrypted)
+  export V_ORCHADOS_SITE_CONTACT=$SITE_CONTACT
 fi
 if [ -n "$new_proxy" ]; then
   vercel_vars+=("${P}SIGNUP_PROXY_SECRET:sensitive")

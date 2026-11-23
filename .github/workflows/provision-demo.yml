@@ -92,6 +92,7 @@ jobs:
           SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
           PILOT_SUPABASE_URL: ${{ secrets.PILOT_SUPABASE_URL }}
           DEMO_HOST_VAR: ${{ vars.DEMO_HOST }}
+          SITE_CONTACT: ${{ vars.DEMO_SITE_CONTACT }}
           VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
           VERCEL_TEAM_ID: team_0Ga9zPSUlRt15QdLIDp2Jj6W
           TURNSTILE_SITE_KEY: ${{ secrets.TURNSTILE_SITE_KEY }}

@@ -348,6 +348,7 @@ Tasarım: [demo-turu.md](demo-turu.md) §3.4, §4, §7, §11–§16. Bahçe sahi
 | `ORCHADOS_DEMO_ENABLED` | `1` | `/demo`'yu açar. Pilotta hiç tanımlanmaz |
 | `ORCHADOS_MAIN_SITE_URL` | Asıl sitenin origin'i (sonda `/` yok) | Tanımlıysa dağıtım bir **demo sunucusudur**: `/` → `/demo`; `/demo/**`, `/portal/**`, Next varlıkları, `robots.txt` ve auth geri dönüşleri dışındaki site sayfaları asıl sitedeki aynı yola 307 ile gider; oturumsuz `/portal` → `/demo`; "Gerçek hesap aç" asıl sitenin `/kayit`'ına gider. Dağıtım hiçbir zaman indekslenmez |
 | `ORCHADOS_SITE_URL` | `https://demo.<alan adı>` | |
+| `ORCHADOS_SITE_CONTACT` | İsteğe bağlı JSON: `legal_name`, `address`, `mersis_number`, `email`, `phone` (hepsi dolu) | Şirket bilgileri eksikken (`public_company_info().complete` yanlış) site altbilgisindeki yer tutucuların yerine bu satırlar görünür; tamsa şirket bilgileri kazanır. Yalnızca gösterim: hukuki metinler yer tutucularıyla kalır (H34). `provision-demo`, repo değişkeni `DEMO_SITE_CONTACT` doluysa yazar |
 | `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY` | Demo projesinin değerleri | Test ya da pilot projesine asla bağlanmaz |
 | `SIGNUP_PROXY_SECRET` | Rastgele, demo projesinin Edge secret'ıyla **aynı** | `demo-start` istemci IP'sine bununla güvenir; yoksa bütün ziyaretçiler tek IP kovasına düşer |
 | `NEXT_PUBLIC_TURNSTILE_SITE_KEY` | **Canlı** site anahtarı (demo alan adı için) | |
