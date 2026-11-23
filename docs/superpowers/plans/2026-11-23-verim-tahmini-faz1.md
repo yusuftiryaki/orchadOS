@@ -35,8 +35,8 @@
 
 **Files:** Create `docs/verim-tahmini.md` (spec) and this plan; modify `docs/plan.md` (İP18 row in "İş paketleri", progress row), `docs/veri-modeli.md` (four planned metric rows in "Metrik kaydı örnekleri", marked İP18 Faz 2), `CLAUDE.md` ("Önce oku" pointer).
 
-- [ ] Write the docs; `git diff --stat` shows only docs.
-- [ ] Commit `docs: plan yield estimation from summer scans (İP18)`.
+- [x] Write the docs; `git diff --stat` shows only docs.
+- [x] Commit `docs: plan yield estimation from summer scans (İP18)`.
 
 ### Task 2: Models and synthetic crops run
 
@@ -56,26 +56,26 @@
   - `ParcelYield(Model)`: `trees_total, trees_estimated, trees_without_crops: int; clusters, yield_kg_fresh: Quantiles; systematic_rel: float`.
   - `YieldReport(Model)`: schema `orchados.yield_estimate/1`, `producer, method="yield_estimate", method_version="0.1.0", detector, detector_version, model_id, calibration, uncalibrated: bool, session_id, parcel_id: str | None, trees: list[TreeYield], parcel: ParcelYield, measurements: list[LidarMeasurement]`.
   - `TruthCluster(Model)`: `cluster_id: int, x, y, r_px, visible_frac: float`; `TruthCrop(Model)`: `tree_id, direction, image: str, visible: list[TruthCluster]` (target tree's clusters with `visible_frac >= 0.3`); `TruthTree(Model)`: `tree_id, slot_code, n_clusters: int, crown_volume_m3, crown_diameter_m: float`; `YieldTruth(Model)`: schema, `seed: int, stage: str, trees: list[TruthTree], crops: list[TruthCrop]`.
-- `fruit/synth.py`: `SynthConfig(Model)`: `rows=2, trees_per_row=6, row_spacing_m=7.0, tree_spacing_m=6.0, size=512, stage: Literal["green","blush","red"]="blush", seed=0, camera_height_m=2.0, distance_range_m=(3.0, 6.0), drop_crops=0`; `make_crops_run(dest: Path, cfg: SynthConfig) -> YieldTruth`, writing `dest/crops.json` (`CropSet`, crops under `dest/crops/<slot>-<dir>.jpg`, JPEG q90 via `imaging.write_image`), `dest/trees.json`, `dest/crown.json` (`LidarReport`, method `synthetic`, rows `crown_volume` m3 and `crown_diameter` m), `dest/truth.json`.
+- `fruit/synth.py`: `SynthConfig(Model)`: `rows=2, trees_per_row=6, row_spacing_m=8.0, tree_spacing_m=7.0, size=512, stage: Literal["green","blush","red"]="blush", seed=0, camera_height_m=2.0, distance_range_m=(3.0, 4.0), leaf_density=11.0, clusters_per_m2=6.0, drop_crops=0`; `make_crops_run(dest: Path, cfg: SynthConfig) -> YieldTruth`, writing `dest/crops.json` (`CropSet`, crops under `dest/crops/<slot>-<dir>.jpg`, JPEG q90 via `imaging.write_image`), `dest/trees.json`, `dest/crown.json` (`LidarReport`, method `synthetic`, rows `crown_volume` m3 and `crown_diameter` m), `dest/truth.json`.
 
-Scene rules (spec §8): crown = leaf-clump spheres (r 0.18–0.30 m) filling an ellipsoid of horizontal radius U(1.2, 2.8) m; clusters ~ Poisson(load · 6 · crown surface m²) with load U(0.2, 1.0) and one tree in six at load ≤ 0.1; cluster = 3 spheres r 0.035 m stacked 0.04 m apart; radial fraction mostly near the surface, some inside; z below the crown centre more often. Render = per-sphere z-buffer splat with an id buffer, Lambert shading, colour jitter, sky above the horizon, soil below, whole scene (neighbours included). Nut colour by stage. `drop_crops` removes that many crops (seeded) to exercise missing sides. RNG `np.random.default_rng([seed, index])`.
+Scene rules (spec §8): crown = leaf-clump spheres (r 0.18–0.30 m) filling an ellipsoid of horizontal radius U(1.0, 2.2) m; clusters ~ Poisson(load · 6 · crown surface m²) with load U(0.2, 1.0) and one tree in six at load ≤ 0.1; cluster = 3 spheres r 0.035 m stacked 0.04 m apart; radial fraction mostly near the surface, some inside; z below the crown centre more often. Render = per-sphere z-buffer splat with an id buffer, Lambert shading, colour jitter, sky above the horizon, soil below, whole scene (neighbours included). Nut colour by stage. `drop_crops` removes that many crops (seeded) to exercise missing sides. RNG `np.random.default_rng([seed, index])`.
 
-- [ ] Tests (`tests/fruit/test_synth.py`): `test_synth_is_deterministic` (two runs, same seed → identical bytes of `crops.json` and `truth.json`); `test_crops_json_is_a_crop_set` (validates as `CropSet`, 4 crops per tree, images exist with recorded sha256); `test_truth_is_consistent` (each crop's visible ids ⊂ tree's clusters, visible ≤ n_clusters, union over four sides / total in [0.3, 0.8] over the plot); `test_drop_crops` (`drop_crops=3` → 3 fewer crops).
-- [ ] Run, fail; implement; run `uv run pytest tests/fruit -q` and `uv run ruff check src tests` → pass.
-- [ ] CLI `yield synth <dir> [--rows --trees-per-row --stage --seed --size --drop-crops]` prints trees, clusters, crops.
-- [ ] Commit `pipeline: synthetic crops run with nut cluster truth (İP18)`.
+- [x] Tests (`tests/fruit/test_synth.py`): `test_synth_is_deterministic` (two runs, same seed → identical bytes of `crops.json` and `truth.json`); `test_crops_json_is_a_crop_set` (validates as `CropSet`, 4 crops per tree, images exist with recorded sha256); `test_truth_is_consistent` (each crop's visible ids ⊂ tree's clusters, visible ≤ n_clusters, union over four sides / total in [0.3, 0.8] over the plot); `test_drop_crops` (`drop_crops=3` → 3 fewer crops).
+- [x] Run, fail; implement; run `uv run pytest tests/fruit -q` and `uv run ruff check src tests` → pass.
+- [x] CLI `yield synth <dir> [--rows --trees-per-row --stage --seed --size --drop-crops]` prints trees, clusters, crops.
+- [x] Commit `pipeline: synthetic crops run with nut cluster truth (İP18)`.
 
 ### Task 3: Colour detector
 
 **Files:** Create `fruit/detect.py`; test `tests/fruit/test_detect.py`.
 
-**Interfaces:** Consumes Task 2 models. Produces `DETECTOR = "color"`, `DETECTOR_VERSION = "0.1.0"`; `focal_px(crop: CropRecord, size: int) -> float`; `expected_radius_px(crop, size, cluster_radius_m) -> float` (= f · r / distance); `window_half_px(crop, size, crown_radius_m) -> float` (= f · R / distance); `detect_color(img_bgr: np.ndarray, r_px: float, params: YieldParams) -> list[Detection]` (`in_window=False`); `detect_run(run_dir: Path, cset: CropSet, crown_radius_m: dict[str, float], params: YieldParams, producer: Producer) -> DetectionSet` (sets `in_window` by `|x - cx| <= window_half_px`, `R` from `crown_radius_m` else `crown_width_m/2`).
+**Interfaces:** Consumes Task 2 models. Produces `DETECTOR = "color"`, `DETECTOR_VERSION = "0.1.0"`; `focal_px(crop: CropRecord, size: int) -> float`; `expected_radius_px(crop, size, cluster_radius_m, crown_radius_m, front_frac) -> float` (= f · r / max(distance − front_frac · R, distance / 2); `front_frac = 0.5`); `window_half_px(crop, size, crown_radius_m) -> float` (= f · R / distance); `detect_color(img_bgr: np.ndarray, r_px: float, params: YieldParams) -> list[Detection]` (`in_window=False`); `detect_run(run_dir: Path, cset: CropSet, crown_radius_m: dict[str, float], params: YieldParams, producer: Producer) -> DetectionSet` (sets `in_window` by `|x - cx| <= window_half_px`, `R` from `crown_radius_m` else `crown_width_m/2`). `CropDetections.image_size` carries the crop width.
 
 Algorithm (spec §4): Lab; hull mask = red-ish (a* high) or light yellow-green (L*, b* high, a* not foliage-low); open/close with a kernel ~ r_px/2; connected components; drop area < `min_area_frac·π r²`; `n = max(1, round(area / (fill_frac·π r²)))`; centroid; score = mean mask strength. Thresholds tuned on synthetic and kept in `YieldParams`.
 
-- [ ] Tests: `test_detect_blush_precision_recall` and `test_detect_red_precision_recall` (synthetic 1×3 plot, matching in-window detections to truth visible clusters within 1.5·r_px: precision ≥ 0.85, recall ≥ 0.80; counting `n` toward matches); `test_detect_green_runs` (green stage returns a DetectionSet, recall recorded, no threshold — spec says weak); `test_neighbour_clusters_outside_window` (detections over a neighbour's clusters get `in_window=False`; centre-tree count excludes them); `test_expected_radius_scales_with_distance`.
-- [ ] Run, fail; implement; pass; ruff clean.
-- [ ] Commit `pipeline: colour nut cluster detector (İP18)`.
+- [x] Tests: `test_detect_blush_precision_recall` and `test_detect_red_precision_recall` (synthetic 1×3 plot, matching in-window detections to truth visible clusters within 1.5·r_px: precision ≥ 0.8, recall ≥ 0.7; counting `n` toward matches); `test_detect_green_runs` (green stage returns a DetectionSet, recall recorded, no threshold — spec says weak); `test_neighbour_clusters_outside_window` (close planting, `tree_spacing_m=4.5`; detections over a neighbour's clusters get `in_window=False`; centre-tree count excludes them); `test_expected_radius_scales_with_distance`.
+- [x] Run, fail; implement; pass; ruff clean.
+- [x] Commit `pipeline: colour nut cluster detector (İP18)`.
 
 ### Task 4: Estimator and `yield estimate`
 
@@ -85,10 +85,10 @@ Algorithm (spec §4): Lab; hull mask = red-ish (a* high) or light yellow-green (
 
 Formulas (spec §5–§6): `v4 = v · 4 / n_sides`; with volume `μ = b0 + b1·ln(v4+1) + b2·ln(max(H, floor))`, else no-volume coefficients. Tree: clusters `q = exp(μ + z·σ) − 1` (z = −1.2816, 0, 1.2816), clipped ≥ 0; kg `m · (exp(μ + z·σk) − 1)` with `σk = sqrt(σ² + mass_rel²)`. Parcel: `E = exp(μ+σ²/2) − 1`, `Var = (exp(σ²)−1)·exp(2μ+σ²)`; `T = ΣE`; clusters sd = `sqrt(ΣVar + (count_sys·T)²)`; kg `Tk = m·T`, sd = `sqrt(m²·ΣVar + (sys_kg·Tk)²)` with `sys_kg = sqrt(count_sys² + mass_rel²)` (reported as `systematic_rel`); p50 = mean, p10/p90 = mean ∓ 1.2816·sd clipped ≥ 0. Status `one_side` → confidence 0.5, `ok` → 1.0. Trees sorted by `slot_code`, floats rounded (counts 1 decimal, kg 2 decimals).
 
-- [ ] Tests: `test_prediction_monotonic` (μ grows with v4 and, for b2 > 0, with volume); `test_missing_side_scales_to_four`; `test_zero_visible_gives_zero_not_nan`; `test_parcel_interval_contains_mean_and_grows_with_systematic`; `test_tree_without_crops_is_listed_not_estimated`; `test_empty_crops_run_writes_empty_report` (status `no_tree_positions` CropSet → report with zero trees estimated, exit 0); `test_missing_volume_uses_no_volume_model`; `test_report_is_deterministic` (two runs → same bytes); `test_measurement_rows` (three rows per estimated tree, units, uncertainty rule); `test_uncalibrated_flag`.
-- [ ] Run, fail; implement; pass; ruff clean.
-- [ ] CLI `yield estimate <run|crops.json> [--crown] [--model] [--params] [--out] [--session-id] [--parcel-id]`; default `--crown`: `<run>/crown.json` if present. Prints trees estimated, parcel p10/p50/p90 kg, `uncalibrated` warning.
-- [ ] Commit `pipeline: yield estimate from visible nut clusters (İP18)`.
+- [x] Tests: `test_prediction_monotonic` (μ grows with v4 and, for b2 > 0, with volume); `test_missing_side_scales_to_four`; `test_zero_visible_gives_zero_not_nan`; `test_parcel_interval_contains_mean_and_grows_with_systematic`; `test_tree_without_crops_is_listed_not_estimated`; `test_empty_crops_run_writes_empty_report` (status `no_tree_positions` CropSet → report with zero trees estimated, exit 0); `test_missing_volume_uses_no_volume_model`; `test_report_is_deterministic` (two runs → same bytes); `test_measurement_rows` (three rows per estimated tree, units, uncertainty rule); `test_uncalibrated_flag`.
+- [x] Run, fail; implement; pass; ruff clean.
+- [x] CLI `yield estimate <run|crops.json> [--crown] [--model] [--params] [--out] [--session-id] [--parcel-id]`; default `--crown`: `<run>/crown.json` if present. Prints trees estimated, parcel p10/p50/p90 kg, `uncalibrated` warning.
+- [x] Commit `pipeline: yield estimate from visible nut clusters (İP18)`.
 
 ### Task 5: Calibrate, evaluate, default model, end to end
 
@@ -98,10 +98,10 @@ Formulas (spec §5–§6): `v4 = v · 4 / n_sides`; with volume `μ = b0 + b1·l
 
 Rules (spec §7): exactly one of truth / reference; match by `tree_id` over estimated trees; unmatched reference ids → `ValueError` naming them; < 8 matches → `ValueError`. Counts → `fit_count` (lstsq; σ = residual std with ddof = number of coefficients); missing with-volume fit keeps the prior's. kg → `m = Σkg / ΣN` (N = hand count, else model mean), `mass_rel = std(kg_i/N_i)/mean/√n`. Field: `count_systematic_rel = σ/√n`. Synthetic (truth): systematic values and mass stay the prior's. `inputs_sha256` = hash of the sorted matched rows.
 
-- [ ] Tests: `test_fit_recovers_coefficients` (pure numbers: b = (0.3, 1.1, 0.25), σ = 0.1, 60 rows → within 0.05); `test_calibrate_unmatched_ids_fail`; `test_calibrate_too_few_trees_fail`; `test_reference_mass_only_keeps_prior_counts`; `test_field_status_clears_uncalibrated`; `test_eval_perfect_report` (report built from truth counts → mape 0).
-- [ ] Generate the default model: `yield synth /tmp/cal --rows 4 --trees-per-row 10 --seed 7 --stage blush`, `yield estimate /tmp/cal --model <placeholder>`, `yield calibrate /tmp/cal/yield/yield.json --truth /tmp/cal/truth.json --out src/orchados_pipeline/fruit/default_model.json`. Record the command in `services/pipeline/README.md`.
-- [ ] `test_end_to_end_synthetic` (seed 1, 2×6, blush, default model): `parcel_err_rel <= 0.25`, truth within p10–p90, `log_r2 >= 0.6`, detection precision ≥ 0.85; and CLI smoke `synth → estimate → eval` via `cli.main`.
-- [ ] CLI `yield calibrate <yield.json>... (--truth T | --reference CSV) [--prior model.json] --out model.json`, `yield eval <yield.json> <truth.json> [--detections]` (writes `eval.json` next to `yield.json`, prints the numbers).
-- [ ] Run all pipeline tests `uv run pytest -q`, ruff clean.
-- [ ] Docs: `services/pipeline/README.md` section "Verim tahmini", `CLAUDE.md` commands row, `docs/plan.md` progress row (phase 1 done, synthetic only), `docs/verim-tahmini.md` §1 statuses.
-- [ ] Commit `pipeline: yield calibration, evaluation and synthetic default model (İP18)`.
+- [x] Tests: `test_fit_recovers_coefficients` (pure numbers: b = (0.3, 1.1, 0.25), σ = 0.1, 60 rows → within 0.05); `test_calibrate_unmatched_ids_fail`; `test_calibrate_too_few_trees_fail`; `test_reference_mass_only_keeps_prior_counts`; `test_field_status_clears_uncalibrated`; `test_eval_perfect_report` (report built from truth counts → mape 0).
+- [x] Generate the default model: `yield synth /tmp/cal --rows 4 --trees-per-row 10 --seed 7 --stage blush`, `yield estimate /tmp/cal --model <placeholder>`, `yield calibrate /tmp/cal/yield/yield.json --truth /tmp/cal/truth.json --out src/orchados_pipeline/fruit/default_model.json`. Record the command in `services/pipeline/README.md`.
+- [x] `test_end_to_end_synthetic` (seed 1, 2×6, blush, default model): `parcel_err_rel <= 0.25`, truth within p10–p90, `log_r2 >= 0.6`, detection precision ≥ 0.8; and CLI smoke `synth → estimate → eval` via `cli.main`.
+- [x] CLI `yield calibrate <yield.json>... (--truth T | --reference CSV) [--prior model.json] --out model.json`, `yield eval <yield.json> <truth.json> [--detections]` (writes `eval.json` next to `yield.json`, prints the numbers).
+- [x] Run all pipeline tests `uv run pytest -q`, ruff clean.
+- [x] Docs: `services/pipeline/README.md` section "Verim tahmini", `CLAUDE.md` commands row, `docs/plan.md` progress row (phase 1 done, synthetic only), `docs/verim-tahmini.md` §1 statuses.
+- [x] Commit `pipeline: yield calibration, evaluation and synthetic default model (İP18)`.

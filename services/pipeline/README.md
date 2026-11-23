@@ -400,6 +400,37 @@ uv run orchados-pipeline lidar upload <çalıştırma klasörü> --session-id <u
 
 Çıktılar varsayılan olarak `<oturum>.processed/lidar/` klasörüne yazılır (`--out` ile değişir). Aynı girdi ve parametrelerle bayt bayt aynıdır. Testler: `uv run pytest tests/test_lidar_*.py` (~1 dk; yükleme entegrasyon testi yerel Supabase ister).
 
+## Verim tahmini
+
+Yaz taramasının ağaç kesitlerinde salkım sayımı ve ağaç ile parsel başına salkım ve yaş verim tahmini (İP18, araştırma; Faz 1 yalnız sentetik veriyle sınandı). Yöntem, model, kalibrasyon ve fazlar: [docs/verim-tahmini.md](../../docs/verim-tahmini.md). Girdi `crops` aşamasının çalıştırma klasörüdür (`crops.json` + kesitler); `lidar crown`'un `crown.json`'u varsa taç hacmi modele girer.
+
+```bash
+uv run orchados-pipeline yield synth /tmp/verim --seed 1 --stage blush     # sentetik kesitler + truth.json
+uv run orchados-pipeline yield estimate /tmp/verim                          # yield/yield.json + detections.json
+uv run orchados-pipeline yield eval /tmp/verim/yield/yield.json /tmp/verim/truth.json   # yield/eval.json
+uv run orchados-pipeline yield calibrate <yield.json>... --reference referans.csv --out model.json   # saha (CSV repoya girmez)
+```
+
+| Modül | Ne yapar |
+| --- | --- |
+| `fruit/synth.py` | Sentetik kesit çalıştırması: küre öbeklerinden taç, üç küreden salkım, `crops` aşamasının görüş geometrisiyle z-tamponlu çizim; `truth.json` (ağaç başına toplam salkım, kesit başına görünen salkımlar) |
+| `fruit/detect.py` | Tespit arayüzü ve `color` 0.1.0 (Lab eşikleri, morfoloji, bağlı bileşenler, birleşik lekeyi alana göre bölme); beklenen salkım boyu ve ağacın penceresi kesit geometrisinden |
+| `fruit/estimate.py` | `yield_estimate` 0.1.0: görünen sayı → dört yöne ölçek → ln(N+1) modeli → ağaç p10/p50/p90, parsel toplamı (ağaçtan ağaca + sistematik hata), ölçüm satırları |
+| `fruit/calibrate.py` | Referans ağaçlarla (elle sayım, hasat tartımı) ya da sentetik doğru cevapla model oturtma; en az 8 ağaç |
+| `fruit/evaluate.py` | Doğru cevapla karşılaştırma: ağaç sayım hatası, parsel hatası, aralık, tespit kesinliği ve duyarlılığı |
+| `fruit/default_model.json` | Sentetik ön model (`status: synthetic`); bununla yapılan tahmin `uncalibrated` |
+
+Varsayılan model şu komutlarla üretildi (tespit ya da sentetik sahne değişirse yeniden üretilir):
+
+```bash
+uv run orchados-pipeline yield synth /tmp/cal --rows 4 --trees-per-row 10 --seed 7 --stage blush
+uv run orchados-pipeline yield estimate /tmp/cal
+uv run orchados-pipeline yield calibrate /tmp/cal/yield/yield.json --truth /tmp/cal/truth.json \
+  --out src/orchados_pipeline/fruit/default_model.json
+```
+
+Raporlar aynı girdi ve parametrelerle bayt bayt aynıdır. Testler: `uv run pytest tests/fruit` (~20 sn).
+
 ## Insta360 `.insv` kayıtları
 
 `video/` klasörü equirectangular MP4 yerine kameranın ham `.insv` kaydını da alabilir. Bu durumda Insta360 Studio'da dışa aktarma adımına gerek kalmaz:

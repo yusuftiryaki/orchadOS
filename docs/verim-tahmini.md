@@ -18,10 +18,10 @@ Bu doküman yöntemi, kalibrasyonu, sentetik veriyi, çıktı biçimini ve fazla
 
 | Konu | Durum |
 | --- | --- |
-| Sentetik kesitler ve doğru cevap (`yield synth`) | Faz 1 |
-| Salkım tespiti: renk tabanlı başlangıç yöntemi (`color`) | Faz 1. Gerçek görüntüde doğruluğu bilinmiyor (§4) |
-| Görünen sayıdan toplam salkıma ve kg'a model, belirsizlik, parsel toplamı (`yield estimate`) | Faz 1 |
-| Kalibrasyon (`yield calibrate`) ve değerlendirme (`yield eval`) | Faz 1 |
+| Sentetik kesitler ve doğru cevap (`yield synth`) | Var (Faz 1) |
+| Salkım tespiti: renk tabanlı başlangıç yöntemi (`color`) | Var (Faz 1), yalnız sentetik görüntüde sınandı. Gerçek görüntüde doğruluğu bilinmiyor (§4) |
+| Görünen sayıdan toplam salkıma ve kg'a model, belirsizlik, parsel toplamı (`yield estimate`) | Var (Faz 1) |
+| Kalibrasyon (`yield calibrate`) ve değerlendirme (`yield eval`) | Var (Faz 1). Sentetik sonuçlar §8'de |
 | Eğitilmiş tespit modeli (`onnx`), etiketleme | Faz 2: ilk yaz taramasının kesitleriyle |
 | Veritabanına yazma, uzman ve operasyon ekranları | Faz 2 |
 | Gerçek ağaçlarda kalibrasyon ve doğrulama | Faz 3: hasatta, referans ağaçlarda (§7) |
@@ -73,6 +73,8 @@ Raporlar aynı girdi ve parametrelerle bayt bayt aynıdır ve zaman damgası ta�
 Tespit değiştirilebilir bir arayüzdür. Her yöntem bir kesit alır, salkım merkezlerini, yarıçaplarını ve skorlarını döndürür. Yöntem adı ve sürümü rapora yazılır.
 
 **Beklenen salkım boyu.** Bir salkım yaklaşık 10–14 cm çapındadır (parametre `cluster_radius_m`, varsayılan 0,06 m). Kesitin odak uzaklığı f = (boyut / 2) / tan(görüş açısı / 2) ile ağaca uzaklık d bilindiği için salkımın pikseldeki yarıçapı f · r / d olur. Tespit bu boya göre ayarlanır, böylece yakın ve uzak kesitler aynı kuralla sayılır.
+
+Bu hesapta uzaklık ağacın gövdesine değil, tacın kameraya bakan yüzüne göre alınır: d − 0,5 · taç yarıçapı (parametre `front_frac`, en az d / 2). Görünen salkımlar tacın dış yüzündedir ve kameraya gövdeden epey yakındır. Gövde uzaklığıyla hesaplanan boy, büyük taçlarda tek salkımı iki salkım saydırır.
 
 **Ağacın penceresi.** Kesit ağaca ortalanmıştır ama kenarlarda komşu ağaçlar görünür. Yalnız merkezden yatayda f · (taç yarıçapı) / d piksel içindeki tespitler sayılır. Taç yarıçapı varsa `crown.json`'dan alınır, yoksa parametredir (`crown_width_m` / 2, varsayılan 2,5 m).
 
@@ -143,6 +145,8 @@ Sistematik bağıl hata kalibrasyonda hesaplanır: √(σ² / n_ref + bağıl_m�
 - En az 8 eşleşen ağaç gerekir.
 - Çıktı yeni bir `model.json`'dur. Kalibrasyon bilgisini (`status: field`, ağaç sayısı, girdilerin hash'i) taşır. Kimliği içeriğinin hash'idir.
 
+**Ziyaret başına ayrı kalibrasyon.** Model, salkımın görünüşüne göre ayrı kalibre edilir. Temmuz'un yeşil salkımı ile Ağustos başının kızaran salkımı ayrı modeller ister, çünkü tespit iki aşamada aynı oranda salkım yakalamaz. Sentetik denemede kızaran kabuğa oturtulmuş model, kırmızı kabukta toplamı yaklaşık %30–40 fazla, yeşil kabukta yaklaşık %45–50 eksik tahmin etti (§8). Model dosyası bu yüzden ziyaretin kabuk aşamasıyla birlikte seçilir. Faz 2'de aşama `model.json`'a yazılır.
+
 Eski model silinmez. Her tahmin hangi modelle yapıldığını taşır. Bu, "ölçümler sürümlüdür" kuralıdır.
 
 **Sentetik ön model.** Repodaki varsayılan model sentetik doğru cevapla oturtulmuştur (`status: synthetic`). Yalnız iskeletin çalışmasını sağlar. Bu modelle yapılan tahmin raporda `uncalibrated` diye işaretlenir.
@@ -153,14 +157,14 @@ Eski model silinmez. Her tahmin hangi modelle yapıldığını taşır. Bu, "öl
 
 `yield synth` bir sentetik "kesit çalıştırması" yazar: `crops.json` ve kesitler, gerçek `crops` aşamasıyla aynı sözleşmede. Yanına `trees.json`, `crown.json` ve doğru cevap (`truth.json`) gelir.
 
-**Sahne.** Sıralı bir parseldir: varsayılan 2 sıra × 6 ağaç, 7 × 6 m.
+**Sahne.** Sıralı bir parseldir: varsayılan 2 sıra × 6 ağaç, sıra arası 8 m, ağaç arası 7 m. Taç yarıçapı 1,0–2,2 m.
 
 - **Taç:** Ağacın tacı, taç hacmini dolduran yüzlerce küçük yaprak öbeğinden (küre) oluşur. Öbekler arasında boşluklar kalır.
 - **Salkımlar:** Sayı, taç yüzeyi ve ağacın meyve yüküyle orantılıdır, rastgele dağılır. Konumları dış yüzeye yakın yoğunlaşır ama bir kısmı tacın içindedir. Her salkım, dikeyde uzamış birkaç küçük küreden oluşur.
 - **Renk:** Kabuk aşamasına (`green`, `blush`, `red`) göre değişir.
 - **Sahnenin geri kalanı:** Gökyüzü, toprak ve komşu ağaçlar da görüntüye girer.
 
-**Görüntüleme.** Kamera her ağaca dört yönden 3–6 m uzaktan bakar. Kamera yüksekliği 2,0 m'dir. Görüş açısı ve eğim `crops` aşamasının kuralıyla hesaplanır. Görüntü, kürelerin z-tamponuna basılmasıyla çizilir. Her piksel hangi nesneye ait olduğunu da tutar.
+**Görüntüleme.** Kamera her ağaca dört yönden 3–4 m uzaktan bakar (tacın yüzünden en az 0,8 m). Kamera yüksekliği 2,0 m'dir. Görüş açısı ve eğim `crops` aşamasının kuralıyla hesaplanır. Görüntü, kürelerin z-tamponuna basılmasıyla çizilir. Her piksel hangi nesneye ait olduğunu da tutar.
 
 **Doğru cevap:**
 
@@ -175,6 +179,20 @@ Eski model silinmez. Her tahmin hangi modelle yapıldığını taşır. Bu, "öl
 - Uçtan uca zincir.
 
 Gerçek görüntünün renk, doku ve ışık çeşitliliğini taşımaz. **Tespit doğruluğu gerçek görüntüde ölçülür** (Faz 2). Sentetik sayılar başarı iddiası olarak kullanılmaz.
+
+**Faz 1 sentetik sonuçları (23 Kasım 2026).** Varsayılan model 4 × 10 ağaçlık, kızaran kabuklu bir parselde (tohum 7) oturtuldu. Sonuçlar başka tohumlu üç adet 2 × 6 ağaçlık parselden:
+
+| Kabuk | Tespit kesinliği | Tespit duyarlılığı | Ağaç sayım hatası (ortalama, mutlak) | Parsel hatası | Gerçek değer p10–p90 içinde |
+| --- | --- | --- | --- | --- | --- |
+| Kızaran (`blush`), model aynı aşamadan | 0,89–0,93 | 0,81–0,86 | %15–19 | −%0,2 ile +%11 | 3 parselde 3 |
+| Kırmızı (`red`), model kızaran kabuktan | 0,75–0,82 | 0,89–0,94 | %31–36 | +%31 ile +%41 | 3 parselde 3 |
+| Yeşil (`green`), model kızaran kabuktan | 0,84–0,92 | 0,39–0,45 | %51–56 | −%44 ile −%51 | 3 parselde 0 |
+
+Bu sonuçlardan çıkanlar:
+
+- Aynı aşamada kalibre edilen model, sentetik sahnede parsel toplamını iyi buluyor. Sentetik sahne gerçek bahçeye benzemediği için bu sayılar gerçek doğruluk hakkında bir şey söylemez. Yalnız iskeletin doğru çalıştığını gösterir.
+- Aşama değişince model sistematik olarak sapıyor. %30'luk sistematik hata payı bu sapmayı karşılamıyor. Ziyaret başına ayrı kalibrasyon bu yüzden şart (§7).
+- Yeşil salkım renkle yakalanmıyor. Temmuz tahmini için eğitilmiş model (Faz 2) gerekli.
 
 ## 9. Çıktı: `yield.json`
 
@@ -224,4 +242,5 @@ Sabit dış çapalar: **Temmuz 2027 yaz ziyareti**, **Ağustos 2027 başı hasat
 - **Salkım kütlesi ve kuru oranı.** Başlangıç değerleri (0,05 kg yaş salkım, kuru oranı boş) doğrulanmadı. Pilotta tartılır.
 - **Etiketleme aracı.** Ofis aracına bir salkım işaretleme kipi mi eklenecek, yoksa harici bir araç mı kullanılacak? Gövde tıklamaları gibi etiketlerin veritabanında tutulması tercih edilir ([veri-modeli.md](veri-modeli.md#etiketli-veri-gövde-tıklamaları)).
 - **Erkek ağaçlar.** Envanterde erkek olarak işaretli ağaçlar tahmin dışı mı tutulacak? Ağaç listesi (`trees.json`) bugün cinsiyet taşımıyor.
+- **Kabuk aşamasının kaydı.** Ziyaretin kabuk aşaması (yeşil, kızaran, kırmızı) model seçimini belirliyor (§7). Bu bir personel sorusu mu olacak, yoksa tespitten mi çıkarılacak?
 - **Robotla tarama.** Kit robota takıldığında kamera yüksekliği ve uzaklık değişir. Beklenen salkım boyu geometriden hesaplandığı için yöntem bundan etkilenmez, ama kalibrasyon kamera yüksekliğine göre ayrılabilir.
