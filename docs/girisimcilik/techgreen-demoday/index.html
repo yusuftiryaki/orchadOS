@@ -43,7 +43,7 @@ h3{font-size:42px;line-height:1.2}
 .dark .callout{background:var(--pist)}
 .quote{font-family:'Domine',serif;font-size:40px;line-height:1.35;color:var(--dark);border-left:8px solid var(--green);padding-left:36px}
 .quote small{display:block;font-family:'DM Sans',sans-serif;font-size:26px;color:var(--mute);margin-top:14px}
-.foot{position:absolute;left:128px;right:128px;bottom:64px;display:flex;justify-content:space-between;font-size:24px}
+.foot{position:absolute;left:128px;right:128px;bottom:64px;display:flex;justify-content:space-between;gap:24px;font-size:24px}
 .light .foot{color:var(--mute)} .dark .foot{color:#9DB3A3}
 .small-note{font-size:24px;color:#9DB3A3}
 .light .small-note{color:var(--mute)}
@@ -92,6 +92,11 @@ tr.us td{background:var(--tint);color:var(--dark);font-weight:700}
 .qr{flex:0 0 380px;display:flex;flex-direction:column;align-items:center;gap:18px;padding:26px;border-radius:16px;background:var(--light)}
 .qr img{width:300px;height:300px;display:block}
 .qr p{font-size:26px;line-height:1.35;color:var(--dark);text-align:center}
+.imp{padding:32px 36px;gap:14px}
+.imp p{font-size:26px;line-height:1.35}
+.imp .lab{font-size:22px;color:var(--mute);margin-top:-6px}
+.imp b.now{color:#A8650F;margin-right:8px}
+.imp b.us{color:var(--green);margin-right:8px}
 /* presenter */
 #notes{position:fixed;left:0;right:0;bottom:0;max-height:38vh;overflow:auto;background:#0b1712ee;color:#e8efe8;font-size:20px;line-height:1.5;padding:14px 24px;display:none;z-index:9}
 #notes.on{display:block}
@@ -215,16 +220,17 @@ aside{display:none}
 </section>
 
 <!-- 8 -->
-<section class="slide light" data-target="0:25">
-<p class="eyebrow">Su ve verim</p>
-<p class="quote">“Artık aynı suyla ya da daha az suyla daha çok üretmek zorundayız.”<small>Prof. Dr. Özlenen Özkan, Akdeniz Üniversitesi Rektörü · TechGreen DemoDay 2025</small></p>
-<div class="row">
-<div class="card"><span class="tag">Platformda</span><h3>Hedefli girdi</h3><p>Sorunlu bölge belli: ilaç, gübre ve su bütün bahçeye değil, gereken yere.</p></div>
-<div class="card"><span class="tag soon">Geliştiriliyor</span><h3>Verim tahmini</h3><p>Yaz taramasında salkım sayımıyla ağaç ve parsel başına verim aralığı.</p></div>
-<div class="card"><span class="tag soon">Yol haritası</span><h3>Su stresi</h3><p>Termal kamerayla ağaç bazında su stresi; kıraç bahçeler için.</p></div>
+<section class="slide light" style="gap:40px" data-target="0:30">
+<p class="eyebrow">Yeşil etki</p>
+<h2>Daha az ilaç, daha az yakıt, daha az masraf</h2>
+<div class="row" style="gap:28px">
+<div class="card imp"><p class="stat" style="font-size:64px">%46–68</p><p class="lab">daha az ilaç: ağaca göre ayarlı püskürtme denemelerinde</p><p><b class="now">Bugün</b> Takvime göre bütün bahçeye; Türkiye’de yılda ~58 bin ton bitki koruma ürünü</p><p><b class="us">orchadOS</b> Sorunlu ağaç ve bölge haritada; ilaç yalnız oraya</p></div>
+<div class="card imp"><p class="stat" style="font-size:64px">2,7 kg CO₂</p><p class="lab">her litre dizelden</p><p><b class="now">Bugün</b> Ot biçme ve toprak işleme dizel traktörle</p><p><b class="us">orchadOS</b> MARABA-I elektrikli; bataryası güneşle şarj</p></div>
+<div class="card imp"><p class="stat" style="font-size:64px">0 km</p><p class="lab">uzmanın bahçeye yolu</p><p><b class="now">Bugün</b> Danışman her ziyarette bahçeye gider; uzaktaki sahip yol yapar</p><p><b class="us">orchadOS</b> Uzman görüntüden bakar; saha ekibi bahçeyle aynı köyde</p></div>
 </div>
-<div class="foot"><span>orchadOS</span><span>8</span></div>
-<aside>Rektörümüz geçen yıl bu sahnede şunu söyledi: aynı suyla ya da daha az suyla daha çok üretmek zorundayız. Sorunlu bölge belli olunca ilaç, gübre ve su yalnızca gereken yere gidiyor. Sırada iki ölçüm var: yaz taramasında salkım sayarak verim tahmini ve termal kamerayla ağaç bazında su stresi.</aside>
+<p class="callout" style="font-size:28px">Daha az ilaç, yakıt ve yol: çiftçiye daha az masraf, bahçeye daha az karbon. Tarım, Türkiye’nin sera gazı salımının %12’si.</p>
+<div class="foot" style="font-size:18px"><span>Kaynak: USDA ARS (ağaca göre ayarlı püskürtücü denemeleri) · Tarım ve Orman Bakanlığı BKÜ istatistikleri 2023 · TÜİK Sera Gazı 2023 · DEFRA dizel faktörü · orchadOS’un etkisi pilotta ölçülecek</span><span>8</span></div>
+<aside>Bugünkü yöntemlerin bir bedeli var. İlaç takvime göre bütün bahçeye atılıyor; Türkiye’de yılda yaklaşık 58 bin ton. Sorunlu ağaç belli olunca ilaç yalnız oraya gidiyor; ağaca göre ayarlı püskürtme denemelerinde ilaç yarı yarıya azalmış. Ot biçme ve toprak işleme dizel traktörle; her litre dizel yaklaşık 2,7 kilo karbondioksit. Robotumuz elektrikli ve güneşle şarj oluyor. Uzman da bahçeye gitmeden bakıyor. Daha az ilaç, yakıt ve yol, çiftçi için daha az masraf demek.</aside>
 </section>
 
 <!-- 9 -->

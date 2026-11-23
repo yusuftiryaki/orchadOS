@@ -8,7 +8,8 @@ orchadOS DemoDay'e katılmaya hak kazandı (23 Kasım 2026). Başvuru formu `bas
 
 | Dosya | Ne |
 | --- | --- |
-| [index.html](index.html) | Sunum: 11 slayt ve soru-cevap için 1 yedek slayt (tarama kiti). Konuşma notları, süre sayacı ve portal turu videosu içinde |
+| [orchados-demoday.pptx](orchados-demoday.pptx) | **Organizatöre verilecek sunum (PowerPoint).** 11 slayt ve soru-cevap için 1 yedek slayt (tarama kiti). Video gömülü, konuşma notları sunucu görünümünde. `uretim/build-pptx.js` ile üretilir |
+| [index.html](index.html) | Aynı sunumun tarayıcı sürümü. Video kendiliğinden oynar, bölümler videoyla ilerler, not panelinde süre sayacı var. Kendi bilgisayarınızla sunarsanız bunu kullanın |
 | [soru-cevap.md](soru-cevap.md) | Muhtemel sorular ve kısa cevaplar |
 | `assets/portal-turu.mp4`, `.webm` | Portal turu, 52 sn, sessiz. 4. slaytta kendiliğinden oynar. Bölümler: karne, sağlık haritası, 360° gezi, kış ve yaz karşılaştırması, 3D bahçe (LiDAR), budama, ağaç karnesi ve hash doğrulaması, hizmetin öncesi ve sonrası |
 | `assets/dunya*.jpg`, `gezi*.jpg`, `harita.jpg`, `once-sonra.jpg` | Portaldan alınan durağan görüntüler. `dunya.jpg`, `dunya-budama.jpg` ve `once-sonra.jpg` slaytlarda kullanılıyor (1., 5. ve 6. slayt); öbürleri sosyal medya ve basın için yedek |
@@ -23,13 +24,22 @@ Görüntülerin hepsi demo turunun **sentetik** örnek bahçesinden alındı. Sl
 
 ## 2. Sunumu açmak
 
+**PowerPoint (`orchados-demoday.pptx`):** Organizatör sunumu PowerPoint biçiminde istedi; onlara bu dosya gönderilir.
+- 4. slayttaki video dosyanın içine gömülü (MP4). Kendiliğinden başlamaz; slayta gelince videonun üstüne bir kez tıklayın.
+- Konuşma notları ve hedef süreler slayt notlarında. Sunucu görünümünde görünürler (Alt+F5).
+- Yazı tipleri Cambria ve Calibri; her Office kurulumunda bulunurlar.
+- Organizatörün bilgisayarında sunmadan önce dosyayı açıp 4. slayttaki videonun oynadığını kontrol edin.
+- Tasarım ve metin `index.html` ile aynı. Birinde bir değişiklik yapılırsa öbürüne de işlenir: PowerPoint için `uretim/build-pptx.js` düzenlenip dosya yeniden üretilir.
+
+**Tarayıcı (`index.html`):**
+
 1. `index.html`'i Chrome'da açın (çift tıklama yeter; sunucu gerekmez).
 2. `F`: tam ekran. Sağ ok, boşluk ya da tıklama: sonraki slayt. Sol ok: önceki slayt.
 3. `N`: konuşma notları. Notların üstünde slayt numarası, geçen süre ve plana göre konum görünür. Sayaç ilk ilerlemede başlar; `T` sıfırlar.
 4. 4. slayta gelince video baştan oynar ve sağdaki bölüm adı videoyla birlikte ilerler. `V` videoyu durdurur ya da sürdürür. Bölüm adına tıklayınca video o bölüme atlar.
 5. Yedek slayt (tarama kiti) son slaytın ardından gelir. Soru gelirse `End` tuşuyla açılır.
 
-**Süre:** Notlar ~510 kelime, yani rahat bir hızla ~4 dakika 15 saniye. Slayt başına hedef süreler HTML'de (`data-target`) tanımlı ve not panelinde görünür. Video 52 saniye; 4. slaytın notu videoyla aynı hızda okunur.
+**Süre:** Notlar ~540 kelime, yani rahat bir hızla ~4 dakika 20 saniye. Slayt başına hedef süreler HTML'de (`data-target`) tanımlı ve not panelinde görünür. Video 52 saniye; 4. slaytın notu videoyla aynı hızda okunur.
 
 **Yedek:** `drive/orchados-demoday-sunum.pdf`. USB bellekte de bulunsun. PDF'te video yerine durağan bir görüntü var.
 
@@ -73,6 +83,7 @@ Video, görüntüler ve örnek PDF'ler yerel demo verisinden üretildi (`uretim/
    - `node uretim/capture.mjs <çıktı>`: Chrome DevTools ekran akışıyla bölüm bölüm kare kaydı ve durağan görüntüler.
    - `python3 uretim/assemble.py <çıktı>`: her bölümü hedef süresine sıkıştırır; ffmpeg listesini ve bölüm zamanlarını yazar. Bölüm zamanları değişirse `index.html`'deki `#chap li[data-t]` değerleri güncellenir.
    - `ffmpeg -f concat -safe 0 -i <çıktı>/list.txt -vf "fps=30,scale=1600:900:flags=lanczos,format=yuv420p" -c:v libx264 -crf 25 -movflags +faststart -an assets/portal-turu.mp4`. WebM için aynı girdiyle `-c:v libvpx-vp9 -b:v 0 -crf 40` kullanılır.
+   - `NODE_PATH=<pptxgenjs, react-icons, react, react-dom, sharp> APPLY_THEME=<pptx becerisi>/scripts/apply_theme.js node uretim/build-pptx.js`: PowerPoint sürümü.
    - `node uretim/pdfs.mjs drive`: demo PDF'leri. `node uretim/render-deck.mjs <index.html> <png klasörü> drive/orchados-demoday-sunum.pdf`: slayt görüntüleri ve sunum PDF'i.
 
 3D sahneler (360° gezi, LiDAR dünyası) yazılımla (SwiftShader) çizildiği için kayıt gerçek zamandan yavaştır. `assemble.py` bu bölümleri hedef süreye sıkıştırır; bu bölümlerde video ~12 kare/sn'dir.
@@ -82,4 +93,9 @@ Video, görüntüler ve örnek PDF'ler yerel demo verisinden üretildi (`uretim/
 - **Yatırım talebi "~1 milyon ₺":** Başvuru formundaki 12 aylık bütçeden (~960.000 TL) türetildi. Farklı bir tutar istenecekse 11. slaytı ve notunu değiştirin.
 - **E-posta ve alan adı:** Şirket e-postası ve alan adı henüz yok. Son slaytta bunların yerine canlı demonun QR kodu ve adresi var.
 - **Fiyatlar:** Lansman fiyat listesinden ([fiyatlandirma.md](../../fiyatlandirma.md)) alındı, KDV hariç ve dönüm başına yıllık: Temel 416, Standart 720, Kapsamlı 1.008 TL. Başvuru formu fiyat için "pilotta kesinleşecek" diyor; slaytta da "lansman fiyat listesi" diye geçiyor.
+- **Yeşil etki slaytı (8):** Rakamlar yayımlanmış kaynaklardan alındı; orchadOS'un kendi etkisi henüz ölçülmedi ve slayt da bunu söylüyor.
+  - %46–68 daha az ilaç: USDA ARS'ın ağaca (kanopiye) göre ayarlı püskürtücüsü, fidanlık denemeleri. Bizim ürünümüz püskürtmüyor; sorunlu ağacı gösterip hedefli ilaçlamayı mümkün kılıyor.
+  - ~58 bin ton bitki koruma ürünü: Tarım ve Orman Bakanlığı BKÜ kullanım istatistikleri, 2023 satırı (57.766). Birim tablodan doğrulanmalı.
+  - 2,7 kg CO₂/L dizel: DEFRA faktörü 2,688.
+  - Tarımın sera gazındaki payı %12: TÜİK 2023.
 - **Sentetik veri:** LiDAR ölçümleri, budama analizi ve portal sentetik bahçede çalışıyor. Gerçek ilk tarama Aralık 2026'da. Slaytlar ve notlar bunu açıkça söylüyor ([../README.md](../README.md) §8, "ölçülmeyeni iddia etme").

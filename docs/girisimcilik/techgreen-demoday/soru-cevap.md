@@ -22,6 +22,7 @@ Kısa cevap ver: bir iki cümle, gerekirse bir rakam. Bilmediğin yerde "pilotta
 | Kanıt zinciri ne demek? | Her bulgu bir fotoğrafa, konuma ve zamana bağlı. Fotoğraf içerik özetiyle (SHA-256) saklanıyor ve değiştirilemiyor; sahip, fotoğrafın sonradan değişmediğini tarayıcısında doğrulayabiliyor. |
 | Verim tahmini yapıyor musunuz? | Geliştiriyoruz. Yaz taramasındaki kesitlerde salkımları sayıp ağaç ve parsel için bir verim aralığı çıkarıyoruz. Gerçek görüntü ilk yaz taramasında (Temmuz 2027), kalibrasyon verisi hasatta gelecek. |
 | Su tasarrufunu ölçtünüz mü? | Henüz hayır. Bugün sağladığımız şey hedefli girdi: sorunlu bölge belli olduğu için ilaç, gübre ve su bütün bahçeye değil, gereken yere gidiyor. Ağaç bazında su stresi için termal kamera yol haritamızda. |
+| Karbon ve ilaç tasarrufunu ölçtünüz mü? | Henüz hayır; slayttaki rakamlar yayımlanmış çalışmalardan. Ağaca göre ayarlı püskürtme denemelerinde ilaç %46–68 azalmış (USDA ARS). Biz püskürtmüyoruz, sorunlu ağacı gösteriyoruz; tasarrufu pilotta, ilaçlama kayıtlarıyla ölçeceğiz. Dizel tarafında hesap basit: her litre ~2,7 kg CO₂, robotumuz elektrikli. |
 | Kişisel veri, KVKK? | Sahip kimliği ve telefonu ayrı bir şemada tutuluyor ve yapay zekâya hiç gönderilmiyor. Aydınlatma metinleri hazır. Bahçeye girmek için sahibin yazılı izni alınıyor ve bahçede bilgilendirme levhası bulunuyor. |
 
 ## İş modeli
