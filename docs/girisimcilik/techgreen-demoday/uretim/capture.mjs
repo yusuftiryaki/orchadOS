@@ -11,6 +11,9 @@ const OUT = process.argv[2]; const BASE = "http://127.0.0.1:3400";
 const P = "/portal/parsel/de100000-0000-4000-8000-000000000001";
 const TREE = P + "/agac/f74a9533-097c-5c85-829e-8f37c63f662a";
 const JOB = "/portal/hizmetler/de300000-0000-4000-8000-000000000001";
+// A viewpoint in the middle of the orchard (lane between rows 4 and 5, July 2026);
+// the tour's default first panorama sits on the parcel edge.
+const INNER_PANORAMA = "ec6d4ae7-7bfc-550c-b491-6a55c4132158";
 mkdirSync(OUT + "/frames", { recursive: true }); mkdirSync(OUT + "/stills", { recursive: true });
 
 const browser = await chromium.launch({ args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"] });
@@ -89,9 +92,12 @@ await stop();
 await still("harita", page.getByTestId("parcel-map"));
 
 // 3 360° gezi + zaman yolculuğu
-await page.goto(BASE + P + "/gezi"); const viewer = page.getByTestId("tour-viewer");
-await viewer.waitFor(); await page.waitForFunction(() => document.querySelector('[data-testid="tour-viewer"]')?.getAttribute("data-loaded") === "true", null, { timeout: 60000 });
-await wait(2500); await page.locator(".psv-fullscreen-button").click(); await wait(2000);
+async function openTour(query) {
+  await page.goto(BASE + P + "/gezi" + query); await page.getByTestId("tour-viewer").waitFor();
+  await page.waitForFunction(() => document.querySelector('[data-testid="tour-viewer"]')?.getAttribute("data-loaded") === "true", null, { timeout: 60000 });
+  await wait(2500); await page.locator(".psv-fullscreen-button").click(); await wait(2000);
+}
+await openTour("?panorama=" + INNER_PANORAMA);
 await start("360° gezi");
 await wait(1200); await glide(1100, 450, 600, 470, 2600, true); await wait(1200);
 await still("gezi");
@@ -104,7 +110,8 @@ const jan = visits.find((v) => v[1].includes("Oca 2026")) || visits[2];
 await setSelect("tour-visit", jan[0]); await wait(4500);
 await still("gezi-kis");
 await stop();
-await setSelect("tour-visit", visits[0][0]); await wait(3500);
+// The 3D world segment keeps its framing from the default (edge) viewpoint.
+await openTour("");
 
 // 4 3D dünya (LiDAR)
 await start("3D dünya (LiDAR)");

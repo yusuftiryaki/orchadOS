@@ -121,7 +121,7 @@ const T = (slide, text, o) => slide.addText(text, { isTextBox: true, margin: 0, 
   s = pres.addSlide({ masterName: "Content light", sectionTitle: "Sorun ve çözüm" });
   s.addText("ÇÖZÜM", { placeholder: "eyebrow" });
   s.addText("Bahçenin kanıtlı dijital ikizi", { placeholder: "title" });
-  [["Tara", "Saha ekibimiz kendi tarama kitimizle bahçeyi ağaç ağaç tarar: RTK GPS, 360° kamera, LiDAR."],
+  [["Tara", "Kitimiz bahçeyi ağaç ağaç tarar: RTK GPS, 360° kamera, LiDAR. Bugün ekibimiz taşır; düzenli ziyaretleri MARABA-I otonom yapacak."],
    ["Değerlendir", "Yapay zekâ ön değerlendirir, ziraat mühendisi onaylar ve imzalar."],
    ["Gör", "Çiftçi karneyi, sağlık haritasını, bahçe gezisini ve 3D bahçesini telefonundan açar."]]
     .forEach(([h, p], k) => {
@@ -132,7 +132,7 @@ const T = (slide, text, o) => slide.addText(text, { isTextBox: true, margin: 0, 
       T(s, p, { x: x + 0.35, y: y + 1.95, w: w - 0.7, h: 1.5, fontSize: 16, color: C.text2, lineSpacingMultiple: 1.15 });
       if (k < 2) T(s, "→", { x: x + w + 0.02, y: y + 1.5, w: 0.33, h: 0.5, fontSize: 24, bold: true, color: C.accent1, align: "center" });
     });
-  s.addNotes("Çözümümüz üç adım. Saha ekibimiz kendi geliştirdiğimiz kitle bahçeyi ağaç ağaç tarıyor: RTK GPS, 360 derece kamera ve LiDAR. Yapay zekâ ön değerlendiriyor; son kararı ve imzayı ziraat mühendisi veriyor. Çiftçi de uzaktaki sahip de sonucu telefonundan görüyor. Göstereyim. [~20 sn]");
+  s.addNotes("Çözümümüz üç adım. Kendi geliştirdiğimiz kit bahçeyi ağaç ağaç tarıyor: RTK GPS, 360 derece kamera ve LiDAR. İlk sezon kiti ekibimiz taşıyor; düzenli ziyaretleri robotumuz MARABA-I otonom yapacak. Yapay zekâ ön değerlendiriyor; son kararı ve imzayı ziraat mühendisi veriyor. Çiftçi de uzaktaki sahip de sonucu telefonundan görüyor. Göstereyim. [~20 sn]");
 
   // 4 Ürün: video ------------------------------------------------------------
   pres.addSection({ title: "Ürün" });
@@ -255,10 +255,11 @@ const T = (slide, text, o) => slide.addText(text, { isTextBox: true, margin: 0, 
   // 10 Yol haritası ---------------------------------------------------------
   s = pres.addSlide({ masterName: "Content dark", sectionTitle: "İş" });
   s.addText("YOL HARİTASI VE ÖLÇEK", { placeholder: "eyebrow" });
-  s.addText("Önce ekiple hizmet, sonra robotla ölçek", { placeholder: "title" });
+  s.addText("Düzenli ziyaretleri robot yapacak", { placeholder: "title" });
   s.addImage({ path: A("maraba-dijital-ikiz.jpg"), x: M, y: 2.05, w: 5.6, h: 3.7, sizing: { type: "cover", w: 5.6, h: 3.7 }, altText: "Temsili görsel: MARABA-I robotu bahçe koridorunda, ağaçların dijital ikiziyle", objectName: "MARABA-I" });
-  const tl = [["EKİM 2026", "Platform yazılımı hazır, sentetik veriyle test edildi", true], ["KASIM 2026", "Kit parçaları alındı, kayıt bilgisayarı kuruldu", true],
-    ["ARALIK 2026", "İlk saha taraması, aile bahçemizde", false], ["MART 2027", "İlk kış raporları; ot biçme sezonu", false], ["SONRA", "MARABA-I sahada: bir operatör, 2–4 robot", false]];
+  const tl = [["EKİM–KASIM 2026", "Platform yazılımı hazır; kit parçaları alındı", true], ["ARALIK 2026", "İlk saha taraması, ekiple, aile bahçemizde", false],
+    ["MART 2027", "İlk kış raporları; ot biçme sezonu", false], ["2027", "MARABA-I saha denemeleri, robotla ilk taramalar", false],
+    ["SONRA", "Ziyaretler otonom: bir operatör, 2–4 robot", false]];
   tl.forEach(([d, p, done], k) => {
     const x = 6.95, y = 2.05 + k * 0.74;
     s.addShape(pres.shapes.OVAL, { x, y: y + 0.06, w: 0.26, h: 0.26, fill: { color: done ? C.accent2 : C.accent3 }, line: { type: "none" } });
@@ -266,8 +267,8 @@ const T = (slide, text, o) => slide.addText(text, { isTextBox: true, margin: 0, 
     T(s, d, { x: x + 0.45, y, w: 4.9, h: 0.28, fontSize: 12, bold: true, charSpacing: 1, color: done ? C.accent2 : "E9B25E" });
     T(s, p, { x: x + 0.45, y: y + 0.27, w: 4.9, h: 0.36, fontSize: 15, color: C.background2 });
   });
-  T(s, "Temsili görsel · MARABA-I otonomisi simülasyonda doğrulandı, sıradaki adım saha denemeleri", { x: M, y: 5.9, w: 11, h: 0.3, fontSize: 11, color: "9DB3A3" });
-  s.addNotes("Platform yazılımı hazır; tarama kitimizin parçaları geldi, kayıt bilgisayarı bu ay kuruldu. Aralıkta ilk saha taramasını aile bahçemizde yapıyoruz, martta ilk raporları teslim ediyoruz. Büyüdükçe darboğaz saha ekibi olacak; bu yüzden aynı kiti taşıyan kendi robotumuzu geliştiriyoruz: MARABA-I. Otonomisi simülasyonda doğrulandı; bir operatör iki ila dört robot yönetecek. [~30 sn]");
+  T(s, "Temsili görsel · Kit robota fişle takılır: aynı tarama, aynı veri · otonomi simülasyonda doğrulandı", { x: M, y: 5.9, w: 11, h: 0.3, fontSize: 11, color: "9DB3A3" });
+  s.addNotes("Platform yazılımı hazır; tarama kitimizin parçaları geldi. Aralıkta ilk saha taramasını ekibimizle aile bahçemizde yapıyoruz, martta ilk raporları teslim ediyoruz. Büyüdükçe darboğaz saha ekibi olur; bu yüzden kiti baştan robota takılacak şekilde tasarladık. Kit robotumuz MARABA-I’ye fişle takılıyor, robot kendini ayarlıyor ve düzenli ziyaretleri otonom yapıyor; veri ve rapor aynı. Otonomisi simülasyonda doğrulandı, 2027’de sahada. Bir operatör iki ila dört robotu izleyecek. [~30 sn]");
 
   // 11 Ekip ve talep ----------------------------------------------------------
   s = pres.addSlide({ masterName: "Content dark", sectionTitle: "İş" });
@@ -282,12 +283,12 @@ const T = (slide, text, o) => slide.addText(text, { isTextBox: true, margin: 0, 
     });
   T(s, "Üçümüz de aile işletmesinde Antep fıstığı yetiştiriyoruz · gönüllü ziraat mühendisi uzman ağı", { x: M, y: 3.98, w: 8.3, h: 0.35, fontSize: 13, color: "C9D8CC" });
   s.addShape(pres.shapes.ROUNDED_RECTANGLE, { x: M, y: 4.5, w: 8.3, h: 1.05, rectRadius: 0.1, fill: { color: C.accent2 }, line: { type: "none" }, objectName: "Ask" });
-  T(s, "Arıyoruz: ~1 milyon ₺ tohum yatırım · Tarım Teknokenti’nde yer · narenciye pilot ortakları", { x: M + 0.3, y: 4.62, w: 7.7, h: 0.8, fontSize: 17, bold: true, color: C.text1, valign: "middle" });
+  T(s, "Arıyoruz: tohum yatırım · Tarım Teknokenti’nde yer · narenciye pilot ortakları", { x: M + 0.3, y: 4.62, w: 7.7, h: 0.8, fontSize: 17, bold: true, color: C.text1, valign: "middle" });
   T(s, "Teşekkürler", { x: M, y: 5.95, w: 6, h: 0.6, fontFace: THEME.headFontFace, fontSize: 26, bold: true, color: C.background2 });
   s.addShape(pres.shapes.ROUNDED_RECTANGLE, { x: 9.75, y: 2.05, w: 2.7, h: 3.5, rectRadius: 0.12, fill: { color: C.background2 }, line: { type: "none" }, objectName: "QR card" });
   s.addImage({ data: qr, x: 10.05, y: 2.25, w: 2.1, h: 2.1, altText: "Demo turunun QR kodu: orchados-demo.vercel.app", objectName: "QR" });
   T(s, [{ text: "Demoyu şimdi deneyin", options: { bold: true, breakLine: true } }, { text: "orchados-demo.vercel.app" }], { x: 9.8, y: 4.5, w: 2.6, h: 0.8, fontSize: 13, color: C.text1, align: "center" });
-  s.addNotes("Ekibimiz üç kişi: Furkan iş ve ürün geliştirmede, ben teknik tarafta, Berkay makine öğrenmesi ve donanımda; yanımızda gönüllü ziraat mühendisleri var. Sizden üç şey istiyoruz: saha ekibini büyütmek ve robotu sahaya çıkarmak için yaklaşık 1 milyon liralık tohum yatırım, Tarım Teknokenti’nde bir yer ve Antalya’da narenciye pilotu için ortaklar. Demoyu şimdi telefonunuzdan deneyebilirsiniz. Teşekkürler. [~35 sn]");
+  s.addNotes("Ekibimiz üç kişi: Furkan iş ve ürün geliştirmede, ben teknik tarafta, Berkay makine öğrenmesi ve donanımda; yanımızda gönüllü ziraat mühendisleri var. Sizden üç şey istiyoruz: saha ekibini büyütmek ve robotu sahaya çıkarmak için tohum yatırım, Tarım Teknokenti’nde bir yer ve Antalya’da narenciye pilotu için ortaklar. Demoyu şimdi telefonunuzdan deneyebilirsiniz. Teşekkürler. [~35 sn]");
 
   // 12 Yedek ------------------------------------------------------------------
   pres.addSection({ title: "Yedek" });
@@ -296,6 +297,24 @@ const T = (slide, text, o) => slide.addText(text, { isTextBox: true, margin: 0, 
   s.addText("Tarama kiti", { placeholder: "title" });
   s.addImage({ path: path.join(DIR, "drive", "tarama-kiti-semasi.png"), x: (W - 8.6) / 2, y: 1.75, w: 8.6, h: 5.12, altText: "Tarama kiti şeması: sensör yükseklikleri ve bağlantılar", objectName: "Kit diagram" });
   s.addNotes("Yedek slayt, yalnız soru gelirse: kit, direk, sensör yükseklikleri ve bağlantılar. Parçalar alındı, Pi kuruldu; montaj ve ilk saha taraması Aralık’ta.");
+
+  // 13 Yedek: finansal öngörü ------------------------------------------------
+  s = pres.addSlide({ masterName: "Content light", sectionTitle: "Yedek" });
+  s.addText("YEDEK · FİNANSAL ÖNGÖRÜ", { placeholder: "eyebrow" });
+  s.addText("Başa baş ~10 bin dönümde, 4. yılda", { placeholder: "title" });
+  const fin = (t) => ({ text: t, options: { bold: true, color: C.text1, fill: { color: C.accent5 } } });
+  s.addTable([
+    [hd("YIL"), hd("BAHÇE"), hd("DÖNÜM"), hd("GELİR"), hd("FAALİYET SONUCU")],
+    ["1 · 2027", "20", "400", "0,4 M ₺", "−1,1 M ₺"],
+    ["3 · 2029", "150", "3.000", "2,7 M ₺", "−1,3 M ₺"],
+    [fin("4 · 2030"), fin("500"), fin("10.000"), fin("9,3 M ₺"), fin("+0,45 M ₺")],
+    ["5 · 2031", "1.000", "20.000", "17,4 M ₺", "+2,8 M ₺"],
+  ], { x: M, y: 2.0, w: W - 2 * M, colW: [2.2, 2.0, 2.2, 2.55, 2.6], fontSize: 17, color: C.text2, rowH: 0.62, valign: "middle",
+       border: { type: "solid", pt: 0.75, color: "DAD6C6" }, margin: [0, 0.15, 0, 0.15], objectName: "Projection" });
+  T(s, [{ text: "Standart paket, 20 dönüm: yılda 14.400 ₺; saha, uzman ve ödemeden sonra " }, { text: "%38 katkı payı", options: { bold: true } }, { text: ". Robotla ziyaret maliyeti yarıya inerse başa baş ~9 bin dönüme iner." }],
+    { x: M, y: 5.35, w: W - 2 * M, h: 0.7, fontSize: 15, color: C.text1 });
+  T(s, "Tahmin · sabit fiyatlar, KDV hariç · ot biçme geliri ve robot tasarrufu hariç · 5. yıl aynı varsayımlarla uzatıldı · kaynak: orchadOS finansal planı", { x: M, y: 6.58, w: 11, h: 0.3, fontSize: 10, color: C.accent6 });
+  s.addNotes("Yedek slayt, yalnız finansal soru gelirse. Başa baş: yaklaşık 10 bin dönüm, 500 bahçe, dördüncü yıl. Yalnız yenileyen müşterilerle sabit giderleri karşılamak ~14 bin dönüm. Bahçe başına katkı payı %38; asıl maliyet saha emeği, robot bunu düşürüyor. Ayrıntı soru-cevap.md, Finansal öngörü.");
 
   await pres.writeFile({ fileName: OUT });
   await applyTheme(OUT, THEME);

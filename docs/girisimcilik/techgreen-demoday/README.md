@@ -8,9 +8,9 @@ orchadOS DemoDay'e katılmaya hak kazandı (23 Kasım 2026). Başvuru formu `bas
 
 | Dosya | Ne |
 | --- | --- |
-| [orchados-demoday.pptx](orchados-demoday.pptx) | **Organizatöre verilecek sunum (PowerPoint).** 11 slayt ve soru-cevap için 1 yedek slayt (tarama kiti). Video gömülü, konuşma notları sunucu görünümünde. `uretim/build-pptx.js` ile üretilir |
+| [orchados-demoday.pptx](orchados-demoday.pptx) | **Organizatöre verilecek sunum (PowerPoint).** 11 slayt ve soru-cevap için 2 yedek slayt (tarama kiti, finansal öngörü). Video gömülü, konuşma notları sunucu görünümünde. `uretim/build-pptx.js` ile üretilir |
 | [index.html](index.html) | Aynı sunumun tarayıcı sürümü. Video kendiliğinden oynar, bölümler videoyla ilerler, not panelinde süre sayacı var. Kendi bilgisayarınızla sunarsanız bunu kullanın |
-| [soru-cevap.md](soru-cevap.md) | Muhtemel sorular ve kısa cevaplar |
+| [soru-cevap.md](soru-cevap.md) | Muhtemel sorular ve kısa cevaplar; 1-3-5 yıllık finansal öngörü ve başa baş noktası |
 | `assets/portal-turu.mp4`, `.webm` | Portal turu, 52 sn, sessiz. 4. slaytta kendiliğinden oynar. Bölümler: karne, sağlık haritası, 360° gezi, kış ve yaz karşılaştırması, 3D bahçe (LiDAR), budama, ağaç karnesi ve hash doğrulaması, hizmetin öncesi ve sonrası |
 | `assets/dunya*.jpg`, `gezi*.jpg`, `harita.jpg`, `once-sonra.jpg` | Portaldan alınan durağan görüntüler. `dunya.jpg`, `dunya-budama.jpg` ve `once-sonra.jpg` slaytlarda kullanılıyor (1., 5. ve 6. slayt); öbürleri sosyal medya ve basın için yedek |
 | `assets/demo-qr.svg` | Canlı demonun QR kodu: `https://orchados-demo.vercel.app` (son slayt) |
@@ -37,7 +37,7 @@ Görüntülerin hepsi demo turunun **sentetik** örnek bahçesinden alındı. Sl
 2. `F`: tam ekran. Sağ ok, boşluk ya da tıklama: sonraki slayt. Sol ok: önceki slayt.
 3. `N`: konuşma notları. Notların üstünde slayt numarası, geçen süre ve plana göre konum görünür. Sayaç ilk ilerlemede başlar; `T` sıfırlar.
 4. 4. slayta gelince video baştan oynar ve sağdaki bölüm adı videoyla birlikte ilerler. `V` videoyu durdurur ya da sürdürür. Bölüm adına tıklayınca video o bölüme atlar.
-5. Yedek slayt (tarama kiti) son slaytın ardından gelir. Soru gelirse `End` tuşuyla açılır.
+5. Yedek slaytlar (tarama kiti, finansal öngörü) son slaytın ardından gelir. Soru gelirse sağ okla ya da `End` tuşuyla (finansal öngörü) açılır.
 
 **Süre:** Notlar ~540 kelime, yani rahat bir hızla ~4 dakika 20 saniye. Slayt başına hedef süreler HTML'de (`data-target`) tanımlı ve not panelinde görünür. Video 52 saniye; 4. slaytın notu videoyla aynı hızda okunur.
 
@@ -90,7 +90,10 @@ Video, görüntüler ve örnek PDF'ler yerel demo verisinden üretildi (`uretim/
 
 ## 6. Kararlar ve açık noktalar
 
-- **Yatırım talebi "~1 milyon ₺":** Başvuru formundaki 12 aylık bütçeden (~960.000 TL) türetildi. Farklı bir tutar istenecekse 11. slaytı ve notunu değiştirin.
+- **Yatırım talebinde tutar yok (sahip kararı, 23 Kasım):** 11. slayt yalnız "tohum yatırım" diyor; sahnede tutar söylenmez. Sorulursa cevap [soru-cevap.md](soru-cevap.md)'de (ilk 12 ay ~1 milyon TL, dört yılda ~4,6 milyon TL dış finansman).
+- **Robot vurgusu:** Tarama bugün ekiple, ama düzenli ziyaretleri kit takılı MARABA-I otonom yapacak; 3. ve 10. slayt bunu söylüyor.
+- **Finansal öngörü:** [finansal-plan.md](../finansal-plan.md)'den (2027–2030). 5. yıl (2031) soru-cevap için aynı varsayımlarla uzatıldı; finansal planda yok.
+- **360° gezi:** Videodaki gezi ve "aynı nokta" bölümleri bahçenin ortasındaki bir noktadan başlar (`capture.mjs`, `INNER_PANORAMA`); gezinin varsayılan ilk panoraması parsel kenarında.
 - **E-posta ve alan adı:** Şirket e-postası ve alan adı henüz yok. Son slaytta bunların yerine canlı demonun QR kodu ve adresi var.
 - **Fiyatlar:** Lansman fiyat listesinden ([fiyatlandirma.md](../../fiyatlandirma.md)) alındı, KDV hariç ve dönüm başına yıllık: Temel 416, Standart 720, Kapsamlı 1.008 TL. Başvuru formu fiyat için "pilotta kesinleşecek" diyor; slaytta da "lansman fiyat listesi" diye geçiyor.
 - **Yeşil etki slaytı (8):** Rakamlar yayımlanmış kaynaklardan alındı; orchadOS'un kendi etkisi henüz ölçülmedi ve slayt da bunu söylüyor.
