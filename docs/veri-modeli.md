@@ -103,8 +103,12 @@ Her ürün, hangi ham kayıttan ve hangi hat sürümüyle üretildiğini bilir. 
 | `fruit_load_scale` | 0–3 | personel, AI görsel, uzman | Yaz | Evet |
 | `canopy_temp_delta` | °C | termal | Yaz | Değerlendirilecek |
 | `weed_height` | kısa / orta / uzun (parsel) | personel sorusu | İlkbahar, yaz | Evet |
+| `visible_cluster_count` | adet | kesitlerde salkım tespiti (`yield_estimate`); planlanan, İP18 Faz 2 | Yaz | Hayır |
+| `cluster_count_estimate` | adet | görünen sayı + taç hacmi modeli (`yield_estimate`); planlanan, İP18 Faz 2 | Yaz | Hayır (karar: [verim-tahmini.md](verim-tahmini.md) §12) |
+| `yield_estimate_kg` | kg (yaş) | `yield_estimate`; planlanan, İP18 Faz 2 | Yaz | Hayır (karar: aynı) |
+| `parcel_yield_estimate_kg` | kg (yaş, parsel) | ağaç tahminlerinin toplamı, sistematik hatayla (`yield_estimate`); planlanan, İP18 Faz 2 | Yaz | Hayır (karar: aynı) |
 
-Yeni bir ölçüm türü eklemek, bu tabloya bir satır eklemek demektir. LiDAR satırlarının yöntemleri ve doğruluğu: [lidar-olcumleri.md](lidar-olcumleri.md). Algoritmanın yazdığı `pruning_status` ve `size_class` birer öneridir; ağacın `age_class` özelliğini ve budama kararını ofis ya da uzman verir.
+Yeni bir ölçüm türü eklemek, bu tabloya bir satır eklemek demektir. LiDAR satırlarının yöntemleri ve doğruluğu: [lidar-olcumleri.md](lidar-olcumleri.md); verim satırlarınınki: [verim-tahmini.md](verim-tahmini.md). Algoritmanın yazdığı `pruning_status` ve `size_class` birer öneridir; ağacın `age_class` özelliğini ve budama kararını ofis ya da uzman verir.
 
 ## Kurallar
 
