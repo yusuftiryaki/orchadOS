@@ -1,0 +1,24 @@
+{
+  "schema": "orchados.yield_model/1",
+  "with_volume": {
+    "b0": 0.2715,
+    "b1": 1.0858,
+    "b2": 0.0489,
+    "sigma": 0.2602
+  },
+  "without_volume": {
+    "b0": 0.3478,
+    "b1": 1.0988,
+    "b2": 0.0,
+    "sigma": 0.2587
+  },
+  "cluster_mass_kg": 0.05,
+  "cluster_mass_rel_sigma": 0.17,
+  "count_systematic_rel": 0.25,
+  "dry_fraction": null,
+  "calibration": {
+    "status": "synthetic",
+    "n_trees": 40,
+    "inputs_sha256": "4b60dc552a7474f07ae2e879a59c83f9fa36a11d5a3c3e2f5099247bb85ce6b7"
+  }
+}
