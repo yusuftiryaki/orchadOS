@@ -8,13 +8,13 @@ orchadOS DemoDay'e katılmaya hak kazandı (23 Kasım 2026). Başvuru formu `bas
 
 | Dosya | Ne |
 | --- | --- |
-| [orchados-demoday.pptx](orchados-demoday.pptx) | **Organizatöre verilecek sunum (PowerPoint).** 11 slayt ve soru-cevap için 2 yedek slayt (tarama kiti, finansal öngörü). Video gömülü, konuşma notları sunucu görünümünde. `uretim/build-pptx.js` ile üretilir |
+| [orchados-demoday.pptx](orchados-demoday.pptx) | **Organizatöre verilecek sunum (PowerPoint).** 11 slayt ve soru-cevap için 3 yedek slayt (tarama kiti, MARABA-I simülasyonu, finansal öngörü). Video gömülü, konuşma notları sunucu görünümünde. `uretim/build-pptx.js` ile üretilir |
 | [index.html](index.html) | Aynı sunumun tarayıcı sürümü. Video kendiliğinden oynar, bölümler videoyla ilerler, not panelinde süre sayacı var. Kendi bilgisayarınızla sunarsanız bunu kullanın |
 | [soru-cevap.md](soru-cevap.md) | Muhtemel sorular ve kısa cevaplar; 1-3-5 yıllık finansal öngörü ve başa baş noktası |
 | `assets/portal-turu.mp4`, `.webm` | Portal turu, 52 sn, sessiz. 4. slaytta kendiliğinden oynar. Bölümler: karne, sağlık haritası, 360° gezi, kış ve yaz karşılaştırması, 3D bahçe (LiDAR), budama, ağaç karnesi ve hash doğrulaması, hizmetin öncesi ve sonrası |
 | `assets/dunya*.jpg`, `gezi*.jpg`, `harita.jpg`, `once-sonra.jpg` | Portaldan alınan durağan görüntüler. `dunya.jpg`, `dunya-budama.jpg` ve `once-sonra.jpg` slaytlarda kullanılıyor (1., 5. ve 6. slayt); öbürleri sosyal medya ve basın için yedek |
 | `assets/demo-qr.svg` | Canlı demonun QR kodu: `https://orchados-demo.vercel.app` (son slayt) |
-| `assets/maraba-*` | MARABA-I'nın temsili görselleri |
+| `assets/maraba-*` | MARABA-I'nın temsili görselleri; `maraba-sim.mp4`, `.webm` ve `-poster.jpg`: robotun simülasyonda kitle bahçe taraması, 44 sn, 24× hızlı (yedek slayt) |
 | `drive/` | Başvuruda Drive'a koyacağımızı yazdığımız dosyalar (§4) |
 | `fonts/` | DM Sans ve Domine (SIL Open Font License). Google Fonts'tan indirildi, internet gerekmesin diye yerel |
 | `uretim/` | Videoyu, görüntüleri, PDF'leri yeniden üreten betikler (§5) |
@@ -37,7 +37,7 @@ Görüntülerin hepsi demo turunun **sentetik** örnek bahçesinden alındı. Sl
 2. `F`: tam ekran. Sağ ok, boşluk ya da tıklama: sonraki slayt. Sol ok: önceki slayt.
 3. `N`: konuşma notları. Notların üstünde slayt numarası, geçen süre ve plana göre konum görünür. Sayaç ilk ilerlemede başlar; `T` sıfırlar.
 4. 4. slayta gelince video baştan oynar ve sağdaki bölüm adı videoyla birlikte ilerler. `V` videoyu durdurur ya da sürdürür. Bölüm adına tıklayınca video o bölüme atlar.
-5. Yedek slaytlar (tarama kiti, finansal öngörü) son slaytın ardından gelir. Soru gelirse sağ okla ya da `End` tuşuyla (finansal öngörü) açılır.
+5. Yedek slaytlar (tarama kiti, MARABA-I simülasyonu, finansal öngörü) son slaytın ardından gelir; simülasyon videosu slayta gelince oynar. Soru gelirse sağ okla ya da `End` tuşuyla (finansal öngörü) açılır.
 
 **Süre:** Notlar ~540 kelime, yani rahat bir hızla ~4 dakika 20 saniye. Slayt başına hedef süreler HTML'de (`data-target`) tanımlı ve not panelinde görünür. Video 52 saniye; 4. slaytın notu videoyla aynı hızda okunur.
 
@@ -70,7 +70,7 @@ Başvuru formunda (sayfa 3, "Destekleyici unsurlar") bir Drive klasörü ve içi
 | Örnek parsel karnesi ve envanter raporu ("ÖRNEK RAPOR" filigranlı) | `drive/ornek-parsel-karnesi.pdf`, `drive/ornek-envanter-raporu.pdf` | Hazır, demodan indirildi |
 | Tarama kiti ve robot kit soketinin şemaları | `drive/tarama-kiti-semasi.png` (kaynak: [docs/img/tarama-kiti.svg](../../img/tarama-kiti.svg)) | Kit şeması hazır. Kit soketi şeması robot reposunda (`maraba/docs/kit-soketi.md`) |
 | MARABA-I'nın temsili görseli | `assets/maraba-i.png`, `assets/maraba-dijital-ikiz.jpg` | Hazır |
-| MARABA-I Gazebo simülasyon videosu | Yok | **Eksik.** Kaydı ancak robot reposundaki simülasyondan alınabilir. Formdan çıkarmak da bir seçenek |
+| MARABA-I simülasyon videosu | `assets/maraba-sim.mp4` | Hazır. Formda "Gazebo" yazıyor; video robotun kendi yazılımını Python simülatöründe (`robot_sim`) gösteriyor, çünkü bahçe senaryosu orada. Gazebo dünyasında bahçe modeli yok |
 
 ## 5. Yeniden üretmek
 
@@ -85,6 +85,13 @@ Video, görüntüler ve örnek PDF'ler yerel demo verisinden üretildi (`uretim/
    - `ffmpeg -f concat -safe 0 -i <çıktı>/list.txt -vf "fps=30,scale=1600:900:flags=lanczos,format=yuv420p" -c:v libx264 -crf 25 -movflags +faststart -an assets/portal-turu.mp4`. WebM için aynı girdiyle `-c:v libvpx-vp9 -b:v 0 -crf 40` kullanılır.
    - `NODE_PATH=<pptxgenjs, react-icons, react, react-dom, sharp> APPLY_THEME=<pptx becerisi>/scripts/apply_theme.js node uretim/build-pptx.js`: PowerPoint sürümü.
    - `node uretim/pdfs.mjs drive`: demo PDF'leri. `node uretim/render-deck.mjs <index.html> <png klasörü> drive/orchados-demoday-sunum.pdf`: slayt görüntüleri ve sunum PDF'i.
+
+**MARABA-I simülasyon videosu** robot reposundan (`~/repos/maraba`) üretilir; robot reposu değişmez:
+
+1. `maraba`'nın `ros2/src/robot_sim/test/` klasörü geçici bir klasöre kopyalanır; içine `uretim/robot-sim-rig.py`, `test_demo_orchard_web.py` adıyla konur.
+2. `maraba` geliştirme imajında (`vsc-maraba-*`, `--network host`, repo `/workspaces/maraba`'ya bağlı; `ros2/install` derlenmiş olmalı), `ROS_DOMAIN_ID=77 ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST` ile (ağdaki kit Pi'ı etkilemesin): `DEMO_RUN_DIR=<klasör> python3 -m pytest -p no:cacheprovider -s test_demo_orchard_web.py`. Simülasyon 3 × 5 ağaçlık bahçeyi, kiti ve robotun web sayfasını (port 18080) açar; kit hazır olunca `<klasör>/ready` yazar.
+3. `node uretim/robot-sim.mjs <çıktı>`: sayfayı kayıt için düzenler (uydu katmanı kapalı, ağaçlar taç olarak çizili, robotun izi), görevi sayfanın "Görev" sekmesinden başlatır, bitene kadar kaydeder (~13 dk). Sonuç `<klasör>/result.json`'da: 23 Kasım kaydında 20/20 koridor, 15 ağacın hepsi dört yönden, temas yok.
+4. ffmpeg: başlangıçtan 7 sn gerçek hızda, görev 24× hızlı, son kare 2,5 sn; `maraba-sim.mp4` ve `.webm`.
 
 3D sahneler (360° gezi, LiDAR dünyası) yazılımla (SwiftShader) çizildiği için kayıt gerçek zamandan yavaştır. `assemble.py` bu bölümleri hedef süreye sıkıştırır; bu bölümlerde video ~12 kare/sn'dir.
 

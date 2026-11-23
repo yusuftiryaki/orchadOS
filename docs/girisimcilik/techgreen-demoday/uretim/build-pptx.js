@@ -298,7 +298,22 @@ const T = (slide, text, o) => slide.addText(text, { isTextBox: true, margin: 0, 
   s.addImage({ path: path.join(DIR, "drive", "tarama-kiti-semasi.png"), x: (W - 8.6) / 2, y: 1.75, w: 8.6, h: 5.12, altText: "Tarama kiti şeması: sensör yükseklikleri ve bağlantılar", objectName: "Kit diagram" });
   s.addNotes("Yedek slayt, yalnız soru gelirse: kit, direk, sensör yükseklikleri ve bağlantılar. Parçalar alındı, Pi kuruldu; montaj ve ilk saha taraması Aralık’ta.");
 
-  // 13 Yedek: finansal öngörü ------------------------------------------------
+  // 13 Yedek: MARABA-I simülasyonu ------------------------------------------
+  s = pres.addSlide({ masterName: "Content light", sectionTitle: "Yedek" });
+  s.addText("YEDEK · MARABA-I SİMÜLASYONU", { placeholder: "eyebrow" });
+  s.addText("Kit takılı robot bahçeyi kendi tarıyor", { placeholder: "title" });
+  s.addMedia({ type: "video", path: A("maraba-sim.mp4"), x: M, y: 1.85, w: 7.9, h: 4.44, cover: b64(A("maraba-sim-poster.jpg"), "image/jpeg"), objectName: "MARABA-I simulation video" });
+  [["15 / 15 ağaç", "dört yönden görüldü"], ["20 koridor", "gövdelere sıfır temas"], ["RTK fixed", "konum kitin alıcısından, ±1 cm"], ["Tek tık", "operatör görevi robotun arayüzünden başlatır"]]
+    .forEach(([h, p], k) => {
+      const x = 9.1, y = 1.85 + k * 1.14, w = W - M - 9.1;
+      card(s, x, y, w, 1.0, false, "Sim fact " + (k + 1));
+      T(s, h, { x: x + 0.25, y: y + 0.14, w: w - 0.4, h: 0.38, fontFace: THEME.headFontFace, fontSize: 17, bold: true, color: C.accent1 });
+      T(s, p, { x: x + 0.25, y: y + 0.52, w: w - 0.4, h: 0.4, fontSize: 13, color: C.text2 });
+    });
+  T(s, "Simülasyon · robotun kendi yazılımı ve web arayüzü · 24× hızlı · saha denemeleri 2027 · videoyu başlatmak için tıklayın", { x: M, y: 6.4, w: 11, h: 0.3, fontSize: 11, color: C.accent6 });
+  s.addNotes("Yedek slayt, robot sorulursa. Bu, robotun kendi yazılımı simülasyonda: orchadOS kiti takılı, RTK sabit. Operatör görevi arayüzden başlatıyor; robot 15 ağaçlık bahçede 20 koridoru kendisi geziyor, her ağacı dört yönden görüyor ve hiçbir gövdeye değmiyor. Gerçek sürede 13 dakika, burada 24 kat hızlı. Saha denemeleri 2027’de.");
+
+  // 14 Yedek: finansal öngörü ------------------------------------------------
   s = pres.addSlide({ masterName: "Content light", sectionTitle: "Yedek" });
   s.addText("YEDEK · FİNANSAL ÖNGÖRÜ", { placeholder: "eyebrow" });
   s.addText("Başa baş ~10 bin dönümde, 4. yılda", { placeholder: "title" });

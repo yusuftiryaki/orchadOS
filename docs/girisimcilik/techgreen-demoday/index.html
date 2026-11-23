@@ -301,6 +301,22 @@ aside{display:none}
 <aside>Yedek slayt, yalnız soru gelirse: kit, direk, sensör yükseklikleri ve bağlantılar. Parçalar alındı, Pi kuruldu; montaj ve ilk saha taraması Aralık’ta.</aside>
 </section>
 <!-- Y2: backup for Q&A -->
+<section class="slide light" style="gap:32px" data-target="0:00">
+<p class="eyebrow">Yedek · MARABA-I simülasyonu</p>
+<h2>Kit takılı robot bahçeyi kendi tarıyor</h2>
+<div class="row" style="gap:44px;align-items:flex-start">
+<video poster="assets/maraba-sim-poster.jpg" muted playsinline preload="auto" style="width:1120px;height:630px;border-radius:16px;border:1px solid var(--line);background:#cdb98f;display:block;flex:none"><source src="assets/maraba-sim.mp4" type="video/mp4"><source src="assets/maraba-sim.webm" type="video/webm"></video>
+<div style="flex:1;display:flex;flex-direction:column;gap:18px">
+<div class="step" style="font-size:28px"><b style="width:auto;display:block">15 / 15 ağaç</b>dört yönden görüldü</div>
+<div class="step" style="font-size:28px"><b style="width:auto;display:block">20 koridor</b>gövdelere sıfır temas</div>
+<div class="step" style="font-size:28px"><b style="width:auto;display:block">RTK fixed</b>konum kitin alıcısından, ±1 cm</div>
+<div class="step" style="font-size:28px"><b style="width:auto;display:block">Tek tık</b>operatör görevi robotun arayüzünden başlatır</div>
+</div>
+</div>
+<p class="small-note">Simülasyon · robotun kendi yazılımı ve web arayüzü · 24× hızlı · saha denemeleri 2027</p>
+<aside>Yedek slayt, robot sorulursa. Bu, robotun kendi yazılımı simülasyonda: orchadOS kiti takılı, RTK sabit. Operatör görevi arayüzden başlatıyor; robot 15 ağaçlık bahçede 20 koridoru kendisi geziyor, her ağacı dört yönden görüyor ve hiçbir gövdeye değmiyor. Gerçek sürede 13 dakika, burada 24 kat hızlı. Saha denemeleri 2027’de.</aside>
+</section>
+<!-- Y3: backup for Q&A -->
 <section class="slide light" style="gap:36px" data-target="0:00">
 <p class="eyebrow">Yedek · finansal öngörü</p>
 <h2>Başa baş ~10 bin dönümde, 4. yılda</h2>
@@ -312,7 +328,7 @@ aside{display:none}
 <tr><td>5 · 2031</td><td>1.000</td><td>20.000</td><td>17,4 M ₺</td><td>+2,8 M ₺</td></tr>
 </table>
 <p style="font-size:28px">Standart paket, 20 dönüm: yılda 14.400 ₺; saha, uzman ve ödemeden sonra <b>%38 katkı payı</b>. Robotla ziyaret maliyeti yarıya inerse başa baş ~9 bin dönüme iner.</p>
-<div class="foot" style="font-size:18px"><span>Tahmin · sabit fiyatlar, KDV hariç · ot biçme geliri ve robot tasarrufu hariç · 5. yıl aynı varsayımlarla uzatıldı · kaynak: orchadOS finansal planı</span><span>Y2</span></div>
+<div class="foot" style="font-size:18px"><span>Tahmin · sabit fiyatlar, KDV hariç · ot biçme geliri ve robot tasarrufu hariç · 5. yıl aynı varsayımlarla uzatıldı · kaynak: orchadOS finansal planı</span><span>Y3</span></div>
 <aside>Yedek slayt, yalnız finansal soru gelirse. Başa baş: yaklaşık 10 bin dönüm, 500 bahçe, dördüncü yıl. Yalnız yenileyen müşterilerle sabit giderleri karşılamak ~14 bin dönüm. Bahçe başına katkı payı %38; asıl maliyet saha emeği, robot bunu düşürüyor. Ayrıntı soru-cevap.md “Finansal öngörü”.</aside>
 </section>
 
@@ -331,7 +347,7 @@ function updateMeta(){var el=t0?Date.now()-t0:0;meta.textContent='Slayt '+(i+1)+
 function show(n){i=Math.max(0,Math.min(slides.length-1,n));slides.forEach(function(s,k){s.classList.toggle('on',k===i);});
  var a=slides[i].querySelector('aside');ntext.textContent=a?a.textContent:'';updateMeta();
  try{history.replaceState(null,'','#'+(i+1));}catch(e){}
- if(video){if(slides[i].id==='s-video'){try{video.currentTime=0;}catch(e){}var p=video.play();if(p&&p.catch)p.catch(function(){});}else{video.pause();}}}
+ [].forEach.call(document.querySelectorAll('.slide video'),function(v){if(slides[i].contains(v)){try{v.currentTime=0;}catch(e){}var p=v.play();if(p&&p.catch)p.catch(function(){});}else{v.pause();}});}
 if(video){video.addEventListener('timeupdate',function(){var t=video.currentTime,on=0;chap.forEach(function(li,k){if(t>=parseFloat(li.dataset.t))on=k;});chap.forEach(function(li,k){li.classList.toggle('on',k===on);});});
  chap.forEach(function(li){li.addEventListener('click',function(e){e.stopPropagation();video.currentTime=parseFloat(li.dataset.t);video.play();});});}
 addEventListener('resize',fit);fit();show(i);setInterval(updateMeta,1000);
@@ -342,7 +358,7 @@ addEventListener('keydown',function(e){
  else if(e.key==='Home')show(0);else if(e.key==='End')show(slides.length-1);
  else if(e.key==='n'||e.key==='N')notes.classList.toggle('on');
  else if(e.key==='t'||e.key==='T'){t0=Date.now();updateMeta();}
- else if((e.key==='v'||e.key==='V')&&video){video.paused?video.play():video.pause();}
+ else if(e.key==='v'||e.key==='V'){var cv=slides[i].querySelector('video');if(cv){cv.paused?cv.play():cv.pause();}}
  else if(e.key==='f'||e.key==='F'){document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen();}
 });
 addEventListener('click',function(e){if(!t0)t0=Date.now();show(e.clientX>innerWidth/2?i+1:i-1);});
