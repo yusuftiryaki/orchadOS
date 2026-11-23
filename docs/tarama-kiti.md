@@ -274,7 +274,7 @@ Pozlar, blok kalibrasyonuna taşıyıcı direğin robottaki boyu eklenerek bulun
 | 2 × 2 TB dayanıklı SSD | 250–350 $ |
 | 2 × 512 GB microSD (V30) | 80–120 $ |
 | 2 × 18 V alet aküsü + adaptör + DC-DC dönüştürücüler | 150–200 $ |
-| Sırt çerçevesi, karbon direk, bağlantı parçaları, titreşim sönümleyiciler | 150–250 $ |
+| Taşıyıcı direk bloğu, araba ve ATV bağlantıları, titreşim sönümleyiciler | 150–250 $ |
 | Su geçirmez elektronik kutusu, kablolar, konnektörler | 80–120 $ |
 | Kalibrasyon hedefi | 30–60 $ |
 | **Toplam (LiDAR'lı)** | **~2.400–3.200 $** |

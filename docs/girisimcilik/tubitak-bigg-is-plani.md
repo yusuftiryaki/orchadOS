@@ -26,7 +26,7 @@ Teknolojik doğrulama dönemi 12 aydır. Takvim, destek başlangıcı 1 Ocak 202
 
 ### B.2 İş fikrinin kısa tanıtımı
 
-Antep fıstığı bahçe sahiplerinin çoğu bahçeden uzakta yaşıyor ve bahçesinin durumunu göremiyor. orchadOS, bahçeyi yılda 2–6 kez sırt tipi bir tarama kitiyle (RTK GNSS, 360° kamera, LiDAR) tarar; her ağacı yıllar boyu korunan bir kimlikle eşleştirir, ağacın dört yönden kesitlerini ve LiDAR ile taç ölçümlerini çıkarır; yapay zekâ ön değerlendirme yapar, ziraat mühendisi onaylar ve imzalar; sahip sonuçları web portalında ağaç ağaç görür.
+Antep fıstığı bahçe sahiplerinin çoğu bahçeden uzakta yaşıyor ve bahçesinin durumunu göremiyor. orchadOS, bahçeyi yılda 2–6 kez elle çekilen bir arabaya, ATV'ye ya da robota takılan bir tarama kitiyle (RTK GNSS, 360° kamera, LiDAR) tarar; her ağacı yıllar boyu korunan bir kimlikle eşleştirir, ağacın dört yönden kesitlerini ve LiDAR ile taç ölçümlerini çıkarır; yapay zekâ ön değerlendirme yapar, ziraat mühendisi onaylar ve imzalar; sahip sonuçları web portalında ağaç ağaç görür.
 
 Teknolojik doğrulama döneminde (12 ay): tarama kiti üretilip kalibre edilecek; dört pilot bahçede envanter ve en az üç periyodik ziyaret yapılacak; ağaç eşleştirme doğruluğu, tarama kapsaması, LiDAR ölçüm doğruluğu ve yapay zekâ ile uzman uyumu ölçülecek; ziyaret başına süre ve maliyet ölçülerek fiyat doğrulanacak. Çıktı: sahada doğrulanmış, ücretli satılabilir hizmet (TRL 7) ve ilk ücretli müşteriler.
 
@@ -58,7 +58,7 @@ Teknolojik doğrulama döneminde (12 ay): tarama kiti üretilip kalibre edilecek
 | Türkiye'de Antep fıstığında yayımlanmış fiyatlı hizmet | Var | Bulunamadı | Var | — |
 
 **Teknik çekirdek:**
-- **Konum:** RTK GNSS ham kayıt; sahada internet gerekmez, konum sonradan TUSAGA-Aktif ya da kendi baz istasyonumuzla PPK ile santimetre düzeyine düzeltilir.
+- **Konum:** RTK GNSS ham kayıt; sahada internet gerekmez, konum sonradan TUSAGA-Aktif baz verisiyle PPK ile santimetre düzeyine düzeltilir; kendi baz istasyonu kurulmaz.
 - **Zaman:** GNSS alıcısının PPS sinyali kayıt bilgisayarının saatini GPS zamanına kilitler; tüketici 360° kamera dışarıdan tetiklenemediği için taramanın başında ve sonunda telefondaki GPS saatli QR kodu kameraya okutulur, saat kayması doğrusal düzeltilir.
 - **Ağaç eşleştirme:** Envanterde gövde konumu iki panoramadan üçgenlenir; her ziyarette kesitler bu konumlara göre kesilir, sıra dizilişiyle denetlenir.
 - **LiDAR:** Ağaç başına bulut ayrılır; taç çapı, boy, hacim, kış iskeleti ve iki tarama arasında budama hesaplanır. Sentetik ağaçlarda en kötü hata: çapta +%1,8, hacimde +%2,8, boyda −%0,6 ([lidar-olcumleri.md](../lidar-olcumleri.md)).
@@ -95,7 +95,7 @@ Uyulacak standartlar ve mevzuat: KVKK (aydınlatma, açık rıza, yurt dışı a
 ### C.3 Yöntemler
 
 - **Kit:** Bileşenler [tarama-kiti.md](../tarama-kiti.md) ve sipariş listesine göre alınır. Dış parametreler kalibrasyon hedefiyle ölçülür, kalibrasyon kaydına ve kitin DS2431 kimlik çipine yazılır. Isınma ve titreşim testi yapılır.
-- **Konum:** F9P ham gözlemleri (UBX) ve baz verisiyle RTKLIB PPK; çözüm kalitesi (`fix`/`float`) ve yörünge sürekliliği ölçülür. Baz için TUSAGA-Aktif aboneliği ya da kendi baz istasyonu.
+- **Konum:** F9P ham gözlemleri (UBX) ve baz verisiyle RTKLIB PPK; çözüm kalitesi (`fix`/`float`) ve yörünge sürekliliği ölçülür. Baz verisi TUSAGA-Aktif aboneliğinden.
 - **Zaman:** PPS ile kilitlenmiş kayıt saati; QR ile kamera saati eşleme; jiroskop–IMU karşılaştırmasıyla ince eşleme.
 - **Envanter doğruluğu:** Referans sıralarda ağaçlar elle sayılır ve şeritle konumlanır; üçgenlenen konumlar karşılaştırılır.
 - **Eşleştirme doğruluğu:** Uzman, rastgele örneklemde kesitlerin doğru ağaca gittiğini kontrol eder.
@@ -190,7 +190,7 @@ Not: Kış ziyareti Aralık–Şubat, ilkbahar Nisan–Mayıs, yaz Temmuz, hasat
 | Tedarik | Kim |
 | --- | --- |
 | LiDAR, RTK alıcısı, 360° kamera, kayıt bilgisayarı | Yurt içi distribütörler ve üretici mağazaları ([kit-siparis-listesi.md](../kit-siparis-listesi.md)) |
-| GNSS düzeltme verisi | TUSAGA-Aktif (CORS-TR) ya da kendi baz istasyonu |
+| GNSS düzeltme verisi | TUSAGA-Aktif (CORS-TR) aboneliği |
 | Bulut | Veritabanı ve barındırma (AB'de), nesne depolama, GPU'lu sanal makine |
 | Yapay zekâ | Görüntü anlayabilen dil modeli API'si; yerel açık model seçeneği |
 | Ödeme ve SMS | Lisanslı ödeme kuruluşu, SMS sağlayıcısı |

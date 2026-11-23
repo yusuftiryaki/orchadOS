@@ -109,7 +109,7 @@ Bütün bileşenler otomatik testlerle ve sentetik bahçe verisiyle sınanıyor.
 
 #### 2.5 Proje konusu ile ilgili mevcut durum
 
-**Hizmet.** Bahçe denetimi: ilk yıl envanter (sınır, ağaç haritası, ağaç kodlama), sonra yılda 2 (Temel), 4 (Standart) ya da 6 (Kapsamlı) periyodik ziyaret; her ziyarette ızgara tarama, yakın plan fotoğraf, yapay zekâ ön değerlendirmesi, uzman incelemesi ve imzalı rapor. Hizmet yöntemi: sırt tipi tarama kiti (RTK GNSS, 360° kamera, LiDAR, kayıt bilgisayarı), Android saha uygulaması, bulutta işleme, web portalı. Bugünkü hizmet miktarı: [DOLDURULACAK: pilot bahçe ve ziyaret sayısı].
+**Hizmet.** Bahçe denetimi: ilk yıl envanter (sınır, ağaç haritası, ağaç kodlama), sonra yılda 2 (Temel), 4 (Standart) ya da 6 (Kapsamlı) periyodik ziyaret; her ziyarette ızgara tarama, yakın plan fotoğraf, yapay zekâ ön değerlendirmesi, uzman incelemesi ve imzalı rapor. Hizmet yöntemi: elle çekilen arabaya, ATV'ye ya da robota takılan tarama kiti (RTK GNSS, 360° kamera, LiDAR, kayıt bilgisayarı), Android saha uygulaması, bulutta işleme, web portalı. Bugünkü hizmet miktarı: [DOLDURULACAK: pilot bahçe ve ziyaret sayısı].
 
 **Yasal zorunluluklar ve belgeler.**
 - KVKK: aydınlatma metni, isteğe bağlı işlemler için açık rıza, yurt dışı aktarımda standart sözleşme ve Kurum'a bildirim, saklama-imha politikası.
@@ -194,7 +194,7 @@ Bir dönem 3 aydır.
 
 | ID | Faaliyet | D1 | D2 | D3 | D4 | D5 | D6 | D7 | D8 |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| F1 | Tarama kitleri, baz istasyonu, işleme bilgisayarı ve saha telefonlarının alımı | ● | | | | | | | |
+| F1 | Tarama kitleri, işleme bilgisayarı ve saha telefonlarının alımı; TUSAGA-Aktif aboneliği | ● | | | | | | | |
 | F2 | Personel alımı (yazılım geliştirici, saha teknikeri) ve eğitimi | ● | | | | | | | |
 | F3 | Kit montajı, kalibrasyon ve saha doğrulaması (konum, zaman eşleme, ağaç eşleştirme, LiDAR) | ● | ● | | | | | | |
 | F4 | Metodoloji v1 ve referans fotoğraf seti (ziraat mühendisi) | ● | ● | ● | | | | | |
@@ -210,7 +210,7 @@ Saha teknikeri 12 ay çalışır; dönemleri ziyaret yoğunluğuna göre seçili
 
 #### 4.1 Talep edilen giderler
 
-[finansal-plan.md](finansal-plan.md) §8.2'deki tablo: toplam proje gideri **2.811.000 TL** (KDV hariç), talep edilen destek **2.248.800 TL** (%80, geri ödemeli). Forma her gider ayrı satır olarak girilir; personel için "projedeki görevi" yazılır.
+[finansal-plan.md](finansal-plan.md) §8.2'deki tablo: toplam proje gideri **2.766.000 TL** (KDV hariç), talep edilen destek **2.212.800 TL** (%80, geri ödemeli). Forma her gider ayrı satır olarak girilir; personel için "projedeki görevi" yazılır.
 
 #### 4.2 Gider-faaliyet ilişkisi
 
@@ -219,16 +219,15 @@ Saha teknikeri 12 ay çalışır; dönemleri ziyaret yoğunluğuna göre seçili
 | 1 | Yazılım geliştirici | Lisans; bilgisayar ya da yazılım mühendisliği; Python, TypeScript, PostgreSQL deneyimi | İşleme hattı otomasyonu, LiDAR kayıt adımı, yapay zekâ kalibrasyonu, portal | F6, F3 |
 | 2 | Saha ve operasyon teknikeri | Ön lisans; harita, tarım ya da elektronik teknikerliği; B sınıfı ehliyet | Kitlerin bakımı, saha personeli, ziyaret planı, envanter doğrulama | F3, F8 |
 | 3 | LiDAR'lı tarama kiti ×2 | 360°×59° görüş açılı, dahili IMU'lu LiDAR; çift frekanslı RTK GNSS alıcısı ve anteni; 360° kamera (5,7K ve üstü); 8 GB kayıt bilgisayarı; USB 3 SSD; alet aküsü; rijit direk | Bahçe taraması | F3, F8 |
-| 4 | RTK baz istasyonu | Çift frekanslı alıcı, jeodezik anten, ham veri kaydedici, jalon | PPK düzeltmesi | F3, F8 |
-| 5 | GPU'lu işleme bilgisayarı | NVIDIA GPU (en az 12 GB), 64 GB RAM, 4 TB NVMe | Panorama birleştirme, nokta bulutu işleme | F6, F8 |
-| 6 | Saha telefonu ×2 | Android, Bluetooth LE, 128 GB | Saha uygulaması, kaydedici durumu, QR saat | F8 |
-| 7 | Bulut erişim hakkı | Yönetilen PostgreSQL + PostGIS, web barındırma, nesne depolama | Portal, veri ve medya | F6, F8 |
-| 8 | Hukuk danışmanlığı | Bilişim ve tüketici hukuku deneyimli avukat | KVKK, mesafeli sözleşme, hizmet sözleşmeleri | F5 |
-| 9 | Ziraat mühendisi danışmanlığı | Ziraat mühendisi, Antep fıstığı deneyimli | Metodoloji v1, referans fotoğraf seti | F4 |
-| 10 | Test ve analiz | GNSS ve LiDAR doğruluk testi, kalibrasyon | Ölçüm doğruluğunun belgelenmesi | F3 |
-| 11 | Pazarlama | Basılı materyal, köy tanıtımları, dijital tanıtım | Müşteri kazanımı | F7 |
-| 12 | Tasarım | Marka kimliği, saha levhası, rapor şablonu | Satış ve saha | F5, F7 |
-| 13 | Sınai mülkiyet | TÜRKPATENT marka tescili | Markanın korunması | F5 |
+| 4 | GPU'lu işleme bilgisayarı | NVIDIA GPU (en az 12 GB), 64 GB RAM, 4 TB NVMe | Panorama birleştirme, nokta bulutu işleme | F6, F8 |
+| 5 | Saha telefonu ×2 | Android, Bluetooth LE, 128 GB | Saha uygulaması, kaydedici durumu, QR saat | F8 |
+| 6 | Bulut erişim hakkı | Yönetilen PostgreSQL + PostGIS, web barındırma, nesne depolama | Portal, veri ve medya | F6, F8 |
+| 7 | Hukuk danışmanlığı | Bilişim ve tüketici hukuku deneyimli avukat | KVKK, mesafeli sözleşme, hizmet sözleşmeleri | F5 |
+| 8 | Ziraat mühendisi danışmanlığı | Ziraat mühendisi, Antep fıstığı deneyimli | Metodoloji v1, referans fotoğraf seti | F4 |
+| 9 | Test ve analiz | GNSS ve LiDAR doğruluk testi, kalibrasyon | Ölçüm doğruluğunun belgelenmesi | F3 |
+| 10 | Pazarlama | Basılı materyal, köy tanıtımları, dijital tanıtım | Müşteri kazanımı | F7 |
+| 11 | Tasarım | Marka kimliği, saha levhası, rapor şablonu | Satış ve saha | F5, F7 |
+| 12 | Sınai mülkiyet | TÜRKPATENT marka tescili | Markanın korunması | F5 |
 
 #### 4.3 Piyasa fiyat araştırması
 
@@ -239,10 +238,10 @@ Her gider için bir teklif (proforma, teklif mektubu, web sitesi fiyatı ya da e
 | Destek | Gider grubu | Toplam (TL, KDV hariç) |
 | --- | --- | --- |
 | Personel giderleri desteği | Personel | 1.800.000 |
-| Makine-teçhizat ve kalıp giderleri desteği | Makine-teçhizat | 513.000 |
+| Makine-teçhizat ve kalıp giderleri desteği | Makine-teçhizat | 468.000 |
 | Yazılım giderleri desteği | Bulut erişim hakkı | 108.000 |
 | Hizmet alımı giderleri desteği | Danışmanlık, test-analiz, pazarlama, tasarım, sınai mülkiyet | 390.000 |
-| **Genel toplam** | | **2.811.000** |
+| **Genel toplam** | | **2.766.000** |
 
 ### 6. Beklenen sonuçlar
 
@@ -250,7 +249,7 @@ Proje sonu başarı kararında esas alınır; yalnız proje bitiminde ulaşılac
 
 | # | Beklenen sonuç | Kanıt |
 | --- | --- | --- |
-| 1 | 2 LiDAR'lı tarama kiti ve 1 baz istasyonu kalibre edilmiş ve sahada kullanılıyor | Fatura, kalibrasyon kayıtları, ziyaret kayıtları |
+| 1 | 2 LiDAR'lı tarama kiti kalibre edilmiş ve sahada kullanılıyor; baz verisi TUSAGA-Aktif'ten | Fatura, kalibrasyon kayıtları, ziyaret kayıtları |
 | 2 | En az 60 bahçede (≥1.200 dönüm) envanter tamamlanmış ve periyodik denetim hizmeti satılmış | Sözleşme ve fatura listesi |
 | 3 | Proje süresince en az 1.500.000 TL (KDV hariç) hizmet satışı | Fatura dökümü |
 | 4 | Uzman kontrolünde ağaç eşleştirme doğruluğu ve tarama kapsaması en az %95 | Kapsama ve uzman kontrol raporları |
@@ -314,10 +313,10 @@ Yalnız şirket 1 yaşından küçükse ya da 16 Aralık 2024 ve sonrasında kur
 - Satışları artırmak için: köy toplantıları, gurbetteki sahiplerle görüşmeler, hesap açmadan demo turu, internetten başvuru ve ödeme, komşu bahçe indirimi.
 
 **4. Makine-ekipman ve personel**
-- Tarama kiti (RTK GNSS, 360° kamera, LiDAR, kayıt bilgisayarı), RTK baz istasyonu, işleme için bulutta GPU'lu makine, saha telefonu; kendi geliştirdiğimiz yazılımlar.
+- Tarama kiti (RTK GNSS, 360° kamera, LiDAR, kayıt bilgisayarı), TUSAGA-Aktif baz verisi aboneliği, işleme için bulutta GPU'lu makine, saha telefonu; kendi geliştirdiğimiz yazılımlar.
 - Görevler: kurucu: yönetim, satış, yazılım, operasyon; saha personeli: tarama ve yakın plan çekimi; danışman ziraat mühendisi: değerlendirme ve rapor imzası. [DOLDURULACAK: bugünkü personel.]
 
 **5. Maliyet yapısı**
-- İşyerinin faaliyete geçmesi için gerekli tutar: ~385.000 TL (bir LiDAR'lı kit, baz istasyonu, işleme bilgisayarı, sarf ve beklenmeyen giderler; [finansal-plan.md](finansal-plan.md) §5) ve ilk yıl işletme gideri.
+- İşyerinin faaliyete geçmesi için gerekli tutar: ~345.000 TL (bir LiDAR'lı kit, işleme bilgisayarı, sarf ve beklenmeyen giderler; [finansal-plan.md](finansal-plan.md) §5) ve ilk yıl işletme gideri.
 - Kendi tasarruflarla karşılanan kısım: [DOLDURULACAK]
 - Kalan kısım ve kaynağı: [DOLDURULACAK]

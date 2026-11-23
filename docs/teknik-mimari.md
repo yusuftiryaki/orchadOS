@@ -111,7 +111,7 @@ Pilotta işleme istasyonu satın alınmaz; iş bulutta, iş başına açılıp k
 
 ## Veri hacmi
 
-**Varsayımlar:** 20 dönüm ve ~300 ağaç; iki yönlü grid rota ve kenarlar ~5,4 km; ~2 saat video; 5.7K 360° videoda ~100 Mbps bit hızı; ~3,5 m'de bir panorama, yani ~1.500 panorama.
+**Varsayımlar:** 20 dönüm ve ~300 ağaç; iki yönlü grid rota ve kenarlar ~5,4 km; ~2 saat video (elle çekilen arabayla, en uzun durum; ATV ve robotla 45–55 dk, [MVP.md](MVP.md) Modül 2); 5.7K 360° videoda ~100 Mbps bit hızı; ~3,5 m'de bir panorama, yani ~1.500 panorama.
 
 | Veri | Hesap | Ziyaret başına | Nerede ve ne kadar süre |
 | --- | --- | --- | --- |
