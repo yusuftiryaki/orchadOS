@@ -17,6 +17,7 @@ orchadOS DemoDay'e katılmaya hak kazandı (23 Kasım 2026). Başvuru formu `bas
 | `assets/maraba-*` | MARABA-I'nın temsili görselleri; `maraba-sim.mp4`, `.webm` ve `-poster.jpg`: robotun simülasyonda kitle bahçe taraması, 44 sn, 24× hızlı (yedek slayt) |
 | `drive/` | Başvuruda Drive'a koyacağımızı yazdığımız dosyalar (§4) |
 | `fonts/` | DM Sans ve Domine (SIL Open Font License). Google Fonts'tan indirildi, internet gerekmesin diye yerel |
+| `stand/` | **Fuar standının baskı dosyaları** (OBA markası): roll-up, iki A2 afiş, A4 broşür, masa kartı, logo. Baskıya hazır PDF'ler `stand/baski/`'ta (§7) |
 | `uretim/` | Videoyu, görüntüleri, PDF'leri yeniden üreten betikler (§5) |
 | `basvuru/` | Başvuru formunun 2. ve 3. sayfası (3 Kasım 2026'da gönderildi) |
 
@@ -109,3 +110,24 @@ Video, görüntüler ve örnek PDF'ler yerel demo verisinden üretildi (`uretim/
   - 2,7 kg CO₂/L dizel: DEFRA faktörü 2,688.
   - Tarımın sera gazındaki payı %12: TÜİK 2023.
 - **Sentetik veri:** LiDAR ölçümleri, budama analizi ve portal sentetik bahçede çalışıyor. Gerçek ilk tarama Aralık 2026'da. Slaytlar ve notlar bunu açıkça söylüyor ([../README.md](../README.md) §8, "ölçülmeyeni iddia etme").
+
+## 7. Fuar standı (OBA)
+
+Stantta çatı marka **OBA (Otonom Bahçe Asistanı)**; altında iki ürün: **orchadOS** (platform, dijital ikiz) ve **MARABA-I** (robot). Logo geçicidir: ortada ağaç tacı, çevresinde robotun rotası, üstünde robot (kehribar nokta). Renkler ve yazı tipleri sunumla aynı.
+
+| Dosya (`stand/baski/`) | Ölçü | Baskı |
+| --- | --- | --- |
+| `oba-rollup-85x200.pdf` | 85 × 200 cm (+3 mm taşma: 856 × 2006 mm) | Roll-up. Üstteki ~4 cm çıtanın, alttaki ~10 cm kasetin içinde kalır; bu bölgelerde önemli bir şey yok |
+| `oba-afis-orchados-A2.pdf` | A2 (+3 mm: 426 × 600 mm) | Afiş, platform: adımlar, 3D bahçe, gezi, sağlık haritası, kış iskeleti, QR |
+| `oba-afis-maraba-A2.pdf` | A2 (+3 mm) | Afiş, robot: etiketli çizim, ne yapacak, nerede |
+| `oba-brosur-A4.pdf` | A4, 2 sayfa (+3 mm: 216 × 303 mm) | Çift yüzlü el broşürü: sorun, çözüm, yol haritası / özellikler, hizmet, paket fiyatları, QR |
+| `oba-masa-karti-A4.pdf` | A4, taşmasız | Ofis yazıcısında basılır, ortadan katlanır; iki yüzde de QR. Üst yarı ters basılıdır, kart dikilince düz okunur |
+| `oba-logo.pdf` | 180 × 90 mm, 3 sayfa | Logo: açık zeminde, koyu zeminde, yalnız işaret |
+
+- **Matbaa için:** PDF'lerde yazılar dış hatta çevrildi (yazı tipi gerekmez); çizimler ve QR vektör. Renkler RGB; matbaa CMYK'ya çevirir, koyu yeşil ve fıstık yeşili sorunsuz çıkar. Taşma payı sayfanın içinde, kesim işareti yok; matbaa isterse söylenir.
+- **Görüntü çözünürlüğü:** Portal görüntüleri 1560–1920 piksel. A2'de ~100–120 dpi, roll-up'ta ~50 dpi; 1–2 m'den bakınca yeterli ama yakından nokta bulutu yumuşak görünür. Daha net isterseniz `capture.mjs` daha yüksek çözünürlükle yeniden çekilir (§5).
+- **Dürüstlük:** Her parçada "sentetik örnek bahçe" ve "MARABA-I temsili görsel; otonomi simülasyonda doğrulandı" notu var (§6, [../README.md](../README.md) §8). Broşürdeki fiyatlar lansman fiyat listesinden, "pilotta kesinleşecek" notuyla.
+- **İletişim:** Broşürde isimden sonra telefon ve e-posta satırı yalnız üretim sırasında doldurulur, repoya girmez: `STAND_CONTACT="05xx … · ad@…" node uretim/render-stand.mjs brosur`.
+- **MARABA-I görselleri:** `stand/maraba-3d/` altında, three.js ile çizilmiş temsili 3D sahneler (3600 × 2250): `maraba-orchard.jpg` (bahçede, ot biçerken; roll-up, afiş, broşür), `maraba-twin.jpg` (gece, dijital ikiz: nokta bulutu ağaçlar, rota, işaretli ağaç halkaları), `maraba-studio.png` (şeffaf zeminli, yalnız robot). Görünüm `assets/maraba-dijital-ikiz.jpg`'deki dört tekerlekli arazi robotuna benzetildi; gerçek tasarımdaki hub motorları ve sarhoş tekerlekleri bu görselde yok, ölçüler yaklaşık. Afişteki etiket çizgileri sahnenin `maraba-orchard.json` dosyasındaki parça konumlarından. Yeniden çizmek: `node uretim/render-maraba.mjs [orchard studio twin] [--w 3600 --h 2250]` (kaynak `stand/maraba-3d/sahne.html`; Chromium yazılımla çizer, yaklaşık 1 dakika). Sahne değişirse afişteki etiket konumları `.json`'a göre güncellenir.
+- **Yeniden üretmek:** Kaynaklar `stand/*.html` (ortak stil `stand.css`, logo `stand.js`). `node uretim/render-stand.mjs [rollup afis-orchados afis-maraba brosur masa-karti logo]`: Playwright'ın Chromium'u ve Ghostscript (`gs`) gerekir. Chromium değişken yazı tiplerini Type 3 olarak gömdüğü için Ghostscript yazıları dış hatta çevirir.
+
