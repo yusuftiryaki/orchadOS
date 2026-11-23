@@ -25,7 +25,7 @@ Bu doküman yöntemi, kalibrasyonu, sentetik veriyi, çıktı biçimini ve fazla
 | Eğitilmiş tespit modeli (`onnx`), etiketleme | Faz 2: ilk yaz taramasının kesitleriyle |
 | Veritabanına yazma, uzman ve operasyon ekranları | Faz 2 |
 | Gerçek ağaçlarda kalibrasyon ve doğrulama | Faz 3: hasatta, referans ağaçlarda (§7) |
-| Sahibe gösterim | Açık karar (§12). Kalibre edilene kadar sahibe gösterilmez |
+| Sahibe gösterim | Karar (23 Kasım 2026, §12): kalibrasyon tutarsa yalnız parsel toplamı, aralığıyla. O zamana kadar sahibe gösterilmez |
 
 **Faz 1'in değeri:** Gerçek salkım görüntüsü ilk yaz taramasına kadar yok. Faz 1 bu yüzden bütün iskeleti sentetik veriyle kurar: tespit arayüzü, kesitlerden ağaca toplama, model, belirsizlik, kalibrasyon ve değerlendirme aracı. Gerçek görüntü gelince yalnız tespit yöntemi değişir. Kalibrasyon verisi gelince de yalnız model katsayıları değişir.
 
@@ -88,7 +88,7 @@ Bu hesapta uzaklık ağacın gövdesine değil, tacın kameraya bakan yüzüne g
 
 Eşikler sentetik görüntülerde ayarlandı. **Gerçek görüntüde doğruluğu bilinmiyor.** Özellikle Temmuz'un yeşil salkımında zayıf kalması beklenir. Yöntem, Faz 2'de eğitilmiş model gelene kadar iskeletin uçtan uca çalışmasını sağlar.
 
-**`onnx` (Faz 2).** Eğitilmiş bir nesne tespit modeli ONNX biçiminde dışa aktarılır ve CPU'da çalıştırılır. Eğitim verisi ilk yaz taramasının kesitlerinden etiketlenir: birkaç yüz kesit, sentetik ön eğitimin üstüne. Etiketleme aracı açık karar (§12). Eğitim ve model dosyası repoya girmez. Model hash'i ve sürümü rapora yazılır.
+**`onnx` (Faz 2).** Eğitilmiş bir nesne tespit modeli ONNX biçiminde dışa aktarılır ve CPU'da çalıştırılır. Eğitim verisi ilk yaz taramasının kesitlerinden etiketlenir: birkaç yüz kesit, sentetik ön eğitimin üstüne. Etiketleme hazır bir araçla yapılır (karar §12). Eğitim ve model dosyası repoya girmez. Model hash'i ve sürümü rapora yazılır.
 
 ## 5. Görünenden toplama
 
@@ -145,7 +145,7 @@ Sistematik bağıl hata kalibrasyonda hesaplanır: √(σ² / n_ref + bağıl_m�
 - En az 8 eşleşen ağaç gerekir.
 - Çıktı yeni bir `model.json`'dur. Kalibrasyon bilgisini (`status: field`, ağaç sayısı, girdilerin hash'i) taşır. Kimliği içeriğinin hash'idir.
 
-**Ziyaret başına ayrı kalibrasyon.** Model, salkımın görünüşüne göre ayrı kalibre edilir. Temmuz'un yeşil salkımı ile Ağustos başının kızaran salkımı ayrı modeller ister, çünkü tespit iki aşamada aynı oranda salkım yakalamaz. Sentetik denemede kızaran kabuğa oturtulmuş model, kırmızı kabukta toplamı yaklaşık %30–40 fazla, yeşil kabukta yaklaşık %45–50 eksik tahmin etti (§8). Model dosyası bu yüzden ziyaretin kabuk aşamasıyla birlikte seçilir. Faz 2'de aşama `model.json`'a yazılır.
+**Ziyaret başına ayrı kalibrasyon.** Model, salkımın görünüşüne göre ayrı kalibre edilir. Temmuz'un yeşil salkımı ile Ağustos başının kızaran salkımı ayrı modeller ister, çünkü tespit iki aşamada aynı oranda salkım yakalamaz. Sentetik denemede kızaran kabuğa oturtulmuş model, kırmızı kabukta toplamı yaklaşık %30–40 fazla, yeşil kabukta yaklaşık %45–50 eksik tahmin etti (§8). Model dosyası bu yüzden ziyaretin kabuk aşamasıyla birlikte seçilir. Aşama görüntüden çıkarılır (§12). Faz 2'de aşama `model.json`'a yazılır.
 
 Eski model silinmez. Her tahmin hangi modelle yapıldığını taşır. Bu, "ölçümler sürümlüdür" kuralıdır.
 
@@ -216,9 +216,9 @@ Yeni metrikler ([veri-modeli.md](veri-modeli.md#metrik-kaydı-örnekleri)):
 | Kod | Birim | Konu | Karnede |
 | --- | --- | --- | --- |
 | `visible_cluster_count` | adet | ağaç | Hayır |
-| `cluster_count_estimate` | adet | ağaç | Hayır (karar §12) |
-| `yield_estimate_kg` | kg (yaş) | ağaç | Hayır (karar §12) |
-| `parcel_yield_estimate_kg` | kg (yaş) | parsel | Hayır (karar §12) |
+| `cluster_count_estimate` | adet | ağaç | Hayır |
+| `yield_estimate_kg` | kg (yaş) | ağaç | Hayır |
+| `parcel_yield_estimate_kg` | kg (yaş) | parsel | Kalibrasyon tutarsa, p10–p90 aralığıyla (karar §12) |
 
 Hepsi `algorithm` kaynaklıdır. Yöntem `yield_estimate` ve sürümüyle yazılır. Belirsizlik zorunludur: (p90 − p10) / 2,563, yani normal yaklaşımla 1 sigma. Yükleme yolu, LiDAR yüklemesindeki gibi bir veritabanı fonksiyonudur. Kalibre edilmemiş modelle yapılan tahminler yazılabilir ama yalnız kurum rollerine görünür. Ayrıntısı Faz 2 tasarımında. Demo verisine girmesi ayrıca kararlaştırılır.
 
@@ -231,16 +231,23 @@ Sabit dış çapalar: **Temmuz 2027 yaz ziyareti**, **Ağustos 2027 başı hasat
 | Faz | Ne zaman | Ne |
 | --- | --- | --- |
 | 1 | Şimdi (kış) | Sentetik veriyle iskelet: `yield synth`, `color` tespiti, model, belirsizlik, `yield estimate`, `calibrate`, `eval`. Plan: [2026-11-23-verim-tahmini-faz1.md](superpowers/plans/2026-11-23-verim-tahmini-faz1.md) |
-| 2a | Temmuz 2027'den önce | Veritabanı metrikleri ve yükleme, uzman ve operasyon ekranları, etiketleme aracı kararı, sentetik ön eğitimli tespit modeli |
+| 2a | Temmuz 2027'den önce | Veritabanı metrikleri ve yükleme, uzman ve operasyon ekranları, kabuk aşamasının görüntüden sınıflandırılması ve aşamaya göre model seçimi, etiketleme aracının kurulması (CVAT; EVREN denemesi), sentetik ön eğitimli tespit modeli |
 | 2b | Temmuz 2027 taramasından sonra | Kesitlerin etiketlenmesi, `onnx` tespitinin eğitimi ve gerçek kesitlerde kesinlik ve duyarlılık |
 | 3 | Ağustos başı ve Eylül 2027 | Referans ağaçlarda elle sayım ve hasat tartımı, `yield calibrate`, parsel düzeyinde doğruluk, sahibe gösterim kararı |
 | Sonra | — | İki ziyaret arası düşüşün hırsızlık şüphesine bağlanması, yıldan yıla periyodisite, hasat arabasının tartımıyla kalibrasyon |
 
-## 12. Açık kararlar
+## 12. Kararlar ve açık sorular
 
-- **Sahibe gösterim.** Önerim: parsel düzeyindeki tahmin, Faz 3 kalibrasyonu hedef doğruluğu tutturursa aralığıyla birlikte sahibe gösterilir. Ağaç düzeyindeki tahmin sahibe gösterilmez, harita rengi olarak kalabilir. Karar sahip kararıdır.
+**Kararlar (23 Kasım 2026, sahip):**
+
+- **Sahibe gösterim.** Sahibe yalnız parsel toplamı gösterilir, p10–p90 aralığıyla birlikte. Bunun şartı, Faz 3 kalibrasyonunun hedef doğruluğu (§6) tutturmasıdır. Ağaç düzeyindeki tahmin sahibe gösterilmez. Kalibre edilmemiş modelin tahmini sahibe hiç gösterilmez.
+- **Kabuk aşaması görüntüden çıkarılır.** Personel sorusu olmaz. Faz 2a'da tespit edilen kabukların renginden ziyaretin aşaması (yeşil, kızaran, kırmızı) sınıflandırılır. Aşama `yield.json`'a yazılır ve modeli o seçer. Aşamalar arasında kalan, karışık bir parsel raporda işaretlenir.
+- **Etiketleme hazır bir araçla yapılır.** Ofis aracına etiketleme kipi eklenmez. Etiketler araçtan YOLO ya da COCO biçiminde dışa aktarılır, sonra veritabanına alınır ([veri-modeli.md](veri-modeli.md#etiketli-veri-gövde-tıklamaları)). Aday araçlar şunlardır:
+  - **CVAT:** Açık kaynaklıdır, kendi makinemizde Docker ile çalışır. Dikdörtgen etiketleme yapar, YOLO ve COCO biçiminde dışa aktarır, modelle ön etiketleme destekler.
+  - **EVREN:** Savunma Sanayii Başkanlığı'nın yapay zeka platformudur (`evren.ssyz.org.tr`). Etiketleme, ön etiketleme (SAM-2, YOLO) ve GPU'da YOLO eğitimi sunduğu söyleniyor. Şunlar netleşmeden gerçek kesit yüklenmez: eğitilen ağırlığın (ONNX) dışarı alınabilmesi, etiketlerin dışa aktarım biçimi, verinin saklanması ve kimin erişebildiği, veri ve modelin sahipliği, şirket hesabı. Önce sentetik kesitlerle (`yield synth`) küçük bir deneme yapılır.
+
+**Açık sorular:**
+
 - **Salkım kütlesi ve kuru oranı.** Başlangıç değerleri (0,05 kg yaş salkım, kuru oranı boş) doğrulanmadı. Pilotta tartılır.
-- **Etiketleme aracı.** Ofis aracına bir salkım işaretleme kipi mi eklenecek, yoksa harici bir araç mı kullanılacak? Gövde tıklamaları gibi etiketlerin veritabanında tutulması tercih edilir ([veri-modeli.md](veri-modeli.md#etiketli-veri-gövde-tıklamaları)).
 - **Erkek ağaçlar.** Envanterde erkek olarak işaretli ağaçlar tahmin dışı mı tutulacak? Ağaç listesi (`trees.json`) bugün cinsiyet taşımıyor.
-- **Kabuk aşamasının kaydı.** Ziyaretin kabuk aşaması (yeşil, kızaran, kırmızı) model seçimini belirliyor (§7). Bu bir personel sorusu mu olacak, yoksa tespitten mi çıkarılacak?
 - **Robotla tarama.** Kit robota takıldığında kamera yüksekliği ve uzaklık değişir. Beklenen salkım boyu geometriden hesaplandığı için yöntem bundan etkilenmez, ama kalibrasyon kamera yüksekliğine göre ayrılabilir.
