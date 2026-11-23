@@ -409,6 +409,9 @@ uv run orchados-pipeline yield synth /tmp/verim --seed 1 --stage blush     # sen
 uv run orchados-pipeline yield estimate /tmp/verim                          # yield/yield.json + detections.json
 uv run orchados-pipeline yield eval /tmp/verim/yield/yield.json /tmp/verim/truth.json   # yield/eval.json
 uv run orchados-pipeline yield calibrate <yield.json>... --reference referans.csv --out model.json   # saha (CSV repoya girmez)
+uv run orchados-pipeline yield labels export <çalıştırma>... --out ~/etiket/parti-01 --limit 300 --prelabel  # CVAT partisi
+uv run orchados-pipeline yield labels import <cvat-coco.zip> --batch ~/etiket/parti-01   # labels.json
+uv run orchados-pipeline yield labels eval ~/etiket/parti-01                            # tespit ↔ etiket
 ```
 
 | Modül | Ne yapar |
@@ -417,6 +420,7 @@ uv run orchados-pipeline yield calibrate <yield.json>... --reference referans.cs
 | `fruit/detect.py` | Tespit arayüzü ve `color` 0.1.0 (Lab eşikleri, morfoloji, bağlı bileşenler, birleşik lekeyi alana göre bölme); beklenen salkım boyu ve ağacın penceresi kesit geometrisinden |
 | `fruit/estimate.py` | `yield_estimate` 0.1.0: görünen sayı → dört yöne ölçek → ln(N+1) modeli → ağaç p10/p50/p90, parsel toplamı (ağaçtan ağaca + sistematik hata), ölçüm satırları |
 | `fruit/calibrate.py` | Referans ağaçlarla (elle sayım, hasat tartımı) ya da sentetik doğru cevapla model oturtma; en az 8 ağaç |
+| `fruit/labels.py` | CVAT partileri: kesitlerden COCO 1.0 + `manifest.json` (ön etiket isteğe bağlı), CVAT dışa aktarımından `labels.json`, tespitin etiketlere göre kesinlik ve duyarlılığı. Kurulum: [deploy/cvat/README.md](../../deploy/cvat/README.md) |
 | `fruit/evaluate.py` | Doğru cevapla karşılaştırma: ağaç sayım hatası, parsel hatası, aralık, tespit kesinliği ve duyarlılığı |
 | `fruit/default_model.json` | Sentetik ön model (`status: synthetic`); bununla yapılan tahmin `uncalibrated` |
 

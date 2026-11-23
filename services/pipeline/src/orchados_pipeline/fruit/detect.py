@@ -88,6 +88,39 @@ def detect_color(img_bgr: np.ndarray, r_px: float, params: YieldParams) -> list[
     return out
 
 
+def read_image(path: Path) -> np.ndarray:
+    img = cv2.imread(str(path), cv2.IMREAD_COLOR)
+    if img is None:
+        raise FileNotFoundError(f"crop image missing or unreadable: {path}")
+    return img
+
+
+def detect_crop(
+    img: np.ndarray, crop: CropRecord, crown_radius_m: float, params: YieldParams
+) -> CropDetections:
+    """Detections of one crop; in_window marks those within the tree's window."""
+    size = img.shape[1]
+    r_px = expected_radius_px(
+        crop, size, params.cluster_radius_m, crown_radius_m, params.front_frac
+    )
+    half = window_half_px(crop, size, crown_radius_m)
+    cx = (size - 1) / 2
+    dets = detect_color(img, r_px, params)
+    for d in dets:
+        d.in_window = abs(d.x - cx) <= half
+    return CropDetections(
+        tree_id=crop.tree_id or "",
+        slot_code=crop.slot_code,
+        direction=crop.direction,
+        image=crop.image.path,
+        image_size=size,
+        expected_r_px=round(r_px, 3),
+        window_half_px=round(half, 2),
+        detections=dets,
+        count=sum(d.n for d in dets if d.in_window),
+    )
+
+
 def detect_run(
     run_dir: Path,
     cset: CropSet,
@@ -95,33 +128,15 @@ def detect_run(
     params: YieldParams,
     producer: Producer,
 ) -> DetectionSet:
-    rows: list[CropDetections] = []
-    for crop in sorted(cset.crops, key=lambda c: (c.slot_code, c.direction)):
-        path = Path(run_dir) / crop.image.path
-        img = cv2.imread(str(path), cv2.IMREAD_COLOR)
-        if img is None:
-            raise FileNotFoundError(f"crop image missing or unreadable: {path}")
-        size = img.shape[1]
-        radius = crown_radius_m.get(crop.tree_id or "", params.crown_width_m / 2)
-        r_px = expected_radius_px(crop, size, params.cluster_radius_m, radius, params.front_frac)
-        half = window_half_px(crop, size, radius)
-        cx = (size - 1) / 2
-        dets = detect_color(img, r_px, params)
-        for d in dets:
-            d.in_window = abs(d.x - cx) <= half
-        rows.append(
-            CropDetections(
-                tree_id=crop.tree_id or "",
-                slot_code=crop.slot_code,
-                direction=crop.direction,
-                image=crop.image.path,
-                image_size=size,
-                expected_r_px=round(r_px, 3),
-                window_half_px=round(half, 2),
-                detections=dets,
-                count=sum(d.n for d in dets if d.in_window),
-            )
+    rows = [
+        detect_crop(
+            read_image(Path(run_dir) / crop.image.path),
+            crop,
+            crown_radius_m.get(crop.tree_id or "", params.crown_width_m / 2),
+            params,
         )
+        for crop in sorted(cset.crops, key=lambda c: (c.slot_code, c.direction))
+    ]
     return DetectionSet(
         producer=producer, detector=DETECTOR, detector_version=DETECTOR_VERSION, crops=rows
     )

@@ -9,7 +9,14 @@ import numpy as np
 from pydantic import Field
 
 from ..models import Model
-from .models import CropDetections, DetectionSet, TruthCrop, YieldReport, YieldTruth
+from .models import (
+    CropDetections,
+    Detection,
+    DetectionSet,
+    TruthCrop,
+    YieldReport,
+    YieldTruth,
+)
 
 # A detection matches a visible truth cluster within this many expected radii.
 MATCH_RADII = 1.5
@@ -34,30 +41,35 @@ class EvalResult(Model):
     model_config = {"extra": "forbid", "populate_by_name": True}
 
 
-def match_crop(det: CropDetections, truth: TruthCrop, centre_x: float) -> tuple[int, int, int]:
-    """(true positives, in-window detections, in-window truth clusters) of one crop.
+def match_points(
+    dets: list[Detection], gts: list[tuple[float, float]], expected_r_px: float
+) -> int:
+    """True positives: greedy nearest matching of detections to reference points.
 
-    A blob counting for n clusters can match up to n truth clusters.
+    A detection may match a point within MATCH_RADII expected radii (or its own
+    radius plus one expected radius, for large merged blobs). A blob counting for
+    n clusters can match up to n points; each point matches once.
     """
-    reach = MATCH_RADII * det.expected_r_px
-    gt = [t for t in truth.visible if abs(t.x - centre_x) <= det.window_half_px]
-    used = [False] * len(gt)
+    used = [False] * len(gts)
     tp = 0
-    n_det = 0
-    for d in det.detections:
-        if not d.in_window:
-            continue
-        n_det += d.n
-        reach_d = max(reach, d.r_px + det.expected_r_px)
+    for d in dets:
+        reach = max(MATCH_RADII * expected_r_px, d.r_px + expected_r_px)
         cands = sorted(
-            (math.hypot(g.x - d.x, g.y - d.y), k)
-            for k, g in enumerate(gt)
-            if not used[k] and math.hypot(g.x - d.x, g.y - d.y) <= reach_d
+            (dist, k)
+            for k, (gx, gy) in enumerate(gts)
+            if not used[k] and (dist := math.hypot(gx - d.x, gy - d.y)) <= reach
         )
         for _, k in cands[: d.n]:
             used[k] = True
             tp += 1
-    return tp, n_det, len(gt)
+    return tp
+
+
+def match_crop(det: CropDetections, truth: TruthCrop, centre_x: float) -> tuple[int, int, int]:
+    """(true positives, in-window detections, in-window truth clusters) of one crop."""
+    gt = [(t.x, t.y) for t in truth.visible if abs(t.x - centre_x) <= det.window_half_px]
+    inside = [d for d in det.detections if d.in_window]
+    return match_points(inside, gt, det.expected_r_px), sum(d.n for d in inside), len(gt)
 
 
 def detection_scores(dets: DetectionSet, truth: YieldTruth) -> tuple[float | None, float | None]:

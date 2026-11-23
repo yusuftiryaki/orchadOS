@@ -42,12 +42,65 @@ def add_parser(sub) -> None:
     v.add_argument("truth", help="truth.json")
     v.add_argument("--detections", help="detections.json (default: next to yield.json, if present)")
 
+    lb = ysub.add_parser("labels", help="labelling batches for CVAT and their labels")
+    lsub = lb.add_subparsers(dest="labels_command", required=True)
+    le = lsub.add_parser("export", help="crops runs -> CVAT batch (images, COCO zip, manifest)")
+    le.add_argument("runs", nargs="+", help="crops run folders (or crops.json files)")
+    le.add_argument("--out", required=True, help="empty folder for the batch (outside the repo)")
+    le.add_argument("--limit", type=int, help="at most this many crops, spread over trees")
+    le.add_argument("--seed", type=int, default=0)
+    le.add_argument("--prelabel", action="store_true", help="pre-label with the colour detector")
+    li = lsub.add_parser("import", help="CVAT COCO 1.0 export -> cluster labels")
+    li.add_argument("coco", help="CVAT export zip (COCO 1.0) or a COCO json")
+    li.add_argument("--batch", required=True, help="the batch folder (with manifest.json)")
+    li.add_argument("--out", help="labels file (default: <batch>/labels.json)")
+    lv = lsub.add_parser("eval", help="colour detector against the batch's labels")
+    lv.add_argument("batch", help="the batch folder (manifest.json, images/, labels.json)")
+    lv.add_argument("--labels", help="labels file (default: <batch>/labels.json)")
+
+
+def _labels(args: argparse.Namespace) -> int:
+    from ..models import read_model, write_model
+    from .labels import ClusterLabels, LabelBatch, evaluate_labels, export_batch, import_labels
+
+    cmd = args.labels_command
+    if cmd == "export":
+        batch = export_batch(
+            [Path(r) for r in args.runs],
+            Path(args.out),
+            limit=args.limit,
+            seed=args.seed,
+            prelabel=args.prelabel,
+        )
+        print(
+            f"{args.out}: batch {batch.batch_id}, {len(batch.images)} images"
+            + (f", pre-labelled with {batch.prelabel}" if batch.prelabel else "")
+        )
+        return 0
+    batch_dir = Path(args.batch)
+    batch = read_model(LabelBatch, batch_dir / "manifest.json")
+    if cmd == "import":
+        labels = import_labels(Path(args.coco), batch)
+        out = Path(args.out) if args.out else batch_dir / "labels.json"
+        write_model(labels, out)
+        n = sum(len(i.boxes) for i in labels.images)
+        print(f"{out}: {len(labels.images)} images, {n} boxes")
+        return 0
+    labels_path = Path(args.labels) if args.labels else batch_dir / "labels.json"
+    res = evaluate_labels(read_model(ClusterLabels, labels_path), batch, batch_dir)
+    write_model(res, batch_dir / "label_eval.json")
+    for k, val in res.model_dump(exclude={"schema_"}).items():
+        print(f"{k}: {val}")
+    return 0
+
 
 def run(args: argparse.Namespace) -> int:
     from ..models import read_model, write_model
     from .models import YieldParams, YieldReport, YieldTruth
 
     cmd = args.yield_command
+    if cmd == "labels":
+        return _labels(args)
     if cmd == "synth":
         from .synth import SynthConfig, make_crops_run
 

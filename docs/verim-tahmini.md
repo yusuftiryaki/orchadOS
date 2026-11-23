@@ -22,7 +22,8 @@ Bu doküman yöntemi, kalibrasyonu, sentetik veriyi, çıktı biçimini ve fazla
 | Salkım tespiti: renk tabanlı başlangıç yöntemi (`color`) | Var (Faz 1), yalnız sentetik görüntüde sınandı. Gerçek görüntüde doğruluğu bilinmiyor (§4) |
 | Görünen sayıdan toplam salkıma ve kg'a model, belirsizlik, parsel toplamı (`yield estimate`) | Var (Faz 1) |
 | Kalibrasyon (`yield calibrate`) ve değerlendirme (`yield eval`) | Var (Faz 1). Sentetik sonuçlar §8'de |
-| Eğitilmiş tespit modeli (`onnx`), etiketleme | Faz 2: ilk yaz taramasının kesitleriyle |
+| Etiketleme: CVAT kurulumu ve parti dışa ve içe aktarma (`yield labels`) | Var. CVAT'ın kendisiyle henüz denenmedi |
+| Eğitilmiş tespit modeli (`onnx`) | Faz 2: ilk yaz taramasının kesitleriyle |
 | Veritabanına yazma, uzman ve operasyon ekranları | Faz 2 |
 | Gerçek ağaçlarda kalibrasyon ve doğrulama | Faz 3: hasatta, referans ağaçlarda (§7) |
 | Sahibe gösterim | Karar (23 Kasım 2026, §12): kalibrasyon tutarsa yalnız parsel toplamı, aralığıyla. O zamana kadar sahibe gösterilmez |
@@ -88,7 +89,24 @@ Bu hesapta uzaklık ağacın gövdesine değil, tacın kameraya bakan yüzüne g
 
 Eşikler sentetik görüntülerde ayarlandı. **Gerçek görüntüde doğruluğu bilinmiyor.** Özellikle Temmuz'un yeşil salkımında zayıf kalması beklenir. Yöntem, Faz 2'de eğitilmiş model gelene kadar iskeletin uçtan uca çalışmasını sağlar.
 
-**`onnx` (Faz 2).** Eğitilmiş bir nesne tespit modeli ONNX biçiminde dışa aktarılır ve CPU'da çalıştırılır. Eğitim verisi ilk yaz taramasının kesitlerinden etiketlenir: birkaç yüz kesit, sentetik ön eğitimin üstüne. Etiketleme hazır bir araçla yapılır (karar §12). Eğitim ve model dosyası repoya girmez. Model hash'i ve sürümü rapora yazılır.
+**`onnx` (Faz 2).** Eğitilmiş bir nesne tespit modeli ONNX biçiminde dışa aktarılır ve CPU'da çalıştırılır. Eğitim verisi ilk yaz taramasının kesitlerinden etiketlenir: birkaç yüz kesit, sentetik ön eğitimin üstüne. Etiketleme CVAT'ta yapılır (karar §12, aşağıda "Etiketleme"). Eğitim ve model dosyası repoya girmez. Model hash'i ve sürümü rapora yazılır.
+
+**Etiketleme (CVAT).** Etiketleme açık kaynaklı CVAT ile, kendi makinemizde yapılır. Kurulum ve akış: [deploy/cvat/README.md](../deploy/cvat/README.md). Hat ile CVAT arasında COCO 1.0 biçimi kullanılır. Bu, CVAT'ın kendi dışa aktarım biçimidir.
+
+- **Dışa aktarma:** `yield labels export` kesit çalıştırmalarından bir parti yazar: `images/`, `annotations.zip` ve `manifest.json` (`orchados.label_batch/1`). `--prelabel` verilirse renk tespitinin kutuları ön etiket olur.
+- **İçe alma:** `yield labels import`, CVAT'tan dışa aktarılan zip'i `labels.json`'a (`orchados.cluster_labels/1`) çevirir. Etiketler görüntünün SHA-256'sına bağlanır.
+- **Değerlendirme:** `yield labels eval`, tespiti etiketlere karşı ölçer.
+
+Partiler saha verisidir ve repoya girmez.
+
+Etiketleme kuralları:
+
+- **Tek etiket:** `nut_cluster`, dikdörtgen.
+- **Bütün görüntü kutulanır.** Görüntüdeki her görünen salkım kutulanır, komşu ağaçlarınki de. Pencereyi tahmin aşaması uygular, etiket uygulamaz.
+- **Kısmen görünen salkım:** Görünen kısmı kabaca üçte birden fazlaysa kutulanır. Kutu salkımın görünen kısmını sarar.
+- **Birbirine değen salkımlar:** Ayırt edilebiliyorsa ayrı kutulanır, edilemiyorsa tek kutu olur.
+- **Boş görüntü:** Salkımı olmayan görüntü boş bırakılır. Partide olup kutusu olmayan görüntü "sıfır salkım" sayılır. Bu yüzden görev bitmeden dışa aktarılmaz.
+- **Denetim:** Her partide görüntülerin onda biri ikinci bir kişiye de etiketletilir. İki kişinin sayıları arasındaki fark kaydedilir.
 
 ## 5. Görünenden toplama
 
@@ -231,7 +249,7 @@ Sabit dış çapalar: **Temmuz 2027 yaz ziyareti**, **Ağustos 2027 başı hasat
 | Faz | Ne zaman | Ne |
 | --- | --- | --- |
 | 1 | Şimdi (kış) | Sentetik veriyle iskelet: `yield synth`, `color` tespiti, model, belirsizlik, `yield estimate`, `calibrate`, `eval`. Plan: [2026-11-23-verim-tahmini-faz1.md](superpowers/plans/2026-11-23-verim-tahmini-faz1.md) |
-| 2a | Temmuz 2027'den önce | Veritabanı metrikleri ve yükleme, uzman ve operasyon ekranları, kabuk aşamasının görüntüden sınıflandırılması ve aşamaya göre model seçimi, etiketleme aracının kurulması (CVAT; EVREN denemesi), sentetik ön eğitimli tespit modeli |
+| 2a | Temmuz 2027'den önce | Veritabanı metrikleri ve yükleme, uzman ve operasyon ekranları, kabuk aşamasının görüntüden sınıflandırılması ve aşamaya göre model seçimi, etiketlerin veritabanına yazılması, EVREN denemesi, sentetik ön eğitimli tespit modeli |
 | 2b | Temmuz 2027 taramasından sonra | Kesitlerin etiketlenmesi, `onnx` tespitinin eğitimi ve gerçek kesitlerde kesinlik ve duyarlılık |
 | 3 | Ağustos başı ve Eylül 2027 | Referans ağaçlarda elle sayım ve hasat tartımı, `yield calibrate`, parsel düzeyinde doğruluk, sahibe gösterim kararı |
 | Sonra | — | İki ziyaret arası düşüşün hırsızlık şüphesine bağlanması, yıldan yıla periyodisite, hasat arabasının tartımıyla kalibrasyon |
@@ -242,8 +260,8 @@ Sabit dış çapalar: **Temmuz 2027 yaz ziyareti**, **Ağustos 2027 başı hasat
 
 - **Sahibe gösterim.** Sahibe yalnız parsel toplamı gösterilir, p10–p90 aralığıyla birlikte. Bunun şartı, Faz 3 kalibrasyonunun hedef doğruluğu (§6) tutturmasıdır. Ağaç düzeyindeki tahmin sahibe gösterilmez. Kalibre edilmemiş modelin tahmini sahibe hiç gösterilmez.
 - **Kabuk aşaması görüntüden çıkarılır.** Personel sorusu olmaz. Faz 2a'da tespit edilen kabukların renginden ziyaretin aşaması (yeşil, kızaran, kırmızı) sınıflandırılır. Aşama `yield.json`'a yazılır ve modeli o seçer. Aşamalar arasında kalan, karışık bir parsel raporda işaretlenir.
-- **Etiketleme hazır bir araçla yapılır.** Ofis aracına etiketleme kipi eklenmez. Etiketler araçtan YOLO ya da COCO biçiminde dışa aktarılır, sonra veritabanına alınır ([veri-modeli.md](veri-modeli.md#etiketli-veri-gövde-tıklamaları)). Aday araçlar şunlardır:
-  - **CVAT:** Açık kaynaklıdır, kendi makinemizde Docker ile çalışır. Dikdörtgen etiketleme yapar, YOLO ve COCO biçiminde dışa aktarır, modelle ön etiketleme destekler.
+- **Etiketleme hazır bir araçla, CVAT ile yapılır** (CVAT kararı 23 Kasım 2026, §4 "Etiketleme"). Ofis aracına etiketleme kipi eklenmez. Etiketler COCO biçiminde içe alınır, sonra veritabanına yazılır ([veri-modeli.md](veri-modeli.md#etiketli-veri-gövde-tıklamaları); Faz 2a). Değerlendirilen araçlar:
+  - **CVAT (seçildi):** Açık kaynaklıdır, kendi makinemizde Docker ile çalışır. Dikdörtgen etiketleme yapar, YOLO ve COCO biçiminde dışa aktarır, modelle ön etiketleme destekler.
   - **EVREN:** Savunma Sanayii Başkanlığı'nın yapay zeka platformudur (`evren.ssyz.org.tr`). Etiketleme, ön etiketleme (SAM-2, YOLO) ve GPU'da YOLO eğitimi sunduğu söyleniyor. Şunlar netleşmeden gerçek kesit yüklenmez: eğitilen ağırlığın (ONNX) dışarı alınabilmesi, etiketlerin dışa aktarım biçimi, verinin saklanması ve kimin erişebildiği, veri ve modelin sahipliği, şirket hesabı. Önce sentetik kesitlerle (`yield synth`) küçük bir deneme yapılır.
 
 **Açık sorular:**
