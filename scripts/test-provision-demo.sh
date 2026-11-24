@@ -150,6 +150,17 @@ check "cron: Edge and Vault equal again" J cron '.vault.orchados_cron_secret == 
 check "cron: no deployment for an Edge-only change" J cron '(.deployments | length) == 3'
 check "cron: no secret in output or summary" no_leaks cron
 
+# 5b. Footer contact lines (DEMO_SITE_CONTACT): written once, then up to date;
+# a value that is not a JSON object is refused.
+CONTACT='{"legal_name":"Lab","address":"Antalya","mersis_number":"0000","email":"a@example.com","phone":"+90"}'
+run_and_snap contact TURNSTILE_SITE_KEY="$TS_SITE" TURNSTILE_SECRET_KEY="$TS_SECRET" SITE_CONTACT="$CONTACT" || { cat "$work/contact.out"; bad "contact run exits 0"; }
+check "contact: Vercel ORCHADOS_SITE_CONTACT" J contact --arg c "$CONTACT" 'any(.vercel_env[]; .key == "ORCHADOS_SITE_CONTACT" and .value == $c and .target == ["production"])'
+check "contact: redeploys once" same cron contact '($b.deployments | length) == ($a.deployments | length) + 1'
+run_and_snap contact2 TURNSTILE_SITE_KEY="$TS_SITE" TURNSTILE_SECRET_KEY="$TS_SECRET" SITE_CONTACT="$CONTACT" || { cat "$work/contact2.out"; bad "contact2 run exits 0"; }
+check "contact: rerun writes nothing to Vercel" same contact contact2 '$a.vercel_env == $b.vercel_env and ($a.deployments | length) == ($b.deployments | length)'
+if run_and_snap badcontact TURNSTILE_SITE_KEY="$TS_SITE" TURNSTILE_SECRET_KEY="$TS_SECRET" SITE_CONTACT='[1]'; then bad "contact: non-object refused"; else pass "contact: non-object refused"; fi
+check "contact: refused before any write" test "$(writes badcontact)" = ""
+
 # 6. A forbidden Vercel variable fails the run after the summary.
 ctl add-vercel-env '{"key":"PAYMENT_FAKE_CHECKOUT","value":"1"}' >/dev/null
 if run_and_snap forbidden TURNSTILE_SITE_KEY="$TS_SITE" TURNSTILE_SECRET_KEY="$TS_SECRET"; then bad "forbidden: run fails"; else pass "forbidden: run fails"; fi

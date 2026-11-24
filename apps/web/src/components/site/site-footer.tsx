@@ -3,6 +3,7 @@ import { LogoMark } from "@/components/brand/logo";
 import { t } from "@/lib/i18n";
 import { siteText } from "@/lib/i18n/messages/site";
 import { completeCompany, type CompanyFields } from "@/lib/legal/company-placeholders";
+import type { SiteContact } from "@/lib/legal/site-contact";
 import { SITE_NAV } from "./site-header";
 import styles from "./site.module.css";
 
@@ -16,9 +17,16 @@ export const LEGAL_LINKS = [
   { href: "/bahcede-bulunanlar", label: siteText.footer.legal.fieldNotice },
 ] as const;
 
-// The seller's company information (H34) when complete; the placeholder
+// The seller's company information (H34) when complete; else the
+// deployment's contact lines (ORCHADOS_SITE_CONTACT) when set; the placeholder
 // lines otherwise (also when public_company_info is not deployed yet).
-export function SiteFooter({ company }: { company?: CompanyFields | null }) {
+export function SiteFooter({
+  company,
+  contact = null,
+}: {
+  company?: CompanyFields | null;
+  contact?: SiteContact | null;
+}) {
   const f = siteText.footer;
   const c = completeCompany(company);
   return (
@@ -36,6 +44,11 @@ export function SiteFooter({ company }: { company?: CompanyFields | null }) {
             <FooterLine items={f.companyFilled(c)} />
             <FooterLine items={f.taxLine(c)} />
             <FooterLine items={f.contactFilled(c)} />
+          </div>
+        ) : contact ? (
+          <div className={styles.footerCompany} data-testid="footer-contact">
+            <FooterLine items={f.companyFilled(contact)} />
+            <FooterLine items={[contact.email, contact.phone]} />
           </div>
         ) : (
           <div className={styles.footerCompany}>
