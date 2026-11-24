@@ -58,7 +58,7 @@ Değerler üreticinin kullanım kılavuzundandır (v1.1); sahada doğrulanmadı.
 | Doğruluk | ≤ 2 cm; mesafe çözünürlüğü 4,5 mm |
 | IMU | 3 eksen ivme + 3 eksen jiroskop; 1 kHz örnekleme, 500 Hz çıkış |
 | Bağlantı | Ethernet (UDP) ya da TTL UART (4 Mbps). Varsayılan: LiDAR `192.168.1.62`, hedef `192.168.1.2`, UDP 6101 → 6201 |
-| Besleme | 12 V DC, 1 A; 10 W (soğukta kendini ısıtırken 13 W'a kadar). Fiş DC 3,5 × 1,35 mm. IMU açıkken kutudan çıkan 12 V 1 A adaptör yetmedi; kitte en az 3 A verilir ([kit-siparis-listesi.md](kit-siparis-listesi.md) 7.5) |
+| Besleme | 12 V DC, 1 A; 10 W (soğukta kendini ısıtırken 13 W'a kadar). Fiş DC 3,5 × 1,35 mm. Masada ölçülen (24 Kasım 2026, oda sıcaklığı, IMU açık, ayarlı güç kaynağı): 8–11 W, yani 12 V'ta en çok ~0,9 A. IMU açıkken kutudan çıkan 12 V 1 A adaptör yetmedi; kitte en az 3 A verilir ([kit-siparis-listesi.md](kit-siparis-listesi.md) 7.5) |
 | Dayanım | IP54 (montaj açısına göre değişir); −10 °C ile 50 °C; 100 klux güneş ışığı |
 | Boyut | 75 × 75 × 65 mm, 230 g; tabanda 4 × M3 delik; her yönde monte edilebilir |
 | Lazer | 905 nm, Sınıf 1 (göz güvenli) |
@@ -162,7 +162,7 @@ Karar: sahip, 22 Kasım 2026.
 
 Tüm sensörlerin zamanı GPS zamanına bağlanır:
 
-1. **Pi'ın saati:** Kayıt servisi alıcının USB'den gelen zamanını chrony'ye verir; chrony mesajın ~55 ms'lik varış gecikmesini düşer ve Pi'ın sistem saatini birkaç ms içinde GPS zamanına bağlar. Radiolink F9P'de PPS hiçbir fişe çıkmadığı için kit PPS'siz çalışır (sahip, 20 Kasım 2026; [tasarım](superpowers/specs/2026-11-20-usb-saat-design.md)). ±5 ms'lik bir hata yürüyüşte 5 mm, ATV'de 1,5 cm kayma demek. PPS teli sonradan takılırsa (Pi'ın GPIO18'i) chrony onu kendiliğinden tercih eder ve hata 1 ms'nin altına iner. gpsd kullanılmaz, çünkü alıcının seri portunun tek sahibi kayıt servisidir. Ayrıntı: [arayuzler.md](arayuzler.md#saat).
+1. **Pi'ın saati:** Kayıt servisi alıcının USB'den gelen zamanını chrony'ye verir; chrony mesajın ~39 ms'lik varış gecikmesini (Pi 4'te ölçüldü) düşer ve Pi'ın sistem saatini birkaç ms içinde GPS zamanına bağlar. Radiolink F9P'de PPS hiçbir fişe çıkmadığı için kit PPS'siz çalışır (sahip, 20 Kasım 2026; [tasarım](superpowers/specs/2026-11-20-usb-saat-design.md)). ±5 ms'lik bir hata yürüyüşte 5 mm, ATV'de 1,5 cm kayma demek. PPS teli sonradan takılırsa (Pi'ın GPIO18'i) chrony onu kendiliğinden tercih eder ve hata 1 ms'nin altına iner. gpsd kullanılmaz, çünkü alıcının seri portunun tek sahibi kayıt servisidir. Ayrıntı: [arayuzler.md](arayuzler.md#saat).
 2. **LiDAR:** L2'nin kılavuzunda PTP ya da PPS girişi yok; LiDAR saatini dışarıdan alamaz. Nokta ve IMU paketleri Pi'a vardıkları anda Pi'ın GPS'e kilitli saatiyle damgalanır. SDK nokta ve IMU mesajlarında LiDAR'ın kendi zaman alanını da veriyor; nokta ile IMU arasındaki eşlemenin buna dayanması ve Pi'a varış gecikmesinden etkilenmemesi beklenir (doğrulanacak). Geriye Ethernet ve işletim sistemi gecikmesi kalır (birkaç milisaniye beklenir, ölçülmedi). 2 ms'lik bir hata yürüme ve robot hızında (~1 m/s) 2 mm, ATV hızında (~3 m/s) 6 mm konum hatası demek. Sabit kısmı kalibrasyonda ölçülüp düzeltilir.
 3. **360° kamera:** Dışarıdan tetiklenemez, kendi saatiyle kaydeder. İki adımda eşlenir:
     - **Kaba eşleme:** Taramanın başında ve sonunda, telefon Pi'ın saatini QR kod olarak gösterir ve bu QR kameraya okutulur. İki işaret arasındaki saat kayması doğrusal olarak düzeltilir.
@@ -311,7 +311,7 @@ Personel telefonu ve TUSAGA-Aktif (CORS-TR) aboneliği bu toplama dahil değil. 
 
 **Kayıt:**
 - [ ] Pi 4, LiDAR + GNSS kaydını SSD'ye iki saat boyunca veri kaybetmeden yazabiliyor mu? USB portlarının toplam 1,2 A'sı SSD ve alıcıya yetiyor mu? Kapalı kutuda ısınıp yavaşlıyor mu?
-- [ ] chrony alıcının USB zamanına kilitleniyor mu (`chronyc sources -v`'de `GNSS` seçili, hata sınırı 5 ms'nin altında)? Pi internetliyken `gnss-check`'in ölçtüğü USB gecikmesi 55 ms'ye yakın mı?
+- [ ] chrony alıcının USB zamanına kilitleniyor mu (`chronyc sources -v`'de `GNSS` seçili, hata sınırı 5 ms'nin altında)? Pi internetliyken `gnss-check`'in ölçtüğü USB gecikmesi chrony'nin `offset`'ine (39 ms) yakın mı? (24 Kasım 2026: 38–39 ms; chrony'nin GNSS'e kilitlenmesi ayrıca denetlenir)
 - [ ] Telefon Pi'ı Bluetooth ile buluyor mu; ön kontrol ve uyarılar çalışıyor mu? Kablo çekip geri takınca kayıt sürüyor mu?
 - [ ] 0,6 m LiDAR yüksekliği gerçek ağaçlarda gövdeyi dibe yakın ve tacın üstünü görüyor mu; ot ve alçak dallar görüşü ne kadar kapatıyor? Gerekirse aynı sırada 0,9 m ile karşılaştırılır.
 - [ ] Fıstık ağaçlarında ilk dallanma yüksekliği tipik olarak nerede? Gövde ölçüm yüksekliği buna göre belirlenecek.
