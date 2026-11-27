@@ -6,15 +6,19 @@ import type { WeatherDay, WeatherPeriod, WeatherWindow } from "./types";
 // lines broken at missing days, precipitation as bars under them, yearly
 // windows as shaded bands and the two visits as vertical marks.
 
+// Temperature on the left axis (°C); precipitation in its own strip under it
+// with its own axis on the right (mm), so the two scales never share a side.
 export const CHART = {
   width: 720,
-  height: 260,
+  height: 266,
   left: 36,
-  right: 8,
-  top: 8,
-  // Temperature area, then a gap, then the precipitation area.
+  right: 40,
+  // Room for the "°C" caption above the temperature area.
+  top: 18,
+  // Temperature area, then a gap (room for the "mm" caption), then the
+  // precipitation strip, then the month names.
   tempHeight: 150,
-  gap: 14,
+  gap: 24,
   precipHeight: 56,
 };
 

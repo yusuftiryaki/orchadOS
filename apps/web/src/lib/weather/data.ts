@@ -1,6 +1,13 @@
 import type { Season } from "@/lib/expert/season";
 import type { Client } from "@/lib/supabase/types";
-import { lateWindowMinimum, lateWindowRange, weatherBoxLines, type WeatherBox } from "./box";
+import {
+  endedWaterYear,
+  lateWindowMinimum,
+  lateWindowRange,
+  weatherBoxLines,
+  type EndedWaterYear,
+  type WeatherBox,
+} from "./box";
 import { addDays } from "./dates";
 import { DEFAULT_FIRST_VISIT_DAYS, visitDay, weatherPeriod } from "./period";
 import type { WeatherDay, WeatherNight, WeatherPeriod, WeatherSummary } from "./types";
@@ -99,11 +106,25 @@ export async function loadVisitWeather(
     }
   }
 
+  // A visit in the first days of a water year shows the ended one: a second
+  // summary over it, as of the same moment (docs/uzman-ajan-onerileri.md 8.10).
+  let ended: EndedWaterYear | null = null;
+  const endedRange = summary.source ? endedWaterYear(summary) : null;
+  if (endedRange) {
+    const year = await loadWeatherSummary(supabase, req.parcelId, endedRange, req.asOf);
+    ended = {
+      ...endedRange,
+      mm: year.precip.water_year_mm,
+      ratioPct: year.precip.water_year_ratio_pct,
+      coverage: year.precip.water_year_coverage,
+    };
+  }
+
   return {
     period,
     asOf: req.asOf,
     summary,
-    box: weatherBoxLines(summary, { season: req.season, lateWindowMin }),
+    box: weatherBoxLines(summary, { season: req.season, lateWindowMin, endedWaterYear: ended }),
   };
 }
 

@@ -1,6 +1,6 @@
 import type { Season } from "@/lib/expert/season";
 import { weatherText } from "@/lib/i18n/messages/weather";
-import { addDays, daysBetween, inWindow, overlapsWindow, windowSegments } from "./dates";
+import { addDays, daysBetween, inWindow, overlapsWindow, windowSegments, yearOf } from "./dates";
 import {
   dayMonth,
   dayMonthAblative,
@@ -8,6 +8,7 @@ import {
   formatMm,
   formatTemp,
   formatThreshold,
+  longDate,
   monthName,
   possessive,
   possessiveGenitive,
@@ -56,6 +57,19 @@ export interface WeatherBoxContext {
   // or below the alert threshold, so without this a frost-free late window
   // shows no minimum when every night stayed above it.
   lateWindowMin?: WeatherNight | null;
+  // The ended water year (1 October – 30 September) when the visit falls in
+  // the first water_year_min_days days of a water year (endedWaterYear()),
+  // from a second summary over that year; null or absent: no data.
+  endedWaterYear?: EndedWaterYear | null;
+}
+
+// precip.water_year_* of a summary over the ended water year.
+export interface EndedWaterYear {
+  from: string;
+  to: string;
+  mm: number | null;
+  ratioPct: number | null;
+  coverage: number;
 }
 
 export function weatherBoxLines(
@@ -68,7 +82,7 @@ export function weatherBoxLines(
   const period = summary.period;
   const coverageOk = summary.coverage.ratio >= p.coverage_min;
 
-  const lines: string[] = [precipLine(summary, coverageOk)];
+  const lines: string[] = [precipLine(summary, coverageOk, ctx.endedWaterYear ?? null)];
 
   const temp = temperatureLines(summary, ctx, coverageOk);
   lines.push(...temp.lines);
@@ -107,13 +121,43 @@ function bandPhrase(pct: number, band: WeatherBand): string {
   return w.near(text);
 }
 
-function precipLine(s: WeatherSummary, coverageOk: boolean): string {
+// The ended water year to show, when the period ends in the first
+// water_year_min_days days of a water year (1 October is day 1): from the
+// previous 1 October to the 30 September before the period's water year.
+// Null otherwise.
+export function endedWaterYear(s: WeatherSummary): WeatherPeriod | null {
+  const day = daysBetween(s.precip.water_year_from, s.period.to) + 1;
+  if (day > s.params.water_year_min_days) return null;
+  const to = addDays(s.precip.water_year_from, -1);
+  return { from: `${yearOf(to) - 1}-${s.params.water_year_start}`, to };
+}
+
+function endedWaterYearSentence(s: WeatherSummary, ended: EndedWaterYear | null): string {
+  const p = s.params;
+  const range = endedWaterYear(s)!;
+  const label = w.endedWaterYear(longDate(range.from), longDate(range.to));
+  if (!ended || ended.mm === null || ended.coverage < p.coverage_min) {
+    const days = daysBetween(range.from, range.to) + 1;
+    const n = Math.round((ended?.coverage ?? 0) * days);
+    return w.endedWaterYearMissing(label, days, n, missingSuffix(n));
+  }
+  let sentence = `${label}: ${formatMm(ended.mm)} mm`;
+  if (ended.ratioPct !== null) {
+    sentence += `; ${bandPhrase(ended.ratioPct, p.precip_normal_band)}`;
+  }
+  return `${sentence}.`;
+}
+
+function precipLine(s: WeatherSummary, coverageOk: boolean, ended: EndedWaterYear | null): string {
   const p = s.params;
   if (!coverageOk || s.precip.total_mm === null) {
     const n = s.coverage.days_with_data;
     return w.missing.precip(s.period.days, n, missingSuffix(n));
   }
   let line = w.precip(formatMm(s.precip.total_mm));
+  // In the first days of a water year its total says little: the ended
+  // water year instead (docs/uzman-ajan-onerileri.md 8.10).
+  if (endedWaterYear(s)) return `${line} ${endedWaterYearSentence(s, ended)}`;
   // The water year part needs its own coverage; the ratio needs the normal
   // (null when any normal day is missing).
   if (s.precip.water_year_mm !== null && s.precip.water_year_coverage >= p.coverage_min) {

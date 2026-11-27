@@ -52,12 +52,12 @@ export function recordPortalWeather() {
 }
 
 // The box of the PUB visit (2026-10-01; previous OLD 2026-09-01; an October
-// visit under methodology-v0 is a harvest visit: no chill line). The water
-// year starts on the visit day itself (1 October).
+// visit under methodology-v0 is a harvest visit: no chill line). The visit
+// is on day 1 of a water year, so the line shows the ended one (8.10).
 export const PORTAL_WEATHER = {
   period: "1 Eylül – 1 Ekim (30 gün)",
   lines: [
-    "Yağış: 30 mm (metrekareye 30 kg). 1 Ekim'den bu yana 1 mm; uzun yıllar ortalamasına yakın (%100).",
+    "Yağış: 30 mm (metrekareye 30 kg). Geçen su yılı (1 Ekim 2025 – 30 Eylül 2026): 365 mm; uzun yıllar ortalamasına yakın (%100).",
     "En yüksek sıcaklık 39 °C (5 Eylül). 38 °C'yi geçen 1 gün oldu.",
   ],
   source:

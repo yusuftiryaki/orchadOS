@@ -84,6 +84,11 @@ export function dayMonth(day: string): string {
   return `${Number(day.slice(8, 10))} ${MONTHS[month - 1]}`;
 }
 
+// "1 Ekim 2025".
+export function longDate(day: string): string {
+  return `${dayMonth(day)} ${Number(day.slice(0, 4))}`;
+}
+
 // "1 Ekim'den".
 export function dayMonthAblative(day: string): string {
   const month = Number(day.slice(5, 7));

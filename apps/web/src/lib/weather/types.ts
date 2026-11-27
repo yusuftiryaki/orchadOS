@@ -32,6 +32,8 @@ export interface WeatherParams {
   gdd_base_c: number;
   gdd_start: string; // MM-DD
   water_year_start: string; // MM-DD
+  // Visits in the first this many days of a water year show the ended one.
+  water_year_min_days: number;
   bloom_window: WeatherWindow;
   bloom_rainy_day_mm: number;
   normal_period: string;

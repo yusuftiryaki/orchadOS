@@ -188,16 +188,22 @@ function WeatherChart({ weather }: { weather: ExpertWeather }) {
         aria-label={e.chartLabel(dayMonth(range.from), dayMonth(range.to))}
         data-testid="expert-weather-chart"
       >
-        {g.bands.map((b) => (
-          <rect
-            key={`${b.kind}-${b.x}`}
-            className={b.kind === "lateFrost" ? w.lateFrost : w.kernelFill}
-            x={b.x}
-            y={g.tempArea.y}
-            width={b.width}
-            height={bottom - g.tempArea.y}
-          />
-        ))}
+        {g.bands.map((b) =>
+          [g.tempArea, g.precipArea].map((area) => (
+            <rect
+              key={`${b.kind}-${b.x}-${area.y}`}
+              className={b.kind === "lateFrost" ? w.lateFrost : w.kernelFill}
+              x={b.x}
+              y={area.y}
+              width={b.width}
+              height={area.height}
+            />
+          )),
+        )}
+        {/* Temperature: left axis, °C only. */}
+        <text className={w.axis} x={CHART.left - 4} y={g.tempArea.y - 8} textAnchor="end">
+          {e.axisTemp}
+        </text>
         {g.tempTicks.map((t) => (
           <g key={t.label}>
             <line
@@ -212,11 +218,21 @@ function WeatherChart({ weather }: { weather: ExpertWeather }) {
             </text>
           </g>
         ))}
-        <line className={w.grid} x1={CHART.left} x2={right} y1={bottom} y2={bottom} />
-        <text className={w.axis} x={CHART.left - 4} y={g.precipArea.y + 8} textAnchor="end">
+        {/* Precipitation: its own strip with the axis on the right, mm. */}
+        <rect
+          className={w.strip}
+          x={CHART.left}
+          y={g.precipArea.y}
+          width={right - CHART.left}
+          height={g.precipArea.height}
+        />
+        <text className={w.axis} x={right + 4} y={g.precipArea.y - 6} textAnchor="start">
+          {e.axisPrecip}
+        </text>
+        <text className={w.axis} x={right + 4} y={g.precipArea.y + 8} textAnchor="start">
           {formatMm(g.precipMax)}
         </text>
-        <text className={w.axis} x={CHART.left - 4} y={bottom} textAnchor="end">
+        <text className={w.axis} x={right + 4} y={bottom} textAnchor="start">
           0
         </text>
         {g.bars.map((b) => (

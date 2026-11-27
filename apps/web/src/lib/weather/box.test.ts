@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { lateWindowMinimum, lateWindowRange, weatherBoxLines, winterWindow } from "./box";
+import {
+  endedWaterYear,
+  lateWindowMinimum,
+  lateWindowRange,
+  weatherBoxLines,
+  winterWindow,
+  type EndedWaterYear,
+} from "./box";
 import { PARAMS, summary } from "../../../tests/weather-summaries";
 
 // Texts of docs/metodoloji.md 9.1 and docs/uzman-ajan-onerileri.md 8.7, word
@@ -299,6 +306,77 @@ describe("weatherBoxLines: edge cases", () => {
     );
     const strict = { ...s, coverage: { ...s.coverage, ratio: 0.9, days_with_data: 36 } };
     expect(weatherBoxLines(strict, { season: "summer" })!.lines[0]).toMatch(/^Yağış: veri eksik/);
+  });
+});
+
+describe("weatherBoxLines: the ended water year in the first 60 days (8.10)", () => {
+  // A harvest visit: the new water year began on 1 October 2026.
+  const at = (to: string) =>
+    summary("2026-09-20", to, {
+      precip: {
+        total_mm: 18.2,
+        water_year_from: "2026-10-01",
+        water_year_mm: 9,
+        water_year_normal_mm: 30,
+        water_year_ratio_pct: 30,
+      },
+    });
+  const ended: EndedWaterYear = {
+    from: "2025-10-01",
+    to: "2026-09-30",
+    mm: 412.3,
+    ratioPct: 80.4,
+    coverage: 1,
+  };
+  const EXAMPLE =
+    "Yağış: 18 mm (metrekareye 18 kg). Geçen su yılı (1 Ekim 2025 – 30 Eylül 2026): 412 mm; uzun yıllar ortalamasının %80'i, ortalamanın altında.";
+  const line = (to: string, e: EndedWaterYear | null) =>
+    weatherBoxLines(at(to), { season: "harvest", endedWaterYear: e })!.lines[0];
+
+  it("the example of the methodology, on 1 October and on days 59 and 60", () => {
+    for (const to of ["2026-10-01", "2026-11-28", "2026-11-29"]) {
+      expect(endedWaterYear(at(to))).toEqual({ from: "2025-10-01", to: "2026-09-30" });
+      expect(line(to, ended)).toBe(EXAMPLE);
+    }
+  });
+
+  it("day 61: the new water year again", () => {
+    expect(endedWaterYear(at("2026-11-30"))).toBeNull();
+    expect(line("2026-11-30", ended)).toBe(
+      "Yağış: 18 mm (metrekareye 18 kg). 1 Ekim'den bu yana 9 mm; uzun yıllar ortalamasının %30'u, ortalamanın altında.",
+    );
+  });
+
+  it("veri eksik under coverage_min or without data, no ratio without a normal", () => {
+    expect(line("2026-10-20", { ...ended, coverage: 0.5 })).toBe(
+      "Yağış: 18 mm (metrekareye 18 kg). Geçen su yılı (1 Ekim 2025 – 30 Eylül 2026): veri eksik (365 günden 183'ünün verisi var).",
+    );
+    expect(line("2026-10-20", null)).toBe(
+      "Yağış: 18 mm (metrekareye 18 kg). Geçen su yılı (1 Ekim 2025 – 30 Eylül 2026): veri eksik (365 günden 0'ının verisi var).",
+    );
+    expect(line("2026-10-20", { ...ended, ratioPct: null })).toBe(
+      "Yağış: 18 mm (metrekareye 18 kg). Geçen su yılı (1 Ekim 2025 – 30 Eylül 2026): 412 mm.",
+    );
+  });
+
+  it("the period's own sentence is unchanged when its coverage is low", () => {
+    const thin = at("2026-10-20");
+    const s = { ...thin, coverage: { ...thin.coverage, days_with_data: 3, ratio: 0.1 } };
+    expect(weatherBoxLines(s, { season: "harvest", endedWaterYear: ended })!.lines[0]).toBe(
+      "Yağış: veri eksik (bu dönemin 31 gününden 3'ünün verisi var).",
+    );
+  });
+
+  it("reads the threshold from the params; a leap year's ended water year", () => {
+    const s = at("2026-11-30");
+    expect(endedWaterYear({ ...s, params: { ...s.params, water_year_min_days: 61 } })).toEqual({
+      from: "2025-10-01",
+      to: "2026-09-30",
+    });
+    const leap = summary("2028-10-01", "2028-10-10", {
+      precip: { water_year_from: "2028-10-01" },
+    });
+    expect(endedWaterYear(leap)).toEqual({ from: "2027-10-01", to: "2028-09-30" });
   });
 });
 

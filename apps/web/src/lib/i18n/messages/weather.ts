@@ -10,6 +10,9 @@ export const weatherText = {
     period: (from: string, to: string, days: number) => `${from} – ${to} (${days} gün)`,
     precip: (mm: string) => `Yağış: ${mm} mm (metrekareye ${mm} kg).`,
     waterYear: (since: string, mm: string) => `${since} bu yana ${mm} mm`,
+    endedWaterYear: (from: string, to: string) => `Geçen su yılı (${from} – ${to})`,
+    endedWaterYearMissing: (label: string, days: number, withData: number, suffix: string) =>
+      `${label}: veri eksik (${days} günden ${withData}'${suffix} verisi var).`,
     near: (pct: string) => `uzun yıllar ortalamasına yakın (%${pct})`,
     below: (pct: string, suffix: string) =>
       `uzun yıllar ortalamasının %${pct}'${suffix}, ortalamanın altında`,
@@ -59,6 +62,8 @@ export const weatherText = {
     chart: "Günlük grafik",
     chartLabel: (from: string, to: string) =>
       `${from} ile ${to} arasında günlük en düşük ve en yüksek sıcaklık ile yağış`,
+    axisTemp: "°C",
+    axisPrecip: "mm",
     chartTruncated: (days: number) => `Grafik dönemin son ${days} gününü gösterir.`,
     legend: {
       tMax: "En yüksek",

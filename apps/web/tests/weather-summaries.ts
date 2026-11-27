@@ -22,6 +22,7 @@ export const PARAMS: WeatherParams = {
   gdd_base_c: 7,
   gdd_start: "04-15",
   water_year_start: "10-01",
+  water_year_min_days: 60,
   bloom_window: { from: "04-10", to: "05-05" },
   bloom_rainy_day_mm: 1,
   normal_period: "1991-2020",
