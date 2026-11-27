@@ -1,0 +1,226 @@
+name: weather-data
+
+# Daily weather per grid cell (İP19, docs/veri-modeli.md "Hava verisi (İP19)"):
+# `orchados-pipeline weather update --source era5_land --target remote` on the
+# hosted test and pilot projects. ERA5-Land comes from the Copernicus Climate Data
+# Store (CDSAPI_KEY); rows go in through private.record_weather with psql.
+#
+# - schedule (04:30 UTC every day): test and pilot, action update. Missing days,
+#   the last 10 days and preliminary days that may have become final; no normals
+#   (--skip-normals), the daily run stays short.
+# - workflow_dispatch: one project; action update (as above) or normals (the same
+#   update plus the 1991-2020 normals of cells that have none, at most
+#   `max_requests` CDS requests per run; the downloads stay in the cache, so a
+#   rerun continues where the last one stopped); dry_run rolls the SQL back.
+#
+# Like demo-data, SQL goes through psql with the project's database password over
+# the session pooler (GitHub runners have no IPv6, so never db.<ref>.supabase.co);
+# the service role key is not used. Each job runs in the GitHub Environment named
+# after its project (`test`, `pilot`; deployment branch rule main only) with that
+# project's secrets: SUPABASE_ACCESS_TOKEN, SUPABASE_PROJECT_REF and
+# SUPABASE_DB_PASSWORD (pilot: PILOT_SUPABASE_PROJECT_REF, PILOT_SUPABASE_DB_PASSWORD,
+# as in deploy-db-pilot) and CDSAPI_KEY. Missing secrets fail the job. Secrets go
+# only to the steps that need them, never to installs or third-party actions.
+# The code is main's; the pilot database gets its migrations from `release`
+# (deploy-db-pilot), so on the pilot this fails with "the weather migration
+# (İP19-A) is not applied" until the weather migration is released there.
+
+on:
+  schedule:
+    - cron: "30 4 * * *"
+  workflow_dispatch:
+    inputs:
+      project:
+        description: "Hosted project"
+        type: choice
+        options: [test, pilot]
+        default: test
+      action:
+        description: "update (daily rows) or normals (daily rows + missing 1991-2020 normals)"
+        type: choice
+        options: [update, normals]
+        default: update
+      dry_run:
+        description: "run the SQL and roll it back (nothing written)"
+        type: boolean
+        default: false
+      max_requests:
+        description: "normals: at most this many CDS requests in this run"
+        type: string
+        default: "150"
+
+permissions:
+  contents: read
+
+jobs:
+  projects:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    outputs:
+      list: ${{ steps.list.outputs.list }}
+    steps:
+      - id: list
+        env:
+          EVENT: ${{ github.event_name }}
+          PROJECT: ${{ inputs.project }}
+        run: |
+          if [ "$EVENT" = "schedule" ]; then
+            echo 'list=["test","pilot"]' >> "$GITHUB_OUTPUT"
+          else
+            case "$PROJECT" in
+              test | pilot) echo "list=[\"$PROJECT\"]" >> "$GITHUB_OUTPUT" ;;
+              *) echo "::error::unknown project $PROJECT"; exit 1 ;;
+            esac
+          fi
+
+  weather:
+    needs: projects
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    # ERA5-Land requests wait in the CDS queue; a normals run may take hours.
+    timeout-minutes: ${{ inputs.action == 'normals' && 330 || 60 }}
+    strategy:
+      fail-fast: false
+      matrix:
+        project: ${{ fromJSON(needs.projects.outputs.list) }}
+    environment: ${{ matrix.project }}
+    concurrency:
+      group: weather-data-${{ matrix.project }}
+      cancel-in-progress: false
+    env:
+      PROJECT: ${{ matrix.project }}
+      ACTION: ${{ github.event_name == 'schedule' && 'update' || inputs.action }}
+      WEATHER_CACHE_DIR: ${{ github.workspace }}/services/pipeline/.weather-cache
+    steps:
+      # The project's own secrets only: the names are string literals, so a missing
+      # PILOT_ secret is empty and never falls back to the test project's.
+      - name: Check the project's secrets
+        id: guard
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          PROJECT_REF: ${{ secrets[matrix.project == 'pilot' && 'PILOT_SUPABASE_PROJECT_REF' || 'SUPABASE_PROJECT_REF'] }}
+          PGPASSWORD: ${{ secrets[matrix.project == 'pilot' && 'PILOT_SUPABASE_DB_PASSWORD' || 'SUPABASE_DB_PASSWORD'] }}
+          CDSAPI_KEY: ${{ secrets.CDSAPI_KEY }}
+        run: |
+          missing=""
+          [ -n "$SUPABASE_ACCESS_TOKEN" ] || missing="$missing SUPABASE_ACCESS_TOKEN"
+          [ -n "$PROJECT_REF" ] || missing="$missing project ref"
+          [ -n "$PGPASSWORD" ] || missing="$missing database password"
+          [ -n "$CDSAPI_KEY" ] || missing="$missing CDSAPI_KEY"
+          if [ -n "$missing" ]; then
+            echo "::error::Secrets missing in the $PROJECT environment:$missing (services/pipeline/README.md, Hava verisi)."
+            exit 1
+          fi
+          echo "ready=true" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/checkout@v4
+        if: steps.guard.outputs.ready == 'true'
+
+      - uses: pnpm/action-setup@v4
+        if: steps.guard.outputs.ready == 'true'
+
+      - uses: actions/setup-node@v4
+        if: steps.guard.outputs.ready == 'true'
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+        if: steps.guard.outputs.ready == 'true'
+
+      - name: Link project
+        if: steps.guard.outputs.ready == 'true'
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          PROJECT_REF: ${{ secrets[matrix.project == 'pilot' && 'PILOT_SUPABASE_PROJECT_REF' || 'SUPABASE_PROJECT_REF'] }}
+          PGPASSWORD: ${{ secrets[matrix.project == 'pilot' && 'PILOT_SUPABASE_DB_PASSWORD' || 'SUPABASE_DB_PASSWORD'] }}
+        run: pnpm exec supabase link --project-ref "$PROJECT_REF" --password "$PGPASSWORD"
+
+      - name: Session pooler address
+        if: steps.guard.outputs.ready == 'true'
+        run: |
+          if [ ! -s supabase/.temp/pooler-url ]; then
+            echo "::error::supabase/.temp/pooler-url is missing after supabase link; cannot reach the database over IPv4."
+            exit 1
+          fi
+          url=$(tr -d '\n' < supabase/.temp/pooler-url)
+          # Transaction mode (6543) -> session mode (5432): the load is one transaction.
+          url=$(printf '%s' "$url" | sed -E 's#:6543/#:5432/#')
+          case "$url" in
+            *:5432/*) ;;
+            *) echo "::error::unexpected pooler address (no port 5432)"; exit 1 ;;
+          esac
+          echo "WEATHER_DB_URL=$url" >> "$GITHUB_ENV"
+          psql --version
+
+      - uses: astral-sh/setup-uv@v6
+        if: steps.guard.outputs.ready == 'true'
+        with:
+          enable-cache: true
+          cache-dependency-glob: services/pipeline/uv.lock
+
+      - name: Install the pipeline
+        if: steps.guard.outputs.ready == 'true'
+        working-directory: services/pipeline
+        run: uv sync --locked
+
+      # ERA5-Land downloads (month files per area box); settled months are reused
+      # for good, recent ones refetched. Saved even when the run fails or stops at
+      # the request budget, so the next run continues.
+      - name: Restore the download cache
+        if: steps.guard.outputs.ready == 'true'
+        uses: actions/cache/restore@v4
+        with:
+          path: services/pipeline/.weather-cache
+          key: weather-era5-land-${{ matrix.project }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: |
+            weather-era5-land-${{ matrix.project }}-
+            weather-era5-land-
+
+      - name: ${{ env.ACTION }}
+        if: steps.guard.outputs.ready == 'true'
+        working-directory: services/pipeline
+        env:
+          DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run || false }}
+          MAX_REQUESTS: ${{ inputs.max_requests }}
+          PGPASSWORD: ${{ secrets[matrix.project == 'pilot' && 'PILOT_SUPABASE_DB_PASSWORD' || 'SUPABASE_DB_PASSWORD'] }}
+          CDSAPI_KEY: ${{ secrets.CDSAPI_KEY }}
+        run: |
+          args=(weather update --target remote --source era5_land)
+          if [ "$ACTION" = "normals" ]; then
+            case "$MAX_REQUESTS" in
+              '' | *[!0-9]*) echo "::error::max_requests must be a number"; exit 1 ;;
+            esac
+            args+=(--max-requests "$MAX_REQUESTS")
+          else
+            args+=(--skip-normals)
+          fi
+          if [ "$DRY_RUN" = "true" ]; then args+=(--dry-run); fi
+          set +e
+          uv run orchados-pipeline "${args[@]}" 2>&1 | tee "$RUNNER_TEMP/weather.log"
+          status=${PIPESTATUS[0]}
+          if [ "$status" = 3 ]; then
+            # the request budget ran out; the cache keeps what was downloaded
+            echo "::notice::CDS request budget used up; run the workflow again to continue."
+            exit 0
+          fi
+          exit "$status"
+
+      - name: Save the download cache
+        if: always() && steps.guard.outputs.ready == 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: services/pipeline/.weather-cache
+          key: weather-era5-land-${{ matrix.project }}-${{ github.run_id }}-${{ github.run_attempt }}
+
+      - name: Summary
+        if: always() && steps.guard.outputs.ready == 'true'
+        run: |
+          {
+            echo "### weather-data: $ACTION on $PROJECT"
+            if [ -f "$RUNNER_TEMP/weather.log" ]; then
+              echo '```'
+              grep -E '^([0-9]+ (parcels|cells)|cell |recorded|dry run|normals|incomplete|error)' "$RUNNER_TEMP/weather.log" || true
+              echo '```'
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
