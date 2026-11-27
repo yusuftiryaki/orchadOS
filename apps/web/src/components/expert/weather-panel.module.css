@@ -1,0 +1,177 @@
+/* The expert's weather panel (weather-panel.tsx). Chart colours are tokens:
+   maximum temperature danger, minimum info, precipitation neutral, the late
+   frost window info-soft, kernel fill warning-soft. */
+
+.lead {
+  margin: 0 0 var(--space-3);
+}
+
+.layout {
+  display: grid;
+  gap: var(--space-4);
+}
+
+@media (min-width: 1100px) {
+  .layout {
+    grid-template-columns: minmax(0, 3fr) minmax(280px, 2fr);
+    align-items: start;
+  }
+}
+
+.chart {
+  display: grid;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.chart h4,
+.owner h4,
+.values h4 {
+  margin: 0;
+  font-size: var(--text-sm);
+}
+
+.svg {
+  width: 100%;
+  height: auto;
+  display: block;
+}
+
+.tMax {
+  fill: none;
+  stroke: var(--color-danger);
+  stroke-width: 1.5;
+}
+
+.tMin {
+  fill: none;
+  stroke: var(--color-info);
+  stroke-width: 1.5;
+}
+
+.bar {
+  fill: var(--color-neutral);
+  opacity: 0.55;
+}
+
+.lateFrost {
+  fill: var(--color-info-soft);
+}
+
+.kernelFill {
+  fill: var(--color-warning-soft);
+}
+
+.grid {
+  stroke: var(--color-border);
+  stroke-width: 1;
+}
+
+.zero {
+  stroke: var(--color-border-strong);
+  stroke-width: 1;
+}
+
+.axis {
+  fill: var(--color-muted);
+  font-size: 10px;
+}
+
+.previous,
+.current {
+  stroke: var(--color-text-2);
+  stroke-width: 1.25;
+}
+
+.previous {
+  stroke-dasharray: 4 3;
+}
+
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--text-xs);
+  color: var(--color-text-2);
+}
+
+.legend li {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.swatch {
+  display: inline-block;
+  width: 14px;
+  height: 10px;
+  border-radius: 2px;
+  border: 1px solid var(--color-border-strong);
+}
+
+.swatchLine {
+  display: inline-block;
+  width: 14px;
+  height: 0;
+  border-top: 2px solid currentColor;
+}
+
+.swatchDash {
+  display: inline-block;
+  width: 14px;
+  height: 0;
+  border-top: 2px dashed var(--color-text-2);
+}
+
+.lineMax {
+  color: var(--color-danger);
+}
+
+.lineMin {
+  color: var(--color-info);
+}
+
+.swatchBar {
+  background: var(--color-neutral);
+  opacity: 0.55;
+}
+
+.swatchLate {
+  background: var(--color-info-soft);
+}
+
+.swatchKernel {
+  background: var(--color-warning-soft);
+}
+
+.owner {
+  display: grid;
+  gap: var(--space-1);
+  padding: var(--space-3);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+  background: var(--color-surface-2);
+}
+
+.owner p {
+  margin: 0;
+}
+
+.values {
+  display: grid;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.nights {
+  margin: 2px 0 0;
+  padding-left: var(--space-4);
+}
+
+.flag {
+  color: var(--color-danger);
+  font-weight: 600;
+}
