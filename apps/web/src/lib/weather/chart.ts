@@ -93,6 +93,11 @@ export function chartGeometry(
   }
 
   const months: { x: number; month: number }[] = [];
+  // The first month is named at the left edge when its rest is long enough
+  // for the label (the period starts by the 20th).
+  if (!range.from.endsWith("-01") && Number(range.from.slice(8, 10)) <= 20) {
+    months.push({ x: x(0), month: Number(range.from.slice(5, 7)) });
+  }
   for (let i = 0; i < n; i++) {
     const day = addDays(range.from, i);
     if (day.endsWith("-01")) months.push({ x: x(i), month: Number(day.slice(5, 7)) });

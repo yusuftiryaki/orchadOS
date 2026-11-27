@@ -57,7 +57,9 @@ describe("chartGeometry", () => {
   it("labels temperature ticks on 5 °C steps and month starts", () => {
     expect(g.tempTicks.map((t) => t.label)).toEqual([0, 5, 10, 15, 20, 25, 30]);
     const long = chartGeometry([], { from: "2026-04-20", to: "2026-07-05" }, windows, false);
-    expect(long.months.map((m) => m.month)).toEqual([5, 6, 7]);
+    expect(long.months.map((m) => m.month)).toEqual([4, 5, 6, 7]);
+    const late = chartGeometry([], { from: "2026-04-25", to: "2026-06-05" }, windows, false);
+    expect(late.months.map((m) => m.month)).toEqual([5, 6]);
     expect(long.bands.map((b) => b.kind)).toEqual(["lateFrost", "kernelFill"]);
   });
 });
