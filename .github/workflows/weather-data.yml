@@ -5,7 +5,9 @@ name: weather-data
 # hosted test and pilot projects. ERA5-Land comes from the Copernicus Climate Data
 # Store (CDSAPI_KEY); rows go in through private.record_weather with psql.
 #
-# - schedule (04:30 UTC every day): test and pilot, action update. Missing days,
+# - schedule (04:30 UTC every day): the projects in the repository variable
+#   WEATHER_SCHEDULED_PROJECTS (a JSON list; default ["test"]: add "pilot" once
+#   the weather migration is released there), action update. Missing days,
 #   the last 10 days and preliminary days that may have become final; no normals
 #   (--skip-normals), the daily run stays short.
 # - workflow_dispatch: one project; action update (as above) or normals (the same
@@ -63,9 +65,13 @@ jobs:
         env:
           EVENT: ${{ github.event_name }}
           PROJECT: ${{ inputs.project }}
+          SCHEDULED: ${{ vars.WEATHER_SCHEDULED_PROJECTS || '["test"]' }}
         run: |
           if [ "$EVENT" = "schedule" ]; then
-            echo 'list=["test","pilot"]' >> "$GITHUB_OUTPUT"
+            if ! jq -e 'type == "array" and length > 0 and all(.[]; . == "test" or . == "pilot")' <<< "$SCHEDULED" > /dev/null; then
+              echo "::error::WEATHER_SCHEDULED_PROJECTS must be a JSON list of test and/or pilot"; exit 1
+            fi
+            echo "list=$(jq -c . <<< "$SCHEDULED")" >> "$GITHUB_OUTPUT"
           else
             case "$PROJECT" in
               test | pilot) echo "list=[\"$PROJECT\"]" >> "$GITHUB_OUTPUT" ;;
