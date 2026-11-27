@@ -545,14 +545,15 @@ def open_cds_netcdf(path: Path):
         with zipfile.ZipFile(path) as z:
             for name in sorted(z.namelist()):
                 if name.endswith(".nc"):
+                    # rewritten every time: a refetched month replaces its parts
                     target = path.parent / f"{path.stem}.{Path(name).name}"
-                    if not target.exists():
-                        target.write_bytes(z.read(name))
-                    parts.append(_normalise(xr.open_dataset(target, engine="h5netcdf")))
+                    target.write_bytes(z.read(name))
+                    parts.append(_normalise(xr.load_dataset(target, engine="h5netcdf")))
         if not parts:
             raise SourceError(f"{path}: zip without netCDF files")
         return xr.merge(parts, compat="override", join="outer")
-    return _normalise(xr.open_dataset(path, engine="h5netcdf"))
+    # loaded into memory and closed: month files are small and may be replaced
+    return _normalise(xr.load_dataset(path, engine="h5netcdf"))
 
 
 def _normalise(ds):
