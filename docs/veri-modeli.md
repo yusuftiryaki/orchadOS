@@ -465,6 +465,58 @@ orchadOS bütün meyve bahçelerine hizmet verir; Antep fıstığı pilottur. T�
 - **Görünürlük:** Sahip kendi taleplerini ve tarihçesini görür; bağlı fotoğrafların `asset` satırlarını `asset` üzerindeki ek bir okuma politikasıyla okur (biçme oturumu yayımlanmasa da). `ops_note` sahibe gösterilmez. `parcel_robot_note`'u org üyeleri okur, `field_staff` ve `ops` yazar; sahibe gösterilmez.
 - **Medya değiştirilemez:** Kanıt fotoğrafı güncellenmez; yanlış fotoğraf yerine yenisi bağlanır.
 
+## Zamansal durum: kavram eşlemesi
+
+Kasım 2026'da bir "Zamansal Canlı Durum Modeli" (Temporal State Model) önerisi geldi: ağacın biyolojik durumunu çevresel veri, gözlem ve müdahalelerden zaman içinde tahmin eden bir katman. Önerinin kavramlarının çoğu bu modelde zaten var. Bu bölüm eşlemeyi, benimsenen kuralları ve bilinen boşlukları kayda geçirir. Paralel bir şema (ayrı `StateSnapshot` / `StateEstimate` tabloları) kurulmaz.
+
+| Öneri | Bu modeldeki karşılığı |
+| --- | --- |
+| Organism / Tree, bahçe-parsel-ağaç | `Parcel` → `Slot` → `Tree`; tür ayrımı [Meyve türü](#meyve-türü) ile |
+| Observation | `Measurement` (personel, uzman, AI, algoritma) ve `Assessment` |
+| StateVariableDefinition | `MetricDefinition` |
+| StateEstimate | Bir `Measurement` satırı: yöntem ve sürüm, belirsizlik, kaynak |
+| StateSnapshot (bir andaki durum) | [Gösterilecek değer](#kurallar) kuralı: `tree_latest_measurement` ve `tree_latest_assessment`. Belirli bir tarihteki durum, aynı kuralın o tarihe kadarki satırlara uygulanmasıdır |
+| Intervention | `Operation` |
+| ModelVersion | `method` + `method_version` + `params_hash`; ürünlerde üreten hat ve sürüm |
+| EnvironmentalMeasurement | Yok; ilk adım aşağıdaki "Hava verisi" bölümü |
+| Prediction / Simulation Engine | Yok; kapsam dışı (aşağıda) |
+
+**Kurallar:**
+- **Tahmin bir ölçümdür.** Bir modelin ürettiği değer `Measurement`'a yazılır; yöntem ve sürümünü, belirsizliğini ve kanıtlarını taşır. Yeniden hesaplama eski tahmini silmez. İP18 verim tahmini bu kuralla yazılıyor ([verim-tahmini.md](verim-tahmini.md)).
+- **Gözlenen, ölçülen, tahmin edilen, çıkarılan ayrı tutulur.** Gözlenen: personel cevabı ya da uzmanın görsel ölçeği (`staff`, `expert`). Ölçülen: cihazdan geometrik ölçüm (`algorithm`, örneğin `lidar_crown`). Tahmin edilen: modelin ölçülmeyen bir büyüklük için verdiği değer (`algorithm`, örneğin `yield_estimate`). Çıkarılan: ölçümlerden varılan yargı (`Assessment`, `Finding`). Ölçülen ile tahmin edilen bugün aynı kaynakla (`algorithm`) yazılıyor. Ayrım şimdilik metrik kodundadır: tahminin kendi kodu olur (`visible_cluster_count` ölçülen, `cluster_count_estimate` tahmin). Aynı metrik hem ölçülüp hem tahmin edilmez.
+- **Veri yetmiyorsa tahmin yazılmaz.** Kalibre edilmemiş ya da girdisi eksik bir model sahibe değer göstermez; "veri yetersiz" gösterilir.
+- **Ziyaretler arasındaki durum için ağaç başına model kurulmaz.** Yılda 2–6 ziyaretle ve sensörsüz, ağaç başına bir durum geçiş modeli (örneğin su stresi) kalibre edilemez; çıkan değer büyük ölçüde modelin varsayımı olur. Bu iş en az iki sezonluk veriden sonra, tek bir değişkenle ve parsel düzeyinde yeniden ele alınır. Adaylar: geçen yılın `fruit_load_scale`'i ve soğuklamadan periyodisite beklentisi; sulanmayan parsellerde yağış ve ET0'dan FAO-56 su dengesi.
+
+**Bilinen boşluklar** (ilk ihtiyaç doğunca çözülür, şimdi değil):
+- **Ölçülen / tahmin bayrağı:** Metrik kodundaki ayrım portalda gösterilecekse `metric_definition`'a bir alan (ör. `is_estimate`) eklenir. İlk aday İP18 Faz 2.
+- **Girdi soyu:** `measurement_evidence` bir ölçümü yalnız ürünlere (`asset`) bağlar. Başka ölçümlerden türetilen bir tahminin (verim: görünen salkım + taç hacmi) girdileri bugün yalnız `params_hash`'te izlenir. Gerekince `measurement_input` (tahmin → girdi ölçümleri) tablosu eklenir.
+- **Oturumsuz ölçüm:** `measurement.session_id` zorunlu. Ziyaretler arasında üretilen bir tahmin bir oturuma bağlanamaz. Böyle bir model gelirse ya bir model çalıştırma oturumu türü açılır ya da sütun boş bırakılabilir hale gelir; karar o zaman verilir. Hava verisi bu yüzden `Measurement`'a değil kendi tablosuna yazılır.
+- **Müdahale ayrıntısı:** `operation` parsel ya da alan düzeyindedir, ağaç hedefi yoktur. Yapan yalnız `crew` ya da `robot`'tur; sahibin kendi beyan ettiği işlemler (sulama, gübreleme) kaydedilmez. Sahip beyanı model girdisi olacaksa düşük güvenli ayrı bir kaynak olarak eklenir.
+
+## Hava verisi (İP19, taslak)
+
+Parsel başına günlük hava verisi: karnede ve uzman panelinde "ziyaretler arasında hava nasıldı" bağlamı, İP18 verim modeli için girdi. Ağaç için bir iddiada bulunmaz; değerler bahçenin yakınındaki bir grid hücresinindir, bahçede ölçülmüş değildir. Plan: [plan.md](plan.md) İP19.
+
+| Tablo / fonksiyon | Ne tutar |
+| --- | --- |
+| `weather_cell` | Kaynağın grid hücresi; genel referans veri, org'a bağlı değil (`robot_model` gibi): `source` (ör. `era5_land`), hücre merkezi, çözünürlük (derece), hücre poligonu, kaynağın hücre için verdiği rakım. Bir hücre birçok parseli kapsar |
+| `weather_daily` | Hücre ve yerel gün başına bir değer kümesi: `t_min_c`, `t_max_c`, `t_mean_c`, `precip_mm`, `et0_mm` (FAO-56 Penman-Monteith), `rh_mean_pct`, `wind_mean_ms`, `solar_mj_m2`, `chill_hours` (0–7,2 °C arasındaki saatler), `chill_portions` (Dinamik Model, günlük katkı); `status` (`preliminary` ya da `final`), kaynak veri kümesi ve sürümü, türetme `method` + `method_version`, `fetched_at`. Ekleme-yalnız |
+| `private.parcel_weather_cell(parsel)` | Parselin hücresi: parselin geçerli sınırının ağırlık merkezi, sınır yoksa kayıttaki konumu (`parcel.position`); en yakın hücre. Uzaklığı ve parsel ile hücre arasındaki rakım farkını da döndürür (rakım farkı biliniyorsa) |
+| `parcel_weather_summary(parsel, başlangıç, bitiş)` | Dönem özeti: toplam yağış, toplam ET0, su açığı (ET0 − yağış), sıcak gün sayısı, don günü sayısı, soğuklama saati ve porsiyonu, büyüme derece-günü, veri kapsaması (verisi olan gün / dönemdeki gün), hücre ve uzaklık. Eşikler (sıcak gün, don, derece-günü tabanı) sürümlü bir parametre setindedir (`weather-v1`); değerleri uzmanla [metodoloji.md](metodoloji.md)'de belirlenir |
+| `record_weather_daily(...)` | Yazma yolu; yalnız servis rolü. Demo claim'i reddeder |
+
+**Kurallar:**
+- **Gün:** `day` yerel gündür (Europe/Istanbul, UTC+3, yaz saati yok). Kaynaktan saatlik veri UTC ile çekilir, günlük değerler yerel güne göre toplanır. Saatlik ham veri saklanmaz; kaynaktan yeniden çekilebilir.
+- **Sürüm:** Aynı hücre ve gün için birden çok satır olabilir: geçici veri kesinleşince ya da türetme yöntemi değişince yeni satır yazılır. Önce `final`, sonra en yeni `method_version`, sonra en yeni `fetched_at` kazanır; eskiler kalır.
+- **Görünürlük:** `weather_cell` ve `weather_daily` kişisel veri değildir ve yayın kuralına bağlı değildir. Kimliği doğrulanmış her kullanıcı okur, demo dahil. Hangi parselin hangi hücreye düştüğü parsel yetkisiyle görülür (`parcel_weather_summary` kendi parselini görebilen kullanıcıya çalışır).
+- **Gösterim:** Karnede "Ziyaretler arası hava" kutusunda dönem, önceki yayımlanmış ziyaretin başlangıcından bu ziyaretin başlangıcına kadardır; ilk ziyarette son 90 gün kullanılır. Kış raporunda ayrıca 1 Kasım'dan beri biriken soğuklama gösterilir. Kapsama %80'in altındaysa değer yerine "veri eksik" yazar. Kutunun altında kaynak atfı ve "yakın grid hücresi, bahçenizdeki ölçüm değil" notu bulunur. Uzman paneli ziyaret incelemesinde aynı özeti görür.
+- **Migration:** İki tablo da `private.attach_demo_guard(...)` çağırır.
+
+**Açık kararlar:**
+1. **Kaynak.** Öneri: Copernicus ERA5-Land. Ücretsizdir, kaynak gösterilerek ticari kullanılabilir, çözünürlüğü yaklaşık 0,1° (~9 km), 1950'den bugüne saatlik veri sunar. Geçici veri (ERA5-Land-T) yaklaşık 5–6 gün gecikmeyle gelir, kesin veri 2–3 ay sonra onun yerini alır; `status` bu yüzden var. Seçenek: Open-Meteo. API'si kolaydır, ama ücretsiz katmanı yalnız ticari olmayan kullanım içindir, bizim için ücretli abonelik gerekir. MGM istasyon verisi başvuruyla ve ücretlidir; daha yerel ama seyrektir. Kaynak sonra değişirse ya da ikinci kaynak eklenirse yalnız `source` değeri artar.
+2. **Çekme işi nerede çalışır.** Öneri: `orchados-pipeline weather fetch` (Python) ve günlük zamanlanmış bir GitHub Actions iş akışı (`weather-data`); ERA5-Land istekleri kuyruklu ve yavaş olduğu için Edge Function'a uygun değil. Yalnız parseli olan hücreler çekilir; yeni parsel eklenince hücrenin geçmişi geriye doğru doldurulur.
+3. **Uzun dönem normali.** Yağışın ve soğuklamanın 1991–2020 ortalamasına oranı ("normalin %60'ı") sahip için en anlaşılır gösterimdir. ERA5-Land'den hesaplanabilir; ilk sürüme mi yoksa sonraya mı kalacağı açık.
+
 ## MVP tablolarından geçiş
 
 | MVP | Hedef |
