@@ -453,6 +453,49 @@ Karne, son yayımlanmış ziyaretin özetidir.
 
 "Denetim güveni" satırı her karnede bulunur. Sahip, sonucun ne kadar veriye dayandığını görmelidir.
 
+### 9.1 Ziyaretler arası hava (`weather-v1`)
+
+Karnede ağaçlardan ayrı, bağlam olarak duran bir kutu. Değerler bahçenin bulunduğu yaklaşık 9 km'lik grid hücresinindir (ERA5-Land), bahçede ölçülmedi. Hava verisi tek başına bulgu doğurmaz; uzman bir bulguda ona atıf yapabilir. Kutuda öneri dili yoktur ("sulama yapın" yazılmaz). Kararlar uzman ajanındır ([uzman-ajan-onerileri.md](uzman-ajan-onerileri.md) bölüm 8); bir ziraat mühendisi tarafından doğrulanmadı. Veri modeli: [veri-modeli.md](veri-modeli.md) "Hava verisi (İP19)".
+
+**Parametreler:**
+
+| Kod | Değer | Kim görür |
+| --- | --- | --- |
+| `chill_hours_range_c` | 0 ≤ T ≤ 7,2 °C (saat) | Sahip (saat), uzman |
+| `chill_model_primary` | Dinamik Model (porsiyon); Utah hesaplanmaz | Uzman, İP18 |
+| `chill_start`, `chill_end` | 1 Kasım – Şubat'ın son günü | |
+| `chill_reference_kerman_cp` | 54–60 porsiyon (California, Kerman; Gaziantep çeşitleri için doğrulanmadı) | Yalnız uzman |
+| `hot_day_tmax_c` | t_max ≥ 38 °C, tüm yıl | Sahip, uzman |
+| `kernel_fill_window` | 1 Temmuz – 20 Ağustos | Uzman, İP18 |
+| `frost_day_tmin_c` | t_min < 0 °C | Sahip, uzman |
+| `late_frost_window` | 15 Mart – 15 Mayıs | Sahip, uzman |
+| `late_frost_alert_tmin_c` | Pencerede t_min ≤ 2 °C: "geç don olası" uyarısı | Uzman (ops bildirimi sonraya) |
+| `severe_cold_tmin_c` | t_min ≤ −15 °C | Uzman bayrağı |
+| `gdd_base_c`, `gdd_start` | max(0, t_mean − 7), üst sınır yok, 15 Nisan'dan | Uzman, İP18 |
+| `water_year_start` | 1 Ekim | Sahip (yağış), uzman |
+| `bloom_window` | 10 Nisan – 5 Mayıs; yağışlı gün `precip_mm ≥ 1` | Uzman, İP18 |
+| `normal_period` | 1991–2020, aynı hücrenin ERA5-Land verisinden; yalnız su yılı yağışı ve soğuklama için | Sahip, uzman |
+| `precip_normal_band` | Normale oran %85–115: "uzun yıllar ortalamasına yakın"; altı "ortalamanın altında", üstü "ortalamanın üstünde" | Sahip |
+| `chill_normal_band` | %90–110, aynı ifadeler | Sahip |
+| `coverage_min` | %80; altında satırda değer yerine "veri eksik" | |
+| `first_visit_days` | Önceki ziyaret yoksa son 90 gün | |
+| `elevation_note_m` | Parsel ile hücre arasındaki yükseklik farkı 200 m'yi aşarsa alt notta belirtilir; rakım düzeltmesi yapılmaz | Sahip |
+
+**Yuvarlama:** Sıcaklık tam sayı, −3 ile +3 °C arasında bir ondalık; soğuklama saati 10'a; yağış 1 mm'ye; normale oran 5'in katına.
+
+**Kutunun düzeni:** Başlıkta dönem ("**Ziyaretler arası hava** · 27 Mart – 29 Nisan (33 gün)"), altında en fazla 4 satır, sabit sırayla. Satır yalnız döneme uyuyorsa gösterilir.
+
+1. **Yağış** (her zaman): "Yağış: 52 mm (metrekareye 52 kg). 1 Ekim'den bu yana 402 mm; uzun yıllar ortalamasına yakın (%95)." Bant dışında: "uzun yıllar ortalamasının %75'i, ortalamanın altında."
+2. **Sıcaklık**, en fazla iki satır, öncelik geç don > yaz > kış:
+   - **Geç don** (dönem geç don penceresiyle kesişiyorsa; pencereye düşen kısım için): "Bu dönemde 2 gece don oldu; en düşük −1,5 °C (6 Nisan). Bahçenin çukur yerlerinde daha soğuk olmuş olabilir." Don yoksa: "Bu dönemde don olmadı; en düşük 6 °C (2 Mayıs)."
+   - **Yaz** (dönem Mayıs–Eylül ile kesişiyorsa): "En yüksek sıcaklık 40 °C (2 Temmuz). 38 °C'yi geçen 6 gün oldu."
+   - **Kış** (yalnız geç don satırı yoksa): "En düşük sıcaklık −7 °C (9 Ocak). 23 gece don oldu."
+3. **Soğuklama** (yalnız kış ziyaretlerinde, Kapsamlı #2 dahil): "Soğuklama: 1 Kasım'dan bu yana 0–7,2 °C arasında 860 saat geçti; uzun yıllar ortalamasına yakın (%105). Birikim Şubat sonuna kadar sürer." Sezon bittiyse (Mart ziyareti): "Bu kışın soğuklaması (1 Kasım – 28 Şubat): 0–7,2 °C arasında 1.420 saat; uzun yıllar ortalamasına yakın (%100)." Karnede "yeterli / yetersiz" yorumu yapılmaz.
+
+**Alt not** (satır sayılmaz): "Kaynak: Copernicus ERA5-Land. Değerler bahçenizin bulunduğu yaklaşık 9 km'lik bölgenin ortalamasıdır, bahçenizde ölçülmedi. Bahçenin çukur ya da yüksek yerlerinde sıcaklık birkaç derece farklı olabilir." Koşullu: yükseklik farkı 200 m'yi aşarsa "Bahçeniz bu bölgenin ortalama yüksekliğinden yaklaşık 250 m daha alçakta; sıcaklıklar burada yazılandan farklı olabilir."; geçici gün varsa "Son 4 günün verisi geçicidir."; kapsama düşükse ilgili satırda "Yağış: veri eksik (bu dönemin 61 gününden 40'ının verisi var)."
+
+**Uzman panelinde ek olarak:** dönemin günlük grafiği (en düşük ve en yüksek sıcaklık, yağış çubukları, önceki ve bu ziyaretin işaretleri, geç don ve iç dolum pencereleri gölgeli); soğuklama saat ve porsiyon, ikisinin normale oranı ve Kerman bandı; toplam ET0 ve su açığı (mm); derece-gün; geç don penceresinde t_min ≤ 2 °C gecelerin listesi ("geç don olası") ve şiddetli soğuk bayrağı; iç dolumda 38 °C'yi geçen günler; çiçeklenmede yağışlı günler; hücre (uzaklık, yükseklik farkı, kapsama, geçici gün sayısı, parametre seti sürümü).
+
 ## 10. Kalite kapıları
 
 | Kapı | Nerede | Kural |
