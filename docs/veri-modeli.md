@@ -513,13 +513,13 @@ Parsel başına günlük hava verisi: karnede ve uzman panelinde "ziyaretler ara
 
 | Fonksiyon | Ne yapar |
 | --- | --- |
-| `private.record_weather(p_payload jsonb)` | Tek yazma yolu. Yükü: `cells[]` (hücre satırları; varsa dokunmaz), `daily[]`, `normals[]`. Aynı hücre ve gün için son geçerli satırla değerleri aynı olan satırı yazmaz. Eklenen ve atlanan sayıları döndürür. Hiçbir API rolüne grant yok; yükleyici veritabanına doğrudan bağlanır (`psql`, demo yükleyicisiyle aynı yol), bu yüzden JWT ve demo claim'i söz konusu değildir |
-| `private.weather_fetch_points()` | Çekilecek noktalar: etkin her parselin konumu (`parcel_id`, `lat`, `lon`). Yükleyici noktaları kaynağın gridine oturtur ve tekilleştirir |
-| `private.parcel_weather_cell(p_parcel_id, p_source)` | Parselin hücresi: parselin geçerli sınırının ağırlık merkezi, sınır yoksa `parcel.position`; o kaynağın en yakın hücresi. `weather_cell_id`, `distance_m` ve parselin yüksekliği mevcut veriden çıkarılabiliyorsa `elevation_diff_m` (parsel − hücre; yoksa boş) döndürür |
-| `parcel_weather_summary(p_parcel_id, p_from, p_to, p_as_of default null)` | Dönem özeti, `jsonb` (anahtarlar aşağıda). Çağıran parseli okuyabilmelidir (sahip, izleyici, kurum rolleri, demo); okuyamıyorsa `forbidden`. Kaynak önceliği: `era5_land`, yoksa `synthetic` |
+| `private.record_weather(p_payload jsonb)` | Tek yazma yolu. Yükü: `cells[]` (hücre satırları; varsa dokunmaz), `daily[]`, `normals[]` (biçim aşağıda). Aynı hücre ve gün için son geçerli satırla değerleri aynı olan satırı yazmaz; o gün için `final` satır varken gelen `preliminary` satırı da yazmaz. `{cells_inserted, daily_inserted, daily_skipped, normals_inserted, normals_skipped}` döndürür; geçersiz yükte `invalid_input` (`detail`: alan, ör. `daily[3].t_min_c`). Hiçbir API rolüne grant yok; yükleyici veritabanına doğrudan bağlanır (`psql`, demo yükleyicisiyle aynı yol), bu yüzden JWT ve demo claim'i söz konusu değildir |
+| `private.weather_fetch_points()` | Çekilecek noktalar: pasif olmayan ve demo org'unda olmayan her parselin konumu (`parcel_id`, `lat`, `lon`): sınırın ağırlık merkezi, yoksa `position`; ikisi de yoksa satır yok. Demo parselleri sentetik veriyi demo yükleyicisinden alır (İP19-D); `era5_land` çekilseydi kaynak önceliği yüzünden demo karnesinde gerçek hava görünürdü. Yükleyici noktaları kaynağın gridine oturtur ve tekilleştirir |
+| `private.parcel_weather_cell(p_parcel_id, p_source)` | Parselin hücresi: parselin geçerli sınırının ağırlık merkezi, sınır yoksa `parcel.position`; o kaynağın noktayı içeren hücresi, yoksa en fazla bir hücre boyu uzaktaki en yakın hücresi (daha uzaktaki bir hücre o parseli temsil etmez; satır yok). `weather_cell_id`, `distance_m` (noktadan hücre merkezine) ve parselin yüksekliği mevcut veriden çıkarılabiliyorsa `elevation_diff_m` (parsel − hücre; yoksa boş) döndürür. Bugün parselde yükseklik yok (sınır ve konum 2B), `elevation_diff_m` hep boştur |
+| `parcel_weather_summary(p_parcel_id, p_from, p_to, p_as_of default null)` | Dönem özeti, `jsonb` (anahtarlar aşağıda). Çağıran parseli okuyabilmelidir (sahip, izleyici, kurum rolleri, demo); okuyamıyorsa (bilinmeyen parsel dahil) `forbidden`; `p_from > p_to` ya da boş argüman `invalid_input`. Kaynak önceliği: `era5_land`, yoksa `synthetic`; bir kaynak, parselin o kaynakta hücresi ve o hücrenin `p_as_of`'a kadar çekilmiş en az bir günlük satırı varsa sayılır. Veri yoksa özet yine döner (`source` ve `cell` boş, kapsama 0, toplamlar boş, sayaçlar 0) |
 | `parcel_weather_daily(p_parcel_id, p_from, p_to, p_as_of default null)` | Uzman grafiği için günlük satırlar (`day`, `t_min_c`, `t_max_c`, `t_mean_c`, `precip_mm`, `et0_mm`, `chill_hours`, `chill_portions`, `status`); en fazla 400 gün. Yetki özetle aynı |
 
-**Geçerli satır ve yayın anı:** Bir hücre ve gün için birden çok satır olabilir: geçici veri kesinleşince ya da türetme değişince yeni satır yazılır, eskisi kalır. Geçerli satır `fetched_at ≤ p_as_of` olanlar arasında seçilir: önce `final`, sonra en yeni `fetched_at`. `p_as_of` boşsa şimdi. Yayımlanmış bir ziyaretin karnesi `p_as_of = session.published_at` ile çağrılır; böylece sonradan kesinleşen veri eski karneyi sessizce değiştirmez. Karnede geçici gün varsa bu yazılır.
+**Geçerli satır ve yayın anı:** Bir hücre ve gün için birden çok satır olabilir: geçici veri kesinleşince ya da türetme değişince yeni satır yazılır, eskisi kalır. Geçerli satır `fetched_at ≤ p_as_of` olanlar arasında seçilir: önce `final`, sonra en yeni `fetched_at` (tek yardımcı: `private.weather_daily_asof(p_cell, p_from, p_to, p_as_of)`). `p_as_of` boşsa şimdi. Normaller de aynı kurala uyar: (hücre, dönem, takvim günü) için `fetched_at ≤ p_as_of` olan en yeni satır. Kaynak seçimi de `p_as_of`'a göredir. Yayımlanmış bir ziyaretin karnesi `p_as_of = session.published_at` ile çağrılır; böylece sonradan kesinleşen veri eski karneyi sessizce değiştirmez. Karnede geçici gün varsa bu yazılır.
 
 **`parcel_weather_summary` anahtarları** (`weather-v1`; sayılar yuvarlanmadan döner, yuvarlama gösterimdedir):
 
@@ -537,6 +537,64 @@ Parsel başına günlük hava verisi: karnede ve uzman panelinde "ziyaretler ara
 | `gdd` | `from` (15 Nisan), `value` (Σ max(0, t_mean − 7)); `p_to` 15 Nisan'dan önceyse boş |
 | `water` | `et0_mm`, `deficit_mm` (ET0 − yağış), dönem için |
 | `bloom` | `rainy_days` (çiçeklenme penceresinde, dönemle kesişen günlerde `precip_mm ≥ 1`) |
+
+**Yük biçimi (`record_weather`):**
+
+```json
+{
+  "fetched_at": "2026-11-27T04:30:00Z", "dataset": "reanalysis-era5-land",
+  "method": "weather_daily", "method_version": "0.1.0",
+  "cells":   [{"source": "era5_land", "grid_lat": 37.0, "grid_lon": 37.5, "resolution_deg": 0.1, "elevation_m": 845.2}],
+  "daily":   [{"source": "era5_land", "grid_lat": 37.0, "grid_lon": 37.5, "day": "2026-11-20",
+               "t_min_c": 1.2, "t_max_c": 14.8, "t_mean_c": 7.1, "precip_mm": 0.4, "et0_mm": 1.3,
+               "rh_mean_pct": 71, "wind_mean_ms": 1.8, "solar_mj_m2": 10.2,
+               "chill_hours": 6, "chill_portions": 0.9, "hours_count": 24, "status": "preliminary"}],
+  "normals": [{"source": "era5_land", "grid_lat": 37.0, "grid_lon": 37.5, "period": "1991-2020",
+               "month_day": "11-20", "precip_mm": 1.6, "chill_hours": 5.1, "chill_portions": 0.8}]
+}
+```
+
+- Üst düzeydeki `fetched_at`, `dataset`, `method`, `method_version` öğelerin varsayılanıdır; öğe kendi değerini taşıyabilir. `fetched_at` yoksa şimdi, `method` yoksa `weather_daily`. `dataset` (günlük) ve `method_version` (günlük ve normal) öğede ya da üstte bulunmalıdır.
+- `daily[]` ve `normals[]` öğesi hücresini `weather_cell_id` ile ya da `source` + `grid_lat` + `grid_lon` ile gösterir; hücre veritabanında ya da aynı yükün `cells[]`'ında olmalıdır. Hücre merkezleri 6 ondalıkla saklanır (`numeric(9,6)`), eşleşme bu yuvarlamayla yapılır.
+- Yeni hücrenin `geom`'u merkez çevresinde `resolution_deg` kenarlı karedir. Mevcut hücreye dokunulmaz.
+- Zorunlu günlük alanlar: `day`, `t_min_c`, `t_max_c`, `t_mean_c` (`t_min ≤ t_mean ≤ t_max`), `precip_mm`, `hours_count` (1–24 tam sayı), `status`. Öteki ölçüler boş olabilir. Normalde zorunlu: `period` (`YYYY-YYYY`), `month_day`, `precip_mm`.
+- Atlama: günlük satır, (hücre, gün) için şimdi geçerli satırla bütün değerleri ve `status`'u aynıysa ya da o gün için `final` satır varken `preliminary` ise yazılmaz; `method_version` ya da `dataset` değişikliği tek başına yeni satır yazdırmaz. Normal, (hücre, dönem, takvim günü) için en yeni normalle değerleri aynıysa yazılmaz. Eşzamanlı iki yükleyici sırayla çalışır (danışma kilidi).
+
+**Parametre anahtarları (`private.weather_params('weather-v1')`, özetin `params`'ı):** pencereler aynı takvim yılı içinde ve iki ucu dahil `{"from": "MM-DD", "to": "MM-DD"}`; bantlar normale oranın yüzdesi, iki ucu dahil.
+
+| Anahtar | Değer |
+| --- | --- |
+| `version` | `"weather-v1"` |
+| `chill_hours_min_c`, `chill_hours_max_c` | `0`, `7.2` |
+| `chill_model_primary` | `"dynamic"` |
+| `chill_start`, `chill_end_before` | `"11-01"`, `"03-01"` (sezon bu günden önceki gün, yani Şubat'ın son günü biter) |
+| `chill_reference_kerman_cp` | `{"min": 54, "max": 60}` |
+| `hot_day_tmax_c` | `38` (t_max ≥) |
+| `kernel_fill_window` | `{"from": "07-01", "to": "08-20"}` |
+| `summer_window` | `{"from": "05-01", "to": "09-30"}` (`heat.period_overlaps_summer`) |
+| `frost_day_tmin_c` | `0` (t_min <) |
+| `late_frost_window` | `{"from": "03-15", "to": "05-15"}` |
+| `late_frost_alert_tmin_c` | `2` (t_min ≤) |
+| `severe_cold_tmin_c` | `-15` (t_min ≤) |
+| `gdd_base_c`, `gdd_start` | `7`, `"04-15"` |
+| `water_year_start` | `"10-01"` |
+| `bloom_window`, `bloom_rainy_day_mm` | `{"from": "04-10", "to": "05-05"}`, `1` (precip ≥) |
+| `normal_period` | `"1991-2020"` |
+| `precip_normal_band` | `{"low_pct": 85, "high_pct": 115}` |
+| `chill_normal_band` | `{"low_pct": 90, "high_pct": 110}` |
+| `coverage_min` | `0.8` (`coverage.ratio` ile aynı ölçekte, 0–1) |
+| `first_visit_days` | `90` |
+| `elevation_note_m` | `200` |
+| `max_daily_days` | `400` (`parcel_weather_daily` üst sınırı) |
+| `source_priority` | `["era5_land", "synthetic"]` |
+
+**Özetin hesap ayrıntıları:**
+- `period.days = p_to − p_from + 1` (iki uç dahil); `coverage.ratio = days_with_data / days` (0–1). Karnede dönem önceki ziyaretin ertesi gününden başlatılırsa ("27 Mart – 29 Nisan (33 gün)") `p_from` o gündür; bu seçim istemcinindir (İP19-C).
+- Normaller ve kapsama: `water_year_normal_mm`, `hours_normal`, `portions_normal` aralığın her takvim günü için normal varsa toplanır, bir gün bile eksikse boştur (oran da boş). `02-29` yalnız artık yılda aralığa girer. `water_year_coverage` ve `chill.coverage` kendi aralıklarının (su yılı başı → `p_to`; `season_from` → `through`) kapsamasıdır.
+- `chill.season_from`: `p_to`'ya eşit ya da ondan önceki son 1 Kasım; `through = min(p_to, Şubat'ın son günü)`; `season_complete = p_to > Şubat'ın son günü`.
+- `gdd`: `p_to`'nun yılının 15 Nisan'ından `p_to`'ya; `p_to` 15 Nisan'dan önceyse `from` ve `value` boş.
+- `temp.min_day` / `max_day`: uç değerin görüldüğü ilk gün. `frost.*_nights` listeleri güne göre sıralı. `heat.kernel_fill_hot_days` bir sayıdır. `water.deficit_mm` ET0'ı olan günlerde Σ(ET0 − yağış).
+- Toplamlar (`precip.total_mm`, `water_year_mm`, `chill.hours`, `gdd.value`, `water.*`) veri yoksa boştur; sayaçlar 0'dır.
 
 ### Kurallar
 

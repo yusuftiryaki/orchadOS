@@ -297,6 +297,35 @@ begin
 end;
 $$;
 
+-- Weather data of one source (İP19): its cells with their daily rows and
+-- normals. The weather tables are global (no org, parcel or session column),
+-- so purge_parcels and purge_org never reach them; web tests write synthetic
+-- data and remove it with this. Returns the deleted rows per table.
+create or replace function testing.purge_weather(p_source text default 'synthetic')
+returns table (table_name text, deleted bigint)
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  n bigint;
+  v_cells uuid[];
+begin
+  set local session_replication_role = replica;
+  v_cells := array(select c.id from public.weather_cell c where c.source = p_source);
+  delete from public.weather_daily where weather_cell_id = any(v_cells);
+  get diagnostics n = row_count;
+  table_name := 'public.weather_daily'; deleted := n; return next;
+  delete from public.weather_normal where weather_cell_id = any(v_cells);
+  get diagnostics n = row_count;
+  table_name := 'public.weather_normal'; deleted := n; return next;
+  delete from public.weather_cell where id = any(v_cells);
+  get diagnostics n = row_count;
+  table_name := 'public.weather_cell'; deleted := n; return next;
+  set local session_replication_role = origin;
+end;
+$$;
+
 -- Moves the pending sign-ups (and the auth accounts) of these users back in
 -- time, so that the sign-up tests can reach the stale-account grace period
 -- without waiting.
@@ -532,7 +561,7 @@ revoke all on all functions in schema testing from public;
 grant execute on function
   testing.purge_sessions(uuid[]), testing.purge_parcels(uuid[]), testing.purge_org(uuid),
   testing.purge_viewer_invitations(text[]), testing.purge_billing_users(uuid[]),
-  testing.purge_signup_attempts(), testing.age_signups(uuid[], integer),
+  testing.purge_signup_attempts(), testing.purge_weather(text), testing.age_signups(uuid[], integer),
   testing.selectable_columns(text, text[]), testing.run_garden_removal_housekeeping(),
   testing.set_order_period(uuid, date, date), testing.register_legal_text(text, text, text),
   testing.acknowledge_kvkk_notice(uuid),
