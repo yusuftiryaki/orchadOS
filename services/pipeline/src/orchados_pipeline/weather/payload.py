@@ -36,8 +36,28 @@ def now_iso() -> str:
     return datetime.now(UTC).replace(microsecond=0).isoformat()
 
 
+DEFAULT_KEYS = ("fetched_at", "dataset", "method", "method_version")
+
+
 def empty() -> dict:
     return {"cells": [], "daily": [], "normals": []}
+
+
+def build(
+    source, cells: list[Cell], daily: list[dict], normals: list[dict], fetched_at: str
+) -> dict:
+    """A payload with the top-level defaults (fetched_at, dataset, method,
+    method_version). Every row also carries its own values, so payloads can be
+    merged and read without the defaults."""
+    return {
+        "fetched_at": fetched_at,
+        "dataset": source.dataset,
+        "method": METHOD,
+        "method_version": method_version(),
+        "cells": [c.row() for c in cells],
+        "daily": daily,
+        "normals": normals,
+    }
 
 
 def daily_for_cells(
@@ -83,7 +103,7 @@ def fetch_payload(
         raise SourceError(f"--from {first} is after --to {last}")
     fetched_at = fetched_at or now_iso()
     daily = daily_for_cells(source, cells, {c.key: (first, last) for c in cells}, fetched_at)
-    return {"cells": [c.row() for c in cells], "daily": daily, "normals": []}
+    return build(source, cells, daily, [], fetched_at)
 
 
 def normals_for_cells(
@@ -152,7 +172,9 @@ def read(path: Path) -> dict:
     data = json.loads(Path(path).read_text())
     if not isinstance(data, dict) or not all(isinstance(data.get(k, []), list) for k in empty()):
         raise SourceError(f"{path}: not a weather payload (cells[], daily[], normals[])")
-    return {k: data.get(k, []) for k in empty()}
+    out = {k: data[k] for k in DEFAULT_KEYS if k in data}
+    out.update({k: data.get(k, []) for k in empty()})
+    return out
 
 
 def merge(*payloads: dict) -> dict:

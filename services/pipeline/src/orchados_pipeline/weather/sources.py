@@ -39,9 +39,10 @@ class SourceError(RuntimeError):
 
 
 def snap(value: float, step: float = GRID_DEG) -> float:
-    """Nearest grid coordinate (half away from zero), rounded to 4 decimals."""
+    """Nearest grid coordinate (half away from zero), rounded to 6 decimals like the
+    database's numeric(9,6) cell centres."""
     k = math.floor(abs(value) / step + 0.5)
-    return round(math.copysign(k * step, value), 4) if k else 0.0
+    return round(math.copysign(k * step, value), 6) if k else 0.0
 
 
 @dataclass

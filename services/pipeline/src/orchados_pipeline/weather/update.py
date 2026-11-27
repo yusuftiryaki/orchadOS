@@ -141,7 +141,7 @@ def update(
             msg = f"normals {period} not complete yet ({e}); the next run continues"
             log(msg)
             res.normals_skipped.append(msg)
-    res.payload = {"cells": [c.row() for c in cells], "daily": daily, "normals": normals}
+    res.payload = wp.build(source, cells, daily, normals, fetched_at)
     log(wp.summary(res.payload))
     res.recorded = wdb.record(db, res.payload, dry_run=dry_run)
     log(("dry run (rolled back): " if dry_run else "recorded: ") + _counts(res.recorded))

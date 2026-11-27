@@ -144,9 +144,10 @@ def _run(args, wp, make_source) -> int:
         if args.source == "era5_land":
             kw["variables"] = NORMALS_VARIABLES
         source = make_source(args.source, **kw)
-        normals = wp.normals_for_cells(source, cells, args.period)
+        fetched_at = wp.now_iso()
+        normals = wp.normals_for_cells(source, cells, args.period, fetched_at)
         source.elevations(cells)
-        payload = {"cells": [c.row() for c in cells], "daily": [], "normals": normals}
+        payload = wp.build(source, cells, [], normals, fetched_at)
         wp.write(payload, Path(args.out))
         print(f"{wp.summary(payload)} -> {args.out}")
         return 0

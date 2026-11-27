@@ -225,7 +225,8 @@ def test_cli_fetch_and_normals_synthetic(tmp_path):
     )
     assert rc == 0
     p = json.loads(out.read_text())
-    assert set(p) == {"cells", "daily", "normals"}
+    assert set(p) == {"cells", "daily", "normals"} | set(wp.DEFAULT_KEYS)
+    assert p["method"] == "weather_daily" and p["dataset"] == ws.SYNTHETIC_DATASET
     assert len(p["cells"]) == 1 and len(p["daily"]) == 31 and p["normals"] == []
     cols = {
         "source", "grid_lat", "grid_lon", "day", "t_min_c", "t_max_c", "t_mean_c", "precip_mm",
@@ -277,6 +278,21 @@ def test_cli_load_dry_run(tmp_path, monkeypatch, capsys):
     assert main(["weather", "load", str(p), "--target", "local", "--dry-run"]) == 0
     assert fake.recorded[0][1] is True
     assert "dry run (rolled back)" in capsys.readouterr().out
+
+
+def test_read_keeps_the_top_level_defaults(tmp_path):
+    p = tmp_path / "wx.json"
+    p.write_text(
+        json.dumps({"fetched_at": "2026-11-27T04:30:00Z", "method_version": "x", "daily": []})
+    )
+    got = wp.read(p)
+    assert got == {
+        "fetched_at": "2026-11-27T04:30:00Z",
+        "method_version": "x",
+        "cells": [],
+        "daily": [],
+        "normals": [],
+    }
 
 
 def test_cli_load_rejects_a_non_payload(tmp_path):

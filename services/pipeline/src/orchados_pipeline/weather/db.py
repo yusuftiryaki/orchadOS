@@ -130,8 +130,8 @@ cell as (
   from c
   left join public.weather_cell wc
     on wc.source = '{src}'
-   and round(wc.grid_lat::numeric, 4) = round(c.glat, 4)
-   and round(wc.grid_lon::numeric, 4) = round(c.glon, 4)
+   and wc.grid_lat = c.glat::numeric(9, 6)
+   and wc.grid_lon = c.glon::numeric(9, 6)
 ),
 d as (
   select cell.glat, cell.glon, wd.day, bool_or(wd.status = 'final') as has_final
@@ -169,5 +169,5 @@ def cell_state(db: Psql, source: str, cells: list[Cell], period: str) -> dict[tu
     rows = db.json(cell_state_sql(source, cells, period)) or []
     out = {}
     for r in rows:
-        out[(source, round(float(r["grid_lat"]), 4), round(float(r["grid_lon"]), 4))] = r
+        out[(source, round(float(r["grid_lat"]), 6), round(float(r["grid_lon"]), 6))] = r
     return out
