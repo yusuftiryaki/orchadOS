@@ -6,6 +6,8 @@ import type { FindingItem } from "@/lib/portal/findings";
 import { buildInventoryReport } from "@/lib/portal/inventory-report";
 import { InventoryDocument, inventoryPdf } from "./inventory-pdf";
 import { ReportDocument, reportPdf } from "./report-pdf";
+import { weatherBoxLines } from "@/lib/weather/box";
+import { summary } from "../../../tests/weather-summaries";
 
 // Boundary notice (docs/hukuk/kararlar.md H07, T16): the long form in a fixed
 // element of every Page, so react-pdf repeats it on every rendered page. The
@@ -186,5 +188,40 @@ describe("approving expert in report PDFs", () => {
         }),
       ),
     ).toContain("Onaylayan uzman: Ad Soyad");
+  });
+});
+
+// İP19: "Ziyaretler arası hava" in the report PDF with the portal's texts
+// (lib/weather/box.ts), after the measurements; no box without weather data.
+describe("weather box in the report PDF", () => {
+  const docText = (doc: ReactNode) => text(expand(doc));
+  const s = summary("2026-03-28", "2026-04-29", {
+    precip: { total_mm: 52.2, water_year_mm: 401.6, water_year_ratio_pct: 94.8 },
+    frost: {
+      nights: 2,
+      late_nights: [
+        { day: "2026-04-06", t_min_c: -1.5 },
+        { day: "2026-04-07", t_min_c: -0.4 },
+      ],
+      period_overlaps_late_window: true,
+    },
+  });
+  const box = weatherBoxLines(s, { season: "spring" })!;
+
+  it("prints the title, the period, every line and the note", () => {
+    const out = docText(ReportDocument({ report: { ...report, weather: box }, now: NOW }));
+    expect(out).toContain("Ziyaretler arası hava · 27 Mart – 29 Nisan (33 gün)");
+    for (const line of box.lines) expect(out).toContain(line);
+    expect(out).toContain(box.note);
+    expect(out).toContain(
+      "Bu dönemde 2 gece don oldu; en düşük −1,5 °C (6 Nisan). Bahçenin çukur yerlerinde daha soğuk olmuş olabilir.",
+    );
+  });
+
+  it("leaves the box out without weather data", () => {
+    expect(docText(ReportDocument({ report, now: NOW }))).not.toContain("Ziyaretler arası hava");
+    expect(
+      docText(ReportDocument({ report: { ...report, weather: null }, now: NOW })),
+    ).not.toContain("Ziyaretler arası hava");
   });
 });
