@@ -18,6 +18,9 @@ Insert order (no notification is ever queued):
        catalogue row (no price: the demo org has no price list) and its season per
        fruit species, the done job of parcel B (operation, request, history, proof
        photos) and the robot notes (docs/MVP.md Module 6; dataset version 2)
+    6c weather (dataset version 7): the demo parcels' synthetic weather cells, daily
+       rows and normals through private.record_weather (demo/weather.py); not org
+       rows, so a reload relies on its no-repeat rule instead of "on conflict"
     7 viewer profile, parcel_access
     8 questions and replies, under their authors' claims
     9 the registry row (loaded_at null), when private.demo_org exists
@@ -48,7 +51,7 @@ from . import ids
 from . import lidar as demo_lidar
 from . import winter as demo_winter
 from . import world as demo_world
-from .build import frame_pose
+from .build import frame_pose, read_weather
 from .dataset import (
     CAMERA_HEIGHT_M,
     DATASET_VERSION,
@@ -89,6 +92,7 @@ STEPS = (
     "chain",
     "results",
     "services",
+    "weather",
     "access",
     "questions",
     "registry",
@@ -1643,6 +1647,38 @@ def service_job(ctx: Context, job: ServiceJob, photos: dict[str, dict]) -> None:
         )
 
 
+WEATHER_MARK = "@record_weather "
+# record_weather's result keys -> the tables they count (loader.insert_counts).
+WEATHER_COUNTS = {
+    "public.weather_cell": "cells_inserted",
+    "public.weather_daily": "daily_inserted",
+    "public.weather_normal": "normals_inserted",
+}
+WEATHER_MISSING = (
+    "private.record_weather(jsonb) does not exist: apply the weather migration (İP19-A) first"
+)
+
+
+def weather(ctx: Context) -> None:
+    """Version 7: the build's weather payload through private.record_weather.
+
+    The weather tables are general reference data (no org): the rows are not
+    inserted by id but recorded by the one writing path, which writes no daily row
+    or normal whose values the current one already has; a reload records nothing.
+    The result is echoed for insert_counts (\\gset keeps it out of the output).
+    """
+    payload = read_weather(ctx.build, ctx.manifest)
+    ctx.script.raw["weather"].append(
+        "do $$\nbegin\n"
+        "  if to_regprocedure('private.record_weather(jsonb)') is null then\n"
+        f"    raise exception {lit(WEATHER_MISSING)};\n"
+        "  end if;\n"
+        "end\n$$;\n"
+        f"select private.record_weather({lit(payload)})::text as demo_weather_result \\gset\n"
+        f"\\echo {WEATHER_MARK}:demo_weather_result\n"
+    )
+
+
 def access(script: Script, ds: Dataset) -> None:
     a, b = ds.parcel("A"), ds.parcel("B")
     script.insert(
@@ -1764,6 +1800,7 @@ def generate(ds: Dataset, build: Path, manifest: dict, metrics: dict[str, Metric
     winter_measurements(ctx)
     world_clouds(ctx)
     services(ctx)
+    weather(ctx)
     access(script, ds)
     questions(script, ds)
     registry(

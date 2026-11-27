@@ -47,12 +47,12 @@ def test_the_real_build_passes(built):
 @pytest.mark.parametrize(
     "version",
     [
-        "6, null, null, null, null); alter role authenticator superuser; --",
-        "6",
-        6.0,
+        "7, null, null, null, null); alter role authenticator superuser; --",
+        "7",
+        7.0,
         True,
-        5,
-        7,
+        6,
+        8,
         None,
     ],
 )
@@ -91,6 +91,18 @@ def test_every_file_is_present_and_hashes_to_its_name(copy):
         loader.check_manifest(manifest, "test", root)
     victim.unlink()
     with pytest.raises(loader.LoadError, match="missing"):
+        loader.check_manifest(manifest, "test", root)
+
+
+def test_the_weather_payload_must_be_there_and_hash_to_the_manifest(copy):
+    """Version 7: weather.json is part of the build like the media files."""
+    root, manifest = copy
+    victim = root / "weather.json"
+    victim.write_bytes(victim.read_bytes().replace(b'"t_min_c": ', b'"t_min_c": -', 1))
+    with pytest.raises(loader.LoadError, match="weather payload"):
+        loader.check_manifest(manifest, "test", root)
+    victim.unlink()
+    with pytest.raises(loader.LoadError, match="weather payload"):
         loader.check_manifest(manifest, "test", root)
 
 

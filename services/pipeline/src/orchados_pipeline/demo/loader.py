@@ -29,11 +29,11 @@ from ..hashing import sha256_bytes, sha256_file
 from ..media import URI_PREFIX, SupabaseMediaStore, media_key
 from ..supabase import Conflict, SupabaseClient
 from . import ids
-from .build import PIPELINE_ROOT, generator_hash, manifest_sha
+from .build import PIPELINE_ROOT, generator_hash, manifest_sha, weather_ok
 from .dataset import DATASET_VERSION, Dataset, load
 from .render import PROFILES
 from .sources import SOURCES, build_source
-from .sqlgen import BANNED_UNTIL, Metric, generate, lit
+from .sqlgen import BANNED_UNTIL, WEATHER_COUNTS, WEATHER_MARK, Metric, generate, lit
 from .verify import problems, verify_sql, world_file_problems
 
 REPO = PIPELINE_ROOT.parents[1]
@@ -49,8 +49,10 @@ CACHE_CONTROL = "max-age=31536000"
 # adds the LiDAR crown measurements (sqlgen.lidar_measurements), version 5 the
 # world cloud assets and their files (sqlgen.world_clouds), version 6 parcel A's two
 # winter scans with their rows, LiDAR measurements and files (sqlgen.winter_measurements,
-# demo/winter.py). Only DATASET_VERSION is built and loaded.
-VERSIONS = (6,)
+# demo/winter.py), version 7 the demo parcels' synthetic weather through
+# private.record_weather (sqlgen.weather, demo/weather.py; not org rows: a reload
+# relies on record_weather's no-repeat rule). Only DATASET_VERSION is built and loaded.
+VERSIONS = (7,)
 assert VERSIONS == (DATASET_VERSION,), "the loader applies the latest (cumulative) version"
 SHA256 = re.compile(r"^[0-9a-f]{64}$")
 UUID = r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}"
@@ -116,6 +118,8 @@ def check_manifest(manifest: object, profile: str, build: Path) -> dict:
         check_file(build, f)
         if type(f.get("bytes")) is not int:
             raise LoadError(f"manifest file {f['sha256']}: bytes is not an int")
+    if not weather_ok(build, manifest):
+        raise LoadError("build has no weather payload, or its bytes do not hash to the manifest")
     return manifest
 
 
@@ -172,11 +176,16 @@ class Psql:
 
 
 def insert_counts(output: str) -> dict[str, int]:
-    """Rows inserted per table, from the `\\echo @insert <table>` markers and INSERT tags."""
+    """Rows inserted per table, from the `\\echo @insert <table>` markers and INSERT tags,
+    and from the `\\echo @record_weather <result>` line (sqlgen.weather)."""
     counts: dict[str, int] = {}
     table = None
     for line in output.splitlines():
-        if line.startswith("@insert "):
+        if line.startswith(WEATHER_MARK):
+            res = json.loads(line[len(WEATHER_MARK) :])
+            for t, k in WEATHER_COUNTS.items():
+                counts[t] = counts.get(t, 0) + int(res.get(k) or 0)
+        elif line.startswith("@insert "):
             table = line.split(" ", 1)[1].strip()
         else:
             m = re.match(r"INSERT 0 (\d+)$", line.strip())

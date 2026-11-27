@@ -21,6 +21,7 @@ from supabase_util import SKIP_REASON, local_env, service_role_key
 from orchados_pipeline.demo import build as demo_build
 from orchados_pipeline.demo import dataset, ids, loader, sqlgen
 from orchados_pipeline.demo import lidar as demo_lidar
+from orchados_pipeline.demo import weather as demo_weather
 from orchados_pipeline.hashing import sha256_bytes
 from orchados_pipeline.media import media_key
 from orchados_pipeline.supabase import SupabaseClient
@@ -403,3 +404,61 @@ def test_upgrade_from_version_3_adds_the_lidar_rows(loaded, monkeypatch):
     db.run(f"update private.demo_org set loaded_at = null where org_id = '{ORG}';")
     rerun = loader.load_demo("local", profile="test", do_verify=True, log=_quiet)
     assert all(n == 0 for n in rerun.inserted.values()), rerun.inserted
+
+
+def _owner_summary(db: loader.Psql, key: str) -> dict:
+    """parcel_weather_summary of a visit's box as the owner reads it (RLS)."""
+    v, first, last = next(c for c in demo_weather.card_periods(dataset.load()) if c[0].key == key)
+    claims = json.dumps({"sub": ids.OWNER, "role": "authenticated"})
+    rows = db.query(
+        "begin;\n"
+        f"select set_config('request.jwt.claims', '{claims}', true);\n"
+        "set local role authenticated;\n"
+        f"select public.parcel_weather_summary('{v.parcel.id}', '{first}', '{last}', "
+        f"'{v.published_at.isoformat()}')::text;\n"
+        "rollback;"
+    )
+    return json.loads([r for r in rows if r.startswith('{"')][-1])  # after the claims
+
+
+def test_weather_boxes_tell_the_demo_story(loaded):
+    """Version 7: the owner reads synthetic weather for the cards (metodoloji 9.1)."""
+    db = loader.Psql("local")
+    a26 = _owner_summary(db, "A-SCN26")
+    assert a26["source"] == "synthetic" and a26["coverage"]["ratio"] == 1
+    assert a26["frost"]["late_nights"] and a26["heat"]["hot_days"] > 0
+    assert a26["precip"]["water_year_normal_mm"] and a26["chill"]["season_complete"]
+    win = _owner_summary(db, "A-WIN26")
+    assert win["frost"]["winter_nights"] > 0 and win["chill"]["hours"] > 0
+    assert 90 <= win["chill"]["hours_ratio_pct"] <= 120
+    assert _owner_summary(db, "B-SCN26")["heat"]["hot_days"] > 0
+
+
+def test_upgrade_from_version_6_records_only_the_weather(loaded):
+    """docs/demo-turu.md §10.3: a target at version 6 (no weather) gains the weather
+    through record_weather and nothing else; a reload records none of it again. The
+    weather tables are not the demo org's: --reset-local leaves them, the local test
+    helper testing.purge_weather removes them."""
+    db = loader.Psql("local")
+    if not loader.state(db).registry:
+        pytest.skip("private.demo_org does not exist yet (stream A)")
+    _root, manifest = demo_build.build("test", log=_quiet)
+    db.run("select * from testing.purge_weather('synthetic');")
+    db.run(f"update private.demo_org set dataset_version = 6 where org_id = '{ORG}';")
+    logs: list[str] = []
+    upgrade = loader.load_demo("local", profile="test", do_verify=True, log=logs.append)
+    inserted = {t: n for t, n in upgrade.inserted.items() if n}
+    w = manifest["weather"]
+    assert inserted == {
+        "public.weather_cell": 1,
+        "public.weather_daily": w["daily"],
+        "public.weather_normal": w["normals"],
+    }, inserted
+    assert upgrade.uploaded == 0
+    assert loader.state(db).row["dataset_version"] == dataset.DATASET_VERSION
+    assert any(line.startswith("verify: ok") for line in logs)
+    # --reset-local keeps the weather; the reload records none of it again.
+    again = loader.load_demo("local", profile="test", reset=True, do_verify=True, log=_quiet)
+    assert {t: again.inserted.get(t) for t in sqlgen.WEATHER_COUNTS} == dict.fromkeys(
+        sqlgen.WEATHER_COUNTS, 0
+    )
