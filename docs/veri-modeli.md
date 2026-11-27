@@ -578,6 +578,7 @@ Parsel başına günlük hava verisi: karnede ve uzman panelinde "ziyaretler ara
 | `severe_cold_tmin_c` | `-15` (t_min ≤) |
 | `gdd_base_c`, `gdd_start` | `7`, `"04-15"` |
 | `water_year_start` | `"10-01"` |
+| `water_year_min_days` | `60` (ziyaret günü su yılının ilk 60 günündeyse karne biten su yılını yazar; istemci onu `p_from` = önceki 1 Ekim, `p_to` = 30 Eylül ile ikinci bir özet çağrısıyla alır) |
 | `bloom_window`, `bloom_rainy_day_mm` | `{"from": "04-10", "to": "05-05"}`, `1` (precip ≥) |
 | `normal_period` | `"1991-2020"` |
 | `precip_normal_band` | `{"low_pct": 85, "high_pct": 115}` |

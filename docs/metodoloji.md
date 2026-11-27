@@ -477,6 +477,7 @@ Karnede ağaçlardan ayrı, bağlam olarak duran bir kutu. Değerler bahçenin b
 | `normal_period` | 1991–2020, aynı hücrenin ERA5-Land verisinden; yalnız su yılı yağışı ve soğuklama için | Sahip, uzman |
 | `precip_normal_band` | Normale oran %85–115: "uzun yıllar ortalamasına yakın"; altı "ortalamanın altında", üstü "ortalamanın üstünde" | Sahip |
 | `chill_normal_band` | %90–110, aynı ifadeler | Sahip |
+| `water_year_min_days` | 60: ziyaret günü su yılının ilk 60 günündeyse (1 Ekim–29 Kasım) yağış satırının ikinci cümlesi biten su yılının toplamını yazar ([uzman-ajan-onerileri.md](uzman-ajan-onerileri.md) 8.10) | Sahip |
 | `coverage_min` | %80; altında satırda değer yerine "veri eksik" | |
 | `first_visit_days` | Önceki ziyaret yoksa son 90 gün | |
 | `elevation_note_m` | Parsel ile hücre arasındaki yükseklik farkı 200 m'yi aşarsa alt notta belirtilir; rakım düzeltmesi yapılmaz | Sahip |
@@ -485,7 +486,7 @@ Karnede ağaçlardan ayrı, bağlam olarak duran bir kutu. Değerler bahçenin b
 
 **Kutunun düzeni:** Başlıkta dönem ("**Ziyaretler arası hava** · 27 Mart – 29 Nisan (33 gün)"), altında en fazla 4 satır, sabit sırayla. Satır yalnız döneme uyuyorsa gösterilir.
 
-1. **Yağış** (her zaman): "Yağış: 52 mm (metrekareye 52 kg). 1 Ekim'den bu yana 402 mm; uzun yıllar ortalamasına yakın (%95)." Bant dışında: "uzun yıllar ortalamasının %75'i, ortalamanın altında."
+1. **Yağış** (her zaman): "Yağış: 52 mm (metrekareye 52 kg). 1 Ekim'den bu yana 402 mm; uzun yıllar ortalamasına yakın (%95)." Bant dışında: "uzun yıllar ortalamasının %75'i, ortalamanın altında." Ziyaret su yılının ilk 60 günündeyse ikinci cümle biten su yılınındır: "Yağış: 18 mm (metrekareye 18 kg). Geçen su yılı (1 Ekim 2025 – 30 Eylül 2026): 412 mm; uzun yıllar ortalamasının %80'i, ortalamanın altında." Biten su yılının kapsaması %80'in altındaysa "veri eksik", normali yoksa oransız.
 2. **Sıcaklık**, en fazla iki satır, öncelik geç don > yaz > kış:
    - **Geç don** (dönem geç don penceresiyle kesişiyorsa; pencereye düşen kısım için): "Bu dönemde 2 gece don oldu; en düşük −1,5 °C (6 Nisan). Bahçenin çukur yerlerinde daha soğuk olmuş olabilir." Don yoksa: "Bu dönemde don olmadı; en düşük 6 °C (2 Mayıs)."
    - **Yaz** (dönem Mayıs–Eylül ile kesişiyorsa): "En yüksek sıcaklık 40 °C (2 Temmuz). 38 °C'yi geçen 6 gün oldu."

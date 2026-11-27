@@ -906,3 +906,21 @@ Yaz örneğinde dönem 15 Mayıs'a kadar geç don penceresine girdiği için ge�
 5. Geçen yılın meyve yükü ya da Ağustos'ta dökülen çiçek gözleri, ertesi yılın yükünü ağaç bazında ne kadar güvenilir gösteriyor? Saha personeline çiçek gözü sayımı yaptırılabilir mi?
 6. Pilot bahçelerde tam çiçeklenme ve hasat başlangıcı genelde hangi tarihlerde? Çiçeklenmede yağmur meyve tutumunu ne kadar etkiliyor?
 7. Karnedeki hava kutusunda eksik ya da fazla bir satır var mı? Sahip "uzun yıllar ortalamasının %70'i" ifadesini doğru anlar mı?
+8. (8.10) Hasattan sonra sahiple geçen sezonun yağışından mı söz edersiniz, yeni sezonun ilk yağmurlarından mı? "Yağış sezonu başladı" demek için hangi tarih ya da miktar anlamlı?
+
+### 8.10 Su yılının ilk günlerinde yağış satırı
+
+**Öneri:** Seçenek (b), bir tarih eşiğiyle. Ziyaret günü su yılının ilk **60 gününe** düşüyorsa (1 Ekim–29 Kasım; `water_year_min_days = 60`), yağış satırında yeni su yılının toplamı yerine **biten su yılının** toplamı ve normale oranı yazılır. Dönem yağışı cümlesi her zamanki gibi kalır. 60. günden sonra cümle yeniden "1 Ekim'den bu yana" olur. Biten su yılının verisinin kapsaması %80'in altındaysa ya da normali yoksa cümle oransız ya da "veri eksik" yazılır (8.6, 8.7 kuralları).
+
+Örnek, hasat sonrası ziyareti (Ekim):
+
+> Yağış: 18 mm (metrekareye 18 kg). Geçen su yılı (1 Ekim 2025 – 30 Eylül 2026): 412 mm; uzun yıllar ortalamasının %80'i, ortalamanın altında.
+
+**Gerekçe:**
+- Ekim'deki ziyaret çoğunlukla hasat sonrası ziyaretidir (#6, 15 Eylül–31 Ekim); takvimdeki en sık ziyaretlerden biri. Bu ziyarette sahip için anlamlı olan, az önce biten sezonun ürününü besleyen geçen su yılının yağışıdır. Seçenek (a) bu bilgiyi tam en ilgili anda saklardı.
+- Gaziantep'te Ekim ve Kasım yağışı yıllık toplamın küçük bir kısmıdır (kabaca beşte biri; aynı hücrenin normali kesin değeri verir). Küçük toplamların normale oranı çok oynar. Tek bir yağmurlu gün "%300" gösterebilir. 60 gün sonra, normalde Ekim ve Kasım yağışı birikmiş olur ve oran anlam kazanır. Kış ziyaretinin penceresi (15 Aralık'tan itibaren) eşiğin dışında kalır; kış ziyaretleri yeni su yılını gösterir.
+- Tarih eşiği basittir ve sahibe öngörülebilir. "Normalin şu kadar mm'yi geçmesi" gibi bir miktar eşiği hücreden hücreye daha doğru olurdu, ama normali olmayan hücrede çalışmaz.
+
+**Güven:** Seçenek (b): **yüksek**. 60 günlük eşik: **orta** (normalin Ekim–Kasım payına göre 45 ile 75 gün arası da savunulabilir).
+
+**Gerçek uzmana soru:** Hasattan sonra sahiple konuşurken geçen sezonun yağışından mı söz edersiniz, yoksa yeni sezonun ilk yağmurlarından mı? Gaziantep'te "yağış sezonu başladı" demek için hangi tarih ya da miktar size anlamlı gelir?

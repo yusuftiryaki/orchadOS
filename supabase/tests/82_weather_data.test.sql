@@ -127,12 +127,12 @@ select is(
                'frost_day_tmin_c', 'late_frost_window', 'late_frost_alert_tmin_c', 'severe_cold_tmin_c', 'gdd_base_c',
                'gdd_start', 'water_year_start', 'bloom_window', 'bloom_rainy_day_mm', 'normal_period',
                'precip_normal_band', 'chill_normal_band', 'chill_reference_kerman_cp', 'coverage_min',
-               'first_visit_days', 'elevation_note_m')),
+               'first_visit_days', 'elevation_note_m', 'water_year_min_days')),
   array['bloom_rainy_day_mm', 'bloom_window', 'chill_hours_max_c', 'chill_hours_min_c', 'chill_normal_band',
         'chill_reference_kerman_cp', 'chill_start', 'coverage_min', 'elevation_note_m', 'first_visit_days',
         'frost_day_tmin_c', 'gdd_base_c', 'gdd_start', 'hot_day_tmax_c', 'kernel_fill_window',
         'late_frost_alert_tmin_c', 'late_frost_window', 'normal_period', 'precip_normal_band',
-        'severe_cold_tmin_c', 'water_year_start'],
+        'severe_cold_tmin_c', 'water_year_min_days', 'water_year_start'],
   'weather_params carries every key of metodoloji 9.1');
 select is(
   private.weather_params() -> 'kernel_fill_window', '{"from": "07-01", "to": "08-20"}'::jsonb,
