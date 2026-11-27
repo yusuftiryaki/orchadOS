@@ -4687,6 +4687,166 @@ export type Database = {
           },
         ];
       };
+      weather_cell: {
+        Row: {
+          created_at: string;
+          elevation_m: number | null;
+          geom: unknown;
+          grid_lat: number;
+          grid_lon: number;
+          id: string;
+          resolution_deg: number;
+          source: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          created_at?: string;
+          elevation_m?: number | null;
+          geom: unknown;
+          grid_lat: number;
+          grid_lon: number;
+          id?: string;
+          resolution_deg: number;
+          source: string;
+        };
+        Update: {
+          created_at?: string;
+          elevation_m?: number | null;
+          geom?: unknown;
+          grid_lat?: number;
+          grid_lon?: number;
+          id?: string;
+          resolution_deg?: number;
+          source?: string;
+        };
+        Relationships: [];
+      };
+      weather_daily: {
+        Row: {
+          chill_hours: number | null;
+          chill_portions: number | null;
+          created_at: string;
+          dataset: string;
+          day: string;
+          et0_mm: number | null;
+          fetched_at: string;
+          hours_count: number;
+          id: string;
+          method: string;
+          method_version: string;
+          precip_mm: number;
+          rh_mean_pct: number | null;
+          solar_mj_m2: number | null;
+          status: string;
+          t_max_c: number;
+          t_mean_c: number;
+          t_min_c: number;
+          weather_cell_id: string;
+          wind_mean_ms: number | null;
+        };
+        ComputedFields: never;
+        Insert: {
+          chill_hours?: number | null;
+          chill_portions?: number | null;
+          created_at?: string;
+          dataset: string;
+          day: string;
+          et0_mm?: number | null;
+          fetched_at: string;
+          hours_count: number;
+          id?: string;
+          method?: string;
+          method_version: string;
+          precip_mm: number;
+          rh_mean_pct?: number | null;
+          solar_mj_m2?: number | null;
+          status: string;
+          t_max_c: number;
+          t_mean_c: number;
+          t_min_c: number;
+          weather_cell_id: string;
+          wind_mean_ms?: number | null;
+        };
+        Update: {
+          chill_hours?: number | null;
+          chill_portions?: number | null;
+          created_at?: string;
+          dataset?: string;
+          day?: string;
+          et0_mm?: number | null;
+          fetched_at?: string;
+          hours_count?: number;
+          id?: string;
+          method?: string;
+          method_version?: string;
+          precip_mm?: number;
+          rh_mean_pct?: number | null;
+          solar_mj_m2?: number | null;
+          status?: string;
+          t_max_c?: number;
+          t_mean_c?: number;
+          t_min_c?: number;
+          weather_cell_id?: string;
+          wind_mean_ms?: number | null;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "weather_daily_weather_cell_id_fkey";
+            columns: ["weather_cell_id"];
+            isOneToOne: false;
+            referencedRelation: "weather_cell";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      weather_normal: {
+        Row: {
+          chill_hours: number | null;
+          chill_portions: number | null;
+          created_at: string;
+          fetched_at: string;
+          id: string;
+          method_version: string;
+          month_day: string;
+          period: string;
+          precip_mm: number;
+          weather_cell_id: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          chill_hours?: number | null;
+          chill_portions?: number | null;
+          created_at?: string;
+          fetched_at: string;
+          id?: string;
+          method_version: string;
+          month_day: string;
+          period: string;
+          precip_mm: number;
+          weather_cell_id: string;
+        };
+        Update: {
+          chill_hours?: number | null;
+          chill_portions?: number | null;
+          created_at?: string;
+          fetched_at?: string;
+          id?: string;
+          method_version?: string;
+          month_day?: string;
+          period?: string;
+          precip_mm?: number;
+          weather_cell_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "weather_normal_weather_cell_id_fkey";
+            columns: ["weather_cell_id"];
+            isOneToOne: false;
+            referencedRelation: "weather_cell";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
       zone: {
         Row: {
           created_at: string;
@@ -6673,6 +6833,24 @@ export type Database = {
           removed_on: string;
           status: string;
         }[];
+      };
+      parcel_weather_daily: {
+        Args: { p_as_of?: string; p_from: string; p_parcel_id: string; p_to: string };
+        Returns: {
+          chill_hours: number;
+          chill_portions: number;
+          day: string;
+          et0_mm: number;
+          precip_mm: number;
+          status: string;
+          t_max_c: number;
+          t_mean_c: number;
+          t_min_c: number;
+        }[];
+      };
+      parcel_weather_summary: {
+        Args: { p_as_of?: string; p_from: string; p_parcel_id: string; p_to: string };
+        Returns: Json;
       };
       payment_attach_token: {
         Args: {
