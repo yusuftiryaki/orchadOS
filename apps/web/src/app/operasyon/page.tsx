@@ -40,7 +40,7 @@ import {
 } from "@/lib/operations/visits";
 import { listParcels } from "@/lib/parcels";
 import { createClient } from "@/lib/supabase/server";
-import { countVerdict, loadJobForecasts } from "@/lib/workability/jobs";
+import { countVerdict, jobsSource, loadJobForecasts } from "@/lib/workability/jobs";
 import styles from "./dashboard.module.css";
 
 const T = t.operations;
@@ -171,7 +171,7 @@ export default async function Page({
           ) : (
             <NoForecast />
           )}
-          <ForecastNote activities={[]} source={nearJobs.find((j) => j.source)?.source} />
+          <ForecastNote activities={[]} source={jobsSource(nearJobs)} />
         </Panel>
       )}
 

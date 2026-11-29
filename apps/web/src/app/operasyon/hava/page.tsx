@@ -14,7 +14,7 @@ import { opsHref } from "@/lib/operations/urls";
 import { todayIn } from "@/lib/operations/visits";
 import { createClient } from "@/lib/supabase/server";
 import { isTrend, needsBanCheck, shortDay, windowText } from "@/lib/workability/format";
-import { calendarRange, countVerdict, loadJobForecasts } from "@/lib/workability/jobs";
+import { calendarRange, countVerdict, jobsSource, loadJobForecasts } from "@/lib/workability/jobs";
 import type { Activity } from "@/lib/workability/types";
 
 const T = workabilityText;
@@ -32,7 +32,6 @@ export default async function Page() {
     rows.some((r) => r.job.activity === a),
   );
   const known = rows.some((r) => r.day);
-  const synthetic = known && rows.every((r) => !r.day || r.source === "synthetic");
 
   return (
     <main className="page">
@@ -50,7 +49,7 @@ export default async function Page() {
           }
         >
           {!known && <NoForecast />}
-          <Table data-testid="work-calendar" label={T.jobs.listTitle}>
+          <Table className={styles.jobs} data-testid="work-calendar" label={T.jobs.listTitle}>
             <thead>
               <tr>
                 <th>{T.jobs.columns.day}</th>
@@ -83,7 +82,9 @@ export default async function Page() {
                   <td className={cell.nowrap}>
                     <Link href={opsHref.parcel(job.parcelId)}>{job.parcelName}</Link>
                   </td>
-                  <td className={cell.nowrap}>{(day && windowText(day)) ?? "—"}</td>
+                  <td className={cell.nowrap} data-label={T.jobs.columns.window}>
+                    {(day && windowText(day)) ?? "—"}
+                  </td>
                   <td className={styles.reasonCell}>
                     {day && <ReasonList reasons={day.reasons} />}
                   </td>
@@ -95,7 +96,7 @@ export default async function Page() {
       )}
       <ForecastNote
         activities={activities}
-        source={synthetic ? "synthetic" : null}
+        source={jobsSource(rows)}
         banCheck={rows.some((r) => needsBanCheck(r.job.activity, r.job.day))}
       />
     </main>

@@ -4,6 +4,7 @@ import { makeCell, PLACE } from "../../../tests/workability-forecast";
 import {
   calendarRange,
   countVerdict,
+  jobsSource,
   jobForecasts,
   serviceActivity,
   visitJobs,
@@ -121,6 +122,16 @@ describe("job forecasts", () => {
     expect(walk.day?.verdict).toBe("risky");
     const [same] = jobForecasts([job({})], FORECASTS);
     expect(same.walk).toBeNull();
+  });
+
+  it("names the synthetic source only when every forecast shown is synthetic", () => {
+    const [row] = jobForecasts([job({})], FORECASTS);
+    const synthetic = { ...row, source: "synthetic" };
+    const none = { ...row, day: null, source: null };
+    expect(jobsSource([synthetic, none])).toBe("synthetic");
+    expect(jobsSource([synthetic, { ...row, source: "met_norway" }])).toBeNull();
+    expect(jobsSource([none])).toBeNull();
+    expect(jobsSource([])).toBeNull();
   });
 
   it("a day outside the forecast has none", () => {

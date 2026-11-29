@@ -138,6 +138,12 @@ export function countVerdict(rows: JobForecast[], verdict: Verdict, day?: string
   return rows.filter((r) => r.day?.verdict === verdict && (!day || r.job.day === day)).length;
 }
 
+// The source the attribution names: synthetic only when every forecast shown is.
+export function jobsSource(rows: JobForecast[]): "synthetic" | null {
+  const shown = rows.filter((r) => r.day);
+  return shown.length > 0 && shown.every((r) => r.source === "synthetic") ? "synthetic" : null;
+}
+
 // The jobs of [from, to] with their forecasts. Given visits are reused.
 export async function loadJobForecasts(
   supabase: Client,
