@@ -326,6 +326,28 @@ begin
 end;
 $$;
 
+-- Forecast runs and fetch states of one source (İP20), global like the
+-- weather tables. Returns the deleted rows per table.
+create or replace function testing.purge_forecast(p_source text default 'synthetic')
+returns table (table_name text, deleted bigint)
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  n bigint;
+begin
+  set local session_replication_role = replica;
+  delete from private.weather_forecast where source = p_source;
+  get diagnostics n = row_count;
+  table_name := 'private.weather_forecast'; deleted := n; return next;
+  delete from private.weather_forecast_fetch where source = p_source;
+  get diagnostics n = row_count;
+  table_name := 'private.weather_forecast_fetch'; deleted := n; return next;
+  set local session_replication_role = origin;
+end;
+$$;
+
 -- Moves the pending sign-ups (and the auth accounts) of these users back in
 -- time, so that the sign-up tests can reach the stale-account grace period
 -- without waiting.
@@ -561,7 +583,8 @@ revoke all on all functions in schema testing from public;
 grant execute on function
   testing.purge_sessions(uuid[]), testing.purge_parcels(uuid[]), testing.purge_org(uuid),
   testing.purge_viewer_invitations(text[]), testing.purge_billing_users(uuid[]),
-  testing.purge_signup_attempts(), testing.purge_weather(text), testing.age_signups(uuid[], integer),
+  testing.purge_signup_attempts(), testing.purge_weather(text), testing.purge_forecast(text),
+  testing.age_signups(uuid[], integer),
   testing.selectable_columns(text, text[]), testing.run_garden_removal_housekeeping(),
   testing.set_order_period(uuid, date, date), testing.register_legal_text(text, text, text),
   testing.acknowledge_kvkk_notice(uuid),
