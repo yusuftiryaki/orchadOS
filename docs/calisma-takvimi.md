@@ -6,6 +6,8 @@ Ops saha işini (tarama ziyareti, yabani ot biçme; ileride MARABA-I) planlarken
 
 Eşikler ve kurallar uzman ajandan: [uzman-ajan-onerileri.md](uzman-ajan-onerileri.md) bölüm 9, parametre seti `workability-v1`. **Bir ziraat mühendisi doğrulamadı, saha verisiyle kalibre edilmedi.** Orada yazan formül ve değerler bağlayıcıdır, burada tekrarlanmaz.
 
+**Sahip kararı (30 Kasım 2026):** Elle çekilen tekerlekli araba çamurda batmıyor; `walk` taşıyıcısı `walk` çamur sınıfında kalır (M ≥ 10 mm riskli, çamur tek başına günü "uygun değil" yapmaz). ATV ve robot `wheeled` kalır.
+
 ## 1. Kaynak
 
 MET Norway Locationforecast 2.0 (`https://api.met.no/weatherapi/locationforecast/2.0/complete`). Ücretsiz, anahtarsız; veri CC BY 4.0 ve NLOD 2.0, ticari kullanım serbest (koşullar 29 Kasım 2026'da okundu). Türkiye'de ECMWF modeli (~9 km), günde 4 güncelleme; yaklaşık 60 saat saatlik, sonra 6 saatlik, 9 gün. Rüzgâr hamlesi ve yağış olasılığı Türkiye için yoktur. Hizmet garantisi yoktur.
@@ -79,4 +81,4 @@ Gün çıktısı: `day`, `verdict` (`suitable`, `risky`, `unsuitable`, null), `c
 - Saha kaydı: `visit_log.data.ground` (`dry`, `damp`, `muddy`, `stuck`), `visit_blocked.detail = mud`, biçme ertelemesinde kodlu neden (uzman-ajan-onerileri 9. bölüm). Eşikler 30 ziyaret ya da bir kıştan sonra kalibre edilir (`workability-v2`).
 - Karar anlık görüntüsü (motor çıktısının saklanması); bugün `p_as_of` ile yeniden hesaplanır.
 - Sahibe don ve sıcak uyarısı; robotun takvimi API'den okuması.
-- Yürüyen taşıyıcının tekerlekli araba olması (çamur sınıfı), ön kontrole çamur, don ve rüzgâr soruları: uzman-ajan-onerileri 9.10, sahip kararı.
+- Ön kontrole çamur, don ve rüzgâr soruları: uzman-ajan-onerileri 9.10, sahip kararı bekliyor.
