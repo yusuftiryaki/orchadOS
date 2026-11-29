@@ -1,0 +1,9 @@
+# İP20-A Hava tahmini: veritabanı ve Edge Function
+
+Sözleşme: [calisma-takvimi.md](../calisma-takvimi.md) §1–4 (bağlayıcı). Dal `claude/ip20-a-veri`, taban `origin/claude/ip20-tahmin`; PR **`claude/ip20-tahmin`'e** (`gh api repos/yusuftiryaki/orchadOS/pulls -f title=… -f head=… -f base=claude/ip20-tahmin -F body=@dosya`). Birleştirme, `main`'e gönderme, force-push yok. Soru sorma, karar ver; kararları PR'da listele.
+
+**Yollar:** `supabase/migrations/20261129100000_weather_forecast.sql`, `supabase/tests/84_weather_forecast.test.sql`, `supabase/testing/` (`testing.purge_forecast`, `purge_weather` kalıbı; yanına sentetik koşu yazan bir yardımcı gerekmez, testler `record_weather_forecast` kullanır), `supabase/tests/00_schema.test.sql` gerekiyorsa, `supabase/functions/weather-forecast/`, `supabase/functions/_shared/forecast/`, `supabase/config.toml` (`[functions.weather-forecast]`), `apps/web/src/lib/forecast-edge/*.test.ts` (Edge mantığının Vitest'i; `apps/web/src/lib/payments/handlers.test.ts` kalıbı), `apps/web/src/lib/database.types.ts` (typegen), `docs/deployment.md` (secret ve Vault adımları), `CLAUDE.md`'de yalnız migration damgası (`20261129100000`).
+
+Migration damgası `20261128100000` (T28, PR #169) ve `20261127100000`'dan (İP19) sonradır. İP19 migration'ının kalıplarını izle (`supabase/migrations/20261127100000_weather_data.sql`). Edge yolları demo claim'ini reddeder; burada yalnız cron secret'ı kabul edilir.
+
+**Testler:** pgTAP: talep (aralık, hata sonrası bekleme, demo ve passive hariç, aynı hücreye bir kez), yazma ve doğrulama, aynı `issued_at` tekrarı, ekleme-yalnız, yetkiler (sahip, izleyici, demo, anon, başka org), `work_forecast` (`recent`, `rain` kaynak sırası, 6 saatlik adımın gün bölünmesi, `p_as_of`). Vitest: ayrıştırma (gerçek cevap biçiminde küçültülmüş sentetik örnek), 200/203/304/403/429/zaman aşımı, secret yok, User-Agent ve koordinat biçimi; ağa çıkma yok. Bütün pgTAP ve `pnpm web:lint`.

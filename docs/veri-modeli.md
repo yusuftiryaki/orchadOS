@@ -606,6 +606,10 @@ Parsel başına günlük hava verisi: karnede ve uzman panelinde "ziyaretler ara
 
 **Sonraya kalanlar:** Geç don uyarısının (pencerede grid t_min ≤ 2 °C) operasyona bildirim ve dona bağlı ek ziyaret isteği olarak bağlanması ([metodoloji.md](metodoloji.md) 4.5); SPI/SPEI kuraklık endeksleri (yalnız uzman); geçen yılın aynı dönemiyle karşılaştırma; toprak sıcaklığı ve kar.
 
+## Hava tahmini (İP20)
+
+Saha işini planlamak için 9 günlük tahmin; yalnız personel okur. Tahmin ölçüm değildir: `measurement`'a, `weather_daily`'ye ve karneye girmez. Tablolar `private.weather_forecast` (ekleme-yalnız koşu arşivi) ve `private.weather_forecast_fetch` (çekme durumu), fonksiyonlar ve çıktı biçimi: [calisma-takvimi.md](calisma-takvimi.md) §2–3 (sözleşmenin kaynağı orasıdır).
+
 ## MVP tablolarından geçiş
 
 | MVP | Hedef |

@@ -15,6 +15,7 @@
 - `docs/demo-turu.md`: demo turu (İP13): ayrı demo projesi, geçici demo hesabı, yazma ve hesap kilitleri, sentetik demo verisi ve yükleyicisi, `demo-data` iş akışı.
 - `docs/hukuk/kararlar.md`: hukuki kararlar (H01–H34), yayın şartları ve takip işleri (T01–T26). Hukuk metinleri `docs/hukuk/`'tadır; sitedeki kopyaları `apps/web/src/lib/i18n/messages/legal.ts` (taslakla eşitliği testle denetlenir).
 - `docs/3d-dunya.md`: 3D dünya (İP17): gezide panoramadan LiDAR bulutuna geçiş, sahibe açık zamansız web bulutu (`world_cloud`, `lidar world`), geçiş efekti, renk kipleri, Faz 2–3.
+- `docs/calisma-takvimi.md`: çalışma takvimi için hava tahmini (İP20): MET Norway kaynağı ve koşulları, tablolar, `work_forecast`, Edge Function `weather-forecast`, `workability-v1` kural motoru, ops ekranları.
 - `docs/lidar-olcumleri.md`: LiDAR ölçümleri (İP16, araştırma): kayıtlı nokta bulutundan taç ölçümleri ve büyüklük sınıfı önerisi, kış iskeleti, budama analizi; yöntemler, sentetik doğruluk, doğrulama planı, açık kararlar.
 - `docs/verim-tahmini.md`: verim tahmini (İP18, araştırma): yaz kesitlerinde salkım tespiti, görünen sayıdan toplam salkım ve yaş kg'a model, ağaç ve parsel aralığı (rastgele ve sistematik hata), referans ağaçlarla kalibrasyon, sentetik veri, fazlar.
 - `docs/girisimcilik/`: TÜBİTAK BiGG (1812) ve KOSGEB Girişimci Destek Programı başvuruları: program kuralları ve takvimler, uygunluk soruları, iş fikri, iş planı, KOSGEB proje formu, finansal plan, sunum ve video, kontrol listesi. Giriş: `README.md`.
