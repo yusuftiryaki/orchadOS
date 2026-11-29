@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { BillingCard } from "@/components/back-office/billing-card";
 import { statusTone } from "@/components/ui/status";
+import { ForecastNote, NoForecast } from "@/components/operations/forecast-note";
 import { ExpertRequests } from "@/components/operations/expert-requests";
 import { PendingLidarRegistrations } from "@/components/operations/lidar-registrations";
 import { decideLidarRegistrationAction } from "@/components/staff/actions";
@@ -23,11 +24,13 @@ import { formatNumber, t } from "@/lib/i18n";
 import { listFieldStaff, listVisits, opsOrgs } from "@/lib/operations/data";
 import { listViewerInvitations } from "@/lib/operations/invitations";
 import { getKvkkVersions } from "@/lib/operations/kvkk-versions";
+import { workabilityText } from "@/lib/i18n/messages/workability";
 import { opsServicesText } from "@/lib/i18n/messages/ops-services";
 import { serviceDemand } from "@/lib/operations/service-data";
 import { serviceHref } from "@/lib/operations/services";
 import { opsHref } from "@/lib/operations/urls";
 import {
+  addDays,
   countByStatus,
   overdueVisits,
   PIPELINE_STATUSES,
@@ -37,6 +40,7 @@ import {
 } from "@/lib/operations/visits";
 import { listParcels } from "@/lib/parcels";
 import { createClient } from "@/lib/supabase/server";
+import { countVerdict, loadJobForecasts } from "@/lib/workability/jobs";
 import styles from "./dashboard.module.css";
 
 const T = t.operations;
@@ -58,25 +62,42 @@ export default async function Page({
   const params = await searchParams;
   // Staff, invitations and the billing summary wait for the orgs only.
   const orgsP = opsOrgs(supabase, user.id);
-  const [visits, parcels, followups, kvkkVersions, staff, invitations, billing, demand, lidarRuns] =
-    await Promise.all([
-      listVisits(supabase),
-      listParcels(supabase),
-      listFollowups(supabase, { statuses: ["open", "planned"] }),
-      getKvkkVersions(supabase),
-      orgsP.then((orgs) => listFieldStaff(supabase, orgs)),
-      orgsP.then((orgs) =>
-        listViewerInvitations(
-          supabase,
-          orgs.map((o) => o.id),
-        ),
+  const visitsP = listVisits(supabase);
+  // IP20: work planned for tomorrow and the day after.
+  const tomorrow = addDays(todayIn(now), 1);
+  const dayAfter = addDays(todayIn(now), 2);
+  const [
+    visits,
+    parcels,
+    followups,
+    kvkkVersions,
+    staff,
+    invitations,
+    billing,
+    demand,
+    lidarRuns,
+    nearJobs,
+  ] = await Promise.all([
+    visitsP,
+    listParcels(supabase),
+    listFollowups(supabase, { statuses: ["open", "planned"] }),
+    getKvkkVersions(supabase),
+    orgsP.then((orgs) => listFieldStaff(supabase, orgs)),
+    orgsP.then((orgs) =>
+      listViewerInvitations(
+        supabase,
+        orgs.map((o) => o.id),
       ),
-      orgsP.then((orgs) => billingSummary(supabase, orgs)),
-      // IP15: open service requests (weed mowing).
-      serviceDemand(supabase),
-      // IP16/17: LiDAR registrations the pipeline left for review.
-      listPendingRegistrations(supabase),
-    ]);
+    ),
+    orgsP.then((orgs) => billingSummary(supabase, orgs)),
+    // IP15: open service requests (weed mowing).
+    serviceDemand(supabase),
+    // IP16/17: LiDAR registrations the pipeline left for review.
+    listPendingRegistrations(supabase),
+    Promise.all([orgsP, visitsP]).then(([orgs, all]) =>
+      loadJobForecasts(supabase, orgs, tomorrow, dayAfter, all),
+    ),
+  ]);
   const leads = new Map(staff.map((s) => [s.userId, s.email]));
 
   const counts = countByStatus(visits);
@@ -113,6 +134,44 @@ export default async function Page({
             late={lateReasons}
             testId="overdue-visits"
           />
+        </Panel>
+      )}
+
+      {nearJobs.length > 0 && (
+        <Panel
+          title={workabilityText.dashboard.title}
+          actions={
+            <ButtonLink variant="secondary" size="sm" href={opsHref.workCalendar()}>
+              {workabilityText.dashboard.open}
+            </ButtonLink>
+          }
+        >
+          {nearJobs.some((j) => j.day) ? (
+            <QueueList
+              testId="work-counts"
+              label={workabilityText.dashboard.title}
+              ordered
+              items={[
+                {
+                  key: "tomorrow",
+                  label: workabilityText.dashboard.tomorrow,
+                  value: countVerdict(nearJobs, "unsuitable", tomorrow),
+                  href: opsHref.workCalendar(),
+                  tone: "danger",
+                },
+                {
+                  key: "day_after",
+                  label: workabilityText.dashboard.dayAfter,
+                  value: countVerdict(nearJobs, "unsuitable", dayAfter),
+                  href: opsHref.workCalendar(),
+                  tone: "warning",
+                },
+              ]}
+            />
+          ) : (
+            <NoForecast />
+          )}
+          <ForecastNote activities={[]} source={nearJobs.find((j) => j.source)?.source} />
         </Panel>
       )}
 

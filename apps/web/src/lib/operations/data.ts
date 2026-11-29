@@ -39,6 +39,7 @@ export interface Visit extends VisitRow {
   lead_user_id: string | null;
   notes: string | null;
   methodology_version: string | null;
+  scan_platform: string | null;
 }
 
 export interface VisitFilters {
@@ -49,7 +50,7 @@ export interface VisitFilters {
 }
 
 const VISIT_COLUMNS =
-  "id, org_id, parcel_id, kind, status, planned_date, started_at, ended_at, created_at, lead_user_id, notes, methodology_version, parcel(name)";
+  "id, org_id, parcel_id, kind, status, planned_date, started_at, ended_at, created_at, lead_user_id, notes, methodology_version, scan_platform, parcel(name)";
 
 type VisitSelect = Omit<Visit, "parcel_name"> & { parcel: { name: string } | null };
 

@@ -28,12 +28,15 @@ const TONES: Record<string, BadgeTone> = {
   active_monitoring: "success",
   inventory_done: "success",
   checked: "success",
+  // A day of the work calendar (IP20).
+  suitable: "success",
   // warning
   quoted: "warning",
   issued: "warning",
   awaiting_payment: "warning",
   leaving: "warning",
   open: "warning",
+  risky: "warning",
   // info
   submitted: "info",
   pending: "info",
@@ -54,6 +57,7 @@ const TONES: Record<string, BadgeTone> = {
   expired: "danger",
   rejected: "danger",
   terminated: "danger",
+  unsuitable: "danger",
   // neutral
   draft: "neutral",
   registered: "neutral",

@@ -20,6 +20,7 @@ const SCREENS = [
   "/operasyon",
   "/operasyon/sahip",
   "/operasyon/ziyaret",
+  "/operasyon/hava",
   "/operasyon/bildirimler",
   "/operasyon/basvuru",
   "/operasyon/siparis",
