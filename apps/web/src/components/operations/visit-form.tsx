@@ -11,8 +11,11 @@ import { EMPTY_FORM, type FormState } from "@/lib/operations/form-state";
 import { opsHref } from "@/lib/operations/urls";
 import { needsPhoneNotice } from "@/lib/operations/validation";
 import { VISIT_KINDS, visitSeason, type VisitKind } from "@/lib/operations/visits";
+import type { WorkDays } from "@/lib/workability/data";
+import { DayStrip } from "./day-strip";
 import { Field, FormError } from "./field";
 import styles from "./operations.module.css";
+import { ParcelDayStrip } from "./parcel-day-strip";
 
 const T = t.operations;
 
@@ -33,11 +36,21 @@ export interface VisitFormProps {
     methodologyVersion: string | null;
   };
   initialParcelId?: string;
+  // IP20: the forecast of the visit's days (editing); a new visit loads it for
+  // the parcel picked.
+  workDays?: WorkDays | null;
 }
 
 // Plan a visit, or change the day, lead and note of a planned one. The season
 // of a scan visit follows the chosen day.
-export function VisitForm({ parcels, staff, today, visit, initialParcelId }: VisitFormProps) {
+export function VisitForm({
+  parcels,
+  staff,
+  today,
+  visit,
+  initialParcelId,
+  workDays = null,
+}: VisitFormProps) {
   const [state, action, pending] = useActionState<FormState, FormData>(
     visit ? updateVisitAction : planVisitAction,
     EMPTY_FORM,
@@ -76,6 +89,17 @@ export function VisitForm({ parcels, staff, today, visit, initialParcelId }: Vis
           <input type="hidden" name="kind" value={visit.kind} />
           <input type="hidden" name="original_date" value={visit.plannedDate} />
         </>
+      )}
+      {visit ? (
+        <DayStrip
+          data={workDays}
+          planned={visit.plannedDate || null}
+          chosen={date || null}
+          onChoose={setDate}
+          min={today}
+        />
+      ) : (
+        <ParcelDayStrip parcelId={parcelId} chosen={date || null} onChoose={setDate} min={today} />
       )}
       <div className={styles.grid}>
         {!visit && (
