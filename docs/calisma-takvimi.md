@@ -78,7 +78,7 @@ Gün çıktısı: `day`, `verdict` (`suitable`, `risky`, `unsuitable`, null), `c
 
 ## 8. Sonraya kalanlar
 
-- Saha kaydı: `visit_log.data.ground` (`dry`, `damp`, `muddy`, `stuck`), `visit_blocked.detail = mud`, biçme ertelemesinde kodlu neden (uzman-ajan-onerileri 9. bölüm). Eşikler 30 ziyaret ya da bir kıştan sonra kalibre edilir (`workability-v2`).
+- Saha kaydı: ziyaret çamur yüzünden yapılamazsa `visit_blocked.detail = mud`; biçme ertelemesinde kodlu neden (uzman-ajan-onerileri 9.9). Eşikler 30 ziyaret ya da bir kıştan sonra var olan kayıtlarla kalibre edilir (`workability-v2`).
 - Karar anlık görüntüsü (motor çıktısının saklanması); bugün `p_as_of` ile yeniden hesaplanır.
 - Sahibe don ve sıcak uyarısı; robotun takvimi API'den okuması.
-- Ön kontrole çamur, don ve rüzgâr soruları: uzman-ajan-onerileri 9.10, sahip kararı bekliyor.
+- **Sahip kararı (30 Kasım 2026):** ön kontrole çamur (zemin) sorusu eklenmez (9.9 ve 9.10'daki öneri).
