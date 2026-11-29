@@ -5395,6 +5395,15 @@ export type Database = {
       demo_purge_audit_log: { Args: { p_user_ids: string[] }; Returns: number };
       demo_start: { Args: { p_ip_hash: string; p_user_id: string }; Returns: Json };
       demo_undeletable_count: { Args: Record<PropertyKey, never>; Returns: number };
+      forecast_claim_targets: {
+        Args: { p_limit?: number };
+        Returns: {
+          elevation_m: number;
+          grid_lat: number;
+          grid_lon: number;
+          last_modified: string;
+        }[];
+      };
       legal_gate_status: {
         Args: { p_org_id?: string };
         Returns: {
@@ -7101,6 +7110,7 @@ export type Database = {
           isSetofReturn: false;
         };
       };
+      record_weather_forecast: { Args: { p_payload: Json }; Returns: Json };
       register_parcel: {
         Args: {
           p_boundary?: Json;
@@ -7346,6 +7356,7 @@ export type Database = {
           isSetofReturn: false;
         };
       };
+      work_forecast: { Args: { p_as_of?: string; p_parcel_ids: string[] }; Returns: Json };
     };
     Enums: {
       age_class: "sapling" | "young" | "productive" | "old" | "unknown";

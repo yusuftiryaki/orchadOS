@@ -488,6 +488,11 @@ verify_jwt = false
 [functions.payment-webhook]
 verify_jwt = false
 
+# Work calendar forecast (IP20): called by pg_cron; the cron secret is checked
+# in code. No WEATHER_FORECAST_USER_AGENT locally: nothing is requested (503).
+[functions.weather-forecast]
+verify_jwt = false
+
 [analytics]
 # Not needed for IP1 (also pulls logflare + vector).
 enabled = false

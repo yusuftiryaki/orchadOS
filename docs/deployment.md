@@ -98,7 +98,7 @@ Test projesi öneksiz adları, pilot `PILOT_`, demo (İP13) `DEMO_` önekini kul
 
 ## Edge Function'lar, bildirimler ve telefonla giriş
 
-`deploy-db`, `deploy-db-pilot` ve `deploy-db-demo` `supabase/functions` altındaki sekiz fonksiyonun hepsini dağıtır: `invite-user`, `send-notifications`, `send-sms`, `customer-signup` (İP12 kayıt), `payments`, `payment-callback`, `payment-webhook` (İP12 ödeme), `demo-start` (İP13 demo turu). `verify_jwt` ayarı `supabase/config.toml`'dan gelir. Servis anahtarı sadece Supabase içinde kalır.
+`deploy-db`, `deploy-db-pilot` ve `deploy-db-demo` `supabase/functions` altındaki bütün fonksiyonları dağıtır: `invite-user`, `send-notifications`, `send-sms`, `customer-signup` (İP12 kayıt), `payments`, `payment-callback`, `payment-webhook` (İP12 ödeme), `demo-start` (İP13 demo turu), `contract-documents` (T04 sözleşme belgeleri), `weather-forecast` (İP20 hava tahmini). `verify_jwt` ayarı `supabase/config.toml`'dan gelir. Servis anahtarı sadece Supabase içinde kalır.
 
 **Fonksiyon secret'ları** (`supabase secrets set --project-ref <ref> AD=değer` ya da panel → Edge Functions → Secrets):
 
@@ -113,6 +113,35 @@ Test projesi öneksiz adları, pilot `PILOT_`, demo (İP13) `DEMO_` önekini kul
 - Authentication → Phone açık, dışarıdan üye olma kapalı. Send SMS Hook → `https://<ref>.supabase.co/functions/v1/send-sms`, aynı secret.
 - Vault: `notifications_dispatch_url` (send-notifications adresi) ve `notifications_service_key`. `pg_cron` dakikada bir kuyruğu işletir; Vault boşsa hiçbir şey yapmaz.
 - Test projesinde giriş kodları ve bildirimler gönderilmez; SQL düzenleyicide `select * from private.message_outbox order by created_at desc` ile okunur.
+
+## Hava tahmini (İP20)
+
+Tasarım: [calisma-takvimi.md](calisma-takvimi.md). `pg_cron` işi `weather-forecast` her saatin 23. dakikasında `private.dispatch_weather_forecast()` ile `weather-forecast` Edge Function'ını çağırır; fonksiyon zamanı gelen 0,1° hücreler için MET Norway tahminini çeker ve `private.weather_forecast`'a yazar. `verify_jwt = false`; yalnız `x-orchados-cron-secret` kabul edilir. Parsel kimliği ve konumu gönderilmez (hücre merkezi gönderilir). Demo projesinde kurulmaz: demo org'unun parselleri için tahmin çekilmez.
+
+Test ve pilot projesinde bir kez:
+
+1. **Edge secret'ı.** MET Norway'in koşulu: uygulama adı ve ulaşılabilir bir iletişim adresi (site ya da e-posta); değer repoya girmez. Yoksa fonksiyon 503 `not_configured` döner, hücre talep etmez ve hiçbir istek yapmaz. Yerelde ve CI'da tanımlanmaz (testler `synthetic` kaynağı kullanır).
+
+```bash
+supabase secrets set --project-ref <ref> WEATHER_FORECAST_USER_AGENT='<uygulama adı>/<sürüm> <iletişim adresi>'
+```
+
+2. **Vault.** `orchados_cron_secret` zaten varsa (aşağıda, Ödeme ve kayıt) yalnız adres eklenir; ikisinden biri yoksa iş sessizce hiçbir şey yapmaz:
+
+```sql
+select vault.create_secret('https://<ref>.supabase.co/functions/v1/weather-forecast', 'weather_forecast_url');
+```
+
+Denetim (SQL düzenleyici): ilk çağrıdan sonra her hücre için bir satır görünür. `http_status` 403 ise User-Agent reddedilmiş, 429 ise trafik sınırına takılınmıştır (fonksiyon o koşuyu bitirir, hücre en erken bir saat sonra yeniden denenir); `error = 'parse_error'` cevap biçiminin değiştiğini gösterir. Fonksiyon günlüğünde `deprecated_version` (HTTP 203) ürün sürümünün kalkacağını söyler.
+
+```sql
+select source, grid_lat, grid_lon, last_attempt_at, last_success_at, last_status, http_status, error
+  from private.weather_forecast_fetch order by last_attempt_at desc;
+select grid_lat, grid_lon, max(issued_at) as issued_at, count(*) as runs
+  from private.weather_forecast group by 1, 2;
+```
+
+Kapatmak için Vault'taki `weather_forecast_url` silinir; kayıtlı koşular kalır.
 
 ## Ödeme ve kayıt (İP12)
 
