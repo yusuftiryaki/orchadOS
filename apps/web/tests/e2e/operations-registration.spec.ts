@@ -190,6 +190,8 @@ test("ops registers an owner and a parcel with its boundary, and plans the inven
 
   // 4. The owner signs in with the one-time password and sees only their parcel.
   await page.getByRole("button", { name: "Çıkış" }).click();
+  // The sign-out has to land before the next navigation, which would cut it off.
+  await page.waitForURL("/giris");
   await login(page, OWNER_EMAIL, oneTimePassword, "/portal");
   // T15 (H30): an owner opened by ops first records the KVKK notice ("okudum",
   // "Kaydet"); the seed org has the co-owner flow on.
