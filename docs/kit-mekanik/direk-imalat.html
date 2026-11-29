@@ -252,7 +252,7 @@
       <tr><td>3.2</td><td>Yuva taban plakası</td><td>Al 6061-T6 levha 8</td><td class="n">150×150</td><td class="n">3</td></tr>
       <tr><td>3.3</td><td>Vida bloğu</td><td>Al 6061-T6 levha 8</td><td class="n">25×25</td><td class="n">3</td></tr>
     </table>
-    <p class="muted" style="margin-top:1mm"><b>Alınacak boylar (fireyle):</b> 40×40×3: 1,25 m · 50×50×5: 1,0 m · lama 20×8: 0,5 m · Ø20 mil: 0,2 m · POM Ø45: 30 mm · 8, 4 ve 3 mm levha: parçalar su jeti ya da lazerle kesilir. 6061-T6 levha bulunmazsa 5083 ya da 5754 kullanılır; 2024 ve 7075 kullanılmaz (TIG ile çatlar).</p>
+    <p class="muted" style="margin-top:1mm"><b>Alınacak boylar (fireyle):</b> 40×40×3: 1,25 m · 50×50×5: 1,0 m · lama 20×8: 0,5 m · Ø20 mil: 0,2 m · POM Ø45: 30 mm · 8, 4 ve 3 mm levha: parçalar su jeti ya da lazerle DXF'ten kesilir; DXF'te yalnız KESIM katmanı kesilir, ISARET katmanındaki delikler sonra delinir. 6061-T6 levha bulunmazsa 5083 ya da 5754 kullanılır; 2024 ve 7075 kullanılmaz (TIG ile çatlar).</p>
     <h3>Malzeme seçimi</h3>
     <table>
       <tr><th>Yer</th><th>Malzeme</th><th>Neden</th></tr>
@@ -1049,7 +1049,7 @@ function k1Cage(v, dz = 0) {
   p.dimH(-60, 60, 60, 60, 75, "120", { off: -4 });
   p.dimV(75, -75, 75, 75, 75, "150", { off: 9 });
   p.dimV(75, -60, 60, 60, 75, "120", { off: 4 });
-  p.ptext(p.X(40), p.Y(-68) + 0.8, "İLERİ →", { c: "tb" });
+  p.ptext(p.X(34), p.Y(12) + 0.8, "İLERİ →", { c: "tb" });
   p.done();
   vtitle(svg, 160, 15, "3.2 + 3.1 — ÜSTTEN 1:2,5", "t = 8 · ileri (+X) sağda");
 

@@ -1,0 +1,18 @@
+OK-MEK-001 Rev C — kesim dosyaları (DXF, birim: mm, ölçek 1:1)
+
+Malzeme: Al 6061-T6 levha, 8 / 4 / 3 mm (yoksa 5083 ya da 5754).
+
+Katmanlar
+  KESIM   kesilir.
+  ISARET  kesilmez. Hafif işaretlenir ya da hiç işlenmez. Artılar delik merkezidir;
+          bu delikler atölyede sonra birlikte delinir, raybalanır ya da diş çekilir.
+  BILGI   yazı, makineye verilmez.
+
+Kesim payı (kerf) verilmemiştir; çizgi parçanın bitmiş ölçüsüdür.
+
+Dosyalar
+  _tumu_t8, _tumu_t4, _tumu_t3   o kalınlıktaki bütün parçalar, adetleriyle
+  _<parça>_t<kalınlık>_<adet>    tek parça; dosyada bir tane çizilidir, adet dosya adındadır
+
+Parça 1.2'de (150; 0) noktasındaki artı LiDAR'ın merkezidir, delinmez.
+Parça 1.7, antenin bağlantısı teyit edilmeden kesilmez (çizim, sayfa 9).
