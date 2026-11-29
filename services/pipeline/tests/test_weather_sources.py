@@ -45,13 +45,29 @@ def test_snap_and_cells():
         ws.cells_for_points("synthetic", [(91.0, 0.0)])
 
 
-def test_group_cells_splits_far_cells():
-    cells = ws.cells_for_points("era5_land", [(37.1, 37.4), (37.3, 37.9), (39.5, 37.4)])
-    groups = ws.group_cells(cells)
-    assert sorted(len(g) for g in groups) == [1, 2]
-    box = ws._box_of(groups[0] if len(groups[0]) == 2 else groups[1])
-    n, w, s, e = box
-    assert s < 37.1 < n and w < 37.4 and 37.9 < e and n - s < 0.4
+def test_group_cells_uses_fixed_tiles():
+    cells = ws.cells_for_points(
+        "era5_land", [(36.8, 37.9), (37.1, 37.4), (37.4, 37.0), (37.5, 37.4), (37.1, 38.0)]
+    )
+    groups = {box: [(c.grid_lat, c.grid_lon) for c in g] for box, g in ws.group_cells(cells)}
+    # Gaziantep: 36.5-37.4 N, 37.0-37.9 E (edges on the half degree of latitude)
+    assert groups == {
+        (37.44, 36.96, 36.46, 37.94): [(36.8, 37.9), (37.1, 37.4), (37.4, 37.0)],
+        (37.44, 37.96, 36.46, 38.94): [(37.1, 38.0)],
+        (38.44, 36.96, 37.46, 37.94): [(37.5, 37.4)],
+    }
+
+
+def test_tile_of_a_cell_does_not_depend_on_the_other_cells():
+    other = ws.Cell("era5_land", 37.1, 37.4)
+    for lat in range(-900, 901, 7):
+        for lon in (-1800, -1, 0, 374, 1799, 1800):
+            cell = ws.Cell("era5_land", round(lat / 10, 6), round(lon / 10, 6))
+            n, w, s, e = box = ws.tile_box(cell)
+            assert s <= cell.grid_lat <= n and w <= cell.grid_lon <= e
+            assert -90 <= s < n <= 90 and -180 <= w < e <= 180
+            grouped = ws.group_cells([cell, other])
+            assert any(b == box and cell in g for b, g in grouped)
 
 
 # ---------------------------------------------------------------------------------------
@@ -251,7 +267,7 @@ def test_era5_land_fetch_payload(tmp_path, zip_split):
     assert set(req["variable"]) == set(ws.ERA5_VARIABLES)
     assert req["time"] == [f"{h:02d}:00" for h in range(24)]
     n, w, s, e = req["area"]
-    assert s < 37.1 < n and w < 37.4 < e and n - s < 0.11
+    assert (n, w, s, e) == (37.44, 36.96, 36.46, 37.94)  # the tile, not the cell
     # the current month is asked only up to today - lag
     nov = [r for r in fake.requests if (r["year"], r["month"]) == ("2026", "11")][0]
     assert nov["day"][-1] == "22"
@@ -324,6 +340,23 @@ def test_era5_land_request_budget_and_resume(tmp_path):
     p = wp.fetch_payload(_era5(tmp_path, more), [cell], date(2026, 10, 30), date(2026, 11, 2), "t")
     assert len(more.requests) == 10  # the 9 remaining months + geopotential
     assert len(p["daily"]) == 4
+
+
+def test_era5_land_new_cell_in_a_tile_needs_no_request(tmp_path):
+    days = (date(2026, 10, 30), date(2026, 11, 2))
+    a, b = ws.Cell("era5_land", 37.1, 37.4), ws.Cell("era5_land", 36.8, 37.9)
+    wp.fetch_payload(_era5(tmp_path, FakeCds()), [a], *days, "t")
+    # an interrupted backfill goes on from its cache when an orchard is added
+    again = FakeCds()
+    p = wp.fetch_payload(_era5(tmp_path, again), [a, b], *days, "t")
+    assert again.requests == []
+    assert len(p["daily"]) == 8
+    # a cell of another tile costs its own months only
+    other = FakeCds()
+    far = ws.Cell("era5_land", 37.1, 38.0)
+    wp.fetch_payload(_era5(tmp_path, other), [a, b, far], *days, "t")
+    assert len(other.requests) == 15
+    assert {tuple(r["area"]) for r in other.requests} == {ws.tile_box(far)}
 
 
 def test_era5_land_shortens_a_request_for_unpublished_days(tmp_path):

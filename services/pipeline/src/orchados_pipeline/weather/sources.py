@@ -276,7 +276,11 @@ FINAL_EXPVERS = {"1", "0001"}
 # may still change (preliminary -> final) and are reused only while fresh.
 CACHE_FINAL_AGE_DAYS = 100
 CACHE_FRESH_HOURS = 12
-MAX_BOX_DEG = 1.0
+# Requests ask whole 1° x 1° tiles at fixed places, never a box around the cells: a
+# tile's cached months stay valid when an orchard is added. The latitude edges lie
+# on the half degree, so that 37.0 N does not cut the Gaziantep orchards in two.
+TILE_CELLS = 10
+TILE_LAT_OFFSET_CELLS = 5
 DEFAULT_CDSAPI_URL = "https://cds.climate.copernicus.eu/api"
 
 
@@ -301,29 +305,30 @@ def cds_client():
     return cdsapi.Client(quiet=True, progress=False)
 
 
-def _box_of(cells: list[Cell]) -> tuple[float, float, float, float]:
-    """CDS area [N, W, S, E] around the cells, padded by half a grid step."""
+def tile_box(cell: Cell) -> tuple[float, float, float, float]:
+    """CDS area [N, W, S, E] of the fixed tile holding the cell, padded by just under
+    half a grid step (so it holds its own grid points and no others)."""
     pad = GRID_DEG / 2 - 0.01
-    n = max(c.grid_lat for c in cells) + pad
-    s = min(c.grid_lat for c in cells) - pad
-    w = min(c.grid_lon for c in cells) - pad
-    e = max(c.grid_lon for c in cells) + pad
-    return (round(n, 2), round(w, 2), round(s, 2), round(e, 2))
+
+    def edges(value: float, offset: int, limit: float) -> tuple[float, float]:
+        k = round(value / GRID_DEG)
+        first = (k - offset) // TILE_CELLS * TILE_CELLS + offset
+        low, high = first * GRID_DEG - pad, (first + TILE_CELLS - 1) * GRID_DEG + pad
+        return round(max(low, -limit), 2), round(min(high, limit), 2)
+
+    s, n = edges(cell.grid_lat, TILE_LAT_OFFSET_CELLS, 90.0)
+    w, e = edges(cell.grid_lon, 0, 180.0)
+    return (n, w, s, e)
 
 
-def group_cells(cells: list[Cell], max_deg: float = MAX_BOX_DEG) -> list[list[Cell]]:
-    """Greedy groups whose bounding box stays within max_deg on both axes."""
-    groups: list[list[Cell]] = []
+def group_cells(
+    cells: list[Cell],
+) -> list[tuple[tuple[float, float, float, float], list[Cell]]]:
+    """(tile box, its cells) for every tile with a cell, in a stable order."""
+    groups: dict[tuple[float, float, float, float], list[Cell]] = {}
     for c in sorted(cells, key=lambda c: (c.grid_lat, c.grid_lon)):
-        for g in groups:
-            lats = [x.grid_lat for x in g] + [c.grid_lat]
-            lons = [x.grid_lon for x in g] + [c.grid_lon]
-            if max(lats) - min(lats) <= max_deg and max(lons) - min(lons) <= max_deg:
-                g.append(c)
-                break
-        else:
-            groups.append([c])
-    return groups
+        groups.setdefault(tile_box(c), []).append(c)
+    return list(groups.items())
 
 
 def _months(first: date, last: date) -> list[tuple[int, int]]:
@@ -341,10 +346,10 @@ def _month_end(y: int, m: int) -> date:
 class Era5LandSource:
     """Hourly ERA5-Land from the CDS, month by month, cached on disk.
 
-    Requests: one per (area box, month, variable set), netCDF; the area is a small
-    box around the cells (cells farther apart than MAX_BOX_DEG get separate
-    boxes). Cached months under `<cache>/era5_land/<box>/<varset>/YYYY-MM.nc` with a
-    `.json` sidecar; months older than CACHE_FINAL_AGE_DAYS are reused for good,
+    Requests: one per (tile, month, variable set), netCDF; the tiles are fixed
+    (tile_box), so the request does not depend on which cells it serves. Cached
+    months under `<cache>/era5_land/<tile box>/<varset>/YYYY-MM.nc` with a `.json`
+    sidecar; months older than CACHE_FINAL_AGE_DAYS are reused for good,
     younger ones only for CACHE_FRESH_HOURS, so an interrupted run resumes and the
     daily update refetches what may still change. `max_requests` limits the CDS
     requests of one run (Incomplete when it runs out).
@@ -493,8 +498,8 @@ class Era5LandSource:
     # -- reading -------------------------------------------------------------------------
 
     def elevations(self, cells: list[Cell]) -> None:
-        for group in group_cells(cells):
-            ds = open_cds_netcdf(self._geo_file(_box_of(group)))
+        for box, group in group_cells(cells):
+            ds = open_cds_netcdf(self._geo_file(box))
             for c in group:
                 z = _point(ds, "z", c)
                 c.elevation_m = float(np.nanmean(z)) / 9.80665 if np.isfinite(z).any() else None
@@ -507,8 +512,7 @@ class Era5LandSource:
         out: dict[tuple, Hourly] = {}
         incomplete: Incomplete | None = None
         files_by_group = []
-        for group in group_cells(cells):
-            box = _box_of(group)
+        for box, group in group_cells(cells):
             files = []
             for y, m in months:
                 try:

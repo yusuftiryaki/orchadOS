@@ -170,7 +170,7 @@ jobs:
         working-directory: services/pipeline
         run: uv sync --locked
 
-      # ERA5-Land downloads (month files per area box); settled months are reused
+      # ERA5-Land downloads (month files per fixed 1° tile); settled months are reused
       # for good, recent ones refetched. Saved even when the run fails or stops at
       # the request budget, so the next run continues.
       - name: Restore the download cache
