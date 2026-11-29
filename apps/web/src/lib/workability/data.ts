@@ -11,27 +11,13 @@ export const FORECAST_TIMEOUT_MS = 4_000;
 // work_forecast takes at most 500 parcels.
 export const FORECAST_MAX_PARCELS = 500;
 
-// The generated types get work_forecast with İP20-A's migration; then this
-// wrapper becomes supabase.rpc("work_forecast", args).abortSignal(...).
-interface WorkForecastRpc {
-  rpc(
-    fn: "work_forecast",
-    args: { p_parcel_ids: string[]; p_as_of?: string },
-  ): {
-    abortSignal(signal: AbortSignal): PromiseLike<{
-      data: unknown;
-      error: { code?: string } | null;
-    }>;
-  };
-}
-
 async function readChunk(
   supabase: Client,
   ids: string[],
   asOf: string | undefined,
 ): Promise<Map<string, ParcelForecast> | null> {
   try {
-    const { data, error } = await (supabase as unknown as WorkForecastRpc)
+    const { data, error } = await supabase
       .rpc("work_forecast", { p_parcel_ids: ids, ...(asOf ? { p_as_of: asOf } : {}) })
       .abortSignal(AbortSignal.timeout(FORECAST_TIMEOUT_MS));
     return error ? null : parseWorkForecast(data);

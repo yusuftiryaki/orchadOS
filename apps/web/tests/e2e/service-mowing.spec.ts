@@ -235,6 +235,10 @@ test("owner requests mowing, ops completes it with proof, owner sees the proof",
   await ops.getByRole("link", { name: request!.number }).click();
   await ops.waitForURL(`**/operasyon/hizmet/${requestId}**`);
 
+  // No forecast for the parcel (it has no place): said so, and the job is
+  // scheduled all the same (İP20).
+  await expect(ops.getByTestId("forecast-none")).toContainText("Tahmin yok");
+
   const today = istanbulToday();
   // Unpriced: the day is at the earliest tomorrow (the amount is new to the owner).
   await ops

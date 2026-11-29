@@ -141,7 +141,9 @@ export function DayStrip({
         </p>
         {windowText(open) && <p>{T.strip.window(windowText(open) as string)}</p>}
         <ReasonList reasons={open.reasons} testId="day-strip-reasons" />
-        {open.mud && <p className={styles.muted}>{T.mud(trNumber(open.mud.m, 1))}</p>}
+        {open.mud && open.mud.verdict === "suitable" && (
+          <p className={styles.muted}>{T.mud(trNumber(open.mud.m, 1))}</p>
+        )}
         {openWalk && (
           <div data-testid="day-strip-walk">
             <p>

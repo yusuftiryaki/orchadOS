@@ -11,7 +11,7 @@
 /* Ten days: one row when there is room, else they wrap. */
 .days {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(88px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(88px, 1fr));
   gap: var(--space-1);
 }
 
