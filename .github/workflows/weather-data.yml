@@ -9,7 +9,8 @@ name: weather-data
 #   WEATHER_SCHEDULED_PROJECTS (a JSON list; default ["test"]: add "pilot" once
 #   the weather migration is released there), action update. Missing days,
 #   the last 10 days and preliminary days that may have become final; no normals
-#   (--skip-normals), the daily run stays short.
+#   (--skip-normals), the daily run stays short; the first run of a new 1° tile
+#   asks for up to 26 months. At most 30 CDS requests per run, as below.
 # - workflow_dispatch: one project; action update (as above) or normals (the same
 #   update plus the 1991-2020 normals of cells that have none, at most
 #   `max_requests` CDS requests per run; the downloads stay in the cache, so a
@@ -47,9 +48,9 @@ on:
         type: boolean
         default: false
       max_requests:
-        description: "normals: at most this many CDS requests in this run"
+        description: "at most this many CDS requests in this run (4 to 10 minutes each)"
         type: string
-        default: "150"
+        default: "30"
 
 permissions:
   contents: read
@@ -83,8 +84,9 @@ jobs:
     needs: projects
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
-    # ERA5-Land requests wait in the CDS queue; a normals run may take hours.
-    timeout-minutes: ${{ inputs.action == 'normals' && 330 || 60 }}
+    # ERA5-Land requests wait in the CDS queue, 4 to 10 minutes each: 30 requests
+    # fit. A job that times out may not save its download cache.
+    timeout-minutes: 330
     strategy:
       fail-fast: false
       matrix:
@@ -188,26 +190,22 @@ jobs:
         working-directory: services/pipeline
         env:
           DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run || false }}
-          MAX_REQUESTS: ${{ inputs.max_requests }}
+          MAX_REQUESTS: ${{ inputs.max_requests || '30' }}
           PGPASSWORD: ${{ secrets[matrix.project == 'pilot' && 'PILOT_SUPABASE_DB_PASSWORD' || 'SUPABASE_DB_PASSWORD'] }}
           CDSAPI_KEY: ${{ secrets.CDSAPI_KEY }}
         run: |
-          args=(weather update --target remote --source era5_land)
-          if [ "$ACTION" = "normals" ]; then
-            case "$MAX_REQUESTS" in
-              '' | *[!0-9]*) echo "::error::max_requests must be a number"; exit 1 ;;
-            esac
-            args+=(--max-requests "$MAX_REQUESTS")
-          else
-            args+=(--skip-normals)
-          fi
+          case "$MAX_REQUESTS" in
+            '' | *[!0-9]*) echo "::error::max_requests must be a number"; exit 1 ;;
+          esac
+          args=(weather update --target remote --source era5_land --max-requests "$MAX_REQUESTS")
+          if [ "$ACTION" != "normals" ]; then args+=(--skip-normals); fi
           if [ "$DRY_RUN" = "true" ]; then args+=(--dry-run); fi
           set +e
           uv run orchados-pipeline "${args[@]}" 2>&1 | tee "$RUNNER_TEMP/weather.log"
           status=${PIPESTATUS[0]}
           if [ "$status" = 3 ]; then
             # the request budget ran out; the cache keeps what was downloaded
-            echo "::notice::CDS request budget used up; run the workflow again to continue."
+            echo "::warning::CDS request budget used up; the next run continues from the cache."
             exit 0
           fi
           exit "$status"
