@@ -1161,8 +1161,8 @@ Ayrıca planlama anındaki motor çıktısı (sınıf, nedenler, M, tahmin koşu
 
 ### 9.10 Belgelerdeki çelişki ve eksikler (ana ajan için)
 
-1. **Yürüyerek tarama artık tekerlekli.** 20 Kasım'dan beri `walk` elle çekilen arabadır ([tarama-kiti.md](tarama-kiti.md)). Metodolojideki "çamurda ATV ya da robotla tarama yapılmaz" kuralı arabayı saymıyor; arabanın çamurda çekilip çekilemediği denenmedi. v1 kuralı bozmaz (`walk` en kötü `risky`), ama karar sahip ya da pilotla netleşmeli.
-2. **Ön kontrol çamur, don, rüzgârı sormuyor.** Ziyaret kuralları (bölüm 2) var, bölüm 7 ön kontrolü yalnız ilaçlama ve hasadı soruyor. 9.9'daki zemin sorusu ön kontrole de konabilir.
+1. **Yürüyerek tarama artık tekerlekli.** 20 Kasım'dan beri `walk` elle çekilen arabadır ([tarama-kiti.md](tarama-kiti.md)). Metodolojideki "çamurda ATV ya da robotla tarama yapılmaz" kuralı arabayı saymıyor; arabanın çamurda çekilip çekilemediği denenmedi. v1 kuralı bozmaz (`walk` en kötü `risky`), ama karar sahip ya da pilotla netleşmeli. **Çözüldü (sahip, 30 Kasım 2026):** araba çamurda batmıyor; `walk` sınıfı aynen kalır.
+2. **Ön kontrol çamur, don, rüzgârı sormuyor.** Ziyaret kuralları (bölüm 2) var, bölüm 7 ön kontrolü yalnız ilaçlama ve hasadı soruyor. 9.9'daki zemin sorusu ön kontrole de konabilir. **Sahip kararı (30 Kasım 2026):** çamur (zemin) sorusu eklenmez.
 3. **`apps/field/README.md`** "hava durumu ziyaret kaydına henüz eklenmedi" diyor; `visit_log` hava alanını taşıyor. Güncellenmeli.
 4. **Tahmin `weather_daily`'ye yazılmamalı.** O tablo ERA5-Land içindir (kaynak önceliği, karne, yayın anı). Arşivlenmiş tahmin ayrı tabloda durmalı, karneye hiç girmemeli; kaynak ve koşu zamanı satırda yazmalı.
 5. **Gök gürültüsü:** Açık bahçede 1,6 m direkli kitle yıldırım önemlidir. Küresel tahminde ayrı bir olasılık yok; `symbol_code` "thunder" içeriyorsa (Gaziantep'te verilip verilmediğini doğrulayamadım) o saat `blocked` yapılabilir. v1'de yalnız yağmur kuralı vardır; ekibe yazılı kural: gök gürlerse 30 dk çalışma durur.
