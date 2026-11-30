@@ -164,12 +164,13 @@ def test_findings_and_questions(ds):
 
 def test_versions_are_cumulative():
     """Version 2 adds the service layer, version 3 the robot, version 4 the LiDAR crown
-    measurements, version 5 the 3D world, version 6 the winter scans; earlier rows keep
-    their ids and seeds."""
-    assert dataset.DATASET_VERSION == 6 and dataset.SEED_VERSION == 1
+    measurements, version 5 the 3D world, version 6 the winter scans, version 7 the
+    synthetic weather (no org row, no derived id); earlier rows keep their ids and
+    seeds."""
+    assert dataset.DATASET_VERSION == 7 and dataset.SEED_VERSION == 1
     assert dataset.SERVICES_VERSION == 2 and dataset.ROBOT_VERSION == 3
     assert dataset.LIDAR_VERSION == 4 and dataset.WORLD_VERSION == 5
-    assert dataset.WINTER_VERSION == 6
+    assert dataset.WINTER_VERSION == 6 and dataset.WEATHER_VERSION == 7
     ds = dataset.load()
     assert {v.key for v in ds.visits if v.version == 6} == {"A-WIN26", "A-PRN26"}
     assert all(v.version == 1 for v in ds.visits if v.key not in ("A-WIN26", "A-PRN26"))

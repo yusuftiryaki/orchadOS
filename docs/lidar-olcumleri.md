@@ -14,7 +14,7 @@ Bu doküman yöntemleri, doğruluklarını, veritabanına yazılışlarını ve 
 | Konu | Durum |
 | --- | --- |
 | Kayıtlı bulut biçimi (`lidar/cloud.ply` + `cloud.json`) | Sözleşme yazıldı ([arayuzler.md](arayuzler.md#kayıtlı-nokta-bulutu)) |
-| Ham MCAP'ten kayıtlı buluta (LiDAR-inertial SLAM + PPK) | **Tasarlandı** (18 Kasım 2026, [tasarım](superpowers/specs/2026-11-18-lidar-kayit-adimi-design.md), [plan](superpowers/plans/2026-11-18-lidar-kayit-adimi.md)); uygulama `claude/lidar-registration` dalında. `lidar register` ve `lidar process`: Point-LIO ön ucu, PPK'lı yörüngeyle birleştirme, kalite raporu ve karar (otomatik kabul, operasyon incelemesi, otomatik ret). Sözleşme [arayuzler.md](arayuzler.md#kayıtlı-nokta-bulutu), kapı [veri-modeli.md](veri-modeli.md#lidar-kaydı-ve-kapısı) |
+| Ham MCAP'ten kayıtlı buluta (LiDAR-inertial SLAM + PPK) | **Var; sentetik ham kayıtla sınandı, ilk gerçek kayıt masada (oda içinde) alındı** (PR #149, pilotta; kaldıraç kolu kalibrasyon kaydından, PR #156, #157; [tasarım](superpowers/specs/2026-11-18-lidar-kayit-adimi-design.md), [plan](superpowers/plans/2026-11-18-lidar-kayit-adimi.md)). İlk gerçek kayıt (24 Kasım 2026, masada, oda içinde, 87 sn, PPK'sız, varsayılan kaldıraç kolu): Point-LIO gerçek L2 verisinde kopmadan çalıştı (1 parça, 115 anahtar kare, sıçrama yok, kapsama %96,6, 1,9 milyon nokta); karar `review` (`no_ppk`, `gnss_residual_high`: anten pencerede sabitken NAV-PVT farkı p95 8,1 m; `few_trees_checked`, `lever_arm_default`, bilgi olarak `restamped`). GNSS'li ve yalnız LIO yörüngeleri aynı biçimde; orta yükseklikte yatay dilimde oda dikdörtgen, duvarlar düz, çift duvar yok, duvar kalınlığı (sağlam sapma) 4–6 cm (dibinde eşya olan bir duvarda ~10 cm). Sırada: anten L2 ile birlikte hareket ederken dışarıda, PPK'lı kayıt. `lidar register` ve `lidar process`: Point-LIO ön ucu, PPK'lı yörüngeyle birleştirme, kalite raporu ve karar (otomatik kabul, operasyon incelemesi, otomatik ret). Sözleşme [arayuzler.md](arayuzler.md#kayıtlı-nokta-bulutu), kapı [veri-modeli.md](veri-modeli.md#lidar-kaydı-ve-kapısı) |
 | Ağaç başına ayırma, zemin | Var (`lidar/cloud.py`) |
 | Taç ölçümleri, büyüklük sınıfı önerisi | Var (`lidar crown`), sentetik ağaçlarla test edildi |
 | Kış iskeleti | Var (`lidar skeleton`), araştırma |
@@ -33,7 +33,7 @@ Bu doküman yöntemleri, doğruluklarını, veritabanına yazılışlarını ve 
 
 ```mermaid
 flowchart LR
-    M["MCAP<br/>LiDAR + IMU + GNSS"] -. "lidar register (tasarlandı)<br/>ön uç + PPK, kalite kararı" .-> C["cloud.ply + cloud.json<br/>+ registration.json"]
+    M["MCAP<br/>LiDAR + IMU + GNSS"] -. "lidar register (sentetikle sınandı)<br/>ön uç + PPK, kalite kararı" .-> C["cloud.ply + cloud.json<br/>+ registration.json"]
     T["trees.json<br/>envanter konumları"] --> X
     C --> X["Ağaç başına ayırma<br/>zemin düzlemi"]
     X --> CR["lidar crown<br/>crown.json"]
@@ -46,7 +46,7 @@ flowchart LR
     C -. "registration_id" .-> U
 ```
 
-**Kayıt adımı (tasarlandı):** `lidar register <oturum>` ham kayıttan çalıştırma klasörüne (`<oturum>.processed/lidar/registration/<…>-<run_id[:8]>/`) bulutu ve kalite raporunu (`registration.json`) yazar. `lidar process <oturum>` zinciri çalıştırır: register, kayıt reddedilmediyse crown (envanter varsa) ve world, sonra upload. Ölçüm aşamaları bulutu `--cloud` ile ya da sözleşmedeki arama sırasıyla bulur ([arayuzler.md](arayuzler.md#kayıtlı-nokta-bulutu)). Bekleyen ya da reddedilen kaydın ölçümleri sahibe görünmez ([veri-modeli.md](veri-modeli.md#lidar-kaydı-ve-kapısı)). Tasarım: [superpowers/specs/2026-11-18-lidar-kayit-adimi-design.md](superpowers/specs/2026-11-18-lidar-kayit-adimi-design.md).
+**Kayıt adımı (var, PR #149; yalnız sentetik ham kayıtla sınandı):** `lidar register <oturum>` ham kayıttan çalıştırma klasörüne (`<oturum>.processed/lidar/registration/<…>-<run_id[:8]>/`) bulutu ve kalite raporunu (`registration.json`) yazar. `lidar process <oturum>` zinciri çalıştırır: register, kayıt reddedilmediyse crown (envanter varsa) ve world, sonra upload. Ölçüm aşamaları bulutu `--cloud` ile ya da sözleşmedeki arama sırasıyla bulur ([arayuzler.md](arayuzler.md#kayıtlı-nokta-bulutu)). Bekleyen ya da reddedilen kaydın ölçümleri sahibe görünmez ([veri-modeli.md](veri-modeli.md#lidar-kaydı-ve-kapısı)). Tasarım: [superpowers/specs/2026-11-18-lidar-kayit-adimi-design.md](superpowers/specs/2026-11-18-lidar-kayit-adimi-design.md).
 
 Komutlar (`services/pipeline/`):
 

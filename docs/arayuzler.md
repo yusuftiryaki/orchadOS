@@ -134,8 +134,8 @@ Kit kaydedicisi aynı dosyayı aynı alanlarla yazar (`format_version` 1), şu f
 | `org_id` | str | Saha uygulaması | Hayır | Kurum kimliği |
 | `kind` | str | Saha uygulaması | Hayır | `public.session.kind`; tarama için `scan` |
 | `methodology_version` | str | Saha uygulaması | Hayır | Tarama protokolü sürümü |
-| `rig_id` | str | Saha uygulaması / operasyon | Hayır | Kullanılan kit (`public.rig`) |
-| `calibration_id` | str | Operasyon | Hayır | Kitin oturum tarihinde geçerli kalibrasyon kaydı |
+| `rig_id` | str | Saha uygulaması / operasyon | Hayır | Kullanılan kit: `public.rig`'in `id`'si (UUID) ya da kurumdaki adı (ör. `kit-01`). Yoksa veritabanındaki ziyaretin `rig_id`'si, o da yoksa kurumun tek kiti alınır (kalibrasyon kaydını bulmak için) |
+| `calibration_id` | str | Operasyon | Hayır | Kullanılacak kalibrasyon kaydı (`public.calibration.id`, UUID); yalnız tarihe göre bulunacak kayıttan başkası istenirse yazılır. Yoksa hat kitin oturum başında geçerli kaydını kendisi bulur. LiDAR kayıt adımı kaldıraç kolunu bu kayıttan okur ([Kalibrasyon ve kaldıraç kolu](#kayıtlı-nokta-bulutu)) |
 | `camera_height_m` | float | Operasyon (personelin ön kontrolde ölçtüğü değer, `public.session.camera_height_m`) | Hayır, vars. 1,6 (kitin varsayılanı; 20 Kasım 2026'ya kadar 2,0) | Kamera merceğinin zeminden yüksekliği; kamera ayarlanabilir olduğu için her ziyarette ölçülür. Yoksa ya da 0,5–3,5 m dışındaysa hat uyarı verir. Yüklemede ziyaretin kaydıyla 5 cm'den fazla farklıysa yükleme reddedilir (kesitler yanlış yükseklikle kesilmiş olur); ziyarette kayıt yoksa bu değer yazılır |
 | `scan_platform` | str | Operasyon (ön kontrolden) | Hayır | `walk` (elle çekilen araba; 20 Kasım 2026'dan önce sırt direği), `atv`, `robot`; eski oturumlarda `motorcycle` da olabilir (20 Kasım 2026'dan beri sunulmuyor). Ziyaretin kaydıyla farklıysa yükleme uyarı verir, ziyaretin değeri kalır |
 | `camera_yaw_offset_deg` | float | Operasyon (kalibrasyondan) | Hayır | Panorama orta sütununun hareket yönüne göre açısı; yoksa hat parametresi kullanılır |
@@ -154,7 +154,7 @@ Kit kaydedicisi aynı dosyayı aynı alanlarla yazar (`format_version` 1), şu f
   "kind": "scan",
   "methodology_version": "scan-v1",
   "rig_id": "kit-01",
-  "calibration_id": "kit-01-2026-10",
+  "calibration_id": "6d0e8c4a-2f1b-4c7e-9a3d-5b8f1e2c7a90",
   "camera_height_m": 1.62,
   "camera_yaw_offset_deg": 0.0,
   "lead_user_id": "0f6c2b9a-1d3e-4f5a-8b7c-9d0e1f2a3b4c",
@@ -302,7 +302,7 @@ MCAP konuları (varsayılan; donanımda doğrulanınca kesinleşir): `/unilidar/
 
 Kayıt servisi alıcının seri portunun tek sahibidir (gpsd yok); her NAV-PVT'nin zamanını chrony'ye SOCK refclock'u (`/run/chrony.gnss.sock`, refid `GNSS`) ile verir. Tam saniye çözümleri gönderilmez: RXM-RAWX onlarla çıktığı için ~7 ms geç gelirler. MCAP'teki damgalar Pi'ın sistem saatindendir.
 
-- **PPS teli yokken (Radiolink F9P'nin varsayılanı; sahip, 20 Kasım 2026):** chrony `GNSS`'i birincil kaynak alır. NAV-PVT, çözümün zamanından ~55 ms sonra varır (masada ölçüldü: 51–63 ms); chrony bunu `offset 0.055` ile düşer (`CHRONY_USB_OFFSET_MS`). Kalan hata birkaç ms'dir. chrony'nin hata sınırı (|sistem ofseti| + kök gecikmesinin yarısı + kök dağılımı) ≤ 5 ms ise saat `usb`'dir. Gecikme `orchados-recorder gnss-check` ile, sistem saati NTP'deyken ölçülür. Tasarım: [2026-11-20-usb-saat-design.md](superpowers/specs/2026-11-20-usb-saat-design.md).
+- **PPS teli yokken (Radiolink F9P'nin varsayılanı; sahip, 20 Kasım 2026):** chrony `GNSS`'i birincil kaynak alır. NAV-PVT, çözümün zamanından kitin Pi 4'ünde ~39 ms sonra varır (24 Kasım 2026, NTP'ye karşı: 34–48 ms; geliştirme bilgisayarında 55 ms); chrony bunu `offset 0.039` ile düşer (`CHRONY_USB_OFFSET_MS`). Kalan hata birkaç ms'dir. chrony'nin hata sınırı (|sistem ofseti| + kök gecikmesinin yarısı + kök dağılımı) ≤ 5 ms ise saat `usb`'dir. Gecikme `orchados-recorder gnss-check` ile, sistem saati NTP'deyken ölçülür. Tasarım: [2026-11-20-usb-saat-design.md](superpowers/specs/2026-11-20-usb-saat-design.md).
 - **PPS teli takılıysa:** tel Pi'ın GPIO18'ine bağlanır (`pps-gpio`); chrony PPS'i (`refid PPS`, `lock GNSS`, `prefer`) seçer, `GNSS` yalnız kenarların saniyesini verir. Saat `pps`'tir.
 
 ## Medya depolama
@@ -745,6 +745,7 @@ LiDAR'lı kitin bir oturumu için işleme hattının LiDAR aşamalarının girdi
     cloud.ply      parsel bulutu, yerel doğu/kuzey/yukarı metre (sentetik ve eski düzen)
     cloud.json     bulutun üst bilgisi
   trees.json       ağaç konumları (kesitlerle aynı biçim)
+  calibration.json kitin kalibrasyon kaydı (isteğe bağlı; kaldıraç kolu, aşağıda)
 <oturum>.processed/lidar/registration/
   <method>-<method_version>-<params_hash[:8]>-<run_id[:8]>/   kayıt adımının bir çalıştırması
     cloud.ply          yukarıdakiyle aynı biçim
@@ -755,6 +756,17 @@ LiDAR'lı kitin bir oturumu için işleme hattının LiDAR aşamalarının girdi
 
 - **Çalıştırma klasörü:** `lidar register` her çalıştırmada yeni bir `run_id` (uuid) üretir ve kendi klasörüne yazar. Aynı girdi ve parametrelerle yeniden çalıştırmak yeni bir klasör açar (ön ucun kayıttan oynatması belirlenimli değildir); başka bir çalıştırmanın klasörü değişmez ve silinmez. `method`, `method_version` ve `params_hash` `registration.json`'dakilerdir.
 - **Yörünge ve panoramalar:** `lidar register` ve `lidar process` konum aşamasının yörüngesini `--trajectory <trajectory.json>` ile alır; verilmezse `--processed-root <klasör>` (vars. `<oturum>.processed`) altındaki en yeni `*/trajectory.json` (PPK'lı önce), o da yoksa `gnss/gnss.ubx`'in NAV-PVT'si. Verilen dosya okunamazsa kayıt hata verir. Hangisinin kullanıldığı `registration.json` `trajectory`'dedir. `lidar process`'te dünyanın renkleri `--panoramas` ile ya da aynı kökteki tek `v*/panoramas.json`'dan gelir. `--processed-root` varsayılan `--out`'u `<kök>/lidar/registration`'a taşır. Bulut işlemede (`orchados-process`) kamera çalıştırması `<iş>/out/v<sürüm>_<hash>/`'tadır; betik onun `trajectory.json`, `panoramas.json` ve `trees.json`'unu açıkça verir.
+- **Kalibrasyon ve kaldıraç kolu:** Birleştirme GNSS anteninin konumunu, LiDAR'ın o anki duruşuyla döndürülmüş kaldıraç koluyla LiDAR'a taşır. Kaldıraç kolu, anten faz merkezinin LiDAR gövde çerçevesindeki konumudur (metre; L2'nin koordinat merkezinden ve eksenlerinde). Kitin rig düzeyindeki kalibrasyon kaydında (`public.calibration`, `sensor_id` boş) `extrinsics.lidar_to_antenna_m = [x, y, z]` olarak durur; sensör bloğu rijit olduğu için yalnız yeni bir kalibrasyon kaydıyla değişir ([tarama-kiti.md](tarama-kiti.md#kalibrasyon)). `lidar register` ve `lidar process` kaydı şuradan alır:
+  1. `--calibration <dosya>`: kaydın JSON'u (`public.calibration` sütunları; en az `id` ve `extrinsics`);
+  2. `--calibration-from-db`: veritabanından, ops kullanıcısıyla (bulut işlemede `orchados-process` bunu verir). Kök `session.json`'da `calibration_id` varsa o kayıt; bulunamazsa kayıt adımı hata verir. Yoksa hat kitin oturum başında geçerli kaydını kendisi bulur:
+     - **Kit:** `session.json`'un `rig_id`'si (`public.rig`'in `id`'si ya da kurumdaki adı), yoksa veritabanındaki ziyaretin (`public.session`) `rig_id`'si, o da yoksa kurumun tek kiti. Kurumun birden çok kiti varsa ve oturum hiçbirini anmıyorsa tahmin edilmez. Anılan kit yoksa ya da iki kaynak farklı kit diyorsa kayıt adımı hata verir;
+     - **Zaman:** `gnss/session.json`'un `start.utc`'si, yoksa ziyaretin `started_at`'i;
+     - **Kayıt:** o kitin rig düzeyindeki (`sensor_id` boş) kaydı, `valid_from ≤ zaman < valid_to` (`valid_to` boşsa açık uçlu). Aynı anda birden çok kayıt geçerliyse `valid_from`'u en yeni olan alınır ve bu yazdırılır. Yeni kalibrasyon kaydı açılırken eskisinin `valid_to`'su yenisinin `valid_from`'una çekilir.
+
+     Seçilen kayıt ve nasıl bulunduğu çalıştırma günlüğüne yazılır, kaydın `id`'si `registration.json`'un `calibration_id`'sine girer. Kit, zaman ya da geçerli kayıt bulunamazsa nedeni yazdırılır ve aşağıdaki varsayılan kullanılır;
+  3. hiçbiri verilmezse `<oturum>/calibration.json` (varsa; `lidar synth --moving` yazar).
+
+  Kaydın `id`'si `session.json`'un `calibration_id`'siyle çelişirse kayıt adımı hata verir. Değer üç sonlu sayı değilse ya da boyu 0,05–5 m dışındaysa (birim hatası) da hata verir. Kayıt yoksa ya da kayıtta `lidar_to_antenna_m` yoksa parametrelerin varsayılanı (`lever_arm_m`, `(0, 0, 1,1)` m) kullanılır, `notes`'a yazılır ve karar en iyi `review` olur (`lever_arm_default`). Kullanılan kaldıraç kolu parametrelere (`params.json`, `params_hash`) ve `metrics`'e girer.
 - **Ölçüm aşamalarının bulutu bulması** (`lidar crown`, `skeleton`, `pruning`, `world`; budamada iki oturum için ayrı ayrı):
   1. `--cloud <klasör>` verildiyse o klasördeki `cloud.ply` ve `cloud.json`;
   2. yoksa `<oturum>/lidar/cloud.ply` (sentetik ve eski düzen);
@@ -799,6 +811,7 @@ LiDAR'lı kitin bir oturumu için işleme hattının LiDAR aşamalarının girdi
 | `run_id` | uuid | Çalıştırmanın kimliği; klasör adının son 8 hanesi bunun başıdır. Veritabanında tekillik anahtarı |
 | `created_at` | metin | Çalıştırmanın zamanı (UTC, ISO 8601); "en yeni" çalıştırma buna göre seçilir |
 | `session_id`, `parcel_id` | uuid | Kök `session.json` ile aynı |
+| `calibration_id` | metin, boş olabilir | Kaldıraç kolunun alındığı kalibrasyon kaydı; varsayılan kullanıldıysa `session.json`'unki. `cloud.json`'daki `calibration_id` ile aynı |
 | `method`, `method_version` | metin | `cloud.json`'daki `registration_method` ve `registration_version` ile aynı |
 | `params_hash` | metin | Kayıt parametrelerinin (eşikler dahil) hash'i |
 | `ppk_status` | metin | Kullanılan yörüngenin durumu (`trajectory.json`): `ppk`, `no_ppk`, `ppk_failed` |
@@ -807,6 +820,7 @@ LiDAR'lı kitin bir oturumu için işleme hattının LiDAR aşamalarının girdi
 | `verdict` | metin | `accepted_auto`, `review`, `rejected_auto` |
 | `reasons` | metin[] | Neden kodları (aşağıda); boş olabilir |
 | `thresholds` | nesne | Kararda kullanılan eşikler (parametrelerden) |
+| `notes` | metin[] | Açıklamalar (ör. varsayılan kaldıraç kolu, yörüngenin olmaması) |
 
 - **Parçalar:** Oturum, `recording.json`'daki `gaps` ve `segments`'ten parçalara bölünür: 2 sn'den uzun her LiDAR boşluğu ve her `bag.N/` başlangıcı yeni parça açar. `recording.json` yoksa parçalar yalnız MCAP'ten çıkarılır. Her parça `{index, bags, start_gps_ns, end_gps_ns, duration_s, imu_rate_hz, restamped, keyframe_count, status, skip_reason, message}` taşır. `status`: `ok`, `failed` (ön uç başarısız; `message`), `skipped`. `skip_reason`: `too_short` (20 sn'den kısa) ya da `imu_rate_low` (IMU mesaj hızı beklenenin yarısının altında; beklenen hız parametredir). `restamped`: `header.stamp` ile MCAP `log_time` arasındaki fark 50 ms'yi ya da eğimin 1'den sapması 10⁻⁴'ü aştığı için ön uca giden kopyada mesaj damgaları Pi saatine taşındı: parçanın bulut mesajlarına uydurulan doğruyla (`log_time` = kayma + hız × `header.stamp`), eksi `stamp_latency_s` parametresi (sensörden kayda gecikme; vars. 0). Her mesajın kendi `log_time`'ı kopyalanmaz (USB titremesi ve yığılmaları IMU damgalarına geçmesin).
 - **`metrics`:**
@@ -820,6 +834,7 @@ LiDAR'lı kitin bir oturumu için işleme hattının LiDAR aşamalarının girdi
   | `gaps_s_total` | LiDAR boşluklarının toplam süresi (s) |
   | `gnss_fix_fraction` | Yerleştirilen anahtar karelerden `fix` GNSS bağı olanların payı |
   | `frontend_jumps` | Birleştirmeden sonra ön ucun göreli pozundan 10 sigma'dan fazla ayrılan bağ sayısı: GNSS'in ağır bastığı ön uç sıçramaları (ör. sıra benzerliğiyle bir ağaç kayma). Bağlarda sağlam çekirdek (vars. Cauchy) olduğu için tek bir sıçrama PPK'ya yayılmaz. Karara doğrudan etkisi yok |
+  | `lever_arm_m`, `lever_arm_source` | Kullanılan kaldıraç kolu (m, LiDAR gövde çerçevesi) ve kaynağı: `calibration` ya da `default` ([Kalibrasyon ve kaldıraç kolu](#kayıtlı-nokta-bulutu)) |
 
 - **Karar** (başlangıç eşikleri; hepsi parametre, pilot verisiyle sıkılaştırılır):
 
@@ -842,6 +857,7 @@ LiDAR'lı kitin bir oturumu için işleme hattının LiDAR aşamalarının girdi
   | `no_ppk` | `ppk_status` `ppk` değil | En iyi `review` |
   | `clock_unlocked` | `recording.json` `clock_state_at_start` `pps` ya da `usb` değil | En iyi `review` |
   | `no_recording_json` | `recording.json` yok (ör. güç kesintisi); parçalar MCAP'ten | En iyi `review` |
+  | `lever_arm_default` | Kaldıraç kolu bir kalibrasyon kaydından gelmedi; parametrelerin varsayılanı kullanıldı | En iyi `review` |
   | `imu_rate_low` | En az bir parça düşük IMU hızıyla atlandı | Bilgi; kapsamayı düşürür |
   | `restamped` | En az bir parçanın damgaları Pi saatine taşındı | Bilgi |
 

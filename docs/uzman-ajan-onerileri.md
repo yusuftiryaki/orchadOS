@@ -2,6 +2,8 @@
 
 **Durum:** Bu belgedeki her karar bir **AI uzman ajanın** (ziraat mühendisi rolünde çalıştırılan bir dil modeli) önerisidir. **27 Ekim 2026'da işletme kararıyla `methodology-v0.1` olarak kabul edildi.** Bir ziraat mühendisinin görüşü değildir; kaynak ya da saha ölçümüne dayanmaz. Pilotta uzman düzeltmeleri ve AI uyum ölçümü bu kararları sınar. Kabul edilen kurallar ve açık kalanlar: [metodoloji.md](metodoloji.md), bölüm 11. Bölüm 6'daki sorular pilot uzmanla görüşülürse diye duruyor; kabul için şart değil.
 **v0.2 (28 Ekim 2026):** Bölüm 7, "Kapsamlı" paketin 6 ziyaretlik takvimi ve yeni ay–mevsim eşlemesi. İşletme talimatıyla uzman ajanın kararı nihai kabul edildi ve `methodology-v0.2` olarak uygulandı; yine bir ziraat mühendisinin görüşü değildir.
+**weather-v1 (27 Kasım 2026):** Bölüm 8, hava verisinin (İP19) eşikleri ve gösterimi. Uzman ajan kararı; henüz uygulanmadı, bir ziraat mühendisi tarafından doğrulanmadı.
+**workability-v1 (29 Kasım 2026):** Bölüm 9, hava tahmininden çalışma takvimi (İP20). Uzman ajan kararı; henüz uygulanmadı, bir ziraat mühendisi tarafından doğrulanmadı.
 **Tarih:** 27 Ekim 2026 · **Dayanak:** `docs/metodoloji.md` (methodology-v0), `docs/MVP.md`, `docs/mvp-denetimi.md`
 
 **Nasıl okunur:**
@@ -19,6 +21,8 @@
 5. [Belgelerdeki çelişkiler ve eksikler](#5-belgelerdeki-çelişkiler-ve-eksikler)
 6. [Gerçek uzmana sorulacak soruların toplu listesi](#6-gerçek-uzmana-sorulacak-soruların-toplu-listesi)
 7. [Metodoloji v0.2: "Kapsamlı" paketin 6 ziyaretlik takvimi](#7-metodoloji-v02-kapsamlı-paketin-6-ziyaretlik-takvimi)
+8. [Hava verisi (İP19): eşikler ve gösterim](#8-hava-verisi-i̇p19-eşikler-ve-gösterim)
+9. [Çalışma takvimi için hava tahmini (İP20): `workability-v1`](#9-çalışma-takvimi-için-hava-tahmini-i̇p20-workability-v1)
 
 ---
 
@@ -622,6 +626,13 @@ Aşağıdaki her satır bir SVG'ye dönüşür. "Mesafe" ağacın gövdesine ola
 15. Bir ziyarette AI ile ne kadar uyuşmazlık görürseniz o ziyaretteki AI önerilerine güvenmezsiniz?
 16. Envanter raporunda "kuru görünen" ağaç sayısı ve aşılatma önerisi verilmeli mi?
 17. Arşivinizde referans olarak kullanılabilecek fotoğraf var mı? İkinci değerlendirici kim olabilir?
+18. (Hava, bölüm 8) Uzun, Kırmızı ve Siirt'in soğuklama ihtiyacı için güvendiğiniz bir sayı var mı (saat ya da porsiyon)? Hangi kışlarda bölgede soğuklama yetmedi, belirtisi neydi?
+19. (Hava, bölüm 8) Bahçenin çukur yerlerinde geç don, yakındaki istasyona göre kaç derece daha soğuk oluyor? Hangi tarihten sonraki don fıstıkta zarar yapar?
+20. (Hava, bölüm 8) Geçen yılın meyve yükü ya da Ağustos'ta dökülen çiçek gözleri, ertesi yılın yükünü ağaç bazında ne kadar güvenilir gösteriyor?
+21. (Çalışma takvimi, bölüm 9) Kırmızı killi ve taşlı kıraç bahçede 25 mm kış yağmurundan sonra kaçıncı günde yürüyerek, ATV ile, traktörle girilir? Sürülmüş bahçede fark ne kadar?
+22. (Çalışma takvimi, bölüm 9) Ot hangi haftada sararır; kuru otta tırpanı hangi hava koşulunda durdurursunuz?
+23. (Çalışma takvimi, bölüm 9) Yağmurdan kaç saat sonra yaprak kuru sayılır ve ot biçilir; kırağı ve çiy kaçta kalkar?
+24. (Çalışma takvimi, bölüm 9) Hangi rüzgârda ve sıcakta iş bırakılır; ekip kaç gün önceden bağlanır?
 
 ---
 
@@ -670,3 +681,499 @@ Aşağıdaki her satır bir SVG'ye dönüşür. "Mesafe" ağacın gövdesine ola
 1. Pilot bahçelerde hasat ne zaman başlıyor ve hırsızlık hangi haftalarda yoğunlaşıyor? 1–20 Ağustos penceresi tutar mı?
 2. İkinci ek ziyaret Mart sonunda mı olsun, Haziran ortasında mı (psilla ve karazenk ilaçlamasının etkisi, Haziran dökümü, ot biçimi)?
 3. Çöpleme kaç gün sürüyor? Hasat sonrası ziyareti hasattan kaç gün sonra yapılmalı (önerilen 3–21 gün)?
+
+---
+
+## 8. Hava verisi (İP19): eşikler ve gösterim
+
+**Tarih:** 27 Kasım 2026 · **Durum:** Uzman ajan kararı; bir ziraat mühendisi tarafından doğrulanmadı. Parametre seti: `weather-v1`. · **Dayanak:** [veri-modeli.md](veri-modeli.md) "Zamansal durum: kavram eşlemesi" ve "Hava verisi (İP19, taslak)", [plan.md](plan.md) İP19, [metodoloji.md](metodoloji.md) bölüm 2, 8 ve 9.
+
+**Genel ilke.** Hava verisi ne gözlemdir ne ölçümdür: yaklaşık 9 km'lik bir grid hücresinin **model değeridir**. Bu bölümdeki her gösterim kuralı buna göre yazıldı:
+- Sahibe yalnız olgu gösterilir (ne kadar yağdı, ne kadar sıcak ya da soğuk oldu). Ağaç ya da bahçe hakkında yargı ("yetersiz soğuklama", "susuz kaldı") ve öneri ("sulama yapın") kutuda yer almaz.
+- Yorum gerekiyorsa aynı kaynağın uzun yıllar ortalamasıyla karşılaştırılır. Bu karşılaştırma tarımsal değil istatistiksel bir ifadedir ve ERA5-Land'in yağıştaki sistematik hatasını büyük ölçüde götürür (aynı hücre, aynı kaynak).
+- Kaynakta olmayan bir değer önerilmez (dolu, rüzgâr hamlesi; bkz. 8.8).
+
+### 8.1 Soğuklama: model, başlangıç, ihtiyaç ve yorum
+
+**Öneri:**
+- **İki model saklanır, Utah saklanmaz.** Taslaktaki `chill_hours` (0–7,2 °C arasındaki saatler) ve `chill_portions` (Dinamik Model) **Kabul**. Utah modeli ilk sürümde hesaplanmaz; saatlik ham veri kaynaktan yeniden çekilebildiği için gerekirse sonra eklenir.
+- **Uzman ve İP18 için birincil model Dinamik Model** (porsiyon). Ilık günlerin birikimi geri almasını hesaba katar; ılık kışlarda saat modelinden daha güvenilirdir.
+- **Karnede saat gösterilir** (0–7,2 °C), porsiyon gösterilmez. Gaziantep'te üretici "soğuklama saati"ni bilir; "porsiyon" ona bir şey söylemez. Sayının yanında uzun yıllar ortalamasıyla karşılaştırma bulunur (8.6).
+- **Etiket açık yazılır:** "0–7,2 °C arasında geçen saat". Yörede ve eski literatürde "7,2 °C altındaki saat" (Weinberger 1950) de kullanılır; bu tanım sıfırın altındaki saatleri de saydığı için daha büyük bir sayı verir. İki tanım karıştırılmasın.
+- **Başlangıç: 1 Kasım, sabit** (`chill_start = 11-01`). **Sezon sonu: Şubat'ın son günü** (`chill_end = 02-28`, artık yılda 29). Kış ziyaretinde birikim 1 Kasım'dan ziyaret gününe kadardır; ziyaret Mart'taysa (Kapsamlı #2) sezon toplamı gösterilir.
+- **Karnede "yeterli / sınırda / yetersiz" yorumu yapılmaz.** Yalnız sayı ve normale göre konum ("normale yakın", "normalin altında", "normalin üstünde") gösterilir.
+- **Uzman panelinde başvuru bandı** gösterilir, kaynağıyla ve "Gaziantep çeşitleri için doğrulanmadı" notuyla: Kerman (California) için 54–60 porsiyon.
+
+**Gerekçe:**
+- Yaprak dökümüne göre başlangıç için parsel başına yaprak dökümü tarihi yok; ziyaretler bunu yakalamaz. Sabit tarih yıllar ve parseller arasında karşılaştırmayı korur. Dinamik Model Ekim'in ılık günlerinde zaten az biriktirdiği için 1 Ekim ile 1 Kasım arasındaki fark küçüktür. Literatürdeki ihtiyaç değerleri de çoğunlukla 1 Kasım–Şubat sonu birikimiyle verilir (California uygulaması).
+- Çeşit bazında güvenilir sayı bulamadım. Türk kaynaklarında yalnız göreli sıralama var: standart çeşitler içinde soğuklama ihtiyacı en düşük Uzun'da, en yüksek Ohadi'de (Ankara Üniversitesi açık ders notu, Antep fıstığı). Kerman için UC Cooperative Extension 2014 kışından 54–58 porsiyon, başka bir UC kaynağı 58–60 porsiyon veriyor. Saat olarak 700 ile 1000 saat arasında birbirini tutmayan değerler var. Pope ve ark. (2015) California'da 900 saatin yaklaşık 69 porsiyona karşılık geldiğini gösteriyor: iki model arasında sabit bir çevirme yok.
+- Bu belirsizlikle karneye "yetersiz" yazmak, ölçmediğimiz bir şeyi kesin bilgi gibi sunmak olur. Ayrıca grid ile bahçe arasındaki sıcaklık farkı (rakım, çukur) soğuklamayı yüzlerce saat kaydırabilir. Gaziantep kışlarında soğuklama çoğu yıl yeter; yetmediği kışlar ılık kışlardır ve bunu normale göre konum zaten gösterir.
+
+**Güven:**
+- İki modelin saklanması, karnede saat ve 1 Kasım: **orta–yüksek**.
+- Karnede yargı yerine normale göre konum: **yüksek**.
+- Kerman bandının Gaziantep çeşitlerine aktarılması: **düşük**. Yalnız uzman için başvuru olarak gösterilir.
+
+**Gerçek uzmana soru:** Uzun, Kırmızı ve Siirt için güvendiğiniz bir soğuklama sayısı var mı (Antepfıstığı Araştırma Enstitüsü çalışmaları)? Bölgede soğuklamanın yetmediği bir kış hatırlıyor musunuz; belirtisi neydi (düzensiz göz patlaması, geç ve uzun çiçeklenme)?
+
+### 8.2 Sıcak gün eşiği
+
+**Öneri:**
+- `hot_day_tmax_c = 38`: günün en yüksek sıcaklığı 38 °C ya da üstüyse sıcak gün.
+- **Tüm yıl sayılır.** Bu eşik Gaziantep'te pratikte yalnız Haziran–Eylül arasında aşılır; ayrı bir dönem kuralı gerekmez. Karnede satır yalnız dönem Mayıs–Eylül ile kesişiyorsa gösterilir.
+- **Uzman ve İP18 için ayrıca iç dolum penceresindeki sayı:** `kernel_fill_window = 07-01..08-20`.
+- Uzman panelinde dönemin en yüksek sıcaklığı tarihiyle gösterilir.
+
+**Gerekçe:**
+- Fıstık sıcağa dayanıklıdır; 35 °C Gaziantep'te sıradan bir yaz günüdür, sayı her yaz yüksek çıkar ve bilgi taşımaz. 40 °C ise grid değerinde nadiren görülür: ERA5-Land saatlik ve ~9 km ortalama olduğu için günlük en yüksek sıcaklığı istasyona göre çoğunlukla 1–2 °C düşük verir. 38 °C, yıllar arasında fark gösteren ve sıcak dalgasını yakalayan bir eşik.
+- İç dolum (Temmuz–Ağustos ortası) sıcak ve kuru geçerse boş ve yarım iç oranı artabilir. Bu ilişkinin eşiği literatürde belirsiz; bulduğum bir UC sunumu "kritik sıcaklık bilinmiyor" diyor. Bu yüzden pencere sayısı yalnız uzmana ve İP18'e girer, sahibe yorum yapılmaz.
+
+**Güven:** 38 °C eşiği: **orta** (yerel sıcak dalgası deneyimine dayanır, fizyolojik eşik değil). İç dolum penceresinin tarihleri: **orta** (rakıma ve çeşide göre 1–2 hafta kayar).
+
+**Gerçek uzmana soru:** Hangi sıcaklıktan sonra "bu yaz fıstığı yaktı" dersiniz? İç dolumda kaç gün süren sıcak dalgası iç doluluğunu bozar?
+
+### 8.3 Don günü: kış donu ve geç don
+
+**Öneri:**
+- `frost_day_tmin_c = 0`: günün en düşük sıcaklığı 0 °C'nin **altındaysa** don günü (gecesi).
+- **Kış donu ile geç don ayrı sayılır.** Geç don penceresi **tarihle**: `late_frost_window = 03-15..05-15`. Fenolojiye göre pencere için parsel başına uyanma tarihi yok; Kapsamlı #2 (Mart sonu) tomurcuk kabarmasını görse bile her pakette bu ziyaret yok.
+- **Geç don uyarısı yalnız uzmana ve ops'a:** pencere içinde grid en düşük sıcaklığı 2 °C ya da altına inerse (`late_frost_alert_tmin_c = 2`) uzman panelinde "geç don olası" uyarısı çıkar. Bu, bölüm 5 madde 13'teki dona bağlı ek ziyaretin tetikleyicisi olabilir. Geçici veri ~5–6 gün gecikmeyle geldiği için uyarı 3–10 günlük ziyaret penceresinin içinde kalır.
+- **Kış donunun sayısı karnede bağlamdır,** yorum yapılmaz. Uzman için ayrıca şiddetli soğuk bayrağı: `severe_cold_tmin_c = -15`.
+- **Rakım düzeltmesi yapılmaz.** Parsel ile hücre arasındaki rakım farkı 200 m'yi aşarsa (`elevation_note_m = 200`) karne kutusunun alt notunda bir cümleyle belirtilir, uzman farkı her zaman görür.
+
+**Gerekçe:**
+- 0 °C'nin altı klimatolojide standart don günü tanımıdır; sahip de "don" kelimesini böyle anlar.
+- Kış donu uyuyan fıstık için risk değildir; Gaziantep'te her kış onlarca don gecesi olur. Sahibe kış don sayısını risk gibi göstermek gereksiz kaygı yaratır, bağlam olarak kalabilir.
+- Asıl risk uyanmadan sonraki dondur. Gaziantep'te fıstık çoğu yıl Nisan'da uyanır ve Nisan ortası ile sonunda çiçeklenir; pencere bunu iki yandan geniş tutar.
+- Grid değeri çukurdaki bahçeyi göstermez. Durgun ve açık gecelerde soğuk hava vadilere ve bahçenin çukur kısımlarına çöker; buralar hücre ortalamasından birkaç derece daha soğuk olabilir. Bu yüzden uzman uyarısının eşiği 0 değil 2 °C: grid 1 °C gösterirken çukurda don olmuş olabilir. Aynı nedenle rakıma göre standart sıcaklık düşüşü (yaklaşık 6,5 °C/km) uygulamak don gecelerinde yanıltır: sıcaklık terselmesinde alçak yer daha soğuktur.
+- Fıstığın kış dayanımı için güvenilir bir sayım yok; −15 °C yalnız uzmana "bu kışa bak" demek için.
+
+**Güven:** 0 °C tanımı: **yüksek**. Geç don penceresi: **orta**. 2 °C uyarı eşiği: **düşük–orta** (çukur etkisi bahçeden bahçeye çok değişir; pilotta kalibre edilmeli). −15 °C bayrağı: **düşük**.
+
+**Gerçek uzmana soru:** Bahçenin çukur yerinde geç don, yakındaki MGM istasyonundan ya da yöre ortalamasından kaç derece daha soğuk oluyor? Hangi tarihten sonraki don fıstıkta zarar yapar, kaç derecede?
+
+### 8.4 Büyüme derece-günü
+
+**Öneri:**
+- `gdd_base_c = 7`, üst sınır yok (`gdd_upper_c = null`).
+- Yöntem: günlük ortalama sıcaklıktan, `max(0, t_mean_c − 7)` (`gdd_method = daily_mean`).
+- Başlangıç: `gdd_start = 04-15` (Gaziantep için tam çiçeklenmenin yaklaşık tarihi). İP18 bir parselin gözlenmiş çiçeklenme tarihini bilirse onu kullanır.
+- **Karnede gösterilmez;** yalnız uzman paneli ve İP18.
+
+**Gerekçe:**
+- California fıstık meyve gelişimi modellerinde taban sıcaklık 7 °C kullanılıyor (UC Davis, Ferguson grubu, "Using Heat Unit to Predict Pistachio Maturity and Size", 2016 raporu); birikim tam çiçeklenmeden başlar, çatlama ve olgunluk için yaklaşık 2400 derece-gün veriliyor. Bulduğum kaynaklarda üst sınır yok. Türk kaynaklarında çeşitler için 2715 (Kırmızı) ile 2861 (Ohadi) arasında sıcaklık toplamı değerleri geçiyor; tabanını ve başlangıcını doğrulayamadım.
+- Yaz günlük ortalaması her zaman 7 °C'nin üstünde olduğu için günlük ortalama yöntemi saatlik hesaptan yalnız ilkbaharda biraz ayrılır.
+- Derece-gün sahibe bir şey söylemez ve tek başına bir sonuç göstermez; hasat tahmini gibi bir kullanımı olursa ancak İP18 içinden ve aralıkla gösterilir.
+
+**Güven:** 7 °C taban: **orta** (California'dan aktarma). Başlangıç tarihi: **düşük–orta**. Karnede gösterilmemesi: **yüksek**.
+
+**Gerçek uzmana soru:** Pilot bahçelerde tam çiçeklenme ve hasat başlangıcı genelde hangi tarihlerde? Enstitünün sıcaklık toplamı değerleri hangi taban ve başlangıçla hesaplanmış?
+
+### 8.5 Yağış ve su açığı
+
+**Öneri:**
+- **Sahibe yağış gösterilir:** milimetre ve yanında "metrekareye kg" (`precip_mm`; 1 mm = metrekareye 1 kg su, televizyondaki hava durumunun dili). İki toplam: ziyaretler arası dönemin yağışı ve **su yılı** başından (1 Ekim, `water_year_start = 10-01`) bu yana toplam; ikincisinin yanında normale göre oran (8.6).
+- **Su açığı (ET0 − yağış) sahibe gösterilmez;** yalnız uzman paneli ve İP18. Toplam ET0 de uzman panelinde.
+- **Kutuda öneri dili kullanılmaz.** "Sulama yapın", "susuz kaldı", "kuraklık riski" gibi ifadeler kutuya girmez. Uzman bir `drought_stress` bulgusunda hava verisine atıf yapabilir ("Ekim'den bu yana yağış uzun yıllar ortalamasının %55'i"); ama bulgu ve önerisi görüntüdeki kanıta dayanır, hava verisi tek başına bulgu doğurmaz.
+
+**Gerekçe:**
+- Kuru tarım bahçesinin su durumunu belirleyen, yazın değil kış ve ilkbaharda toprağa giren yağıştır. Su yılı (1 Ekim–30 Eylül) Türkiye'de hidrolojide standart; Gaziantep'te yağışlar Ekim–Kasım'da başlar. Su yılı birikiminin normale oranı kıraç bahçenin sahibi için en anlamlı tek sayıdır.
+- Yaz su açığı her yıl büyüktür (Haziran–Ağustos ET0 günde 6–7 mm, yağış neredeyse sıfır). Kıraç bahçede ET0 − yağış sahibe her yaz "yüzlerce mm açık" gösterir; bilgi taşımaz ve kaygı yaratır. Sulu bahçede ise uygulanan suyu bilmiyoruz; açığı göstermek sulama tavsiyesine kayar.
+- Bağımsız denetçi olarak sulama kararı vermeyiz: bahçenin toprağını, kök derinliğini ve sulamasını ölçmüyoruz. Öneri yalnız uzmanın, kanıta dayanan bulgusunda olur (metodoloji bölüm 8).
+
+**Güven:** Su yılı ve normale oran: **yüksek**. Su açığının sahibe gösterilmemesi: **orta–yüksek** (sulu bahçe sahibi bunu isteyebilir; ilk sürümde değil).
+
+**Gerçek uzmana soru:** Kıraç bahçede hangi aylardaki yağışı ürün için en belirleyici görüyorsunuz (Kasım–Mart mı, Nisan–Mayıs mı)? Damla sulamalı bahçe sahibine ET0'ı göstermek işe yarar mı?
+
+### 8.6 Uzun dönem normali (1991–2020)
+
+**Öneri:** **İlk sürümde gösterilsin, yalnız iki değer için:**
+- Su yılı yağışı: 1 Ekim'den ziyaret gününe kadar birikimin, aynı takvim aralığının 1991–2020 ortalamasına oranı.
+- Soğuklama saati: 1 Kasım'dan ziyaret gününe (en geç Şubat sonuna) kadar birikimin aynı aralığın ortalamasına oranı. Uzman panelinde porsiyon için de.
+
+Normal aynı hücrenin ERA5-Land verisinden hesaplanır (`normal_period = 1991-2020`). Gösterim:
+- Oran 5'in katına yuvarlanır ("%70'i").
+- Yağışta %85–115 "uzun yıllar ortalamasına yakın" (`precip_normal_band = [85, 115]`), soğuklamada %90–110 (`chill_normal_band = [90, 110]`). Bandın altı "ortalamanın altında", üstü "ortalamanın üstünde", her zaman oranla birlikte.
+- Normal hesaplanamamışsa satır oransız gösterilir; karşılaştırma uydurulmaz.
+
+Sıcak gün, don, ET0 ve derece-gün için ilk sürümde normal yok.
+
+**Gerekçe:** Normal olmadan "186 mm" sahip için yorumsuz bir sayıdır, "normalin %70'i" ise tek bakışta anlaşılır. Aynı kaynağın normali ERA5-Land'in dağlık arazideki yağış hatasını büyük ölçüde götürür; mutlak değerden daha güvenilirdir. Yağışın yıldan yıla oynaklığı soğuklamadan büyüktür; bandlar bu yüzden farklı. Diğer değerler için normal ilk sürümde karar değiştirmez, maliyeti ertelenebilir.
+
+**Güven:** İki değerle sınırlı normal: **yüksek**. Band sınırları: **orta**.
+
+**Gerçek uzmana soru:** Sahip "normalin %70'i" ifadesini doğru anlar mı, yoksa "geçen yıldan az" gibi bir karşılaştırma mı daha tanıdık?
+
+### 8.7 Karne metni ve uzman paneli
+
+**Öneri: "Ziyaretler arası hava" kutusu.** Başlık satırında dönem, altında **en fazla 4 satır**, sırası sabit. Satır yalnız döneme uyuyorsa gösterilir; kapsama %80'in altındaysa (`coverage_min = 0.80`, **Kabul**) o satırda değer yerine "veri eksik" yazar.
+
+1. **Yağış** (her zaman): dönem toplamı, su yılı toplamı ve normale oranı.
+2. **Sıcaklık** (en fazla iki satır; öncelik geç don > yaz > kış):
+   - **Geç don**, dönem geç don penceresiyle kesişiyorsa: dönemin pencereye düşen kısmındaki don gecesi sayısı, en düşük sıcaklık ve tarihi; don olduysa çukur notu.
+   - **Yaz**, dönem Mayıs–Eylül ile kesişiyorsa: en yüksek sıcaklık ve tarihi, 38 °C'yi geçen gün sayısı.
+   - **Kış**, yalnız geç don satırı yoksa: en düşük sıcaklık ve tarihi, don gecesi sayısı. (Mart ziyaretinde geç don satırı kışın yerine geçer.)
+3. **Soğuklama** (yalnız kış ziyaretlerinde, Kapsamlı #2 dahil): 1 Kasım'dan bu yana saat ve normale göre konum.
+
+Bu kurallarla kutu en fazla 4 satır olur: yaz ile geç don birlikte çıkabilir ama o dönemde soğuklama satırı yoktur.
+
+Kutunun altında, satır sayılmaz: kaynak atfı ve "bahçenizde ölçülmedi" notu; parsel ile hücre arasındaki rakım farkı 200 m'yi aşarsa rakım cümlesi; geçici veri içeren günler varsa bir ek cümle.
+
+Sıcaklıklar tam sayıya yuvarlanır; −3 ile +3 °C arası bir ondalıkla. Soğuklama saati 10'a, yağış 1 mm'ye yuvarlanır.
+
+**Örnek: yaz ziyareti (Temmuz)**
+
+> **Ziyaretler arası hava** · 28 Nisan – 9 Temmuz (72 gün)
+> Yağış: 41 mm (metrekareye 41 kg). 1 Ekim'den bu yana 298 mm; uzun yıllar ortalamasının %75'i, ortalamanın altında.
+> Bu dönemde don olmadı; en düşük 6 °C (2 Mayıs).
+> En yüksek sıcaklık 40 °C (2 Temmuz). 38 °C'yi geçen 6 gün oldu.
+> *Kaynak: Copernicus ERA5-Land. Değerler bahçenizin bulunduğu yaklaşık 9 km'lik bölgenin ortalamasıdır, bahçenizde ölçülmedi. Bahçenin çukur ya da yüksek yerlerinde sıcaklık birkaç derece farklı olabilir.*
+
+Yaz örneğinde dönem 15 Mayıs'a kadar geç don penceresine girdiği için geç don satırı yaz satırından önce gelir; don olmadıysa kısa yazılır ve çukur notu eklenmez.
+
+**Örnek: ilkbahar ziyareti (Nisan sonu)**
+
+> **Ziyaretler arası hava** · 27 Mart – 29 Nisan (33 gün)
+> Yağış: 52 mm (metrekareye 52 kg). 1 Ekim'den bu yana 402 mm; uzun yıllar ortalamasına yakın (%95).
+> Bu dönemde 2 gece don oldu; en düşük −1,5 °C (6 Nisan). Bahçenin çukur yerlerinde daha soğuk olmuş olabilir.
+> *Kaynak: Copernicus ERA5-Land. Değerler bahçenizin bulunduğu yaklaşık 9 km'lik bölgenin ortalamasıdır, bahçenizde ölçülmedi.*
+
+**Örnek: kış ziyareti (Ocak), soğuklama satırıyla**
+
+> **Ziyaretler arası hava** · 14 Ekim – 16 Ocak (94 gün)
+> Yağış: 168 mm (metrekareye 168 kg). 1 Ekim'den bu yana 175 mm; uzun yıllar ortalamasının %80'i, ortalamanın altında.
+> En düşük sıcaklık −7 °C (9 Ocak). 23 gece don oldu.
+> Soğuklama: 1 Kasım'dan bu yana 0–7,2 °C arasında 860 saat geçti; uzun yıllar ortalamasına yakın (%105). Birikim Şubat sonuna kadar sürer.
+> *Kaynak: Copernicus ERA5-Land. Değerler bahçenizin bulunduğu yaklaşık 9 km'lik bölgenin ortalamasıdır, bahçenizde ölçülmedi. Bahçeniz bu bölgenin ortalama yüksekliğinden yaklaşık 250 m daha alçakta; sıcaklıklar burada yazılandan farklı olabilir. Son 4 günün verisi geçicidir.*
+
+**Mart ziyaretinde (Kapsamlı #2) soğuklama satırı:** "Bu kışın soğuklaması (1 Kasım – 28 Şubat): 0–7,2 °C arasında 1.420 saat; uzun yıllar ortalamasına yakın (%100)."
+
+**"Veri eksik" örneği:** "Yağış: veri eksik (bu dönemin 61 gününden 40'ının verisi var)."
+
+**Uzman panelinde ek olarak:**
+- Dönemin günlük grafiği: en düşük ve en yüksek sıcaklık çizgisi, yağış çubukları, önceki ve bu ziyaretin işaretleri; geç don penceresi ve iç dolum penceresi gölgeli.
+- Soğuklama: saat ve porsiyon, ikisinin normale oranı; Kerman başvuru bandı (54–60 porsiyon, California, doğrulanmadı).
+- Toplam ET0 ve su açığı (mm); su yılı yağışının ay ay dağılımı.
+- Derece-gün (15 Nisan'dan, taban 7 °C).
+- Geç don penceresinde grid en düşük sıcaklığın 2 °C ya da altına indiği gecelerin listesi; şiddetli soğuk bayrağı.
+- İç dolum penceresinde 38 °C'yi geçen gün sayısı.
+- Çiçeklenme penceresinde yağışlı gün sayısı (8.8).
+- Hücre: kimliği, parsele uzaklığı, rakım farkı; veri kapsaması ve geçici gün sayısı; parametre seti sürümü.
+- Geçen yılın aynı dönemiyle yan yana karşılaştırma (iki sezon biriktikçe).
+
+**Gerekçe:**
+- Sahip çiftçidir; dört satırdan uzun bir hava kutusu okunmaz ve karnenin asıl konusu olan ağaçların önüne geçer. Yağış her mevsim anlamlı olduğu için ilk sıradadır.
+- Mevsime göre tek sıcaklık satırı, o dönemde bahçe için önemli olanı gösterir: kışın soğuk, ilkbaharda geç don, yazın sıcak.
+- "Metrekareye kg" Türkiye'de televizyondaki hava durumunun dilidir; mm'yi yanında açıklar.
+- Not cümlesi hem kaynağı hem sınırı söyler; çukur ve rakım uyarısı don ve soğuklamada grid hatasının en büyük nedenidir.
+
+**Güven:** Kutunun yapısı ve satır sayısı: **orta–yüksek**. Metinler: **orta** (pilot sahiplerle denenmeli).
+
+**Gerçek uzmana soru:** Sahibe bu kutuda eksik ya da fazla gördüğünüz bir satır var mı? Kış don sayısını sahibe göstermek kaygı yaratır mı?
+
+### 8.8 Taslağın geri kalanı
+
+**"Zamansal durum" bölümündeki kurallar:**
+
+- **Tahmin bir ölçümdür. — Kabul.**
+- **Gözlenen, ölçülen, tahmin edilen ve çıkarılan ayrı tutulur. — Kabul, bir ekle.** Hava verisi dördünden de ayrı bir sınıftır: bahçede ölçülmemiş, modellenmiş çevre verisi. Portal ve rapor metinlerinde hava değerleri için "ölçüm" kelimesi kullanılmasın.
+- **Veri yetmiyorsa tahmin yazılmaz. — Kabul.**
+- **Ziyaretler arasındaki durum için ağaç başına model kurulmaz. — Kabul (güven: yüksek).** Ağaç başına su durumu kök derinliğine, toprağa, anaca (menengiç, buttum), eğime ve yan ağaçlarla rekabete bağlıdır. Bunların hiçbiri ölçülmüyor; 9 km'lik hücre ise bir parselin bütün ağaçlarına aynı değeri verir. Böyle bir model ağaçlar arasındaki farkı veriden değil varsayımdan üretir. Ek: ilk sürümde parsel düzeyinde bir "stres endeksi" de sahibe gösterilmesin.
+- **Aday 1, periyodisite beklentisi: Değiştir.** Periyodisitenin ana nedeni soğuklama değil, önceki yılın ürün yüküdür: var yılında, iç dolum sırasında o yılın sürgünlerindeki çiçek gözleri dökülür ve ertesi yıl yük azalır. Soğuklama çiçeklenmenin düzenini ve zamanını etkiler; ayrı ve daha zayıf bir etkidir. Öneri:
+  - Ana girdi önceki yılların `fruit_load_scale`'i (bir ve iki yıl önce; metodoloji 4.7'deki iki yıl kuralıyla uyumlu).
+  - Daha güçlü aday bir **gözlemdir**, model değil: Ağustos ziyaretinde (Kapsamlı #5) o yılın sürgünlerinde çiçek gözü dökümü ya da kış ziyaretinde bir yaşlı sürgündeki çiçek gözü yoğunluğu, yakın plan sorusu olarak. Ertesi yılın yükünü doğrudan gösterir.
+  - Hava değişkenleri ikincil girdidir: soğuklama, geç don, çiçeklenmede yağışlı günler.
+  - Başlangıç parsel düzeyi. Gözlem ağaç başına yapıldığı için ağaç düzeyi ikinci sezon sonunda değerlendirilir; bu "durum geçiş modeli" değil, gözlenmiş bir göstergeye dayanan beklentidir.
+- **Aday 2, kuru tarımda FAO-56 su dengesi: Değiştir (önce daha az varsayımlı bir gösterge).** FAO-56 su dengesi kök bölgesinin tutabileceği su miktarını ister. Kıraç fıstıkta kökler birkaç metreye iner ve toprak derinliği parselden parsele çok değişir. Fıstığın bitki katsayıları (Kc) California'nın sulu bahçelerinden gelir; stresli kıraç ağaca uymaz. Sonuç büyük ölçüde varsayılan toprak suyunu yansıtır. Öneri: Önce aynı kaynağın normaline göre standartlaştırılmış bir kuraklık göstergesi gelsin (3, 6 ve 12 aylık standart yağış ya da yağış–ET0 endeksi; SPI ya da SPEI), parsel düzeyinde ve yalnız uzmana. FAO-56 dengesi ancak parselin toprak derinliği bilinirse ele alınır. ERA5-Land'in kendi toprak nemi (dört katman, 2,9 m'ye kadar) de model değeridir ve toprak dokusu kaba; ilk sürümde gösterilmesin.
+
+**Hava verisi taslağında eksik değerler:**
+
+| Değer | ERA5-Land veriyor mu | İlk sürüm |
+| --- | --- | --- |
+| Çiçeklenmede yağışlı gün sayısı (`precip_mm ≥ 1`, `bloom_window = 04-10..05-05`) | Evet (yağıştan türer) | **Evet, yalnız uzman ve İP18.** Fıstık rüzgârla tozlanır; çiçeklenmede yağmur tozlanmayı ve meyve tutumunu düşürebilir. Tabloya yeni sütun gerekmez (güven: orta) |
+| Dolu | **Hayır.** Dolu grid hücresinden küçük ölçekli bir olaydır; ERA5-Land'de değişkeni yok | Hayır. Dolu zararı yalnız ziyarette gözlenebilir. Bulgu türleri listesinde dolu zararı yok; ayrı bir maddeyle sonra ele alınabilir |
+| Kuvvetli rüzgâr | **Kısmen.** Yalnız saatlik ortalama 10 m rüzgâr bileşenleri var, hamle (gust) yok; grid ortalaması kuvvetli rüzgârı düşük gösterir | Hayır. `wind_mean_ms` ET0 için kalır, sahibe gösterilmez |
+| Toprak sıcaklığı | Evet (dört katman, model değeri) | Hayır. Fıstık için ilk sürümde karar değiştiren bir kullanımı yok |
+| Kar örtüsü | Evet (model değeri) | Hayır |
+| Bağıl nem | Evet (çiğlenme noktasından; taslakta `rh_mean_pct` var) | Uzman panelinde gerek yok. Hastalık riski gibi bir kullanım ancak ayrı bir kararla |
+
+**Belgelerdeki eksikler (ana ajan için):**
+1. **Yayımlanmış karnedeki hava değerleri değişmemeli.** Taslak hava verisini yayın kuralından muaf tutuyor; bu tablolar için doğru. Ama karne yayımlandığı andaki değerleri göstermeli. Geçici veri sonradan kesinleşince eski karne sessizce değişmesin: ya yayın anındaki özet saklanır, ya özet yayın zamanındaki satırlarla (`fetched_at ≤ yayın zamanı`) yeniden üretilir. Karnede geçici gün varsa bu yazılır (8.7 örneği). Proje ilkesi "eski raporlar kendi sürümüyle kalır" ile aynı.
+2. **Dönem özeti uç değerlerin tarihini de döndürmeli.** `parcel_weather_summary` dönemin en düşük ve en yüksek sıcaklığını tarihiyle, geç don penceresindeki don gecelerini ve uzman uyarısı için 2 °C altı geceleri ayrıca vermeli; bugünkü tanımda yalnız sayılar var.
+3. **Taslak eşiklerin "metodoloji.md'de belirleneceğini" söylüyor.** Bu bölümün parametreleri `weather-v1` olarak metodolojiye (bölüm 9, karne) bir alt bölüm halinde taşınmalı.
+4. **Dona bağlı ek ziyaret** (bölüm 5 madde 13) için geç don uyarısı doğal bir tetikleyicidir; plan ya da metodolojide bağlantı kurulabilir.
+
+### 8.9 Pilot uzmana sorular
+
+1. Uzun, Kırmızı ve Siirt için güvendiğiniz bir soğuklama sayısı var mı? Bölgede soğuklamanın yetmediği bir kış oldu mu, belirtisi neydi?
+2. Bahçenin çukur yerinde geç don yöre ortalamasından kaç derece daha soğuk oluyor? Hangi tarihten sonraki don, kaç derecede zarar yapar?
+3. Hangi sıcaklıktan sonra "bu yaz fıstığı yaktı" dersiniz? İç dolumda kaç gün süren sıcak dalgası iç doluluğunu bozar?
+4. Kıraç bahçede hangi aylardaki yağış ürün için en belirleyici?
+5. Geçen yılın meyve yükü ya da Ağustos'ta dökülen çiçek gözleri, ertesi yılın yükünü ağaç bazında ne kadar güvenilir gösteriyor? Saha personeline çiçek gözü sayımı yaptırılabilir mi?
+6. Pilot bahçelerde tam çiçeklenme ve hasat başlangıcı genelde hangi tarihlerde? Çiçeklenmede yağmur meyve tutumunu ne kadar etkiliyor?
+7. Karnedeki hava kutusunda eksik ya da fazla bir satır var mı? Sahip "uzun yıllar ortalamasının %70'i" ifadesini doğru anlar mı?
+8. (8.10) Hasattan sonra sahiple geçen sezonun yağışından mı söz edersiniz, yeni sezonun ilk yağmurlarından mı? "Yağış sezonu başladı" demek için hangi tarih ya da miktar anlamlı?
+
+### 8.10 Su yılının ilk günlerinde yağış satırı
+
+**Öneri:** Seçenek (b), bir tarih eşiğiyle. Ziyaret günü su yılının ilk **60 gününe** düşüyorsa (1 Ekim–29 Kasım; `water_year_min_days = 60`), yağış satırında yeni su yılının toplamı yerine **biten su yılının** toplamı ve normale oranı yazılır. Dönem yağışı cümlesi her zamanki gibi kalır. 60. günden sonra cümle yeniden "1 Ekim'den bu yana" olur. Biten su yılının verisinin kapsaması %80'in altındaysa ya da normali yoksa cümle oransız ya da "veri eksik" yazılır (8.6, 8.7 kuralları).
+
+Örnek, hasat sonrası ziyareti (Ekim):
+
+> Yağış: 18 mm (metrekareye 18 kg). Geçen su yılı (1 Ekim 2025 – 30 Eylül 2026): 412 mm; uzun yıllar ortalamasının %80'i, ortalamanın altında.
+
+**Gerekçe:**
+- Ekim'deki ziyaret çoğunlukla hasat sonrası ziyaretidir (#6, 15 Eylül–31 Ekim); takvimdeki en sık ziyaretlerden biri. Bu ziyarette sahip için anlamlı olan, az önce biten sezonun ürününü besleyen geçen su yılının yağışıdır. Seçenek (a) bu bilgiyi tam en ilgili anda saklardı.
+- Gaziantep'te Ekim ve Kasım yağışı yıllık toplamın küçük bir kısmıdır (kabaca beşte biri; aynı hücrenin normali kesin değeri verir). Küçük toplamların normale oranı çok oynar. Tek bir yağmurlu gün "%300" gösterebilir. 60 gün sonra, normalde Ekim ve Kasım yağışı birikmiş olur ve oran anlam kazanır. Kış ziyaretinin penceresi (15 Aralık'tan itibaren) eşiğin dışında kalır; kış ziyaretleri yeni su yılını gösterir.
+- Tarih eşiği basittir ve sahibe öngörülebilir. "Normalin şu kadar mm'yi geçmesi" gibi bir miktar eşiği hücreden hücreye daha doğru olurdu, ama normali olmayan hücrede çalışmaz.
+
+**Güven:** Seçenek (b): **yüksek**. 60 günlük eşik: **orta** (normalin Ekim–Kasım payına göre 45 ile 75 gün arası da savunulabilir).
+
+**Gerçek uzmana soru:** Hasattan sonra sahiple konuşurken geçen sezonun yağışından mı söz edersiniz, yoksa yeni sezonun ilk yağmurlarından mı? Gaziantep'te "yağış sezonu başladı" demek için hangi tarih ya da miktar size anlamlı gelir?
+
+---
+
+## 9. Çalışma takvimi için hava tahmini (İP20): `workability-v1`
+
+**Tarih:** 29 Kasım 2026 · **Durum:** Uzman ajan kararı; bir ziraat mühendisi tarafından doğrulanmadı, saha verisiyle kalibre edilmedi. Parametre seti: `workability-v1`. · **Dayanak:** [metodoloji.md](metodoloji.md) bölüm 2 "Ziyaret kuralları", [bakım hizmeti ek sözleşmesi](hukuk/bakim-hizmeti-ek-sozlesme-taslagi.md) bölüm 7, bölüm 8 (`weather-v1`), [arayuzler.md](arayuzler.md) `visit_blocked` ve `visit_log`.
+
+**Genel ilke.** Çıktı bir **planlama yardımıdır**, karar değildir:
+- Parsel ve gün başına `suitable` (uygun), `risky` (riskli), `unsuitable` (uygun değil), nedenleriyle. Yalnız personel görür; sahip görmez. Son karar her zaman sahada verilir. Ekranda sabit not: "Tahmin yaklaşık 9 km'lik bir alan içindir. Son karar sahada verilir."
+- Motor ziyaret kurallarını gevşetmez. Motor "uygun" dese de metodoloji bölüm 2 geçerlidir. Motor "uygun değil" dese de ekip sahaya bakıp çalışabilir; o zaman sonuç kaydedilir (9.9).
+- Yanlış "uygun" (boşa yol, saplanan ATV, yangın) yanlış "riskli"den pahalıdır. Eşikler bu yüzden temkinli tarafta.
+- Motor havayı bilir; ilaçlamayı, hasadı, sulamayı, zemini ve resmi yasakları bilmez. Bunlar ayrı sorulur.
+
+### 9.1 Faaliyetler ve taşıyıcı
+
+**Öneri:**
+- İki faaliyet: `scan` (periyodik tarama ve envanter) ve `mowing`.
+- **Taşıyıcı yalnız taramanın çamur kuralında** ayrılır: `mud_class = walk` ya da `wheeled` (`atv` ve `robot`). Diğer bütün eşikler üç taşıyıcıda aynıdır. Kodlar mevcut `scan_platform` değerlerinden türer (`walk` → `walk`; `atv`, `robot` ve eski `motorcycle` → `wheeled`).
+- Ziyaret planlanırken `scan_platform` boştur. O zaman `wheeled` hesaplanır; `walk` sonucu farklıysa ikisi yan yana gösterilir ("ATV/robot: uygun değil · yürüyerek: riskli").
+- **Biçmede taşıyıcı boyutu yok.** Ekip (motorlu tırpan) ve robot aynı eşikle, `wheeled` çamur kuralıyla değerlendirilir.
+
+**Gerekçe:** Metodoloji çamuru yalnız ATV ve robota yasaklar. Robotun yağmur, sıcak ve çamur sınırı henüz ölçülmedi; ayrı sayı uydurmak olur. Robotun yanında her zaman gözetmen olduğu için personel sınırları robotta da geçerlidir. Biçmede sözleşme (7/2) "ıslak toprak"ta ertelemeyi taşıyıcıya bakmadan yazar; motorlu tırpanla çamurda kayma da gerçek bir tehlikedir.
+
+**Güven:** Taşıyıcının yalnız çamurda ayrılması: **orta–yüksek**. ATV ile robotun aynı çamur sınıfında olması: **düşük** (MARABA-I'nin alt açıklığı az; büyük olasılıkla ATV'den önce saplanır).
+
+**Gerçek uzmana soru:** Kırmızı killi bir fıstık bahçesine yağmurdan kaç gün sonra traktörle, kaç gün sonra yürüyerek girersiniz?
+
+### 9.2 Çalışma pencereleri
+
+**Öneri:** Bütün saatler yerel (`Europe/Istanbul`, UTC+3). Gün doğumu ve batımı parselin konumundan hesaplanır. Bir saat dilimi `[h, h+1)`, orta noktası (h + 30 dk) pencerenin içindeyse pencereye girer. Bugün (gün 0) için geçmiş saatler sayılmaz.
+
+| Faaliyet | Aylar | Pencere |
+| --- | --- | --- |
+| `scan` | Haziran–Ağustos | `scan_summer_am`: gün doğumu + 60 dk – 11.00 · `scan_summer_pm`: 16.00 – gün batımı − 60 dk |
+| `scan` | Eylül–Mayıs | Gün doğumu + 60 dk – gün batımı − 60 dk |
+| `mowing` | Haziran–Eylül | Gün doğumu + 30 dk – 11.00 (akşamüstü penceresi yok) |
+| `mowing` | Ekim–Mayıs | Gün doğumu + 30 dk – gün batımı − 60 dk |
+
+Ekip süresi (bitişik saat): `scan` için uygun ≥ 3, en az 2; `mowing` için uygun ≥ 4, en az 2. Biçmenin hizmet sezonu (bugün 1 Mart–30 Haziran, katalogdan) motorda değildir; sezon dışı günü planlama ekranı zaten engeller.
+
+**Gerekçe:**
+- Yaz tarama penceresi metodoloji bölüm 2'nin aynısı; "yaz" v0.2 takvimindeki aylardır. Diğer aylarda "şafakta ve gün batımında tarama yapılmaz" kuralının aynı 60 dk payı kullanıldı. Gaziantep'te bu, Ocak ortasında yaklaşık 08.45–16.30, Nisan–Mayıs'ta 06.30–18.30 eder.
+- Tarama ~2 saattir ([tarama-kiti.md](tarama-kiti.md)); 3 saat kurulum ve gecikme payı bırakır. Büyük parselde yetmez; v1'de alan hesaba katılmaz.
+- Biçmede yaz akşamüstü: ot günün en kurusudur ve gözden kaçan kıvılcım gece büyür. CAL FIRE'ın halka verdiği kural da "sabah 10'dan önce, rüzgârlı ve çok kuru günde hiç"tir (readyforwildfire.org).
+
+**Güven:** Tarama pencereleri: **yüksek** (mevcut kural). Biçme penceresi: **orta**. Süreler: **orta**.
+
+**Gerçek uzmana soru:** Haziran'da ot biçmeyi sahada hangi saatte bırakırsınız? Bir günde kaç dönüm biter?
+
+### 9.3 Çamur
+
+**Öneri:** Günlük yağıştan azalan birikim (antecedent precipitation index):
+
+```
+S[d]   = min(30, k(month(d-1)) × S[d-1] + P[d-1])      # wetness at 00:00 of day d, mm
+M[d,w] = min(30, S[d] + rain from 00:00 of day d to the start of window w)
+start: S[today-30] = 0
+```
+
+| Ay | `k` |
+| --- | --- |
+| Aralık, Ocak, Şubat | 0,85 |
+| Kasım, Mart | 0,80 |
+| Nisan, Ekim | 0,75 |
+| Mayıs, Eylül | 0,65 |
+| Haziran, Temmuz, Ağustos | 0,50 |
+
+| Sınıf | `risky` | `unsuitable` |
+| --- | --- | --- |
+| `wheeled` (ATV, robot; biçmede herkes) | M ≥ 5 mm | M ≥ 10 mm |
+| `walk` (yalnız tarama) | M ≥ 10 mm | Hiçbir zaman |
+
+- **Eşikler her mevsimde aynı**, mevsim yalnız kurumada (`k`). Etkisi: 25 mm'lik bir yağıştan sonra tekerlekli iş Ocak'ta 6 gün `unsuitable`, 10. güne kadar `risky`; Mart ve Kasım'da 5 ve 8; Nisan ve Ekim'de 4 ve 6; Mayıs ve Eylül'de 3 ve 4; yazın 2 ve 3 gün.
+- **Gelecek günler:** aynı formül tahmin yağışıyla ileri yürütülür.
+- **Yağış kaynağı, gün gün:** ERA5-Land → o gün yoksa arşivlenmiş kısa vadeli tahmin (o günden önce çıkmış en yeni koşu) → o da yoksa **eksik gün**.
+- **Eksik veri:** Son 7 günün biri bile eksikse ya da son 30 günde 24'ten az gün varsa `mud_unknown`: `wheeled` en iyi `risky`, `walk` etkilenmez (neden bilgi olarak yazılır). Daha eski tek tük eksik günler 0 sayılır. Eksik veri hiçbir zaman "kuru" sayılmaz.
+- **Kar:** Bugün ya da önceki 3 gün içinde bir gün P ≥ 2 mm ve günlük ortalama sıcaklık ≤ 1 °C ise `snow_possible`: en iyi `risky` (iki faaliyette de). Kar gövde dibini kapatır; erirken çamur yapar.
+
+**Gerekçe:**
+- Üst 10–20 cm toprağın yapışkanlığını son yağış ve buharlaşma belirler. Azalan birikim bunu tek sayıyla verir ve "son N gün toplamı"ndan farklı olarak dünkü 10 mm ile 9 gün önceki 10 mm'yi ayırır. Literatürde k çoğunlukla 0,85–0,98'dir ama kök bölgesi ve akış içindir; yüzeyin kuruması daha hızlıdır, bu yüzden daha küçük değerler seçildi. **Killi toprakta taşıt geçebilirliği için doğrulanmış bir k bulamadım;** değerler kış için yaklaşık bir hafta, yaz için bir-iki gün "tava gelme" deneyiminden geri hesaplandı.
+- ET0 ile su dengesi daha fiziksel görünür ama toprak türü ve derinliği bilinmeden gerçek bir kazanç sağlamaz; ET0 arşivlenmiş tahmin günlerinde de yok. Aylık k aynı işi görür.
+- 30 mm üst sınır: doymuş toprak fazlasını tutmaz (akış ve sızma); sınır olmazsa yağışlı bir Ocak'ın izi Mart'a uzar.
+- `walk` için kesin yasak yok: metodoloji yürüyerek taramayı çamurda yasaklamaz ve kış ziyareti penceresinde (15 Aralık–15 Şubat) kurak gün azdır. Kışın tekerlekli iş haftalarca `unsuitable` çıkabilir; bu beklenen sonuçtur, planlama yürüyerek taramaya kaymalıdır.
+
+**Motorun görmediği:** Toprak dokusu, taşlılık, eğim, sürülmüş toprak (sürülü bahçe çok daha geç taşır), damla sulamanın ıslattığı şerit, don çözülmesiyle oluşan sabah çamuru, yerel sağanak. Yer yer yarım gün–birkaç gün hata normaldir.
+
+**Güven:** Formülün biçimi: **yüksek**. k değerleri: **düşük–orta**. 5 ve 10 mm eşikleri: **düşük**. İlk kalibre edilecek parametreler bunlardır.
+
+**Gerçek uzmana soru:** Ocak'ta 25 mm yağıştan sonra bahçe kaç günde tava gelir? Kıraç taşlı ile taban killi bahçe arasında kaç gün fark olur? Sürülmüş ve sürülmemiş bahçe?
+
+### 9.4 Yağmur, ıslak bitki, sis, don, rüzgâr, sıcak (saat kuralları)
+
+**Öneri:** Penceredeki her saat `ok`, `risky` ya da `blocked` olur (kuralların en kötüsü).
+
+| Neden | Faaliyet | `risky` saat | `blocked` saat |
+| --- | --- | --- | --- |
+| `rain` | İkisi | 0 < saatlik yağış < 0,2 mm; 6 saatlik adımda 0,5 ≤ yağış < 3 mm | saatlik ≥ 0,2 mm; 6 saatlik ≥ 3 mm |
+| `wet_vegetation` | `scan`, Nisan–Ekim | Önceki 3 saat içinde biten 6 saatlik adımda ≥ 1 mm; ya da (her çözünürlükte) RH ≥ %90 (çiy) | Saatlik veride önceki 3 saatin toplamı ≥ 0,5 mm |
+| `wet_vegetation` | `scan`, Kasım–Mart | Önceki 1 saat içinde biten 6 saatlik adımda ≥ 1 mm | Saatlik veride önceki 1 saatte ≥ 0,5 mm |
+| `wet_vegetation` | `mowing` | Önceki 4 saat içinde biten 6 saatlik adımda ≥ 1 mm | Saatlik veride önceki 4 saatin toplamı ≥ 1,0 mm |
+| `fog` | İkisi (tahmin yalnız ilk ~60 saat) | %25 ≤ sis < %50 | Sis ≥ %50 |
+| `frost` | İkisi | — | T ≤ 1 °C; ya da önceki akşam 18.00'den beri en düşük ≤ 2 °C ise T ilk kez ≥ 3 °C olana kadar |
+| `wind` | `scan` | 10 m ortalama ≥ 5,5 m/s (~20 km/sa) | ≥ 8,0 m/s (~29 km/sa) |
+| `wind` | `mowing` | ≥ 8,0 m/s | ≥ 10,0 m/s |
+| `heat` | `scan` | T ≥ 35 °C | T ≥ 38 °C |
+| `heat` | `mowing` | T ≥ 30 °C | T ≥ 35 °C |
+
+- Saatlik bölümde saatin başındaki anlık değer, yağışta o saatin `next_1_hours` toplamı kullanılır. 6 saatlik bölümde T, RH ve rüzgâr iki adım arasında doğrusal ara değerlenir; yağış kuralı adımın toplamına bakar ve adımla kesişen her saate uygulanır; don kuralında adımın en düşük sıcaklığı kullanılır. Geceye ait geçmiş saat yoksa eldeki saatlerle yetinilir.
+- **Sis yoksa** (60 saatten sonra) kural atlanır, "sis yok" sayılmaz; güven zaten düşüktür.
+- **Rüzgâr çevirisi:** Metodolojideki "~30 km/sa" sahada hissedilen rüzgârdır ve hamleyi içerir. Tahmin 10 dakikalık ortalamadır, hamle vermez. Hamle ortalamanın yaklaşık 1,5 katı kabul edildi: 20 km/sa ortalama ≈ 30 km/sa hamle → `risky`. Ortalamanın kendisi 30'a yaklaşınca → `blocked`. Bu bir planlama eşiğidir: metodoloji 30 km/sa üstünde yalnız yakın planı yasaklar, gezi taraması yapılabilir; ama yakın plansız ziyaret eksik kalacağı için gün planlanmaz.
+- **Toz** için tahmin verisi yok; kuvvetli rüzgâr ve kuru dönem yalnız dolaylı işarettir. Motor toz için kural yazmaz.
+
+**Gerekçe:**
+- Islak yaprak ve kabuk: görüntüde parlama, lens damlası, kuru dal ve zamk renginin yanıltması; ilaçlı bahçede ıslak yaprak zaten giriş engelidir. Kışın yaprak yok, kuruma süresi kısa tutuldu. Islak ot dolanır, kayar, kötü biçilir; bu yüzden 4 saat.
+- Don: bölüm 8.3'teki çukur payıyla uyumlu (grid 2 °C iken çukurda kırağı olabilir). 3 °C kırağının kalkmış sayıldığı kaba eşik; güneşli ve rüzgârsız günde daha erken kalkar.
+- Sıcak: tarama orta, motorlu tırpan koruyucu giysiyle ağır iştir. 38 °C `hot_day_tmax_c` ile aynı. Grid öğlen sıcaklığını 1–2 °C düşük gösterebilir ve güneş altındaki ısı yükü gölge sıcaklığından büyüktür; bu yüzden biçme 30'da riskli. Kamera ve robot elektroniği için ayrı eşik yok.
+
+**Güven:** Yağmur: **orta–yüksek**. Islaklık süreleri: **orta**. Don: **orta**. Rüzgâr çevirisi: **orta**. Sıcak: **orta** (ıslak termometre endeksi hesaplanmadı, yaklaşık). Sis: **düşük–orta** (9 km'lik model vadi sisini kaçırır).
+
+**Gerçek uzmana soru:** Yaz sabahı çiy yaprakta kaçta kurur? Yağmurdan kaç saat sonra ot biçmeye başlanır? Kırağı kışın sahada genelde kaçta kalkar?
+
+### 9.5 Kuru otta yangın (yalnız `mowing`)
+
+**Öneri:**
+
+```
+cured     = month in {6,7,8,9,10}
+            or (month == 5 and sum of P over the previous 10 days < 10 mm)
+dry_grass = cured and rain in the previous 24 h < 2 mm
+I = RH/20 + (27 - T)/10                 # Angström index, hourly, T in °C, RH in %
+if dry_grass:
+    I <= 2.0            -> blocked
+    2.0 < I <= 2.5      -> risky
+    wind(10 m mean) >= 5.5 m/s  -> one class worse (ok -> risky, risky -> blocked)
+reason: dry_grass_fire
+```
+
+- Mayıs'ın 10 günlük yağışında eksik gün varsa `cured = true` (temkinli). Son 24 saat yağışı bilinmiyorsa "yağmur yok" sayılır.
+- `dry_grass` doğruysa gün uygun olsa bile bilgi notu çıkar (`fire_watch`): "Kuru ot: söndürücü ve su bulundurun, iş bitince 30 dk gözcü bırakın, taşlı yerde metal bıçak yerine misina kullanın."
+- Motor resmi yasakları bilmez. Haziran–Ekim'de biçme planlanırken valilik ve orman idaresi kısıtı elle kontrol edilir; yasak varsa gün her durumda uygun değildir.
+
+**Gerekçe:** Motorlu tırpanın ve robotun bıçağı taşa çarpınca kıvılcım çıkarır; egzoz da kaynaktır. Tutuşmayı ince ölü otun nemi belirler, o da havanın sıcaklığı ve nemiyle saat içinde değişir. Angström endeksi yalnız T ve RH ister; yayımlanmış sınıfları 4'ün üstü olası değil, 4–2,5 elverişsiz, 2,5–2 elverişlidir (FWICalc yardım sayfası; 2'nin altının "çok olası" olduğunu güvenilir bir kaynaktan teyit edemedim). Haziran sabahı 07.00'de 22 °C ve %50 → 3,0 (ok); 08.00'de 24 °C ve %40 → 2,3 (risky); 09.00'da 26 °C ve %35 → 1,85 (blocked). Sonuç "sabah 10'dan önce" pratiğiyle örtüşür. Kuru Haziran gününde kesintisiz 4 uygun saat çoğu zaman çıkmaz ve gün `risky` ya da `unsuitable` olur; bu istenen sonuçtur: biçme Mart–Mayıs'a çekilmeli.
+
+**Sınırı:** Endeks İsveç ormanı ve öğlen 13.00 için geliştirildi; Akdeniz yazında öğleden sonra hep en tehlikeli sınıftadır. Bu yüzden gün sınıfı değil, saat kapısı olarak kullanıldı. Rüzgâr endekste yok, ayrı kural eklendi.
+
+**Güven:** Yaklaşım: **orta**. Eşikler: **düşük–orta**. Otun kuruma tarihi (Haziran başı): **orta** (yağışlı ilkbaharda iki hafta kayar, kurakta Mayıs ortasına iner). `weed_height` otun boyunu verir, kuruluğunu vermez.
+
+**Gerçek uzmana soru:** Pilot bahçelerde ot hangi haftada sararır? Kuru otta tırpanla iş yapmayı hangi havada bırakırsınız; yörede tırpandan çıkan yangın gördünüz mü?
+
+### 9.6 Saatlerden güne: en kötü kuralı
+
+**Öneri:** Her faaliyet (ve `mud_class`) için sırayla:
+
+1. Penceredeki her saat 9.4 ve 9.5'in en kötüsünü alır.
+2. Her pencere için `ok_run` = en uzun kesintisiz `ok` saat sayısı, `usable_run` = en uzun kesintisiz `ok` ya da `risky` saat sayısı.
+3. Pencere sınıfı: `ok_run ≥ ok_hours` → `suitable`; değilse `usable_run ≥ min_hours` → `risky`; değilse `unsuitable`. (`scan` 3/2, `mowing` 4/2.)
+4. Pencerenin çamur sınıfı (9.3) ve tavanları (`mud_unknown`, `snow_possible`, `trend_only`, `forecast_stale`: en iyi `risky`) uygulanır; pencere sonucu bunların **en kötüsüdür**.
+5. Günün sonucu pencerelerin **en iyisidir**; `best_window` (başlangıç, bitiş) ile gösterilir.
+6. Nedenler: `risky` ya da `unsuitable` günde, seçilen pencerede saatleri `risky` ya da `blocked` yapan kodlar ve uygulanan tavanlar; önce `unsuitable` yapanlar. `suitable` günde neden yazılmaz, yalnız bilgi notları (`fire_watch`, `coarse_steps`). Saat yetmiyor ama başka neden yoksa (örneğin bugün geç kalındı) `short_window`.
+7. Penceredeki saatlerin tahmini yoksa sonuç sınıf değil `null` ("veri yok") ve `forecast_missing` olur; `unsuitable` yazılmaz.
+
+**Güven:** **orta–yüksek** (kural basit; saat sayıları pilotta değişebilir).
+
+**Gerçek uzmana soru:** Yağmur öğleden sonra bekleniyorsa sabah 2 saatlik bir bahçeye gider misiniz?
+
+### 9.7 Tahminin yaşı ve uzaklığı
+
+**Öneri:**
+
+| Gün | Veri | `confidence` | Sınıf |
+| --- | --- | --- | --- |
+| Pencerenin bütün saatleri saatlik bölümde (pratikte bugün, yarın; gün 2'nin bir kısmı) | 1 saat | `high` | Üçü de |
+| Gün 2 (6 saatliğe düşen kısım) – gün 5 | 6 saat | `medium` | Üçü de; bilgi notu `coarse_steps` |
+| Gün 6 – 9 | 6 saat | `low` | **Hiçbir zaman `suitable`:** en iyi `risky`, `trend_only` ("yalnız eğilim"). `unsuitable` olabilir ama soluk gösterilir |
+
+- Gün 6–9 sonucu **hiçbir işi tetiklemez** (SMS, erteleme, ekip iptali). Erteleme kararı gün 1'de, en geç gün 0'da verilir (sözleşme 7/2: mümkünse bir gün önce). Gün 3–5'te `unsuitable` yalnız "yedek gün ayır" önerisidir.
+- **Bayat tahmin:** tahminin kendi güncellenme zamanı 24 saatten eskiyse `forecast_stale`, en iyi `risky`; 48 saatten eskiyse `forecast_missing`.
+
+**Gerekçe:** Saatlik bölüm ~60 saattir; MET küresel tahmini günde 4 kez güncellenir, hamle ve yağış olasılığı yalnız İskandinav bölgesindedir (MET veri modeli sayfası). Olasılık bilinmediğinden 6. günden sonra tek bir koşunun kuru göstermesi "uygun" demeye yetmez. 3–5. günde konvektif ilkbahar yağışları dışında yağışlı–kuru ayrımı planlama için kullanılabilir.
+
+**Güven:** Gün 6+ için `suitable` yasağı: **yüksek**. 5. gün sınırı: **orta**.
+
+**Gerçek uzmana soru:** Ekip ve ATV'yi kaç gün önceden bağlıyorsunuz; hangi gün artık değiştirmek zor olur?
+
+### 9.8 Neden kodları ve metinler
+
+**Öneri:** Sıra, ekrandaki öncelik sırasıdır. `{}` içindekiler motorun doldurduğu sayılardır.
+
+| Kod | Tür | Metin (ops) |
+| --- | --- | --- |
+| `forecast_missing` | veri | Bu gün için tahmin yok. |
+| `mud` | engel / risk | Zemin çamurlu olabilir (ıslaklık {m} mm, eşik {esik} mm). |
+| `rain` | engel / risk | Çalışma saatlerinde yağmur bekleniyor ({mm} mm). |
+| `wet_vegetation` | engel / risk | Yağmur ya da çiyden yaprak ve ot ıslak olabilir. |
+| `snow_possible` | risk | Son günlerde kar yağmış olabilir; yer kapalı ya da çamurlu olabilir. |
+| `fog` | engel / risk | Sis bekleniyor. |
+| `frost` | engel | Sabah don ya da kırağı bekleniyor; {saat}'ten önce başlamayın. |
+| `wind` | engel / risk | Rüzgâr kuvvetli (ortalama {kmh} km/sa, hamleler daha yüksek). |
+| `heat` | engel / risk | Aşırı sıcak bekleniyor ({t} °C). |
+| `dry_grass_fire` | engel / risk | Kuru otta yangın riski yüksek ({saat} sonrası). |
+| `short_window` | engel / risk | Kalan uygun saat yetmiyor. |
+| `mud_unknown` | risk | Son günlerin yağışı eksik; zemin sahada kontrol edilmeli. |
+| `forecast_stale` | risk | Tahmin güncel değil ({saat} saatlik). |
+| `trend_only` | risk | Yalnız eğilim: tahmin bu kadar uzak gün için güvenilir değil. |
+| `coarse_steps` | bilgi | 6 saatlik tahmin; saatler yaklaşık. |
+| `fire_watch` | bilgi | Kuru ot: söndürücü ve su bulundurun, iş bitince 30 dk gözcü bırakın, taşlı yerde misina kullanın. |
+
+`frost` metninde saat bilinmiyorsa "kırağı kalkmadan başlamayın" yazılır.
+
+**Güven:** **orta–yüksek**.
+
+**Gerçek uzmana soru:** Ops için en çok işe yarayan neden metni hangisi; eksik gördüğünüz bir neden var mı?
+
+### 9.9 Sahadan kayıt ve kalibrasyon
+
+**Öneri:** Yeni tablo açmadan üç küçük kayıt:
+
+1. **Olan alanlar kullanılır.** `visit_log.data.weather` (`sky`: `rain`, `dust`…; `wind`: `calm`, `light`, `strong`; `temp_c`) ve `visit_blocked` (`rain`, `dust_wind`, `weather_other`, `flood`, `official_ban`) tahminle karşılaştırılır. `flood` zemin için en güçlü "çok ıslak" işareti.
+2. **Eksik olan zemin.** Hiçbir alan çamuru sormuyor. Öneri: ziyaret kaydına `visit_log.data.ground` = `dry` (kuru), `damp` (nemli, ayakkabıya yapışmıyor), `muddy` (çamur yapışıyor) ve `stuck` (tekerlek ya da araç saplandı); metin "Zemin nasıldı?". Zorunlu değil, tek dokunuş. `visit_blocked.detail` için ayrıca `mud` (`reason = weather`); bugün çamur `weather_other` ve nota düşüyor, sayılamıyor.
+3. **Biçme için** `visit_blocked` yazılmaz (yalnız `inventory` ve `periodic_scan`). Ertelemede operasyon mevcut talep geçmişine (`service_request_event`) aynı neden kodlarından birini seçmeli; not yetmez.
+
+Ayrıca planlama anındaki motor çıktısı (sınıf, nedenler, M, tahmin koşusu, `workability-v1`) ekleme-yalnız saklanmalı. Yoksa "ne demiştik" geriye dönük ölçülemez.
+
+**Kalibrasyon:** En az 30 ziyaret ya da bir kış bitince, zemin cevabına göre: `unsuitable` dediğimiz günlerin kaçı `muddy`/`stuck`; `suitable` dediğimizin kaçı `muddy`. Sonra yalnız 5 ve 10 mm eşikleri (gerekirse k) değişir ve `workability-v2` olur; eski sonuçlar kendi sürümüyle kalır. Aynı parselde hep aynı yönde sapma varsa parsele elle `drainage` düzeltmesi (`fast`/`normal`/`slow`) ikinci adımdır; v1'de yok.
+
+**Güven:** **yüksek** (zemin cevabı en ucuz ve en değerli veri).
+
+**Gerçek uzmana soru:** Ekip "nemli" ile "çamurlu"yu aynı anlamda kullanır mı; ayakkabıya yapışma ölçütü anlaşılır mı?
+
+### 9.10 Belgelerdeki çelişki ve eksikler (ana ajan için)
+
+1. **Yürüyerek tarama artık tekerlekli.** 20 Kasım'dan beri `walk` elle çekilen arabadır ([tarama-kiti.md](tarama-kiti.md)). Metodolojideki "çamurda ATV ya da robotla tarama yapılmaz" kuralı arabayı saymıyor; arabanın çamurda çekilip çekilemediği denenmedi. v1 kuralı bozmaz (`walk` en kötü `risky`), ama karar sahip ya da pilotla netleşmeli. **Çözüldü (sahip, 30 Kasım 2026):** araba çamurda batmıyor; `walk` sınıfı aynen kalır.
+2. **Ön kontrol çamur, don, rüzgârı sormuyor.** Ziyaret kuralları (bölüm 2) var, bölüm 7 ön kontrolü yalnız ilaçlama ve hasadı soruyor. 9.9'daki zemin sorusu ön kontrole de konabilir. **Sahip kararı (30 Kasım 2026):** çamur (zemin) sorusu eklenmez.
+3. **`apps/field/README.md`** "hava durumu ziyaret kaydına henüz eklenmedi" diyor; `visit_log` hava alanını taşıyor. Güncellenmeli.
+4. **Tahmin `weather_daily`'ye yazılmamalı.** O tablo ERA5-Land içindir (kaynak önceliği, karne, yayın anı). Arşivlenmiş tahmin ayrı tabloda durmalı, karneye hiç girmemeli; kaynak ve koşu zamanı satırda yazmalı.
+5. **Gök gürültüsü:** Açık bahçede 1,6 m direkli kitle yıldırım önemlidir. Küresel tahminde ayrı bir olasılık yok; `symbol_code` "thunder" içeriyorsa (Gaziantep'te verilip verilmediğini doğrulayamadım) o saat `blocked` yapılabilir. v1'de yalnız yağmur kuralı vardır; ekibe yazılı kural: gök gürlerse 30 dk çalışma durur.
+6. **Ziyaretler arası en az 3 hafta, ilaçlama (2 gün önce sorulur), hasat ve çöpleme** kuralları motorda yoktur; planlama ekranı bunları hava sınıfının yanında ayrı göstermeli, yoksa "uygun" yanlış okunur.
+
+### 9.11 Pilot uzmana sorular
+
+1. Kırmızı killi ve taşlı kıraç bahçede 25 mm kış yağmurundan sonra kaçıncı günde yürüyerek, ATV ile, traktörle girilir? Sürülmüş bahçede fark ne kadar?
+2. Ot hangi haftada sararır; kuru otta tırpanı hangi hava koşulunda durdurursunuz? Robot bıçağı için aynı kural geçer mi?
+3. Yağmurdan kaç saat sonra ot biçilir, kaç saat sonra yaprak kuru sayılır? Yaz sabahı çiy kaçta kurur?
+4. Kışın kırağı genelde kaçta kalkar; çukur yerde ne kadar geç?
+5. Hangi rüzgârda fotoğraf çekmeyi bırakırsınız; grid ortalama rüzgârı (hamle hariç) sahadakiyle nasıl ilişkili?
+6. Biçme ve tarama için sıcak sınırınız kaç derece; öğle arası ne kadar?
+7. Ekip ve ATV kaç gün önceden bağlanır; tahmin kaç gün sonrasına kadar plan değiştirmeye değer?

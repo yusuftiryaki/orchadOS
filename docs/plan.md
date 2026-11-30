@@ -2,59 +2,71 @@
 
 18 Ekim 2026 · Yusuf
 
-Hedef, ilk kış denetim raporlarını **8 Mart 2027**'de pilot bahçe sahiplerine teslim etmek (Kapı 2). Bunun için yaklaşık 20 haftada ~55 günlük geliştirme işi gerekiyor. Bu da haftada ~20 saat demek; yan proje için sıkı bir tempo. Plan bu yüzden işleri önceliğe göre sıralar ve geride kalınırsa nelerin kesileceğini baştan söyler.
+Hedef, ilk kış denetim raporlarını planın başlangıcından **20 hafta sonra** (H20) pilot bahçe sahiplerine teslim etmek (Kapı 2). Bunun için bu 20 haftada ~55 günlük geliştirme işi gerekiyor. Bu da haftada ~20 saat demek; yan proje için sıkı bir tempo. Plan bu yüzden işleri önceliğe göre sıralar ve geride kalınırsa nelerin kesileceğini baştan söyler.
 
 Ürün tanımı [MVP.md](MVP.md), veri modeli [veri-modeli.md](veri-modeli.md), kit [tarama-kiti.md](tarama-kiti.md) dosyalarında.
 
 ## Kilometre taşları
 
-| Tarih | Kilometre taşı | Ne hazır olmalı |
-| --- | --- | --- |
-| 31 Ekim 2026 | M0 – Geliştirme ortamı | Repo iskeleti, iki devcontainer, şemanın ilk sürümü başlamış |
-| 20 Aralık 2026 | M1 – Kapı 1: yöntem kararı | Kit çalışıyor; kendi bahçende tek koridor taraması; PPK, zaman eşleme ve gövde üçgenleme denendi; ağaç eşleştirme doğruluğu ölçüldü |
-| 18 Ocak 2027 | M2 – Envantere hazır | Saha uygulamasının envanter modu, işleme hattı, ofis üçgenleme aracı |
-| 15 Şubat 2027 | M3 – Kış denetimine hazır | Yakın plan akışı, uzman paneli, pilot envanterleri tamam |
-| 8 Mart 2027 | M4 – Kapı 2: ilk raporlar | Sahip portalı; kış raporları uzman imzasıyla teslim |
+**Takvim başlangıca göre.** Tarihler G0'a, yani planın başladığı güne (20 Ekim 2026) göre yazıldı: H1 G0'ın haftası, H9 G0'dan sonraki 9. hafta. Asıl ölçü ise bağımlılık: her kilometre taşı bir öncekine ya da kritik yoldaki bir işin bitişine bağlı. Kit montajı bir hafta kayarsa M1–M4 birlikte bir hafta kayar; hafta sütunu yalnız planlanan konumu gösterir.
+
+| Hafta | Kilometre taşı | Bağlı olduğu | Ne hazır olmalı |
+| --- | --- | --- | --- |
+| H2 sonu | M0 – Geliştirme ortamı | İP0 | Repo iskeleti, iki devcontainer, şemanın ilk sürümü başlamış |
+| H9 sonu | M1 – Kapı 1: yöntem kararı | Kit montajı (İP2) + ~2 hafta İP3 | Kit çalışıyor; kendi bahçende tek koridor taraması; PPK, zaman eşleme ve gövde üçgenleme denendi; ağaç eşleştirme doğruluğu ölçüldü |
+| H13 | M2 – Envantere hazır | M1 + ~4 hafta | Saha uygulamasının envanter modu, işleme hattı, ofis üçgenleme aracı |
+| H17 | M3 – Kış denetimine hazır | M2 + 4 hafta (pilot envanterleri) | Yakın plan akışı, uzman paneli, pilot envanterleri tamam |
+| H20 sonu | M4 – Kapı 2: ilk raporlar | M3 + 3 hafta (kış denetimi ve uzman incelemesi) | Sahip portalı; kış raporları uzman imzasıyla teslim |
+
+**Kaymayan kısıtlar.** Takvime bağlı iki sınır var; kilometre taşları kaydıkça bunlara göre denetlenir:
+
+- **Kış.** Kış denetimi metodolojinin kış mevsiminde (Kasım–Mart, `docs/metodoloji.md`) ve ağaçlar uyanmadan bitmeli. M3 Mart'a kayarsa kesme listesinin son satırı uygulanır: rapor ilkbahar denetimiyle gider. Not: fiyat listesinin kış penceresi (Aralık ortası–Şubat ortası, `docs/fiyatlandirma.md` §1) kış denetiminin planlanan konumundan (H17–H19) önce bitiyor; bu ayrıca çözülmeli.
+- **İlkbahar denetimi** (Nisan–Mayıs): İP9 bundan önce hazır olmalı.
 
 ## Zaman çizelgesi
 
+Çizelge bağımlılıklarla kurulu: tek sabit tarih G0. G0 ya da bir işin süresi değişince ona bağlı işler kendiliğinden kayar. Tamamlanan işler `done` olarak işaretli.
+
 ```mermaid
 gantt
-    title İlk kış raporları 8 Mart 2027'de teslim
+    title İlk kış raporları G0 + 20 haftada (H20)
     dateFormat YYYY-MM-DD
     axisFormat %d %b
+    tickInterval 1week
+    G0 (planın başlangıcı)             :milestone, g0, 2026-10-20, 0d
     section Ortam ve veri
-    İP0 Repo ve geliştirme ortamı      :ip0, 2026-10-20, 2026-10-31
-    İP1 Veri şeması ve örnek veri      :ip1, 2026-10-27, 2026-11-14
+    İP0 Repo ve geliştirme ortamı      :done, ip0, after g0, 11d
+    İP1 Veri şeması ve örnek veri      :done, ip1, after g0, 25d
     section Donanım ve deneme
-    İP2 Kit siparişi ve teslim süresi  :ip2a, 2026-10-20, 2026-11-15
-    İP2 Kit montajı ve Pi kaydedici    :ip2b, 2026-11-15, 2026-12-05
-    İP3 Teknik denemeler               :ip3, 2026-11-20, 2026-12-20
-    Kapı 1                             :milestone, k1, 2026-12-20, 0d
+    İP2 Kit siparişi ve teslim süresi  :ip2a, after g0, 26d
+    İP2 Kit montajı ve Pi kaydedici    :ip2b, after ip2a, 20d
+    İP3 Teknik denemeler               :ip3, after ip2b, 15d
+    Kapı 1                             :milestone, k1, after ip3, 0d
     section Yazılım
-    İP4 İşleme hattı                   :ip4, 2026-12-01, 2027-01-20
-    İP5 Ofis üçgenleme aracı           :ip5, 2026-12-15, 2027-01-20
-    İP6 Saha uygulaması                :ip6, 2026-12-01, 2027-02-05
-    İP7 Uzman paneli                   :ip7, 2027-01-15, 2027-02-20
-    İP8 Sahip portalı                  :ip8, 2027-01-20, 2027-03-05
+    İP4 İşleme hattı                   :ip4, after ip2b, 46d
+    İP5 Ofis üçgenleme aracı           :done, ip5, after k1, 31d
+    İP6 Saha uygulaması                :ip6, after ip2b, 62d
+    İP7 Uzman paneli                   :done, ip7, after ip4, 31d
+    İP8 Sahip portalı                  :done, ip8, after ip4, 44d
     section Saha
-    Pilot envanterleri                 :env, 2027-01-18, 2027-02-14
-    Kış denetimi                       :kis, 2027-02-15, 2027-02-28
-    Kapı 2                             :milestone, k2, 2027-03-08, 0d
+    Pilot envanterleri                 :env, after ip4, 25d
+    Kış denetimi                       :kis, after env, 14d
+    Uzman incelemesi ve rapor          :rap, after kis, 8d
+    Kapı 2                             :milestone, k2, after rap, 0d
     section Operasyon
-    İP10 Uzman, pilot sahipler, KVKK   :ip10, 2026-10-20, 2027-01-15
-    İP11 İşleme istasyonu              :ip11, 2026-12-15, 2027-01-10
+    İP10 Uzman, pilot sahipler, KVKK   :ip10, after g0, 87d
+    İP11 İşleme istasyonu              :ip11, after ip2b, 36d
     section Müşteri
-    İP12 Müşteri edinme ve ödeme       :ip12, 2026-10-28, 2026-11-20
-    İP13 Demo turu                     :ip13, 2026-10-28, 2026-11-07
-    İP14 Bahçe yönetimi                :ip14, 2026-10-28, 2026-11-09
-    İP15 Hizmet katmanı: ot biçme      :ip15, 2026-11-02, 2026-11-08
+    İP12 Müşteri edinme ve ödeme       :done, ip12, after g0, 31d
+    İP13 Demo turu                     :done, ip13, after g0, 18d
+    İP14 Bahçe yönetimi                :done, ip14, after g0, 20d
+    İP15 Hizmet katmanı: ot biçme      :done, ip15, after g0, 19d
     section Araştırma
-    İP16 LiDAR ölçümleri (yazılım)     :ip16, 2026-11-05, 2026-11-12
-    İP17 3D dünya (Faz 1)              :ip17, 2026-11-05, 2026-11-09
+    İP16 LiDAR ölçümleri (yazılım)     :done, ip16, after g0, 23d
+    İP17 3D dünya (Faz 1)              :done, ip17, after g0, 20d
 ```
 
-**Kritik yol:** Kit parçalarının teslim süresi → teknik denemeler → işleme hattı → pilot envanterleri → kış denetimi. Kit siparişi gecikirse her şey kayar; bu yüzden ilk hafta verilmeli.
+**Kritik yol:** Kit parçalarının teslim süresi → teknik denemeler → işleme hattı → pilot envanterleri → kış denetimi. Kit siparişi ya da montajı gecikirse M1–M4 aynı süre kadar kayar; bu yüzden sipariş ilk hafta verilmeli.
 
 ## İş paketleri
 
@@ -69,7 +81,7 @@ gantt
 | İP6 | Saha uygulaması v0.1 | P0 | 8 gün | Giriş, günün görevleri, oturum başlat/bitir, QR saat, GNSS durumu, kapsama haritası, sınır köşesi işaretleme, yakın plan akışı, çevrimdışı senkronizasyon |
 | İP7 | Uzman paneli v0.1 | P0 | 5 gün | Ziyaret kuyruğu; ağaç başına bu ve önceki ziyaretin kesitleri; ölçek girişi ve onayı; bulgu ve öneri; rapor imzası |
 | İP8 | Sahip portalı v0.1 | P0 | 8 gün | Giriş; bahçelerim; parsel karnesi; sağlık haritası; ağaç karnesi; işaretçili panorama gezisi; PDF rapor |
-| İP9 | AI worker v0.1 | P1 | 4 gün | Kış etiketlerinden değerlendirme seti; Batch ile ön değerlendirme; uzman paneline öneri olarak düşüyor. İlkbahar denetiminden (15 Nisan) önce |
+| İP9 | AI worker v0.1 | P1 | 4 gün | Kış etiketlerinden değerlendirme seti; Batch ile ön değerlendirme; uzman paneline öneri olarak düşüyor. İlkbahar denetiminden (Nisan–Mayıs) önce |
 | İP10 | Operasyon hazırlıkları | P0 | 4 gün + dış süreler | Metodoloji v0 (ölçekler, referans fotoğraflar), KVKK aydınlatma ve rıza metinleri, sözleşme taslağı, uzman anlaşması, pilot sahiplerin onayı |
 | İP11 | İşleme istasyonu | P0 | 1 gün | Pilotta bulutta (karar 22 Ekim): ham video ofisten buluttaki depoya yüklenir, GPU'lu sanal makine iş başına açılıp kapanır; işleme hattı orada çalışıyor |
 | İP12 | Müşteri edinme ve yönetimi | P1 | 12 gün | Site, self-servis kayıt (SMS doğrulaması, rızalar), başvuru, teklif, kartla (iyzico) ve havaleyle ödeme, makbuz, iade, back office; bayraklar kapalıyken birleşir. Tasarım: `docs/musteri-yonetimi.md` |
@@ -78,6 +90,9 @@ gantt
 | İP15 | Hizmet katmanı: yabani ot biçme | P1 | ~6 gün | Sahip, bahçesinin durumuna (saha sorusu `weed_height`) ve mevsime göre ot biçme hizmetini önerilmiş görür ve portaldan talep eder; sezon dışında ön talep. Genel hizmet kataloğu (`service_type`), talep ve tarihçe, fiyat sürümlü fiyat listesinde (`price_list_service_item`, `service-v1`; fiyat belirlenmedi, yayımlı fiyat yoksa "Fiyat teklifle bildirilir" ve ops tutarı elle girer), meyve türüne göre sezon, planlamada `mowing` oturumu, öncesi/sonrası fotoğraf kanıtı, `operation` kaydı, elle ödeme kaydı, parsel başına robot uygunluk notları, bildirimler; karnede "bu işi orchadOS yaptı" uyarısı. İşi otonom robotumuz MARABA-I yapar; sahip robotu seçer, fiyat robota göre (robot filosu ↔ bahçe sahibi eşleştirme, sahip kararı 2 Kasım 2026). Sahip kararıyla (2 Kasım 2026) `services_enabled` her ortamda açık. Tasarım: [MVP.md](MVP.md#modül-6--hizmet-katmanı-yabani-ot-biçme) |
 | İP16 | LiDAR ölçümleri | P2 (araştırma) | ~5 gün yazılım + pilotta doğrulama | LiDAR'lı kitin kayıtlı nokta bulutundan ağaç başına: yapraklı dönemde taç çapı, boy, taç hacmi ve büyüklük sınıfı önerisi; kışın dal iskeleti (ana kol sayısı, odun hacmi) ve iki kış taraması arasında budama analizi (kesim sayısı, kesilen odun hacmi, `pruning_status` önerisi). Sentetik ağaçlarla test edilmiş hat aşamaları (`orchados-pipeline lidar ...`), ölçümlerin `record_lidar_measurements` ile `algorithm` kaynaklı yazılması. Sahip kararıyla (5 Kasım 2026) doğrulama beklenmeden karnede ve gezide sahibe gösterilir; pilotta referans ağaçlarda elle ölçümle karşılaştırılır. Kayıt adımı (MCAP → SLAM + PPK → `cloud.ply`) ayrı iş. Tasarım: [lidar-olcumleri.md](lidar-olcumleri.md) |
 | İP17 | 3D dünya | P2 (araştırma) | ~4 gün (Faz 1) | 360° gezide bir düğmeyle panorama fotoğrafı LiDAR bulutuna dönüşür: ilk kare panoramanın aynısı, kameradan yayılan tarama dalgası, kamera yükselir, bahçe 3D görünür, her ağaçta boy, taç çapı ve taç tabanı çizilir, ağaç seçilince ölçüleri, renk kipleri (fotoğraf, boy, taç çapı), aynı panoramaya geri dönüş. Sahibe yalnız türetilmiş, zamansız web bulutu açılır (`world_cloud`). `orchados-pipeline lidar world`, demo verisi sürüm 5. Faz 2: akıtma, ziyaretler arası büyüme, kış iskeleti ve budama; Faz 3: uzman ve ofis. Tasarım: [3d-dunya.md](3d-dunya.md) |
+| İP18 | Verim tahmini | P2 (araştırma) | ~5 gün yazılım (Faz 1) + yaz taraması ve hasatta kalibrasyon | Yaz taramasının ağaç kesitlerinde görünen salkımlar sayılır; görünen sayı ve LiDAR taç hacmi bir modelle ağaç başına toplam salkıma ve yaş verime (kg), parsel toplamına p10/p50/p90 aralığıyla çevrilir. Faz 1: sentetik kesitler ve doğru cevap, renk tabanlı tespit, model, belirsizlik (ağaçtan ağaca ve sistematik), `orchados-pipeline yield synth\|estimate\|calibrate\|eval`. Faz 2: eğitilmiş tespit modeli, veritabanı metrikleri ve yükleme, uzman ve operasyon ekranları. Faz 3: referans ağaçlarda elle sayım ve hasat tartımıyla kalibrasyon (Ağustos başı ve Eylül 2027). Tasarım: [verim-tahmini.md](verim-tahmini.md) |
+| İP19 | Hava verisi | P2 | ~5 gün | Parsel başına günlük hava verisi (ERA5-Land; yağış, ET0, sıcaklık, soğuklama saati ve porsiyonu, don ve sıcak günler, derece-gün) ve 1991–2020 normalleri günlük iş akışıyla çekiliyor, geçici ve kesin sürümleriyle ekleme-yalnız tablolarda; `parcel_weather_summary` yayın anına göre sabit dönem özeti; karnede ve PDF'te "Ziyaretler arası hava" kutusu (kışın soğuklama), uzman panelinde günlük grafik ve ek değerler; demo parsellerinde sentetik veriyle çalışıyor. Ağaç başına durum tahmini yok. Kapı 2'yi beklemez. Tasarım: [veri-modeli.md](veri-modeli.md) "Hava verisi (İP19)", eşikler [metodoloji.md](metodoloji.md) 9.1 (`weather-v1`); görevler `docs/gorevler/ip19-*.md` |
+| İP20 | Çalışma takvimi için hava tahmini | P2 | ~4 gün | Ops, ziyaret ve ot biçme planlarken parsel ve gün başına 9 günlük "uygun / riskli / uygun değil" ve nedenini görür (ücretsiz MET Norway tahmini, Edge Function ve pg_cron; `workability-v1` kural motoru; çamur için geçmiş yağış İP19'dan). Yalnız personel; sahibe gösterim, bildirim ve otomatik erteleme yok. Tasarım: [calisma-takvimi.md](calisma-takvimi.md) |
 
 **Durum (16 Kasım 2026)**
 
@@ -86,8 +101,8 @@ gantt
 | İP0 | Tamam | Repo iskeleti, `core` ve `mobile` devcontainer'ları, bulut ortamı |
 | İP1 | Tamam (PR #1, #7) | Şema, satır bazlı yetki, sentetik bahçe; yayımlanmamış sonuçlar sahipten gizli; son değerlendirme/ölçüm görünümleri (önce en yeni oturum, aynı oturumda kaynak önceliği); `media` depolama alanı; 173 pgTAP testi |
 | İP2 | ESP32 firmware tamam (PR #2, #7, #22), kitten çıktı; kayıt Pi'a geçti | ESP32 firmware 0.3.0 (BLE durum mesajında GPS zamanı ve konum; 74 birim testi) repoda referans; kitte kaydedici artık Raspberry Pi (karar 16 Kasım 2026); elde Pi 5 yok, kitte Pi 4 Model B kalır (sahip, 19 Kasım 2026). Ana parçalar alındı, Pi elde var, kalan siparişler [kit-siparis-listesi.md](kit-siparis-listesi.md)'de. Açık: Pi kayıt yazılımı (aşağıdaki satır), kit montajı, donanım denemeleri |
-| Pi kayıt yazılımı | Yazılım tamam, donanımda denenmedi (`claude/pi-kit-recorder`; PR #143–#146) | Kayıt servisi, Pi kurulum betiği, saha uygulaması, yükleme aracı ve hat; Pi ile uygulama arasındaki BLE ortak test vektörleriyle (`test-vectors/kit-protocol.json`) iki tarafta denetleniyor. Sırada: donanım denemeleri (plan Görev 17). `services/kit-recorder/`: Pi, saha uygulamasına ve işleme hattına ESP32 gibi görünür (aynı BLE protokolü ve `gnss/` dosyaları), buna LiDAR kaydını (MCAP), PPS ile saat kilidini, ön kontrolü ve atlamayı, kayıt sırasında uyarıları ekler; saha uygulamasında LiDAR, saat ve SSD satırları. Sözleşme [arayuzler.md](arayuzler.md#kit-kaydedicisi-raspberry-pi), [tasarım](superpowers/specs/2026-11-16-pi-kayit-yazilimi-design.md), [plan](superpowers/plans/2026-11-16-pi-kayit-yazilimi.md). Kapı 1 şartı: LiDAR ve GNSS aynı oturumda. İlk teknik risk: L2 sürücüsünün Pi 4'te ROS 2 Jazzy ile çalışması |
-| İP3 | Başlamadı | Teknik denemeler (tek koridor, PPK, QR ile zaman eşleme, gövde üçgenleme doğruluğu, ısınma) kitin montajını bekliyor. Kapı 1'in (20 Aralık) önkoşulu |
+| Pi kayıt yazılımı | Yazılım tamam, donanımda kısmen denendi (`claude/pi-kit-recorder`; PR #143–#146) | Kayıt servisi, Pi kurulum betiği, saha uygulaması, yükleme aracı ve hat; Pi ile uygulama arasındaki BLE ortak test vektörleriyle (`test-vectors/kit-protocol.json`) iki tarafta denetleniyor. Sırada: donanım denemeleri (plan Görev 17); L2 Pi'da bulut ve IMU yayımlıyor; saha uygulamasıyla ilk gerçek kayıt alındı ve `lidar register` ondan oda bulutu çıkardı (24 Kasım 2026, [lidar-olcumleri.md](lidar-olcumleri.md) §1). Sıradaki deneme: dışarıda, anten L2 ile birlikte hareket ederken, PPK'lı. Eklenecek: kayıt yokken L2'nin bekleme kipine alınması (motor durur; ses, akü ve motor yıpranması), kayıt başında yeniden döndürülmesi. `services/kit-recorder/`: Pi, saha uygulamasına ve işleme hattına ESP32 gibi görünür (aynı BLE protokolü ve `gnss/` dosyaları), buna LiDAR kaydını (MCAP), PPS ile saat kilidini, ön kontrolü ve atlamayı, kayıt sırasında uyarıları ekler; saha uygulamasında LiDAR, saat ve SSD satırları. Sözleşme [arayuzler.md](arayuzler.md#kit-kaydedicisi-raspberry-pi), [tasarım](superpowers/specs/2026-11-16-pi-kayit-yazilimi-design.md), [plan](superpowers/plans/2026-11-16-pi-kayit-yazilimi.md). Kapı 1 şartı: LiDAR ve GNSS aynı oturumda. İlk teknik risk: L2 sürücüsünün Pi 4'te ROS 2 Jazzy ile çalışması |
+| İP3 | Başlamadı | Teknik denemeler (tek koridor, PPK, QR ile zaman eşleme, gövde üçgenleme doğruluğu, ısınma) kitin montajını bekliyor. Kapı 1'in (M1) önkoşulu |
 | İP4 | Çekirdek + yükleme tamam (PR #3, #4, #11) | 97 test; `upload` komutu: türetilmiş dosyalar `media` alanına, kayıtlar `capture`/`asset`/`asset_source`'a; ham kayıtlar istasyonda kalır. Açık: gerçek PPK denemesi (İP3), büyük ziyarette yükleme süresi |
 | Entegrasyon | Tamam (PR #4) | Sözleşmeler `docs/arayuzler.md` içinde |
 | İP5 | v0.2 tamam (PR #9, #15) | Ofis üçgenleme aracı: tıklayarak üçgenleme, sıra oturtma ve kodlama, boş yerler, doğrulama listesi (CSV), kayıt; 12 sentetik ağaç 30 cm içinde. v0.2: panoramalar depodan, `save_inventory` tek işlemde, gövde tıklamaları `trunk_label` tablosunda (etiketli veri) |
@@ -129,6 +144,9 @@ gantt
 | İP15 yayına alma | Açık (insan eylemi) | Sahip kararıyla (2 Kasım 2026) hizmet katmanı her ortamda açık; gerçek müşteri yok. Avukat incelemesi (T34), fiyat ve diğer açık işler sonra yapılır. Fiyat belirlenmedi (2 Kasım 2026): sahadan maliyet ve işçi verimi gelince fiyat listesinin "Hizmet fiyatları" bölümüne girilip yayımlanır; o zamana kadar portal "Fiyat teklifle bildirilir" yazar, ops tutarı elle girer |
 | İP16 | Yazılım tamam (PR #123); sahibe gösterim tamam (PR #125, #126) | LiDAR ölçümleri, yazılım tarafı: ortak temel, `lidar crown`, `lidar skeleton`, `lidar pruning`, `lidar upload`; migration `20261107300000` (yeni metrikler, `record_lidar_measurements`). Sahibe gösterim: migration `20261107400000` (boy ve kesim sayısı karnede, `crown_base_height`), ağaç karnesinde kesitler üzerinde taç çizimi, 360° gezide seçilen ağacın değerleri ve çizimi; demo verisi sürüm 4 (taramalarda çizilen ağaçlardan sentetik bulutla taç aşamasının ölçtüğü boy, çap, hacim ve taç tabanı, [demo-turu.md](demo-turu.md) §8.2). Açık: kayıt adımı (MCAP → bulut; tasarlandı, "LiDAR kayıt adımı" satırı), LiDAR'lı kitin montajı (robot, elle çekilen araba ya da ATV, LiDAR 0,6 m; motosiklet çıktı, sahip 20 Kasım 2026), gövde çapı ölçüm yüksekliği kararı, pilotta referans ölçümler, ofis ve uzman tarafında kullanım (aşağıda). [lidar-olcumleri.md](lidar-olcumleri.md) |
 | İP17 | Faz 1 (PR #129), Faz 2 (PR #130), Faz 2b (PR #131, #133) tamam; pilotta (PR #132, 6 Kasım). Faz 3 tamam (PR #134); bahçede gezinme bu dalda (`claude/clever-darwin-0uj9mi`) | Faz 1: 3D dünya: web bulutu sözleşmesi ([arayuzler.md](arayuzler.md#3d-dünya-bulutu)), `lidar world` (taşıyanın atılması, seyreltme, ağaç ataması, panoramalardan renklendirme), `lidar upload` ile `world_cloud` asset'i; migration `20261107500000` (`asset_kind`), `20261107500100` (sahibe okuma ve imza, gizleme); gezide geçiş efekti ve 3D dünya (`world-view.tsx`, `world-scene.ts`, `lib/world/`); demo verisi sürüm 5 (A'nın iki taramasında sentetik bulut; taç ölçümleri sürüm 4'ten). Sahip kararı (5 Kasım 2026): taramalarda bahçede insan olmadığından bulut sahibe gösterilir; zaman ve iz taşımaz (H05). Faz 2: kademeli yükleme (aralık istekleri), 3D dünyada denetimler arası geçiş, boy değişimi kipi. Faz 2b: bulut dosyasında isteğe bağlı kış iskeleti ve kesim dizileri (`lidar world --skeleton --pruning`), 3D dünyada dal tüpleri, kırmızı budanan dallar ve kesimler; demo verisi sürüm 6 (A'nın iki kış taraması, 20 Ocak ve 24 Şubat 2026). Faz 3: personel ekranları, uzman panelinde ve ofis çalışma alanında aynı dünya (panoramasız açılış, incelemedeki ziyaretler, "Büyüklük sınıfı" renk kipi), uzmanın ağaç incelemesinde LiDAR ölçümleri, büyüklük sınıfı önerisinin tek tıkla kabulü, ofiste öneri sütunu ve toplu uygulama ([3d-dunya.md](3d-dunya.md) §9). Bahçede gezinme (11 Kasım, sahip isteği): göz hizasında yürüme kipi (tuşlar, yön takımı, çift tıklama), zemindeki panorama noktaları ve birine inişle gezinin orada sürmesi ([3d-dunya.md](3d-dunya.md) §10). Açık: oktree, konum denetimi, gerçek LiDAR verisi. [3d-dunya.md](3d-dunya.md) |
+| İP18 | Faz 1 yazılımı tamam (`claude/yield-estimate`); yalnız sentetik veriyle sınandı | `orchados-pipeline yield synth\|estimate\|calibrate\|eval` (`fruit/`): sentetik kesitler ve doğru cevap, `color` tespiti, ln(N+1) modeli, ağaç ve parsel p10/p50/p90 (sistematik hata ayrı), referans CSV ile kalibrasyon, sentetik ön model. Sentetik sonuç: aynı kabuk aşamasında kalibre edilen model parsel toplamını %11 içinde buluyor; aşama değişince %30–50 sapıyor, yani model ziyaret başına ayrı kalibre edilir; yeşil salkım renkle yakalanmıyor ([verim-tahmini.md](verim-tahmini.md) §8). Kararlar (23 Kasım 2026): sahibe yalnız parsel toplamı, aralığıyla ve kalibrasyon tutarsa; kabuk aşaması görüntüden; etiketleme CVAT ile (`deploy/cvat/`, `yield labels export\|import\|eval`; CVAT'ın kendisiyle henüz denenmedi). Sıradaki: Faz 2a (veritabanı metrikleri ve yükleme, ekranlar, aşama sınıflandırması, etiketlerin veritabanına yazılması, sentetik ön eğitimli tespit modeli). Gerçek salkım görüntüsü ilk yaz taramasında (Temmuz 2027), kalibrasyon verisi hasatta (Eylül 2027) gelir. Plan: [superpowers/plans/2026-11-23-verim-tahmini-faz1.md](superpowers/plans/2026-11-23-verim-tahmini-faz1.md) |
+| İP19 | Geliştirme tamam, PR'da (27 Kasım 2026; `claude/ip19-weather`); CI hesap faturalaması yüzünden koşmadı, testler yerelde geçti | "Zamansal Canlı Durum Modeli" önerisinin değerlendirmesinden çıktı: önerinin çoğu mevcut modelde var, ağaç başına durum tahmini en az iki sezonluk veriye ertelendi ([veri-modeli.md](veri-modeli.md) "Zamansal durum"). Eşikler ve karne metni uzman ajandan (`weather-v1`, [uzman-ajan-onerileri.md](uzman-ajan-onerileri.md) bölüm 8). Dalga 1: A veritabanı (#164), B hat ve iş akışı (#165); dalga 2: C web (#166), D demo verisi (#167, veri sürümü 7). CDS hesabı, lisans ve `CDSAPI_KEY`/`CDSAPI_URL` secret'ları (`test`, `pilot`) tamam; gerçek ERA5-Land çekimi yerelde denendi. Kalan: migration pilota çıkınca `WEATHER_SCHEDULED_PROJECTS` = `["test","pilot"]`, normallerin çekimi (`action: normals`, birkaç koşu). Takip: web testlerinin `purge_weather('synthetic')` çağrısı aynı hücredeki demo havasını siler (demo yükleyicisi `verify` ile yeniden yükler); normaller sabit 1° × 1° kare başına ~365 CDS isteği (hücre başına değil; aynı karedeki yeni bahçe yeni istek açmaz), istek sayısını azaltmak için yıllık istek düşünülebilir |
+| İP20 | Geliştirme tamam, PR'da (30 Kasım 2026; `claude/ip20-tahmin`, İP19'un üzerine); CI koşmadı, testler yerelde geçti | Sahip kararı: ücretli kaynak kullanılmaz, hemen geliştirilir. Kaynak MET Norway Locationforecast (CC BY 4.0). Eşikler uzman ajandan ([uzman-ajan-onerileri.md](uzman-ajan-onerileri.md) bölüm 9). Akışlar: A veritabanı ve Edge Function (#171), B kural motoru ve ops ekranları (#172) (`docs/gorevler/ip20-*.md`). Eşikler doğrulanmadı ve kalibre edilmedi. İnsan eylemi: `WEATHER_FORECAST_USER_AGENT` Edge secret'ı ve Vault'ta `weather_forecast_url` |
 | Haritalar | Tamam (PR #102) | Bütün MapLibre haritaları ortak çalışma zamanında (`useMapLibre`): tek yükleme, `style.load`, `setData` ve `feature-state`, altlık ve WebGL hatalarında uyarı, Türkçe denetimler; sınır çiziminde köşe seçme, taşıma, silme ve klavye; kapsamlı e2e (5000 ağaç, telefon, sızıntı). [haritalar.md](haritalar.md) |
 | LiDAR'ın ofis ve uzman tarafında kullanımı | Tamam (PR #134) | İP17 Faz 3 ile yapıldı: uzmanın ağaç incelemesinde LiDAR ölçümleri ve büyüklük sınıfı önerisi, ofis çalışma alanında öneri sütunu ve toplu uygulama, ikisinde de 3D dünya ([3d-dunya.md](3d-dunya.md) §9). Açık: envanterde gövde konumunu buluttan bulmak ya da üçgenlemeyi bulutla doğrulamak (konum denetimi, §9.6); gerçek bulut gelince tasarlanır |
 | LiDAR kayıt adımı | Tamam (PR #149, 19 Kasım 2026); pilotta (PR #150). Sentetik veriyle doğrulandı; gerçek veri bekleniyor | Ham MCAP'ten kayıtlı buluta: `lidar register` (parçalar ve damga denetimi, değiştirilebilir ön uç: ilk Point-LIO kendi container'ında, PPK'lı yörüngeyle poz grafiği, bulut, kalite raporu `registration.json`) ve `lidar process` (register → crown, world → upload); karma kalite kapısı (otomatik kabul, operasyon incelemesi, otomatik ret); `lidar_registration` tablosu ve kapı: kabul edilmemiş kaydın ölçümleri ve 3D dünya bulutu sahibe görünmez; personel dünyasında inceleme bandı. PR'da olanlar: sözleşmeler, migration ve kapı, L2 sürücüsünün IMU yamaları, sentetik hareketli tarama (`lidar synth --moving`), parçalar ve damga denetimi, sahte ön uç, poz grafiği (GTSAM, PPK), `lidar register` ve `lidar process`, Point-LIO imajı ve duman testi, personel dünyasında inceleme bandı, işleme makinesinde LiDAR adımı (`orchados-process`, `PROCESS_LIDAR`; Point-LIO kardeş container, [bulut-isleme.md](bulut-isleme.md#container)). Doğrulanan yalnız sentetik: sahte ön uçla sürüklenme, delik, sıra karışması ve PPK'sız oturumlar; Point-LIO yalnız sentetik duman testinde. Açık: ilk gerçek masa, koridor ve bahçe kayıtları; eşikler, ön uç ayarları, kaldıraç kolunun kalibrasyon kaydından okunması, Point-LIO ile GLIM karşılaştırması. Sözleşmeler [arayuzler.md](arayuzler.md#kayıtlı-nokta-bulutu), [veri-modeli.md](veri-modeli.md#lidar-kaydı-ve-kapısı); [tasarım](superpowers/specs/2026-11-18-lidar-kayit-adimi-design.md), [plan](superpowers/plans/2026-11-18-lidar-kayit-adimi.md) |
@@ -152,10 +170,10 @@ gantt
 
 Yazılım M2 ve M3'ün gerektirdiklerinin büyük kısmını karşılıyor; takvimi artık donanım, saha denemeleri ve insan eylemleri belirliyor. Kitin Pi kayıt yazılımı `claude/pi-kit-recorder` dalında yazıldı; donanımda denenmeyi bekliyor.
 
-1. **Kapı 1 (20 Aralık) için kit ve İP3:** Pi kayıt yazılımının donanımda denenmesi (L2 sürücüsü, PPS ve chrony, telefonda BLE, iki saatlik kayıt); kit montajı; gerçek `.insv` deneme çekimi; tek koridor taraması (LiDAR ve GNSS aynı oturumda; yalnız GNSS kaydı Kapı 1'e yetmez), TUSAGA-Aktif verisiyle PPK, QR ile zaman eşleme ve gövde üçgenleme doğruluğu; ısınma testi. Kalan dış işler aşağıda (TUSAGA-Aktif başvurusu, kalan siparişler, uzman görüşmesi, pilot sahipler).
+1. **Kapı 1 (M1) için kit ve İP3:** Pi kayıt yazılımının donanımda denenmesi (L2 sürücüsü, PPS ve chrony, telefonda BLE, iki saatlik kayıt); kit montajı; gerçek `.insv` deneme çekimi; tek koridor taraması (LiDAR ve GNSS aynı oturumda; yalnız GNSS kaydı Kapı 1'e yetmez), TUSAGA-Aktif verisiyle PPK, QR ile zaman eşleme ve gövde üçgenleme doğruluğu; ısınma testi. Kalan dış işler aşağıda (TUSAGA-Aktif başvurusu, kalan siparişler, uzman görüşmesi, pilot sahipler).
 2. **Yayına alma (insan eylemi):** İP13 demo projesi ve `ORCHADOS_DEMO_URL`; İP14 anahtarı (avukat onayı, T05, T18, T32); İP15 fiyatı ve T33–T36; iyzico sandbox kontrol listesi; Netgsm hesabı ve Turnstile alan adı listesi; Vercel Pro, medya deposu (Supabase Pro), alan adı.
 3. **İP9:** gerçek Claude API ile ilk deneme ve eşik kalibrasyonu (kış etiketleri gelince, ilkbahar denetiminden önce).
-4. **LiDAR'lı kit (karar 11 Kasım 2026):** ana parçalar alındı (16 Kasım: Unitree 4D LiDAR L2, Radiolink RTK F9P, Insta360 X4 Air, kart ve SSD; liste ve kalanlar [kit-siparis-listesi.md](kit-siparis-listesi.md), tasarım [tarama-kiti.md](tarama-kiti.md)). Raspberry Pi 4 elde var (Pi 5 yok, sahip 19 Kasım). Sahip kararları (16 Kasım): baz verisi TUSAGA-Aktif'ten, ikinci alıcı alınmaz; ESP32 kaydedici kitten çıktı, işini Pi yapıyor. Kalan siparişler: güç, mekanik, Pi'ın bağlantıları (DC-DC düşürücüler, kablolar, PPS teli, kutu). Gelen parçaların ilk gün doğrulamaları (alıcıda PPS ve ham veri, LiDAR sürücüsünün Pi 4'te çalışması, kameranın dış beslemeyle iki saatlik kaydı); kayıt adımı (MCAP → SLAM + PPK → `cloud.ply`), gerçek verinin önündeki iş: tasarımı tamam (18 Kasım; [tasarım](superpowers/specs/2026-11-18-lidar-kayit-adimi-design.md), [plan](superpowers/plans/2026-11-18-lidar-kayit-adimi.md)), uygulaması tamam ve pilotta (PR #149, #150); eşikler ve Point-LIO ile GLIM karşılaştırması ilk gerçek kayıtlarla; robot, araba ve ATV'de montaj ve titreşim denemesi (motosiklet çıktı, LiDAR 0,6 m'de; sahip 20 Kasım 2026); gövde çapı ölçüm yüksekliği kararı. Personel ekranları (İP17 Faz 3) tamam (PR #134); bahçede gezinme bu dalda; sonra oktree ve konum denetimi.
+4. **LiDAR'lı kit (karar 11 Kasım 2026):** ana parçalar alındı (16 Kasım: Unitree 4D LiDAR L2, Radiolink RTK F9P, Insta360 X4 Air, kart ve SSD; liste ve kalanlar [kit-siparis-listesi.md](kit-siparis-listesi.md), tasarım [tarama-kiti.md](tarama-kiti.md)). Raspberry Pi 4 elde var (Pi 5 yok, sahip 19 Kasım). Sahip kararları (16 Kasım): baz verisi TUSAGA-Aktif'ten, ikinci alıcı alınmaz; ESP32 kaydedici kitten çıktı, işini Pi yapıyor. Kalan siparişler: güç, mekanik, Pi'ın bağlantıları (DC-DC düşürücüler, kablolar, PPS teli, kutu). Gelen parçaların ilk gün doğrulamaları (alıcıda PPS ve ham veri, LiDAR sürücüsünün Pi 4'te çalışması, kameranın dış beslemeyle iki saatlik kaydı); kayıt adımı (MCAP → SLAM + PPK → `cloud.ply`), gerçek verinin önündeki iş: tasarımı tamam (18 Kasım; [tasarım](superpowers/specs/2026-11-18-lidar-kayit-adimi-design.md), [plan](superpowers/plans/2026-11-18-lidar-kayit-adimi.md)), uygulaması tamam ve pilotta (PR #149, #150); eşikler ve Point-LIO ile GLIM karşılaştırması ilk gerçek kayıtlarla; robot, araba ve ATV'de montaj ve titreşim denemesi (motosiklet çıktı, LiDAR 0,6 m'de; sahip 20 Kasım 2026); sabit sensör bloğu: sensörler rijit blokta, yükseklik teleskopik taşıyıcı direkle (sahip 22 Kasım 2026); gövde çapı ölçüm yüksekliği kararı. Personel ekranları (İP17 Faz 3) tamam (PR #134); bahçede gezinme bu dalda; sonra oktree ve konum denetimi.
 
 **Sıradaki işler (26 Ekim 2026; çalışma artık yerel makinede, ağır doğrulama CI'da)**
 
@@ -229,7 +247,7 @@ Sıra, ilk kesilecekten sona doğru:
 4. **Saha uygulamasında kapsama haritası:** Kapsama ofiste işleme sonrası kontrol edilir (~1,5 gün).
 5. **Uzman panelinde rahatlık özellikleri:** Toplu onay ve kısayollar sonraya kalır; dört bahçede ~1.200 ağaç elle incelenebilir (~1 gün).
 
-Bunlar yetmezse Kapı 2, ilkbahar denetiminin sonuna (Mayıs 2027) kaydırılır. Kış ziyareti yine yapılır ve veri toplanır; rapor sahiplere ilkbaharla birlikte gider.
+Bunlar yetmezse Kapı 2, ilkbahar denetiminin sonuna (Mayıs) kaydırılır. Kış ziyareti yine yapılır ve veri toplanır; rapor sahiplere ilkbaharla birlikte gider.
 
 ## Çalışma düzeni
 

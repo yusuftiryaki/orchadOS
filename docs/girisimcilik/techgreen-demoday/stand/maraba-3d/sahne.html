@@ -1,0 +1,355 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>MARABA-I render</title>
+<style>html,body{margin:0;background:transparent;overflow:hidden}canvas{display:block}</style>
+<script type="importmap">{"imports":{
+  "three":"/apps/web/node_modules/three/build/three.module.js",
+  "three/addons/":"/apps/web/node_modules/three/examples/jsm/"}}</script>
+</head><body>
+<script type="module">
+// Representative render of MARABA-I with the orchadOS scanning kit, for print.
+// Not CAD: proportions follow assets/maraba-i.svg loosely, the look follows the
+// rugged four-wheel style of assets/maraba-dijital-ikiz.jpg.
+// ?scene=orchard | studio | twin   &w=&h=   (rendered once, then window.__done = true)
+import * as THREE from "three";
+import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
+import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
+import { EffectComposer } from "three/addons/postprocessing/EffectComposer.js";
+import { RenderPass } from "three/addons/postprocessing/RenderPass.js";
+import { UnrealBloomPass } from "three/addons/postprocessing/UnrealBloomPass.js";
+import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
+
+const Q = new URLSearchParams(location.search);
+const SCENE = Q.get("scene") || "orchard";
+const W = +Q.get("w") || 1600, H = +Q.get("h") || 1000;
+const TWIN = SCENE === "twin", STUDIO = SCENE === "studio";
+
+// deterministic random
+let seed = 7; const rnd = () => ((seed = (seed * 16807) % 2147483647) - 1) / 2147483646;
+const rr = (a, b) => a + (b - a) * rnd();
+
+const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
+renderer.setPixelRatio(1); renderer.setSize(W, H);
+renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = TWIN ? 1.0 : 1.05;
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+document.body.appendChild(renderer.domElement);
+
+const scene = new THREE.Scene();
+const pmrem = new THREE.PMREMGenerator(renderer);
+scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+scene.environmentIntensity = TWIN ? 0.35 : STUDIO ? 0.9 : 0.55;
+
+// ---------- materials ----------
+const M = {
+  body: new THREE.MeshPhysicalMaterial({ color: 0x24493a, roughness: 0.42, metalness: 0.15, clearcoat: 0.7, clearcoatRoughness: 0.25 }),
+  bodyDark: new THREE.MeshPhysicalMaterial({ color: 0x15281f, roughness: 0.5, metalness: 0.2, clearcoat: 0.4 }),
+  lime: new THREE.MeshStandardMaterial({ color: 0xa8c256, roughness: 0.45, metalness: 0.05 }),
+  rubber: new THREE.MeshStandardMaterial({ color: 0x1b1d1c, roughness: 0.92, metalness: 0 }),
+  rim: new THREE.MeshStandardMaterial({ color: 0x3c4240, roughness: 0.35, metalness: 0.85 }),
+  alu: new THREE.MeshStandardMaterial({ color: 0xd5dad8, roughness: 0.28, metalness: 1 }),
+  aluDark: new THREE.MeshStandardMaterial({ color: 0x8b9290, roughness: 0.35, metalness: 1 }),
+  black: new THREE.MeshPhysicalMaterial({ color: 0x0d0f0e, roughness: 0.25, metalness: 0.2, clearcoat: 1 }),
+  glass: new THREE.MeshPhysicalMaterial({ color: 0x0a1418, roughness: 0.05, metalness: 0.4, clearcoat: 1 }),
+  kit: new THREE.MeshStandardMaterial({ color: 0xe9e5d8, roughness: 0.55, metalness: 0.05 }),
+  kitLid: new THREE.MeshStandardMaterial({ color: 0x2d3532, roughness: 0.5, metalness: 0.3 }),
+  red: new THREE.MeshStandardMaterial({ color: 0xd8312a, roughness: 0.4 }),
+  yellow: new THREE.MeshStandardMaterial({ color: 0xf2c230, roughness: 0.5 }),
+  amber: new THREE.MeshStandardMaterial({ color: 0xb8621a, roughness: 0.45, metalness: 0.1 }),
+  led: new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xf4f7ff, emissiveIntensity: TWIN ? 3 : 1.6 }),
+  ledAmber: new THREE.MeshStandardMaterial({ color: 0xffb347, emissive: 0xff9d2e, emissiveIntensity: TWIN ? 2.5 : 1.2 }),
+  white: new THREE.MeshStandardMaterial({ color: 0xe4e6e1, roughness: 0.45 }),
+};
+const add = (parent, geo, mat, x = 0, y = 0, z = 0, opts = {}) => {
+  const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z);
+  if (opts.rx) m.rotation.x = opts.rx; if (opts.ry) m.rotation.y = opts.ry; if (opts.rz) m.rotation.z = opts.rz;
+  m.castShadow = opts.cast !== false; m.receiveShadow = true; parent.add(m); return m;
+};
+const rbox = (w, h, d, r, seg = 4) => new RoundedBoxGeometry(w, h, d, seg, r);
+
+// ---------- robot (x forward, y up, z left; metres) ----------
+const robot = new THREE.Group(); scene.add(robot);
+const anchors = {};
+const anchor = (name, obj, off = new THREE.Vector3()) => { anchors[name] = { obj, off }; };
+
+// wheels: chunky off-road tyres with staggered lugs
+function wheel(x, z) {
+  const g = new THREE.Group(); g.position.set(x, 0.175, z); robot.add(g);
+  const side = Math.sign(z);
+  const R = 0.175, Wd = 0.13;
+  add(g, new THREE.CylinderGeometry(R - 0.022, R - 0.022, Wd, 48), M.rubber, 0, 0, 0, { rx: Math.PI / 2 });
+  const lug = rbox(0.05, 0.03, Wd * 0.46, 0.008, 2);
+  for (let i = 0; i < 22; i++) {
+    const a = (i / 22) * Math.PI * 2;
+    for (const s of [-1, 1]) {
+      const aa = a + (s > 0 ? 0 : Math.PI / 22);
+      const m = add(g, lug, M.rubber, Math.cos(aa) * (R - 0.012), Math.sin(aa) * (R - 0.012), s * Wd * 0.25);
+      m.rotation.z = aa + Math.PI / 2;
+    }
+  }
+  // sidewall bulge and rim
+  add(g, new THREE.TorusGeometry(R - 0.045, 0.03, 16, 48), M.rubber, 0, 0, side * Wd * 0.34);
+  add(g, new THREE.CylinderGeometry(0.095, 0.095, Wd * 0.72, 40), M.rim, 0, 0, side * 0.012, { rx: Math.PI / 2 });
+  add(g, new THREE.CylinderGeometry(0.04, 0.05, 0.02, 24), M.aluDark, 0, 0, side * (Wd * 0.38 + 0.012), { rx: Math.PI / 2 });
+  for (let i = 0; i < 6; i++) {
+    const a = (i / 6) * Math.PI * 2;
+    add(g, new THREE.CylinderGeometry(0.008, 0.008, 0.012, 12), M.aluDark, Math.cos(a) * 0.068, Math.sin(a) * 0.068, side * (Wd * 0.37 + 0.006), { rx: Math.PI / 2 });
+  }
+  g.rotation.z = rr(0, 1);
+  return g;
+}
+const WX = 0.31, WZ = 0.345;
+for (const x of [WX, -WX]) for (const z of [WZ, -WZ]) wheel(x, z);
+
+// chassis
+add(robot, rbox(0.86, 0.24, 0.5, 0.05), M.body, 0, 0.37, 0);
+add(robot, rbox(0.9, 0.05, 0.46, 0.02), M.bodyDark, 0, 0.255, 0);              // skid plate
+add(robot, rbox(0.74, 0.07, 0.46, 0.03), M.bodyDark, -0.01, 0.515, 0);          // top deck
+add(robot, rbox(0.62, 0.012, 0.36, 0.004), M.aluDark, -0.03, 0.556, 0);         // deck rail plate
+for (const z of [0.2, -0.2]) add(robot, new THREE.CylinderGeometry(0.008, 0.008, 0.6, 12), M.alu, -0.03, 0.575, z, { rz: Math.PI / 2 });
+for (const x of [0.25, -0.31]) for (const z of [0.2, -0.2]) add(robot, new THREE.CylinderGeometry(0.008, 0.008, 0.04, 12), M.alu, x, 0.56, z);
+// side lime stripe + vents + decal
+for (const s of [1, -1]) {
+  add(robot, new THREE.BoxGeometry(0.78, 0.014, 0.004), M.lime, 0, 0.468, s * 0.2515);
+  for (let i = 0; i < 5; i++) add(robot, rbox(0.012, 0.07, 0.006, 0.003, 2), M.bodyDark, -0.32 + i * 0.026, 0.37, s * 0.251);
+}
+// fenders
+// fenders: half shells over the upper half of each tyre (cylinder axis turned to z)
+const fenderMat = new THREE.MeshPhysicalMaterial({ color: 0x1a2f26, roughness: 0.5, clearcoat: 0.5, side: THREE.DoubleSide });
+for (const x of [WX, -WX]) for (const s of [1, -1])
+  add(robot, new THREE.CylinderGeometry(0.205, 0.205, 0.15, 40, 1, true, Math.PI * 0.62, Math.PI * 0.76), fenderMat, x, 0.175, s * WZ, { rx: Math.PI / 2 });
+// front: bumper, sensor face, lights, camera
+add(robot, rbox(0.07, 0.09, 0.56, 0.025), M.rubber, 0.46, 0.3, 0);
+add(robot, rbox(0.02, 0.14, 0.38, 0.01), M.black, 0.432, 0.4, 0);
+for (const s of [1, -1]) add(robot, rbox(0.012, 0.024, 0.1, 0.006, 2), M.led, 0.443, 0.435, s * 0.12);
+for (const s of [1, -1]) add(robot, rbox(0.012, 0.016, 0.05, 0.004, 2), M.ledAmber, 0.443, 0.39, s * 0.15);
+const frontCam = add(robot, new THREE.CylinderGeometry(0.026, 0.026, 0.02, 32), M.glass, 0.445, 0.4, 0, { rz: Math.PI / 2 });
+add(robot, new THREE.TorusGeometry(0.028, 0.005, 12, 32), M.aluDark, 0.452, 0.4, 0, { ry: Math.PI / 2 });
+anchor("onKamera", frontCam);
+// rear: e-stop, status light, magnetometer mast
+add(robot, rbox(0.07, 0.03, 0.07, 0.008, 2), M.yellow, -0.3, 0.565, 0.15);
+const estop = add(robot, new THREE.CylinderGeometry(0.03, 0.026, 0.03, 32), M.red, -0.3, 0.595, 0.15);
+anchor("acilStop", estop);
+add(robot, new THREE.CylinderGeometry(0.006, 0.006, 0.26, 10), M.alu, -0.33, 0.68, -0.15);
+add(robot, rbox(0.05, 0.03, 0.03, 0.006, 2), M.black, -0.33, 0.82, -0.15);
+add(robot, rbox(0.018, 0.08, 0.36, 0.008, 2), M.bodyDark, -0.43, 0.4, 0);
+for (const s of [1, -1]) add(robot, rbox(0.01, 0.022, 0.06, 0.004, 2), new THREE.MeshStandardMaterial({ color: 0xff3020, emissive: 0xff2010, emissiveIntensity: TWIN ? 2 : 0.8 }), -0.44, 0.43, s * 0.14);
+// mowing head (planned): orange guard under the front
+const mow = new THREE.Group(); mow.position.set(0.24, 0.085, 0.0); robot.add(mow);
+add(mow, new THREE.CylinderGeometry(0.13, 0.14, 0.045, 40), M.amber, 0, 0, 0);
+add(mow, new THREE.CylinderGeometry(0.05, 0.05, 0.07, 24), M.black, 0, -0.04, 0);
+add(mow, new THREE.CylinderGeometry(0.02, 0.02, 0.16, 12), M.aluDark, -0.06, 0.1, 0.02, { rz: 0.5 });
+anchor("bicme", mow, new THREE.Vector3(0.12, 0, 0));
+
+// kit: box on deck, mast, GNSS antenna, 360° camera
+const KX = -0.06;
+const kitBox = add(robot, rbox(0.22, 0.12, 0.17, 0.015), M.kit, KX - 0.1, 0.63, 0.05);
+add(robot, rbox(0.225, 0.02, 0.175, 0.008), M.kitLid, KX - 0.1, 0.7, 0.05);
+anchor("kitKutusu", kitBox, new THREE.Vector3(0, 0.02, 0.06));
+const cable = new THREE.CatmullRomCurve3([new THREE.Vector3(KX - 0.1, 0.6, -0.04), new THREE.Vector3(KX - 0.05, 0.57, -0.12), new THREE.Vector3(KX + 0.12, 0.56, -0.12), new THREE.Vector3(KX + 0.18, 0.58, -0.05)]);
+add(robot, new THREE.TubeGeometry(cable, 40, 0.009, 10), M.black, 0, 0, 0);
+const socket = add(robot, new THREE.CylinderGeometry(0.022, 0.022, 0.04, 24), M.aluDark, KX + 0.18, 0.585, -0.05);
+anchor("kitSoketi", socket);
+add(robot, new THREE.CylinderGeometry(0.035, 0.045, 0.05, 24), M.aluDark, KX + 0.08, 0.575, 0.03);
+const MAST_TOP = 2.0;
+add(robot, new THREE.CylinderGeometry(0.017, 0.017, MAST_TOP - 0.6, 24), M.alu, KX + 0.08, 0.6 + (MAST_TOP - 0.6) / 2, 0.03);
+anchor("direk", robot.children[robot.children.length - 1], new THREE.Vector3(0, 0.1, 0));
+// GNSS antenna on a side arm
+add(robot, new THREE.CylinderGeometry(0.025, 0.025, 0.04, 20), M.aluDark, KX + 0.08, 1.74, 0.03);
+add(robot, rbox(0.13, 0.014, 0.03, 0.005, 2), M.aluDark, KX + 0.0, 1.75, 0.03);
+const gnssG = new THREE.Group(); gnssG.position.set(KX - 0.07, 1.77, 0.03); robot.add(gnssG);
+add(gnssG, new THREE.CylinderGeometry(0.075, 0.08, 0.02, 40), M.white, 0, 0, 0);
+const dome = add(gnssG, new THREE.SphereGeometry(0.075, 40, 20, 0, Math.PI * 2, 0, Math.PI / 2), M.white, 0, 0.01, 0); dome.scale.y = 0.42;
+anchor("gnss", gnssG, new THREE.Vector3(0, 0.03, 0));
+// 360° camera: slim slab with two lenses facing ±x
+const cam = new THREE.Group(); cam.position.set(KX + 0.08, MAST_TOP + 0.075, 0.03); robot.add(cam);
+add(cam, rbox(0.032, 0.14, 0.048, 0.012), M.black, 0, 0, 0);
+for (const s of [1, -1]) {
+  const l = add(cam, new THREE.SphereGeometry(0.019, 32, 16, 0, Math.PI * 2, 0, Math.PI / 2), M.glass, s * 0.016, 0.035, 0); l.rotation.z = -s * Math.PI / 2;
+  add(cam, new THREE.TorusGeometry(0.02, 0.004, 10, 28), M.aluDark, s * 0.016, 0.035, 0, { ry: Math.PI / 2 });
+}
+anchor("kamera360", cam, new THREE.Vector3(0, 0.03, 0));
+
+// side decal: MARABA-I + OBA mark
+function decal() {
+  const c = document.createElement("canvas"); c.width = 1024; c.height = 256; const x = c.getContext("2d");
+  // OBA mark (ring, crown, robot dot) then the model name
+  x.lineWidth = 22; x.strokeStyle = "#F5F2E8"; x.beginPath(); x.arc(128, 128, 88, 0, 7); x.stroke();
+  x.fillStyle = "#A8C256"; x.beginPath(); x.arc(128, 128, 46, 0, 7); x.fill();
+  x.fillStyle = "#24493a"; x.beginPath(); x.arc(190, 66, 36, 0, 7); x.fill();
+  x.fillStyle = "#D9922B"; x.beginPath(); x.arc(190, 66, 23, 0, 7); x.fill();
+  x.fillStyle = "#F5F2E8"; x.font = "700 112px 'DejaVu Sans', sans-serif"; x.textBaseline = "middle";
+  x.fillText("MARABA-I", 262, 132);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
+  return new THREE.MeshStandardMaterial({ map: t, transparent: true, roughness: 0.5, polygonOffset: true, polygonOffsetFactor: -2 });
+}
+const dm = decal();
+for (const s of [1, -1]) {
+  const p = new THREE.Mesh(new THREE.PlaneGeometry(0.3, 0.075), dm);
+  p.position.set(0.0, 0.418, s * 0.2522); if (s < 0) p.rotation.y = Math.PI; robot.add(p);
+}
+
+// soft contact shadow under the robot (grounds it in every scene)
+{
+  const c = document.createElement("canvas"); c.width = c.height = 256; const x = c.getContext("2d");
+  const g = x.createRadialGradient(128, 128, 10, 128, 128, 128); g.addColorStop(0, "rgba(0,0,0,0.55)"); g.addColorStop(1, "rgba(0,0,0,0)");
+  x.fillStyle = g; x.fillRect(0, 0, 256, 256);
+  const p = new THREE.Mesh(new THREE.PlaneGeometry(1.5, 1.1), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c), transparent: true, depthWrite: false }));
+  p.rotation.x = -Math.PI / 2; p.position.y = 0.004; robot.add(p);
+}
+robot.traverse((o) => { if (o.isMesh && o.material === dm) o.castShadow = false; });
+
+// ---------- environment ----------
+function canvasTex(size, draw, repeat) {
+  const c = document.createElement("canvas"); c.width = c.height = size; draw(c.getContext("2d"), size);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  if (repeat) t.repeat.set(repeat, repeat); t.anisotropy = 16; return t;
+}
+function soil(x, s) {
+  x.fillStyle = "#9c8160"; x.fillRect(0, 0, s, s);
+  for (let i = 0; i < 26000; i++) {
+    const v = rnd(); x.fillStyle = v < 0.5 ? `rgba(120,92,60,${rr(0.05, 0.25)})` : v < 0.85 ? `rgba(220,200,160,${rr(0.05, 0.25)})` : `rgba(80,62,40,${rr(0.1, 0.4)})`;
+    const r = rr(0.5, v > 0.97 ? 7 : 2.4); x.beginPath(); x.arc(rr(0, s), rr(0, s), r, 0, 7); x.fill();
+  }
+}
+// pistachio tree: trunk + instanced leaflets on a lumpy crown
+const leafGeo = new THREE.PlaneGeometry(0.1, 0.05); leafGeo.translate(0.04, 0, 0);
+const leafAlpha = (() => { const c = document.createElement("canvas"); c.width = 64; c.height = 32; const x = c.getContext("2d");
+  x.fillStyle = "#000"; x.fillRect(0, 0, 64, 32); x.fillStyle = "#fff"; x.beginPath(); x.ellipse(32, 16, 30, 13, 0, 0, 7); x.fill();
+  return new THREE.CanvasTexture(c); })();
+const leafMat = new THREE.MeshStandardMaterial({ side: THREE.DoubleSide, roughness: 0.7, metalness: 0, alphaMap: leafAlpha, alphaTest: 0.5 });
+const crownMat = new THREE.MeshStandardMaterial({ color: 0x26391a, roughness: 0.95 });
+const barkMat = new THREE.MeshStandardMaterial({ color: 0x5b4636, roughness: 0.95 });
+const CAMS = { orchard: [4.7, 1.9], twin: [4.9, 2.1] };
+const nearCam = (x, z) => { const c = CAMS[SCENE]; return c && Math.hypot(x - c[0], z - c[1]) < 4.2; };
+function tree(x, z, scale = 1) {
+  if (nearCam(x, z)) return null;
+  const g = new THREE.Group(); g.position.set(x, 0, z); g.scale.setScalar(scale); g.rotation.y = rr(0, 6.28); scene.add(g);
+  const trunk = add(g, new THREE.CylinderGeometry(0.09, 0.15, 1.3, 14), barkMat, 0, 0.65, 0); trunk.rotation.z = rr(-0.08, 0.08);
+  for (let i = 0; i < 4; i++) {
+    const b = add(g, new THREE.CylinderGeometry(0.025, 0.06, 1.1, 8), barkMat, 0, 1.75, 0);
+    const a = (i / 4) * 6.28 + rr(-0.4, 0.4); b.rotation.set(Math.sin(a) * 0.45, 0, Math.cos(a) * 0.45); b.position.x -= Math.cos(a) * 0.24; b.position.z += Math.sin(a) * 0.24;
+  }
+  const blobs = [];
+  for (let i = 0; i < 16; i++) {
+    const a = rr(0, 6.28), d = rr(0, 1), c = new THREE.Vector3(Math.cos(a) * d * 1.35, 2.35 + rr(-0.55, 0.65), Math.sin(a) * d * 1.35);
+    const r = rr(0.55, 0.85); blobs.push([c, r]);
+    const m = add(g, new THREE.IcosahedronGeometry(r * 0.8, 2), crownMat, c.x, c.y, c.z); m.castShadow = true;
+  }
+  const N = 13000; const inst = new THREE.InstancedMesh(leafGeo, leafMat, N); inst.castShadow = true; inst.receiveShadow = true;
+  const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), col = new THREE.Color();
+  for (let i = 0; i < N; i++) {
+    const [c, r] = blobs[(rnd() * blobs.length) | 0];
+    const v = new THREE.Vector3(rr(-1, 1), rr(-0.6, 1), rr(-1, 1)).normalize().multiplyScalar(r * rr(0.8, 1.06)).add(c);
+    e.set(rr(0, 6.28), rr(0, 6.28), rr(0, 6.28)); q.setFromEuler(e);
+    m4.compose(v, q, new THREE.Vector3(1, 1, 1).multiplyScalar(rr(0.8, 1.3)));
+    inst.setMatrixAt(i, m4);
+    col.setHSL(rr(0.2, 0.27), rr(0.35, 0.6), rr(0.2, 0.36), THREE.SRGBColorSpace); inst.setColorAt(i, col);
+  }
+  g.add(inst);
+  return { g, blobs };
+}
+function weeds(count, area, filter, tall = 1) {
+  const geo = new THREE.ConeGeometry(0.012, 1, 3); geo.translate(0, 0.5, 0);
+  const inst = new THREE.InstancedMesh(geo, new THREE.MeshStandardMaterial({ roughness: 0.8 }), count);
+  const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), col = new THREE.Color();
+  let n = 0;
+  for (let i = 0; i < count * 3 && n < count; i++) {
+    const cx = rr(area[0], area[1]), cz = rr(area[2], area[3]);
+    if (!filter(cx, cz)) continue;
+    const k = 6 + ((rnd() * 10) | 0);
+    for (let j = 0; j < k && n < count; j++, n++) {
+      const p = new THREE.Vector3(cx + rr(-0.08, 0.08), 0, cz + rr(-0.08, 0.08));
+      e.set(rr(-0.45, 0.45), rr(0, 6.28), rr(-0.45, 0.45)); q.setFromEuler(e);
+      const h = rr(0.12, 0.38) * tall;
+      m4.compose(p, q, new THREE.Vector3(1, h, 1)); inst.setMatrixAt(n, m4);
+      col.setHSL(rr(0.13, 0.24), rr(0.3, 0.55), rr(0.3, 0.48), THREE.SRGBColorSpace); inst.setColorAt(n, col);
+    }
+  }
+  inst.count = n; inst.castShadow = true; inst.receiveShadow = true; scene.add(inst);
+}
+
+const camera = new THREE.PerspectiveCamera(30, W / H, 0.05, 400);
+let composer = null;
+
+if (SCENE === "orchard") {
+  // sky gradient + fog
+  scene.background = canvasTex(512, (x, s) => {
+    const g = x.createLinearGradient(0, 0, 0, s); g.addColorStop(0, "#8fb7d6"); g.addColorStop(0.55, "#cfdde0"); g.addColorStop(1, "#ece4cf");
+    x.fillStyle = g; x.fillRect(0, 0, s, s);
+  });
+  scene.background.wrapS = scene.background.wrapT = THREE.ClampToEdgeWrapping;
+  scene.fog = new THREE.Fog(0xe3dfcf, 14, 60);
+  const ground = add(scene, new THREE.PlaneGeometry(200, 200), new THREE.MeshStandardMaterial({ map: canvasTex(2048, soil, 40), roughness: 1 }), 0, 0, 0, { rx: -Math.PI / 2, cast: false });
+  // rows along x; the robot drives down the alley between z = ±3
+  for (let i = -6; i < 9; i++) for (const z of [-3.6, 3.6, -10.2, 10.2]) tree(i * 5.2 + rr(-0.3, 0.3), z + rr(-0.2, 0.2), rr(0.85, 1.05));
+  // weeds: tall ahead of the robot (+x), cut stubble behind
+  weeds(60000, [-30, 40, -8, 8], (x, z) => Math.abs(z) < 3.2 && x > 0.6 && Math.hypot(x - 4.7, z - 1.9) > 1.2 && rnd() < 0.85, 1);
+  weeds(26000, [-30, 0.2, -8, 8], (x, z) => Math.abs(z) < 3.0 && rnd() < 0.7, 0.18);
+  weeds(30000, [-30, 40, -12, 12], (x, z) => Math.abs(z) > 3.2 && rnd() < 0.4, 0.8);
+  const sun = new THREE.DirectionalLight(0xfff1dc, 3.2); sun.position.set(6, 9, 7); sun.castShadow = true;
+  sun.shadow.mapSize.set(4096, 4096); Object.assign(sun.shadow.camera, { left: -9, right: 9, top: 9, bottom: -9, near: 1, far: 40 });
+  sun.shadow.bias = -0.0003; sun.shadow.normalBias = 0.02; sun.shadow.radius = 4; scene.add(sun);
+  scene.add(new THREE.HemisphereLight(0xcfe0f0, 0x8a7356, 1.1));
+  robot.rotation.y = 0.5;
+  camera.fov = 30; camera.position.set(4.7, 1.1, 1.9); camera.lookAt(0.05, 1.1, 0.0);
+} else if (SCENE === "studio") {
+  const sh = add(scene, new THREE.PlaneGeometry(20, 20), new THREE.ShadowMaterial({ opacity: 0.22 }), 0, 0, 0, { rx: -Math.PI / 2, cast: false });
+  const key = new THREE.DirectionalLight(0xffffff, 2.6); key.position.set(4, 7, 5); key.castShadow = true;
+  key.shadow.mapSize.set(4096, 4096); Object.assign(key.shadow.camera, { left: -2, right: 2, top: 3, bottom: -2 }); key.shadow.radius = 6; key.shadow.bias = -0.0002;
+  scene.add(key);
+  const rim = new THREE.DirectionalLight(0xdfeccb, 1.6); rim.position.set(-5, 3, -4); scene.add(rim);
+  scene.add(new THREE.HemisphereLight(0xffffff, 0xd8d0bc, 0.9));
+  robot.rotation.y = 0.15;
+  camera.fov = 24; camera.position.set(5.0, 1.6, 3.8); camera.lookAt(0.0, 1.06, 0);
+} else {
+  // digital twin: night ground grid, point-cloud trees, glowing lane
+  scene.background = new THREE.Color(0x0b1820); scene.fog = new THREE.Fog(0x0b1820, 12, 48);
+  add(scene, new THREE.PlaneGeometry(200, 200), new THREE.MeshStandardMaterial({ color: 0x03070a, roughness: 1 }), 0, 0, 0, { rx: -Math.PI / 2, cast: false });
+  const grid = new THREE.GridHelper(120, 60, 0x2f6b3a, 0x1d4a34); grid.position.y = 0.002; grid.material.transparent = true; grid.material.opacity = 0.35; scene.add(grid);
+  const lane = new THREE.Mesh(new THREE.PlaneGeometry(70, 1.3), new THREE.MeshBasicMaterial({ color: 0xa8c256, transparent: true, opacity: 0.07, depthWrite: false }));
+  lane.rotation.x = -Math.PI / 2; lane.position.set(5, 0.004, 0); scene.add(lane);
+  for (const s of [1, -1]) { const e = new THREE.Mesh(new THREE.PlaneGeometry(70, 0.02), new THREE.MeshBasicMaterial({ color: 0x9fbf5a })); e.rotation.x = -Math.PI / 2; e.position.set(5, 0.005, s * 0.65); scene.add(e); }
+  const pts = [], cols = [], c = new THREE.Color();
+  const ringMat = new THREE.MeshBasicMaterial({ color: 0xa8c256, transparent: true, opacity: 0.85, side: THREE.DoubleSide });
+  const ringAmber = new THREE.MeshBasicMaterial({ color: 0xd9922b, transparent: true, opacity: 0.95, side: THREE.DoubleSide });
+  let k = 0;
+  for (let i = -6; i < 9; i++) for (const z of [-3.6, 3.6, -10.2, 10.2]) {
+    const tx = i * 5.2 + rr(-0.3, 0.3), tz = z + rr(-0.2, 0.2), sc = rr(0.85, 1.05);
+    if (nearCam(tx, tz)) continue;
+    const flagged = (k++ % 7) === 3;
+    for (let j = 0; j < 1400; j++) { const y = rr(0, 1.5) * sc; pts.push(tx + rr(-0.12, 0.12), y, tz + rr(-0.12, 0.12)); c.setHSL(0.08, 0.35, rr(0.35, 0.55), THREE.SRGBColorSpace); cols.push(c.r, c.g, c.b); }
+    for (let j = 0; j < 15000; j++) {
+      const a = rr(0, 6.28), d = Math.sqrt(rr(0, 1)), v = new THREE.Vector3(rr(-1, 1), rr(-0.7, 1), rr(-1, 1)).normalize();
+      const r = rr(0.85, 1.0);
+      pts.push(tx + v.x * 1.9 * r * sc, (2.4 + v.y * 1.25 * r) * sc, tz + v.z * 1.9 * r * sc);
+      if (flagged && rnd() < 0.5) c.setHSL(0.09, 0.85, rr(0.45, 0.6), THREE.SRGBColorSpace); else c.setHSL(rr(0.22, 0.3), rr(0.5, 0.8), rr(0.32, 0.58), THREE.SRGBColorSpace);
+      cols.push(c.r, c.g, c.b);
+    }
+    const ring = new THREE.Mesh(new THREE.RingGeometry(1.15 * sc, 1.2 * sc, 64), flagged ? ringAmber : ringMat); ring.rotation.x = -Math.PI / 2; ring.position.set(tx, 0.01, tz); scene.add(ring);
+  }
+  const pg = new THREE.BufferGeometry(); pg.setAttribute("position", new THREE.Float32BufferAttribute(pts, 3)); pg.setAttribute("color", new THREE.Float32BufferAttribute(cols, 3));
+  scene.add(new THREE.Points(pg, new THREE.PointsMaterial({ size: 0.03, vertexColors: true, sizeAttenuation: true })));
+  const key = new THREE.DirectionalLight(0xe8f0ff, 1.9); key.position.set(5, 8, 6); key.castShadow = true;
+  key.shadow.mapSize.set(4096, 4096); Object.assign(key.shadow.camera, { left: -4, right: 4, top: 4, bottom: -4 }); key.shadow.radius = 5; scene.add(key);
+  const rim = new THREE.DirectionalLight(0xa8c256, 1.6); rim.position.set(-6, 3, -5); scene.add(rim);
+  scene.add(new THREE.HemisphereLight(0x5a7a8c, 0x020405, 0.45));
+  robot.rotation.y = 0.5;
+  camera.fov = 30; camera.position.set(4.9, 1.3, 2.1); camera.lookAt(0.1, 1.1, -0.1);
+  composer = new EffectComposer(renderer);
+  composer.addPass(new RenderPass(scene, camera));
+  composer.addPass(new UnrealBloomPass(new THREE.Vector2(W, H), 0.5, 0.45, 0.95));
+  composer.addPass(new OutputPass());
+}
+camera.aspect = W / H; camera.updateProjectionMatrix();
+scene.updateMatrixWorld(true);
+
+if (composer) composer.render(); else renderer.render(scene, camera);
+
+const out = {};
+for (const [k, { obj, off }] of Object.entries(anchors)) {
+  const v = obj.localToWorld(off.clone()).project(camera);
+  out[k] = [+((v.x + 1) / 2).toFixed(4), +((1 - v.y) / 2).toFixed(4)];
+}
+window.__anchors = out; window.__done = true;
+</script>
+</body></html>

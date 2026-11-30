@@ -1,0 +1,154 @@
+<!doctype html>
+<html lang="tr"><head><meta charset="utf-8">
+<title>OBA broşürü A4, çift yüz</title>
+<link rel="stylesheet" href="stand.css">
+<style>
+/* A4 210 × 297 mm + 3 mm bleed, two pages (front, back); text kept 12 mm inside the trim. */
+@page{size:216mm 303mm;margin:0}
+.page{width:216mm;height:303mm;display:flex;flex-direction:column}
+.pad{padding-left:15mm;padding-right:15mm}
+h2{font:700 7.4mm/1.15 'Domine',serif}
+.eyebrow{font-size:2.6mm}
+.hero{padding-top:14mm;padding-bottom:9mm}
+.hero .logo{--u:15mm}
+.hero h1{font:500 11.6mm/1.1 'Domine',serif;margin-top:8mm}
+.hero h1 em{font-style:normal;color:var(--pist)}
+.hero p{font:400 4.3mm/1.4 'DM Sans';color:var(--pale);margin-top:4mm;max-width:160mm}
+.cols{display:grid;gap:5mm}
+.c3{grid-template-columns:repeat(3,1fr)}
+.c2{grid-template-columns:1fr 1fr}
+.prob{margin-top:7mm}
+.prob .cols{margin-top:3.5mm}
+.prob b{display:block;font:700 4.4mm/1.2 'Domine',serif;color:var(--dark)}
+.prob p{font:400 3.25mm/1.42 'DM Sans';color:var(--ink);margin-top:1.4mm}
+.prod{margin-top:7mm}
+.prod .cols{margin-top:3.5mm}
+.card{background:var(--card);border:.3mm solid var(--line);border-radius:3mm;overflow:hidden;display:flex;flex-direction:column}
+.card .shot{--r:0;height:84mm}
+.card .art{height:84mm;background:#E6EDE6;position:relative;overflow:hidden}
+.card .art svg{height:100%}
+.card .art img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:50% 45%}
+.card .body{padding:4mm 4.5mm 4.5mm}
+.card .eyebrow{font-size:2.4mm}
+.card b{display:block;font:700 6.2mm/1.1 'Domine',serif;margin-top:1mm}
+.card p{font:400 3.25mm/1.42 'DM Sans';color:var(--ink);margin-top:1.6mm}
+.card ul{margin:2mm 0 0 3.6mm;font:400 3.2mm/1.5 'DM Sans';color:var(--ink)}
+.card li::marker{color:var(--green)}
+.c4{grid-template-columns:repeat(4,1fr)}
+/* back */
+.back{padding-top:18mm}
+.feat{margin-top:5mm;row-gap:7mm}
+.feat div{display:flex;gap:3mm}
+.feat i{flex:none;width:2.2mm;height:2.2mm;border-radius:50%;background:var(--pist);margin-top:1.3mm;box-shadow:0 0 0 .7mm var(--tint)}
+.feat b{font:700 4mm/1.3 'DM Sans'}
+.feat p{font:400 3.6mm/1.42 'DM Sans';color:var(--ink)}
+/* stacked: heading, four steps in a row, then the before/after pair across the page */
+.service{margin-top:16mm;display:grid;grid-template-columns:1fr;gap:6mm}
+.service .steps{margin-top:4mm;display:grid;grid-template-columns:repeat(4,1fr);gap:4mm}
+.service .steps div{border-top:.9mm solid var(--pist);padding-top:2.4mm}
+.service .steps b{font:700 4.6mm/1.2 'Domine',serif}
+.service .steps p{font:400 3.6mm/1.4 'DM Sans';color:var(--ink)}
+.service .pair{display:grid;grid-template-columns:1fr 1fr;gap:2mm}
+/* the two photos of the portal's before/after screenshot (405 × 302 px each, at x 0 and 434, y 150) */
+.service .pair .crop{aspect-ratio:405/302;border-radius:2mm;background:url(../assets/once-sonra.jpg) no-repeat;background-size:207.4% auto}
+.service .note{font-size:3mm;margin-top:2mm}
+footer{margin-top:auto;padding-top:8mm;padding-bottom:14mm;display:flex;gap:6mm;align-items:center}
+footer .qr{width:30mm;height:30mm;border-radius:1.5mm;flex:none}
+footer h2{font-size:5.6mm}
+footer p{font:400 3.3mm/1.45 'DM Sans';color:var(--pale);margin-top:1.4mm}
+footer .url{font-weight:700;color:var(--pist)}
+footer .who{color:var(--light);font-weight:500}
+footer .logo{--u:12mm;margin-left:auto}
+footer .note{font-size:2.5mm}
+</style></head>
+<body>
+<!-- front -->
+<div class="page">
+  <section class="hero dark pad">
+    <div class="logo"></div>
+    <h1>Her ağacı görür.<br><em>Gördüğü işi yapar.</em></h1>
+    <p>OBA, meyve bahçeleri için dijital ikiz, uzman değerlendirmesi ve otonom bahçe hizmetlerini bir araya getirir. İlk pazarımız Antep fıstığı.</p>
+  </section>
+  <section class="prob pad">
+    <div class="eyebrow">Sorun</div>
+    <h2>Yüzlerce ağaç, gözden kaçan sorunlar, bulunmayan işçi</h2>
+    <div class="cols c3">
+      <div><b>Görülemiyor</b><p>Çiftçi bile yüzlerce ağacı tek tek izleyemez. Sorun çoğu zaman yayılınca fark ediliyor.</p></div>
+      <div><b>Kayıtsız</b><p>Ağacın yıllar içindeki değişimi kayıtlı değil. İlaç ve su bütün bahçeye aynı veriliyor.</p></div>
+      <div><b>İşçi yok</b><p>Ot biçme, toprak işleme için işçi bulmak zor ve pahalı. Uzaktaki sahip işi göremiyor bile.</p></div>
+    </div>
+  </section>
+  <section class="prod pad">
+    <div class="eyebrow">Çözüm</div>
+    <h2>Bir platform, bir robot</h2>
+    <div class="cols c2">
+      <div class="card">
+        <div class="shot"><img src="../assets/dunya.jpg" alt=""></div>
+        <div class="body">
+          <div class="eyebrow">Platform</div><b>orchadOS</b>
+          <p>Bahçenin ağaç ağaç, kanıtlı dijital ikizi.</p>
+          <ul><li>Her ağaç taranır: RTK GPS, 360° kamera, LiDAR</li>
+            <li>Yapay zekâ ön değerlendirir, mühendis onaylar</li>
+            <li>Karne, harita, gezi ve 3D bahçe telefonda</li></ul>
+        </div>
+      </div>
+      <div class="card">
+        <div class="art"><img src="maraba-3d/maraba-orchard.jpg" alt=""></div>
+        <div class="body">
+          <div class="eyebrow">Robot</div><b>MARABA-I</b>
+          <p>Tarama kitini taşıyan, otu biçen elektrikli bahçe robotu.</p>
+          <ul><li>Kit robota fişle takılır: aynı tarama, aynı veri</li>
+            <li>Ağaç sıraları arasında yabani ot biçme</li>
+            <li>Bir operatör 2–4 robotu izler</li></ul>
+        </div>
+      </div>
+    </div>
+  </section>
+</div>
+
+<!-- back -->
+<div class="page">
+  <section class="back pad">
+    <div class="eyebrow">orchadOS'ta neler var</div>
+    <h2>Bahçeniz cebinizde, ağaç ağaç</h2>
+    <div class="cols c2 feat">
+      <div><i></i><span><b>Parsel karnesi.</b><p>Her ziyaretten sonra bahçenin durumu tek sayfada, uzman imzalı.</p></span></div>
+      <div><i></i><span><b>Sağlık haritası.</b><p>Sorunlu ağaç ve bölge haritada; ilaç yalnız oraya gidebilir.</p></span></div>
+      <div><i></i><span><b>360° bahçe gezisi.</b><p>Bahçede yürür gibi gezin; aynı noktayı mevsimler ve yıllar içinde karşılaştırın.</p></span></div>
+      <div><i></i><span><b>3D bahçe (LiDAR).</b><p>Her ağacın boyu, taç çapı ve hacmi otomatik ölçülür.</p></span></div>
+      <div><i></i><span><b>Kış iskeleti ve budama.</b><p>İki kış taraması arasında hangi dalın budandığı ölçülür.</p></span></div>
+      <div><i></i><span><b>Kanıt zinciri.</b><p>Her fotoğrafın sonradan değişmediği doğrulanabilir (<span style="white-space:nowrap">SHA-256</span>).</p></span></div>
+    </div>
+  </section>
+  <section class="service pad">
+    <div>
+      <div class="eyebrow">Hizmet</div>
+      <h2>Gördüğümüz işi yapıyoruz</h2>
+      <div class="steps">
+        <div><b>Gör</b><p>Ziyarette otun uzadığı kayda geçer.</p></div>
+        <div><b>Öner</b><p>Mevsiminde teklif gider.</p></div>
+        <div><b>Yap</b><p>Önce ekibimiz, sonra MARABA-I biçer.</p></div>
+        <div><b>Kanıtla</b><p>Öncesi ve sonrası dijital ikizde.</p></div>
+      </div>
+    </div>
+    <div>
+      <div class="pair">
+        <div class="crop" style="background-position:0 39.4%"></div>
+        <div class="crop" style="background-position:99.8% 39.4%"></div>
+      </div>
+      <p class="note">Öncesi ve sonrası · sentetik örnek · ilk hizmet: yabani ot biçme, 2027 baharı</p>
+    </div>
+  </section>
+  <footer class="dark pad">
+    <img class="qr" src="../assets/demo-qr.svg" alt="">
+    <div>
+      <h2>Örnek bahçeyi gezin</h2>
+      <p>QR'ı okutun: <span class="url">orchados-demo.vercel.app</span></p>
+      <p><span class="who">Yusuf Tiryaki · Teknik lider</span><br><span data-contact></span></p>
+      <p class="note">Görüntüler sentetik örnek bahçeden; MARABA-I temsili görsel.</p>
+    </div>
+    <div class="logo on-dark"></div>
+  </footer>
+</div>
+<script src="stand.js"></script>
+</body></html>

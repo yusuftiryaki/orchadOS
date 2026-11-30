@@ -54,7 +54,7 @@ Yaklaşık tutar [Toplam](#toplam)'da. Gelen parçalarda ilk gün yapılacak den
 | --- | --- | --- | --- | --- | --- |
 | 1.1 | **RTK alıcı kartı, ZED-F9P** | 1 | u-blox ZED-F9P; ham GNSS için USB, TIMEPULSE (PPS) çıkışına erişim; SMA anten girişi | **Alındı:** Radiolink RTK F9P. İkinci alıcı alınmaz (karar 2) | 200–280 $ |
 | 1.2 | **Çok bantlı GNSS anteni** (L1/L2 ya da L1/L5) | 1 | Direk üstüne vidalı, IP67, yer düzlemi içinde (survey ya da helisel tip) | **Alındı:** ANT-M7, Rover Kit'in içinde (IP67) | 70–200 $ |
-| 1.3 | Anten kablosu | 1 | SMA, 1–3 m, düşük kayıplı (RG174 yerine RG316 ya da daha iyisi) | **Alındı:** Rover Kit'in içinde; boyu direğe yetiyor mu, gelince ölçülecek | 10–20 $ |
+| 1.3 | Anten kablosu | 1 | SMA, 1–3 m, düşük kayıplı (RG174 yerine RG316 ya da daha iyisi) | **Alındı:** Rover Kit'in içinde; boyu bloğun tepesinden direğin dibindeki kutuya, direk en uzun boyundayken yetiyor mu, gelince ölçülecek | 10–20 $ |
 | 1.4 | **360° kamera** | 1 | Karar 1'e göre; en az 5,7K, 30 fps; dış besleme ile kayıt yapabilmeli | **Alındı:** Insta360 X4 Air | 450–600 $ |
 | 1.5 | Kamera microSD kartı | 2 | UHS-I, V30, exFAT, en çok 1 TB (Insta360'ın şartı; UHS-II kart kullanılmaz). 8K'da ziyaret başına ~108–132 GB | **1 adet alındı:** SanDisk High Endurance 256 GB. İkincisi pilot sonrasına | 40–60 $ / adet |
 | 1.6 | Kamera yedek bataryası | 2 | Orijinal | Alınmadı. Kamera kayıt sırasında aküden beslenebiliyorsa gerekmez (3.4); beslenemiyorsa şart, çünkü tek batarya 8K'da ~88 dakika dayanır | 30–50 $ / adet |
@@ -83,22 +83,23 @@ ESP32 kaydedici kitten çıktı; işini Pi yapıyor ([tasarım](superpowers/spec
 
 **Güç hesabı:** LiDAR (10 W), Raspberry Pi (7 W), SSD (3 W), alıcı (1 W) ve kamera (5 W) birlikte ~26 W çeker; iki saatlik tarama ~52 Wh eder ([tarama-kiti.md](tarama-kiti.md#depolama-ve-güç-hesabı)). 5 Ah'lık 18 V akü ~90 Wh taşıdığı için bir akü bir taramayı karşılar, ikincisi yedektir. Pi akü gerilimini ölçmez; akünün dolu olduğu kit açılmadan kontrol edilir.
 
-## 4. Mekanik: taşıyıcıya montaj ve direk
+## 4. Mekanik: sensör bloğu, taşıyıcı direk ve taşıyıcıya montaj
 
 | # | Parça | Adet | Özellik | Yaklaşık fiyat |
 | --- | --- | --- | --- | --- |
-| 4.1 | Direk | 1 | Alüminyum ya da karbon, Ø 25–30 mm. Kamera yerden ~1,6 m, anten direğin tepesinde ~1,7 m'de olacak boyda (sahip, 20 Kasım 2026: 2,0/2,1 m'den indi); robotta plaka yerden 0,18 m'de, direk plakanın ~1,52 m üstüne çıkar. Yuvanın yüksekliği taşıyıcıya göre değiştiği için boyu ve LiDAR kelepçesi ayarlanabilir; ATV'de ~1,9 m'ye uzayabilmeli ([tarama-kiti.md](tarama-kiti.md#montaj-ve-yükseklikler)) | 30–80 $ |
-| 4.2 | Direk dibi ve taşıyıcı bağlantısı | 1 | Robotun montaj plakasındaki anahtarlı boru yuvasına tek yönde oturan direk dibi ([bölüm 6](#6-robot-soketi-kit-tarafı-sadece-kit-robota-takılacaksa), "Kit tabanı"); araba ve ATV için aynı yuvadan birer tane. Akü ve elektronik kutusu buraya bağlanır | 30–60 $ |
+| 4.9 | Sensör bloğu | 1 | Tek rijit gövde: alüminyum boru ya da profil, ~1,2 m. LiDAR alt uçta (7.10), kamera ~1,0 m üstünde (4.4), anten tepede, kameranın ~0,1 m üstünde (4.5). Sensörler delik ve pimle ya da vidayla tek konumda bağlanır; kayan ya da dönebilen kelepçe yok. Taşıyıcı direğe tek yönde (anahtarlı) geçer ve pimle kilitlenir. Yapısı bakımda bir sensör sökülüp takılmadıkça değişmez (sahip, 22 Kasım 2026; [tarama-kiti.md](tarama-kiti.md#sensör-bloğu-ve-taşıyıcı-direk)) | 30–80 $ |
+| 4.1 | Taşıyıcı direk | 1 | Alüminyum ya da karbon, teleskopik. Boyu kademeli ayarlanır ve pimle kilitlenir; sürtünmeyle kilitlenen (çevirmeli) direk darbede kayar. Sensör bloğunu, LiDAR yerden ~0,6 m'de olacak yüksekliğe taşır: kamera ~1,6 m'ye, anten ~1,7 m'ye gelir (sahip, 20 Kasım 2026). Robotta plaka yerden 0,18 m'de, bloğun altı plakanın ~0,42 m üstünde; robotta işaretli tek kademede kullanılır. Arabada ve ATV'de yuvanın yüksekliği farklıdır; ATV'de bloğu ~0,2 m daha yükseltebilmeli ([tarama-kiti.md](tarama-kiti.md#montaj-ve-yükseklikler)) | 30–80 $ |
+| 4.2 | Taşıyıcı direğin dibi ve taşıyıcı bağlantısı | 1 | Robotun montaj plakasındaki anahtarlı boru yuvasına tek yönde oturan direk dibi ([bölüm 6](#6-robot-soketi-kit-tarafı-sadece-kit-robota-takılacaksa), "Kit tabanı"); araba ve ATV için aynı yuvadan birer tane. Akü ve elektronik kutusu buraya bağlanır | 30–60 $ |
 | 4.7 | El arabası | 1 | Yürüyerek tarama için elle çekilen tekerlekli araba; geniş, şişme tekerlekli (titreşim için), yuva ortada. Elde varsa alınmaz | 50–120 $ |
-| 4.8 | ATV arka bagaj bağlantısı | 1 | Yuvayı arka bagajın ortasına bağlayan kelepçeli plaka; LiDAR'ı 0,6 m'ye indiren arkaya bakan kol. ATV taranacaksa | 30–60 $ |
-| 4.3 | Titreşim sönümleyici | 4 | Kauçuk takoz (M6/M8); montaj plakası ile direk arasına | 5–10 $ |
-| 4.4 | Kamera bağlantısı | 1 | 1/4" vidalı, direğe kelepçeli; kameranın "görünmez çubuk" aksesuarı uyumlu | 15–30 $ |
-| 4.5 | Anten bağlantısı | 1 | 5/8" anten vidası adaptörü, direk ucuna | 10–20 $ |
-| 4.6 | Gergi/dengeleme halatı ve kelepçeler | 1 set | Direğin sallanmasını azaltmak için | 10–20 $ |
+| 4.8 | ATV arka bagaj bağlantısı | 1 | Arka bagaja kelepçeli, yuvayı arkaya ve aşağıya taşıyan kol; taşıyıcı direkle birlikte bloğu ATV'nin arkasında, LiDAR yerden 0,6 m'de olacak yükseklikte tutar. ATV taranacaksa | 30–60 $ |
+| 4.3 | Titreşim sönümleyici | 4 | Kauçuk takoz (M6/M8); yalnız taşıyıcı tarafında, montaj plakası (yuva) ile taşıyıcı direğin dibi arasına. Sensörlerle blok arasına ve blok ile taşıyıcı direk arasına konmaz | 5–10 $ |
+| 4.4 | Kamera bağlantısı | 1 | 1/4" vidalı, sensör bloğuna sabit; pim ya da anahtarla dönmesi engellenir. Kameranın "görünmez çubuk" aksesuarı uyumlu | 15–30 $ |
+| 4.5 | Anten bağlantısı | 1 | 5/8" anten vidası adaptörü, sensör bloğunun tepesine | 10–20 $ |
+| 4.6 | Gergi/dengeleme halatı ve kelepçeler | 1 set | Taşıyıcı direğin sallanmasını azaltmak için | 10–20 $ |
 
 Jalon (eski 4.7) çıktı: baz istasyonu kurulmuyor (karar 2).
 
-**Montaj notu:** Kamera ve anten aynı rijit direkte, aralarındaki dikey mesafe ölçülüp kalibrasyon dosyasına yazılır. Elektronik kutusu (Pi, DC-DC düşürücüler, SSD) ve akü direğin dibine bağlanır; yukarıda olurlarsa robotun devrilme payı azalır. LiDAR direğe yerden 0,6 m'de bağlanır (7.10). Anten kablosu direk boyunca kelepçelenir.
+**Montaj notu:** LiDAR, kamera ve anten tek rijit sensör bloğunda (4.9); aralarındaki mesafeler ve açılar blok kalibrasyonunda ölçülüp kalibrasyon kaydına yazılır ve bakımda bir sensör sökülüp takılmadıkça değişmez. Yükseklik yalnız taşıyıcı direkle (4.1) ayarlanır; taşıyıcı ya da direğin boyu değişince blok yeniden kalibre edilmez. Elektronik kutusu (Pi, DC-DC düşürücüler, SSD) ve akü taşıyıcı direğin dibine bağlanır; yukarıda olurlarsa robotun devrilme payı azalır. Blok ile kutu arasındaki kablolar direğin en uzun boyuna yetecek boşlukla, gerilimsiz döşenir ve blok tarafında kilitli konnektörle ayrılır; anten kablosu blok ve direk boyunca kelepçelenir.
 
 ## 5. Telefon ve diğer
 
@@ -134,17 +135,18 @@ Tasarım ve L2'nin teknik değerleri: [tarama-kiti.md](tarama-kiti.md#lidar-unit
 | 7.2 | **Raspberry Pi 4 Model B** | 1 | Soğutucu. Saat pili (RTC) yok: saat açılışta GNSS ile kurulur. Bellek açılışta `free -h` ile okunur; ROS 2 ile kayıt için en az 2 GB, tercihen 4 GB | **Elde var** | — |
 | 7.3 | Pi sistem kartı (microSD) | 1 | 32–128 GB, "high endurance" ya da endüstriyel | **Elde var** | — |
 | 7.4 | **Kayıt SSD'si** (USB 3) | 1 | Lexar SL300 512 GB | **Alındı** | 3.999 TL |
-| 7.5 | DC-DC düşürücü, akü → 12 V | 1 | Ayarlı; çıkış 12 V'a ayarlanır, en az 1,5 A; LiDAR için. Fiş DC 3,5 × 1,35 mm | **Elde var** | — |
+| 7.5 | DC-DC düşürücü, akü → 12 V | 1 | Ayarlı; çıkış 12 V'a ayarlanır, **en az 3 A**; LiDAR için. Fiş DC 3,5 × 1,35 mm, orta uç artı (masada doğrulandı, 24 Kasım 2026: ters bağlanınca L2 açılmıyor). L2 kâğıtta 12 V 1 A ister, ama IMU (ısıtıcısıyla) açıkken kutudan çıkan 12 V 1 A adaptör yetmedi: birkaç dakika sonra motor durdu, sonraki açılışlarda adaptör aşırı akım korumasına geçti (21 Kasım 2026). Ayarlı güç kaynağında ölçülen: 8–11 W, en çok ~0,9 A (24 Kasım 2026, oda sıcaklığı, IMU açık); 1 A'lik adaptörün payı soğukta ısıtma (13 W) ve kalkışa yetmiyor. Kalkış ve ısıtma payı için 3 A. Eldeki düşürücünün akım değeri etiketinden okunur, 3 A'in altındaysa yenisi alınır | **Elde var** (akımı kontrol edilecek) | — |
 | 7.6 | DC-DC düşürücü, akü → 5 V, en az 3 A | 1 | Ayarlı; çıkış 5,1 V'a ayarlanır. Pi için. Pi 4'ün USB portları toplam 1,2 A verir; SSD ve alıcı bunu paylaşır. Girişin 18 V aküyü kaldırdığı ve yük altında çıkışın 5,0–5,2 V kaldığı masada multimetreyle doğrulanır | **Elde var** | — |
 | 7.7 | Ethernet kablosu | 1 | Kısa (0,3–0,5 m), Cat5e; LiDAR'ın RJ45 ucu ile Pi arasına | Alınacak | 2–5 $ |
 | 7.8 | USB-C veri kablosu | 1 | Kısa; RTK alıcısından Pi'a ham GNSS | Alınacak | 3–6 $ |
 | 7.9 | PPS teli ve seviye koruması | 1 set | Alıcının zaman darbesi (PPS) çıkışından Pi'ın GPIO18'ine (pin 12) tel; 3,3 V ise seri 100–330 Ω direnç, 5 V ise gerilim bölücü. Seviye multimetreyle ölçülür | **Alınmaz** (karar 20 Kasım 2026): tel çekilmiyor, saat alıcının USB zamanından. İleride tel istenirse | 1–3 $ |
-| 7.10 | LiDAR bağlantı plakası | 1 | 4 × M3 delik (derinlik 6 mm); direğe yerden 0,6 m'de kelepçeli, titreşim sönümlü. LiDAR'ın dört yanında hava boşluğu kalmalı. Ota ve alçak dallara karşı ince telli bir koruyucu kafes düşünülür | Yapılacak | 10–20 $ |
+| 7.10 | LiDAR bağlantı plakası | 1 | 4 × M3 delik (derinlik 6 mm); sensör bloğunun alt ucuna vidalı ve rijit, sönümleyicisiz (LiDAR diğer sensörlere göre oynamamalı). LiDAR'ın dört yanında hava boşluğu kalmalı. Ota ve alçak dallara karşı ince telli bir koruyucu kafes düşünülür | Yapılacak | 10–20 $ |
 | 7.11 | Kalibrasyon hedefi | 1 | Kamera–LiDAR kalibrasyonu için baskılı hedef | Yapılacak | 30–60 $ |
 | 7.12 | Su geçirmez elektronik kutusu | 1 | IP65, kablo rakorlu; Pi, iki DC-DC düşürücü ve SSD sığmalı. Pi'ın soğutucusu için hava payı | Alınacak | 10–20 $ |
 | 7.13 | Sigorta yuvası, sigorta ve açma/kapama anahtarı | 1 set | Akü girişine. Kit 18 V'ta ~1,5 A çeker; sigorta buna göre seçilir | Alınacak | 3–6 $ |
 | 7.14 | Dış bağlantı konnektörü | 4 | GX12/GX16 havacılık tipi; akü, LiDAR ve anten çıkışı için | Alınacak | 3–5 $ / adet |
 | 7.15 | Kablo ve küçük malzeme | 1 set | İnce kablo, JST konnektörler, makaron, kablo bağı | Alınacak | 5–15 $ |
+| 7.16 | SSD kablosu, USB-C → USB-A, USB 3 | 1 | Kısa (0,3 m), açıları uygun, "USB 3.x / 5 Gbps ya da 10 Gbps" yazan. SL300 yalnız C–C kabloyla geldi; Pi 4'ün USB 3 portları A tipi, USB-C portu yalnız besleme. Şarj kablosu USB 2'dir: masada SSD mavi portta 480 Mb/s'de bağlandı (24 Kasım 2026). Takılınca hız `/sys/bus/usb/devices/*/speed`'den okunur, 5000 olmalı | Alınacak | 3–8 $ |
 
 **SSD'nin bağlantısı:** USB-C fişi titreşimde gevşeyebilir; SSD kutunun içine sabitlenir ve kablo gerilimsiz bağlanır.
 
@@ -159,8 +161,8 @@ Tasarım ve L2'nin teknik değerleri: [tarama-kiti.md](tarama-kiti.md#lidar-unit
 | 3. Güç (2 akü, şarj aleti, 2 adaptör, USB-C PD) | 170–310 $ |
 | 4. Mekanik (4.1–4.8; el arabası elde varsa hariç) | 180–400 $ |
 | 5. Telefon ve diğer | 30–60 $ (telefon hariç) |
-| 7. LiDAR'lı kitin kalanları (7.5–7.15: DC-DC'ler, kablolar, kutu, sigorta, konnektörler, LiDAR plakası, kalibrasyon hedefi) | 90–180 $ |
-| **Kalanların toplamı (telefon hariç)** | **~470–950 $** |
+| 7. LiDAR'lı kitin kalanları (7.5–7.16: DC-DC'ler, kablolar, kutu, sigorta, konnektörler, LiDAR plakası, kalibrasyon hedefi) | 95–190 $ |
+| **Kalanların toplamı (telefon hariç)** | **~475–960 $** |
 | 1.6 Kamera yedek bataryası (yalnız kamera aküden beslenemezse) | 60–100 $ |
 | 6. Robot soketi (robotla taranacaksa; konnektör hariç) | 25–50 $ |
 
@@ -199,11 +201,11 @@ Parça parça ayrıntılı liste [tarama-kiti.md](tarama-kiti.md#doğrulanacakla
     - Çift bant: GPS L2C, Galileo E5b, GLONASS L2 ve BeiDou B2I sinyalleri var (23–46 dB-Hz). ANT-M7 ve kablo çift bantta çalışıyor.
 - [ ] **Radiolink RTK F9P, kalanlar:**
     - Tam açık gökyüzünde (dam ya da açık alan) `gnss-check` tekrarı. Masadaki denemede iki bantta faz veren uydu en çok 7'ydi (beklenen 10+); antenin yeri gökyüzünün bir kısmını kapatıyordu. Açıkta da düşük kalırsa anten incelenir.
-    - Pi'da USB gecikmesinin `gnss-check` ile doğrulanması (Pi internetliyken; beklenen ~55 ms). PPS teli çekilmiyor (karar 20 Kasım 2026).
+    - Pi'da USB gecikmesinin `gnss-check` ile doğrulanması (Pi internetliyken): 24 Kasım 2026'da ölçüldü, 38–39 ms (geliştirme bilgisayarındaki 55 değil); chrony'nin `offset`'i 0,039'a çekildi. PPS teli çekilmiyor (karar 20 Kasım 2026).
     - Anten kablosunun boyu direğe yetiyor mu (1.3).
     - Ham kaydın RINEX'e çevrilmesi ve PPK denemesi (TUSAGA hesabıyla).
 - [ ] **Raspberry Pi 4:** kayıt yazılımının kurulumu; telefonun Pi'ı bulması, ön kontrol ve uyarılar; chrony'nin alıcının USB zamanına kilitlenmesi; iki saatlik kayıtta veri kaybı olmaması, SSD ve alıcıya USB akımının (toplam 1,2 A) yetmesi ve kapalı kutuda ısınıp yavaşlamaması (`vcgencmd get_throttled`); kablo çekip takınca kaydın sürmesi
 - [ ] **Insta360 X4 Air:** kayıt sırasında USB-C'den beslenerek iki saat kesintisiz 8K kayıt ve ısınma; SanDisk 256 GB kartla kart hızı uyarısı çıkmaması; gerçek `.insv` dosyasının işleme hattından geçmesi ve jiroskop verisi
-- [ ] **Unitree L2:** masada adaptörüyle ilk nokta bulutu; negatif açı kipinin açılması; sürücünün Raspberry Pi 4'te çalışması
-- [ ] Taşıyıcının titreşiminin panorama netliğine ve LiDAR yörüngesine etkisi; gerekirse ek sönümleme ya da daha düşük hız
+- [ ] **Unitree L2:** masada adaptörüyle ilk nokta bulutu; negatif açı kipinin açılması; sürücünün Raspberry Pi 4'te çalışması. 24 Kasım 2026: ayarlı güç kaynağıyla ilk bulut ve sürücü Pi 4'te tamam (bulut 12 Hz, ~4 500 nokta; IMU ~250 Hz). Negatif açı kipi açık (taban düzleminin −6°'ye kadar altı görülüyor) ve IMU masa kontrolleri tamam (README, "L2 sürücüsü"); kalan: L2'nin kendi adaptörüyle değil, kitin 3 A düşürücüsüyle beslenmesi
+- [ ] Taşıyıcının titreşiminin panorama netliğine ve LiDAR yörüngesine etkisi; gerekirse taşıyıcı tarafında ek sönümleme ya da daha düşük hız. Sensör bloğunun ve taşıyıcı direğin pim kilidinin taşlık arazide kaymaması
 - [ ] Kalan parçaların güncel fiyatları

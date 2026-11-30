@@ -25,6 +25,7 @@ import { opsHref } from "@/lib/operations/urls";
 import { loadVisitRecords } from "@/lib/operations/visit-records";
 import { isPlanEditable, todayIn, visitSeason, type VisitKind } from "@/lib/operations/visits";
 import { createClient } from "@/lib/supabase/server";
+import { loadWorkDays } from "@/lib/workability/data";
 
 const T = t.operations;
 
@@ -59,7 +60,7 @@ export default async function Page({
   const mediaHref = (tabName: MediaTab, page: number) =>
     `${opsHref.visit(visit.id)}?gorsel=${tabName}&sayfa=${page}#gorseller`;
 
-  const [staff, closeups, legal, media] = await Promise.all([
+  const [staff, closeups, legal, media, workDays] = await Promise.all([
     listStaffByUser(supabase, orgs),
     visit.kind === "periodic_scan" && visit.status !== "cancelled"
       ? loadCloseupList(supabase, visit.id)
@@ -81,6 +82,8 @@ export default async function Page({
           return { records, gallery, urls };
         })()
       : null,
+    // IP20: the forecast of a visit that can still move.
+    editable ? loadWorkDays(supabase, visit.parcel_id, "scan", visit.scan_platform) : null,
   ]);
   const lead = staff.find((s) => s.userId === visit.lead_user_id);
   const kindLabel = T.visitKind[visit.kind as VisitKind] ?? visit.kind;
@@ -96,6 +99,7 @@ export default async function Page({
         parcels={[]}
         staff={staff}
         today={todayIn(new Date())}
+        workDays={workDays}
         visit={{
           id: visit.id,
           parcelId: visit.parcel_id,

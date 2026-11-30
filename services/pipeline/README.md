@@ -373,7 +373,7 @@ Kalite ayarları işleme hattının varsayılanlarıyla aynıdır (`PanoramaPara
 
 ## LiDAR ölçümleri
 
-LiDAR'lı kitin kayıtlı nokta bulutundan ağaç başına ölçümler (İP16, araştırma). Yöntemler, sentetik doğruluk ve açık kararlar: [docs/lidar-olcumleri.md](../../docs/lidar-olcumleri.md). Girdi biçimi (`<oturum>/lidar/cloud.ply` + `cloud.json`): [docs/arayuzler.md](../../docs/arayuzler.md#kayıtlı-nokta-bulutu). Ham MCAP'ten bu bulutu üreten kayıt adımı henüz yok.
+LiDAR'lı kitin kayıtlı nokta bulutundan ağaç başına ölçümler (İP16, araştırma). Yöntemler, sentetik doğruluk ve açık kararlar: [docs/lidar-olcumleri.md](../../docs/lidar-olcumleri.md). Girdi biçimi (`<oturum>/lidar/cloud.ply` + `cloud.json`): [docs/arayuzler.md](../../docs/arayuzler.md#kayıtlı-nokta-bulutu). Ham MCAP'ten bu bulutu kayıt adımı üretir (`lidar register`, `lidar process`); kaldıraç kolunu kitin kalibrasyon kaydından okur (`--calibration <dosya>`, `--calibration-from-db` ya da `<oturum>/calibration.json`; yoksa varsayılan ve en iyi `review`). Kurallar: [docs/arayuzler.md](../../docs/arayuzler.md#kayıtlı-nokta-bulutu).
 
 ```bash
 uv run orchados-pipeline lidar synth /tmp/yaz                       # sentetik yapraklı parsel
@@ -399,6 +399,109 @@ uv run orchados-pipeline lidar upload <çalıştırma klasörü> --session-id <u
 | `lidar/upload.py` | Önce kayıt raporunu (`registration.json`; `--registration <çalıştırma klasörü>` ya da klasörün kendisi bir çalıştırma klasörüyse o) `record_lidar_registration` ile yazar; sonra raporları `record_lidar_measurements` ile `registration_id`'li olarak `public.measurement`'a yazar (ops kullanıcısı, ortam değişkenleri yükleme ile aynı); klasörde `world.owc` varsa onu `media` kovasına yükler ve `world_cloud` asset'i olarak kaydeder (konum bulutun orijini, `pose = {schema, point_count, crs: local_enu, registration_id}`, zaman yok). `rejected_auto` (ya da operasyonun reddettiği) kayıtta yalnız rapor yazılır. Kaydı olmayan ölçüm ve dünya bulutu `--allow-unregistered` olmadan reddedilir (yalnız demo ve sentetik veri). Tekrar çalıştırmak bir şey yazmaz; `--dry-run` bütün yükleri basar. Kurallar: [docs/arayuzler.md](../../docs/arayuzler.md#kayıtlı-nokta-bulutu) "Kaydın yüklenmesi" |
 
 Çıktılar varsayılan olarak `<oturum>.processed/lidar/` klasörüne yazılır (`--out` ile değişir). Aynı girdi ve parametrelerle bayt bayt aynıdır. Testler: `uv run pytest tests/test_lidar_*.py` (~1 dk; yükleme entegrasyon testi yerel Supabase ister).
+
+## Verim tahmini
+
+Yaz taramasının ağaç kesitlerinde salkım sayımı ve ağaç ile parsel başına salkım ve yaş verim tahmini (İP18, araştırma; Faz 1 yalnız sentetik veriyle sınandı). Yöntem, model, kalibrasyon ve fazlar: [docs/verim-tahmini.md](../../docs/verim-tahmini.md). Girdi `crops` aşamasının çalıştırma klasörüdür (`crops.json` + kesitler); `lidar crown`'un `crown.json`'u varsa taç hacmi modele girer.
+
+```bash
+uv run orchados-pipeline yield synth /tmp/verim --seed 1 --stage blush     # sentetik kesitler + truth.json
+uv run orchados-pipeline yield estimate /tmp/verim                          # yield/yield.json + detections.json
+uv run orchados-pipeline yield eval /tmp/verim/yield/yield.json /tmp/verim/truth.json   # yield/eval.json
+uv run orchados-pipeline yield calibrate <yield.json>... --reference referans.csv --out model.json   # saha (CSV repoya girmez)
+uv run orchados-pipeline yield labels export <çalıştırma>... --out ~/etiket/parti-01 --limit 300 --prelabel  # CVAT partisi
+uv run orchados-pipeline yield labels import <cvat-coco.zip> --batch ~/etiket/parti-01   # labels.json
+uv run orchados-pipeline yield labels eval ~/etiket/parti-01                            # tespit ↔ etiket
+```
+
+| Modül | Ne yapar |
+| --- | --- |
+| `fruit/synth.py` | Sentetik kesit çalıştırması: küre öbeklerinden taç, üç küreden salkım, `crops` aşamasının görüş geometrisiyle z-tamponlu çizim; `truth.json` (ağaç başına toplam salkım, kesit başına görünen salkımlar) |
+| `fruit/detect.py` | Tespit arayüzü ve `color` 0.1.0 (Lab eşikleri, morfoloji, bağlı bileşenler, birleşik lekeyi alana göre bölme); beklenen salkım boyu ve ağacın penceresi kesit geometrisinden |
+| `fruit/estimate.py` | `yield_estimate` 0.1.0: görünen sayı → dört yöne ölçek → ln(N+1) modeli → ağaç p10/p50/p90, parsel toplamı (ağaçtan ağaca + sistematik hata), ölçüm satırları |
+| `fruit/calibrate.py` | Referans ağaçlarla (elle sayım, hasat tartımı) ya da sentetik doğru cevapla model oturtma; en az 8 ağaç |
+| `fruit/labels.py` | CVAT partileri: kesitlerden COCO 1.0 + `manifest.json` (ön etiket isteğe bağlı), CVAT dışa aktarımından `labels.json`, tespitin etiketlere göre kesinlik ve duyarlılığı. Kurulum: [deploy/cvat/README.md](../../deploy/cvat/README.md) |
+| `fruit/evaluate.py` | Doğru cevapla karşılaştırma: ağaç sayım hatası, parsel hatası, aralık, tespit kesinliği ve duyarlılığı |
+| `fruit/default_model.json` | Sentetik ön model (`status: synthetic`); bununla yapılan tahmin `uncalibrated` |
+
+Varsayılan model şu komutlarla üretildi (tespit ya da sentetik sahne değişirse yeniden üretilir):
+
+```bash
+uv run orchados-pipeline yield synth /tmp/cal --rows 4 --trees-per-row 10 --seed 7 --stage blush
+uv run orchados-pipeline yield estimate /tmp/cal
+uv run orchados-pipeline yield calibrate /tmp/cal/yield/yield.json --truth /tmp/cal/truth.json \
+  --out src/orchados_pipeline/fruit/default_model.json
+```
+
+Raporlar aynı girdi ve parametrelerle bayt bayt aynıdır. Testler: `uv run pytest tests/fruit` (~20 sn).
+
+## Hava verisi
+
+Etkin parsellerin grid hücreleri için günlük hava verisi (İP19). Sözleşme: [docs/veri-modeli.md](../../docs/veri-modeli.md) "Hava verisi (İP19)"; eşikler [docs/metodoloji.md](../../docs/metodoloji.md) 9.1 (`weather-v1`). Hat saatlik UTC veriyi çeker, yerel güne (Europe/Istanbul, UTC+3) toplar ve `private.record_weather(p_payload jsonb)` yükünü (`cells[]`, `daily[]`, `normals[]`) yazar. Saatlik ham veri veritabanına girmez.
+
+```bash
+# yük dosyası üret (veritabanına dokunmaz)
+uv run orchados-pipeline weather fetch --source synthetic --point 37.06,37.38 --from 2025-10-01 --to 2026-11-26 --out /tmp/hava.json
+uv run orchados-pipeline weather fetch --source era5_land --points-from-db --target local --from 2026-11-01 --to 2026-11-20 --out /tmp/hava.json
+uv run orchados-pipeline weather normals --source synthetic --point 37.06,37.38 --period 1991-2020 --out /tmp/normal.json
+
+# yükle (--dry-run: çalıştırır, geri alır)
+uv run orchados-pipeline weather load /tmp/hava.json --target local [--dry-run]
+
+# günlük güncelleme: noktalar veritabanından, eksik günler, son 10 gün, kesinleşmiş olabilecek geçici günler, eksik normaller
+uv run orchados-pipeline weather update --target local --source synthetic [--dry-run] [--skip-normals]
+uv run orchados-pipeline weather update --target remote --source era5_land --skip-normals
+```
+
+| Seçenek | Ne yapar |
+| --- | --- |
+| `--source era5_land\|synthetic` | `era5_land`: Copernicus ERA5-Land, CDS'ten (anahtar gerekir). `synthetic`: anahtarsız, tohumlu (`--seed`, varsayılan 19), aynı girdiye aynı çıktı; Gaziantep'e benzer iklim (kış donları, 38 °C üstü yaz günleri, yılda ~540 mm kış ağırlıklı yağış). Web, demo ve testler bununla çalışır |
+| `--points-from-db --target local\|remote` / `--point LAT,LON` | Noktalar `private.weather_fetch_points()`'ten ya da elle (tekrarlanabilir); 0,1° gride oturtulur ve tekilleştirilir |
+| `--cache <klasör>` | ERA5-Land indirme önbelleği (varsayılan `services/pipeline/.weather-cache/`, içinde `*` içeren bir `.gitignore` ile git'e girmez; `WEATHER_CACHE_DIR` ile de seçilir) |
+| `--max-requests N` | Bu çalıştırmada en fazla N CDS isteği; yetmezse çıkış kodu 3 ve "incomplete". İndirilenler önbellekte kalır, aynı komut kaldığı yerden devam eder |
+| `--skip-normals` | `update`: normali olmayan hücreler için 1991–2020 normallerini hesaplama |
+
+**Türetme** (`weather/derive.py`, saf fonksiyonlar):
+
+- Yerel gün D: anlık alanlar (sıcaklık, çiy noktası, rüzgâr, basınç) UTC D-1 21:00 – D 20:00; saatlik miktarlar (yağış, ışınım) saat sonuna damgalı olduğundan UTC D-1 22:00 – D 21:00 damgaları. Bu yüzden kaynak, yerel günün öncesindeki UTC gününü de çeker.
+- ERA5-Land'de `tp` ve `ssrd` 00 UTC'den birikimlidir; 00 UTC damgası önceki UTC gününün toplamıdır. Saatlik değer: 01 UTC'de değerin kendisi, diğer saatlerde (00 UTC dahil) bir önceki saatle fark.
+- `t_min_c`, `t_max_c`, `t_mean_c` saatlik değerlerden; `rh_mean_pct` saatlik çiy noktası ve sıcaklıktan; `wind_mean_ms` 10 m u/v'den hız, FAO-56 denklem 47 ile 2 m'ye; `solar_mj_m2`, `precip_mm` toplam.
+- `et0_mm`: FAO-56 Penman-Monteith günlük (denklem 6, G = 0); basınç yüzey basıncının günlük ortalamasından, yoksa hücre yüksekliğinden (denklem 7); net ışınım bölüm 3'e göre (Ra enlem ve günden, Rso yükseklikten, albedo 0,23); ea saatlik çiy noktasından. FAO-56 Örnek 18 ile test edilir.
+- `chill_hours`: 0 ≤ T ≤ 7,2 °C saat sayısı. `chill_portions`: Dinamik Model (Fishman ve ark. 1987; Erez ve Fishman sabitleri, `chillR::Dynamic_Model` ile aynı özyineleme; testte satır satır karşılaştırılır), her sezon 1 Kasım 00:00 yerel saatten saat saat; günlük satır o günün katkısı. Bu yüzden `fetch` kaynaktan sezon başından çeker, yalnız istenen günleri yazar.
+- 20 saatten az sıcaklık değeri olan gün yazılmaz (kaynağın henüz tamamlamadığı son gün). `hours_count` günün kaç saatten toplandığıdır.
+- Değerler yuvarlanır (sıcaklık, yağış, ET0 0,01; nem 0,1; porsiyon 0,0001): aynı veri yeniden çekildiğinde aynı satır çıkar ve `record_weather` onu atlar.
+- `method = weather_daily`, `method_version` türetme sürümü (`weather/__init__.py`, şu an `1.0.0`; `WEATHER_METHOD_VERSION` ile ezilir), `dataset` (`reanalysis-era5-land` ya da `orchados-synthetic-weather-v1`), `fetched_at` her satırda.
+
+**ERA5-Land isteği** (`weather/sources.py`): `reanalysis-era5-land`, saatlik, değişkenler `2m_temperature`, `2m_dewpoint_temperature`, `total_precipitation`, `surface_solar_radiation_downwards`, `10m_u_component_of_wind`, `10m_v_component_of_wind`, `surface_pressure`; hücre yüksekliği için sabit alan `geopotential` (z / 9,80665). Ay ay ve hücrenin düştüğü sabit 1° × 1° karenin tamamıyla (enlem kenarları yarım derecede: 36,5–37,4; boylam kenarları tam derecede: 37,0–37,9), netCDF. Kare hücrelere bağlı değildir: karede yeni bir bahçe açılınca önbellekteki aylar kullanılmaya devam eder; istek sayısı hücre değil kare başınadır (normaller için yaklaşık 365). Normaller için yalnız sıcaklık ve yağış istenir. Yayımlanmamış son günler için ayın isteği birkaç gün kısaltılarak yeniden denenir. Geçici/kesin: dosyada `expver` varsa ona göre (`0001` kesin, diğerleri geçici), yoksa son 92 gün geçici. Önbellekteki ay, sonu 100 günden eskiyse kalıcı, daha yeniyse 12 saat geçerlidir.
+
+**`update`**: Yeni hücre önceki su yılının 1 Ekim'inden; var olan hücre, son günden sonraki eksik günler, aradaki ilk boşluk, son 10 gün ve en az 60 günlük geçici günlerin en erkeninden itibaren, kaynağın son gününe kadar (ERA5-Land: bugün − 5 gün; sentetik: dün) çekilir. Aynı değerli satırları `record_weather` atladığı için tekrar çalıştırılabilir. Normali olmayan hücreler için normaller de hesaplanır (`--skip-normals` ile atlanır; ERA5-Land'den 30 yıl ağır bir iştir, iş akışında ayrı eylemdir).
+
+**Ortam değişkenleri:**
+
+| Değişken | Ne için |
+| --- | --- |
+| `CDSAPI_KEY` | CDS kişisel erişim anahtarı (yoksa `~/.cdsapirc`) |
+| `CDSAPI_URL` | İsteğe bağlı; varsayılan `https://cds.climate.copernicus.eu/api` |
+| `WEATHER_DB_URL`, `PGPASSWORD` | `--target remote`: oturum havuzu adresi (port 5432) ve projenin veritabanı parolası |
+| `WEATHER_DB_CONTAINER` | `--target local`: yerel Postgres container'ı (varsayılan `supabase_db_orchados`) |
+| `WEATHER_CACHE_DIR`, `WEATHER_METHOD_VERSION` | Önbellek klasörü; türetme sürümünü ezme |
+
+**CDS hesabı ve ERA5-Land lisansı** (bir kez, insan eylemi):
+
+1. https://cds.climate.copernicus.eu adresinde ECMWF hesabı aç ve giriş yap.
+2. Profil sayfasındaki "Personal access token"ı kopyala.
+3. ERA5-Land veri kümesi sayfasında (`reanalysis-era5-land`) "Download" sekmesinin altındaki "Terms of use" bölümünden "Licence to use Copernicus Products" lisansını kabul et. Kabul edilmeden her istek "required licences not accepted" hatasıyla döner.
+4. Yerelde `export CDSAPI_KEY=<anahtar>` ya da `~/.cdsapirc`:
+   ```
+   url: https://cds.climate.copernicus.eu/api
+   key: <anahtar>
+   ```
+   GitHub'da `test` ve `pilot` Environment'larına `CDSAPI_KEY` secret'ı olarak eklenir. Anahtar repoya girmez.
+5. Kaynak gösterilerek ticari kullanılabilir; karnede atıf "Kaynak: Copernicus ERA5-Land".
+
+**İş akışı** (`.github/workflows/weather-data.yml`): her gün 04:30 UTC'de `WEATHER_SCHEDULED_PROJECTS`'teki projeler için `update --skip-normals`; elle çalıştırmada `project` (`test`, `pilot`), `action` (`update`; `normals`: güncelleme + eksik 1991–2020 normalleri), `max_requests`, `dry_run`. Her çalıştırma en fazla 30 CDS isteği yapar (istek başına 4–10 dakika, iş sınırı 330 dakika), kalanı sonraki çalıştırmada: bir karenin normalleri yaklaşık 13 çalıştırma. Yalnız `main`'de çalışır; her iş kendi Environment'ında (`test`, `pilot`) demo-data ile aynı yoldan oturum havuzu adresini bulur (`SUPABASE_ACCESS_TOKEN`, `SUPABASE_PROJECT_REF`, `SUPABASE_DB_PASSWORD`; pilotta `PILOT_` önekli) ve `CDSAPI_KEY` ister. İndirme önbelleği `actions/cache` ile korunur.
+
+Testler: `uv run pytest tests/test_weather_derive.py tests/test_weather_sources.py tests/test_weather_cli.py` (ağa çıkmaz; CDS istemcisi sahte, küçük netCDF dosyaları test sırasında üretilir). `tests/test_weather_supabase.py` yerel veritabanında `private.record_weather` varsa çalışır, yazdıklarını geri alır; yoksa atlanır.
 
 ## Insta360 `.insv` kayıtları
 

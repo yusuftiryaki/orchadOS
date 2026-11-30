@@ -1,0 +1,64 @@
+import { formatDateTime } from "@/lib/i18n";
+import { workabilityText } from "@/lib/i18n/messages/workability";
+import { WORKABILITY_VERSION } from "@/lib/workability/params";
+import type { Activity } from "@/lib/workability/types";
+import styles from "./day-strip.module.css";
+
+const T = workabilityText;
+
+// The fixed note and the attribution below every forecast (docs/calisma-takvimi.md
+// §1, §6), with what the engine does not know. Synthetic data (local
+// environments) is not MET Norway's.
+export function ForecastNote({
+  activities,
+  source = null,
+  issuedAt = null,
+  banCheck = false,
+}: {
+  activities: readonly Activity[];
+  source?: string | null;
+  issuedAt?: string | null;
+  // Mowing in June-October: official bans are checked by hand.
+  banCheck?: boolean;
+}) {
+  const A = T.attribution;
+  return (
+    <div className={styles.note} data-testid="forecast-note">
+      {banCheck && (
+        <p className={styles.ban} data-testid="forecast-ban-check">
+          {T.banCheck}
+        </p>
+      )}
+      <p>
+        {T.note} {activities.map((a) => T.notKnown[a]).join(" ")}
+      </p>
+      <p>
+        {source === "synthetic" ? (
+          T.synthetic
+        ) : (
+          <>
+            {A.before}
+            <a href={A.sourceUrl} target="_blank" rel="noreferrer">
+              {A.source}
+            </a>
+            {A.middle}
+            <a href={A.licenseUrl} target="_blank" rel="noreferrer">
+              {A.license}
+            </a>
+            {A.after}
+          </>
+        )}
+        {" · "}
+        {T.version(WORKABILITY_VERSION, issuedAt ? formatDateTime(issuedAt) : null)}
+      </p>
+    </div>
+  );
+}
+
+export function NoForecast({ title = T.none }: { title?: string }) {
+  return (
+    <p className={styles.none} data-testid="forecast-none">
+      <strong>{title}</strong> {T.noneHint}
+    </p>
+  );
+}

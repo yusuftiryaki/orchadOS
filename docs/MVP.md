@@ -114,7 +114,7 @@ Envanter, her parselin dijital haritasını bir kez çıkarır. Sonraki tüm tar
 | --- | --- | --- |
 | Varış, kit kontrolü, sınırı gösterecek kişiyle buluşma | Saha | 20–30 dk |
 | Sınır yürüyüşü | Saha | 30–45 dk |
-| Grid tarama (robot, ATV ya da araba; süre taşıyıcının hızıyla yeniden ölçülecek) | Saha | 45–55 dk |
+| Grid tarama (~5,4 km rota; ölçülmedi, taşıyıcının hızıyla yeniden ölçülecek) | Saha | ATV ya da robotla 45–55 dk; elle çekilen arabayla ~2 saat |
 | Video işleme | İşleme istasyonu, gözetimsiz | 1–1,5 saat |
 | Gövde üçgenleme | Ofis | ~50 dk; model geldikçe azalır |
 | Ağaç özellikleri ve altyapı | Ofis | ~30 dk |
@@ -448,7 +448,7 @@ Mimari tek kişinin yönetebileceği biçimde tasarlandı: yönetilen bir backen
 | 360° kamera | Insta360 X serisi ya da benzeri | 400–600 $ | SDK erişimi ve dışa aktarım formatı satın almadan önce kontrol edilmeli |
 | RTK GNSS alıcısı ve anten | u-blox ZED-F9P tabanlı (ör. ArduSimple) | 300–500 $ | PPK için ham veri kaydeder |
 | Düzeltme verisi | TUSAGA-Aktif (CORS-TR) aboneliği | Açık soru | PPK için istasyon verisi. Karar (16 Kasım 2026): baz verisi TUSAGA-Aktif'ten; kendi baz istasyonu kurulmaz |
-| Direk ve bağlantı | Sırt çantası direği, titreşim sönümleyici | — | Kamera ve anten aynı direkte |
+| Sensör bloğu ve direk | Rijit sensör bloğu, boyu ayarlanan taşıyıcı direk, titreşim sönümleyici | — | LiDAR, kamera ve anten aynı rijit blokta, aralarındaki mesafe sabit; yükseklik taşıyıcı direkle ayarlanır (sahip, 22 Kasım 2026; [tarama-kiti.md](tarama-kiti.md#sensör-bloğu-ve-taşıyıcı-direk)) |
 | Android telefon | Orta segment | — | Saha uygulaması ve yakın plan |
 | Kayıt bilgisayarı | Raspberry Pi 4 (kit kaydedicisi) | — (elde var) | LiDAR'ı, ham GNSS'i ve PPS'i SSD'ye kaydeder; telefona Bluetooth ile durum gönderir. Kayıt yazılımı `services/kit-recorder/`. ESP32 kaydedici kitten çıktı (16 Kasım 2026) |
 | Güç ve depolama | Batarya, kamera için microSD kart, kayıt SSD'si | — | Video kameranın kartıyla, LiDAR ve GNSS kaydı SSD ile ofise gelir |

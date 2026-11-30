@@ -41,7 +41,7 @@
 
   <!-- title -->
   <text x="40" y="68" font-size="40" font-weight="700" fill="#1B3A2F">Tarama kiti</text>
-  <text x="40" y="104" font-size="20" fill="#3D5247">RTK GNSS, 360° kamera ve LiDAR tek direkte: robotta, elle çekilen arabada ya da ATV'de; kayıt Raspberry Pi 4'te</text>
+  <text x="40" y="104" font-size="20" fill="#3D5247">RTK GNSS, 360° kamera ve LiDAR rijit bir sensör bloğunda, boyu ayarlanan direkte: robotta, elle çekilen arabada ya da ATV'de; kayıt Raspberry Pi 4'te</text>
 
   <!-- ===== Side view (heights to scale: 1 m = 290 px, ground y = 880) ===== -->
 

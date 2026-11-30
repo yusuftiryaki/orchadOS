@@ -17,6 +17,7 @@ on:
       - "scripts/retention-check.sh"
       - "scripts/provision-pilot-signup.sh"
       - "scripts/vault-signup-cleanup.sh"
+      - "scripts/weather-forecast-setup.sh"
       - "scripts/test-provision-pilot.sh"
       - "scripts/test-demo-lock-sql.sh"
       - "scripts/test-script-sql.sh"
@@ -27,6 +28,7 @@ on:
       - ".github/workflows/deploy-db-pilot.yml"
       - ".github/workflows/deploy-db-demo.yml"
       - ".github/workflows/demo-data.yml"
+      - ".github/workflows/weather-data.yml"
       - ".github/workflows/ci-scripts.yml"
   push:
     branches: [main]
@@ -37,6 +39,7 @@ on:
       - "scripts/retention-check.sh"
       - "scripts/provision-pilot-signup.sh"
       - "scripts/vault-signup-cleanup.sh"
+      - "scripts/weather-forecast-setup.sh"
       - "scripts/test-provision-pilot.sh"
       - "scripts/test-demo-lock-sql.sh"
       - "scripts/test-script-sql.sh"
@@ -47,6 +50,7 @@ on:
       - ".github/workflows/deploy-db-pilot.yml"
       - ".github/workflows/deploy-db-demo.yml"
       - ".github/workflows/demo-data.yml"
+      - ".github/workflows/weather-data.yml"
       - ".github/workflows/ci-scripts.yml"
 
 concurrency:
@@ -76,14 +80,15 @@ jobs:
         run: |
           shellcheck scripts/provision-demo.sh scripts/test-provision-demo.sh scripts/demo-lock-check.sh \
             scripts/retention-check.sh scripts/test-demo-lock-sql.sh scripts/test-script-sql.sh \
-            scripts/provision-pilot-signup.sh scripts/vault-signup-cleanup.sh scripts/test-provision-pilot.sh
+            scripts/provision-pilot-signup.sh scripts/vault-signup-cleanup.sh \
+            scripts/weather-forecast-setup.sh scripts/test-provision-pilot.sh
 
       - name: actionlint
         run: |
           bash <(curl -fsSL https://raw.githubusercontent.com/rhysd/actionlint/v1.7.7/scripts/download-actionlint.bash) 1.7.7
           ./actionlint -color .github/workflows/provision-demo.yml .github/workflows/ci-scripts.yml \
             .github/workflows/deploy-db.yml .github/workflows/deploy-db-pilot.yml .github/workflows/deploy-db-demo.yml \
-            .github/workflows/demo-data.yml .github/workflows/provision-pilot-signup.yml
+            .github/workflows/demo-data.yml .github/workflows/weather-data.yml .github/workflows/provision-pilot-signup.yml
 
       - name: Tests (mocked APIs, SQL on Postgres)
         env:

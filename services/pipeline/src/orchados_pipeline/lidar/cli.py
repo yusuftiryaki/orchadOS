@@ -103,6 +103,19 @@ def add_parser(sub) -> None:
             help="keep the front end's keyframe scans (frontend/scans/, GBs per session; "
             "removed by default once the cloud is written)",
         )
+        cal = p.add_mutually_exclusive_group()
+        cal.add_argument(
+            "--calibration",
+            help="the kit's calibration record as JSON, for the lever arm "
+            "(extrinsics.lidar_to_antenna_m; default: <session>/calibration.json when present)",
+        )
+        cal.add_argument(
+            "--calibration-from-db",
+            action="store_true",
+            help="read the calibration record from the database (env: as for upload): the one "
+            "named by session.json's calibration_id, else the kit's rig-level record valid at "
+            "the session's start; when none can be chosen, the default lever arm",
+        )
         return p
 
     registering(
@@ -330,10 +343,47 @@ def _registration_params(args: argparse.Namespace):
     return params
 
 
+def _calibration(args: argparse.Namespace):
+    """The calibration row for registration.run(): from --calibration, from the database
+    (--calibration-from-db: session.json's calibration_id, else the kit's record valid at
+    the session's start), or the default (<session>/calibration.json when present).
+    Raises CalibrationError."""
+    import json
+
+    from .calibration import fetch_calibration, find_calibration, read_calibration_file
+    from .registration import SESSION_CALIBRATION
+
+    if args.calibration:
+        return read_calibration_file(Path(args.calibration))
+    if not args.calibration_from_db:
+        return SESSION_CALIBRATION
+    from ..supabase import Credentials, SupabaseClient
+
+    try:
+        info = json.loads((Path(args.session) / "session.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        info = {}
+    if not isinstance(info, dict):
+        info = {}
+    calibration_id = info.get("calibration_id")
+    with SupabaseClient.sign_in(Credentials.from_env()) as client:
+        if calibration_id:
+            row = fetch_calibration(client, calibration_id)
+            print(f"calibration from the database: {row['id']} ({row.get('version')})")
+            return row
+        row, message = find_calibration(client, Path(args.session), info)
+    if row is None:
+        print(f"calibration: {message}; default lever arm")
+    else:
+        print(f"calibration from the database: {message}")
+    return row
+
+
 def _register(args: argparse.Namespace) -> int:
     import sys
 
     from . import registration
+    from .calibration import CalibrationError
     from .frontend import FrontendError
 
     try:
@@ -344,7 +394,11 @@ def _register(args: argparse.Namespace) -> int:
             keep_frontend_scans=args.keep_frontend_scans,
             trajectory=_path(args.trajectory),
             processed_root=_path(args.processed_root),
+            calibration=_calibration(args),
         )
+    except CalibrationError as exc:
+        print(f"lidar register: {exc}", file=sys.stderr)
+        return 1
     except registration.RegistrationError as exc:  # NoLidarData too
         print(f"lidar register: {exc}")
         return 1
@@ -362,6 +416,7 @@ def _process(args: argparse.Namespace) -> int:
 
     from ..models import read_model
     from . import crown, registration, world
+    from .calibration import CalibrationError
     from .frontend import FrontendError
     from .models import RegistrationReport
 
@@ -393,7 +448,11 @@ def _process(args: argparse.Namespace) -> int:
                 keep_frontend_scans=args.keep_frontend_scans,
                 trajectory=_path(args.trajectory),
                 processed_root=processed_root,
+                calibration=_calibration(args),
             )
+        except CalibrationError as exc:
+            print(f"lidar process: {exc}", file=sys.stderr)
+            return 1
         except registration.NoLidarData as exc:
             print(f"lidar process: {exc}; LiDAR skipped")
             return 0

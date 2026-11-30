@@ -175,7 +175,8 @@ class RegistrationParams(Model):
     # apart in time (no interpolation across trajectory gaps).
     gnss_max_gap_s: float = 1.0
     # LiDAR body frame -> antenna phase centre, metres: antenna ~1.7 m, LiDAR ~0.6 m above
-    # the ground (docs/tarama-kiti.md); from the calibration record once measured.
+    # the ground (docs/tarama-kiti.md). Only the fallback: the calibration record's
+    # extrinsics.lidar_to_antenna_m replaces it (calibration.py; else lever_arm_default).
     lever_arm_m: tuple[float, float, float] = (0.0, 0.0, 1.1)
     # Cloud (§5.6): self mask (points closer than self_mask_radius_m, and points in a cone
     # of self_mask_cone_deg around the lever arm direction closer than
@@ -243,6 +244,8 @@ class RegistrationReport(Model):
     created_utc: str
     session_id: str
     parcel_id: str
+    # The calibration record the lever arm came from (or session.json's, with the default).
+    calibration_id: str | None = None
     # registration_method of cloud.json, e.g. point_lio+gtsam_ppk; method_version is the
     # pipeline version + the front end's version (image hash), as registration_version.
     method: str

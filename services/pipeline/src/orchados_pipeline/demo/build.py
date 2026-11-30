@@ -12,6 +12,9 @@ Cache layout (services/pipeline/.demo-build/v<version>-<profile>/):
                              version 4), world.json (the world stage's sidecar,
                              versions 5 and 6), skeleton.json and pruning.json (the
                              winter scans' skeleton and pruning stages, version 6)
+    weather.json             the demo parcels' synthetic weather, the payload of
+                             private.record_weather (version 7, demo/weather.py);
+                             manifest key `weather` holds its sha256 and counts
 
 A run folder points its files at ../../files/<sha256>, so the SQL emitter
 (sqlgen.py) reuses upload_run() as it is: captures, assets, lineage, coverage
@@ -26,6 +29,7 @@ import multiprocessing as mp
 import os
 import shutil
 from collections.abc import Callable
+from concurrent.futures import ProcessPoolExecutor
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from pathlib import Path
@@ -65,6 +69,7 @@ from ..outputs import AssetEntry, CaptureEntry, Lineage, Outputs, PipelineRef
 from ..params import PipelineParams
 from ..projection import gnomonic_crop
 from . import closeups, ids, lidar, winter, world
+from . import weather as demo_weather
 from .dataset import (
     CAMERA_HEIGHT_M,
     DATASET_NAME,
@@ -852,6 +857,52 @@ def build_service_photos(b: Builder) -> list[dict]:
     return out
 
 
+def _weather_bytes() -> bytes:
+    payload = demo_weather.payload()
+    return (json.dumps(payload, ensure_ascii=False, sort_keys=True) + "\n").encode("utf-8")
+
+
+def build_weather(target: Path, log: Callable[[str], None], data: bytes | None = None) -> dict:
+    """Version 7: the record_weather payload of the demo parcels (demo/weather.py).
+
+    data: the payload's bytes when already made (build() makes them in a spawned
+    process while the media render)."""
+    data = data if data is not None else _weather_bytes()
+    payload = json.loads(data)
+    (target / demo_weather.FILE).write_bytes(data)
+    days = sorted({r["day"] for r in payload["daily"]})
+    log(
+        f"build: weather {len(payload['cells'])} cell(s), {len(payload['daily'])} daily rows "
+        f"{days[0]}..{days[-1]}, {len(payload['normals'])} normals"
+    )
+    return {
+        "file": demo_weather.FILE,
+        "sha256": sha256_bytes(data),
+        "source": demo_weather.SOURCE,
+        "cells": len(payload["cells"]),
+        "daily": len(payload["daily"]),
+        "normals": len(payload["normals"]),
+        "first_day": days[0],
+        "last_day": days[-1],
+    }
+
+
+def weather_ok(target: Path, manifest: dict) -> bool:
+    """The build's weather payload is there and hashes to the manifest's sha256."""
+    w = manifest.get("weather")
+    if not isinstance(w, dict) or w.get("file") != demo_weather.FILE:
+        return False
+    path = Path(target) / demo_weather.FILE
+    return path.is_file() and sha256_bytes(path.read_bytes()) == w.get("sha256")
+
+
+def read_weather(target: Path, manifest: dict) -> dict:
+    """The weather payload of a checked build (weather_ok)."""
+    if not weather_ok(target, manifest):
+        raise BuildError(f"{target}: weather payload missing or does not hash to the manifest")
+    return json.loads((Path(target) / demo_weather.FILE).read_text(encoding="utf-8"))
+
+
 def manifest_sha(manifest: dict) -> str:
     body = {k: v for k, v in manifest.items() if k != "dataset_sha256"}
     return sha256_bytes(canonical_json(body).encode("utf-8"))
@@ -876,6 +927,7 @@ def build(
             manifest.get("generator_hash") == generator_hash()
             and manifest.get("dataset_sha256") == manifest_sha(manifest)
             and all((target / "files" / f["sha256"]).is_file() for f in manifest["files"])
+            and weather_ok(target, manifest)
         ):
             log(f"build: reusing {target}")
             return target, manifest
@@ -886,13 +938,21 @@ def build(
     ds = load()
     b = Builder(target, PROFILES[profile], log)
     runs = []
-    with Renderer(b.profile, workers) as renderer:
+    # The weather (about 5 s, mostly the 30 years of normals) is made in its own
+    # spawned process while the media render (spawn: see Renderer).
+    with (
+        ProcessPoolExecutor(1, mp_context=mp.get_context("spawn")) as side,
+        Renderer(b.profile, workers) as renderer,
+    ):
+        weather_job = side.submit(_weather_bytes)
         for v in ds.visits:
             if not v.frames or (visits and v.key not in visits):
                 continue
             runs.append(build_visit(ds, v, b, workers, renderer))
+        weather_data = weather_job.result()
     photos = build_closeups(ds, b)
     service_photos = build_service_photos(b)
+    weather = build_weather(target, log, weather_data)
     manifest = {
         "dataset": DATASET_NAME,
         "version": DATASET_VERSION,
@@ -905,6 +965,7 @@ def build(
         "runs": runs,
         "closeups": photos,
         "service_photos": service_photos,
+        "weather": weather,
     }
     manifest["dataset_sha256"] = manifest_sha(manifest)
     mpath.write_text(json.dumps(manifest, indent=1, ensure_ascii=False) + "\n", encoding="utf-8")

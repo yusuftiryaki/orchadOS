@@ -32,7 +32,9 @@ select tables_are(
     -- Robot fleet (IP15): global robot models and the models of a service.
     'robot_model', 'service_type_robot_model',
     -- LiDAR registration runs and their gate (spec 2026-11-18-lidar-kayit-adimi).
-    'lidar_registration'
+    'lidar_registration',
+    -- Weather data (IP19): global reference data per grid cell.
+    'weather_cell', 'weather_daily', 'weather_normal'
   ],
   'public has exactly the MVP tables'
 );
@@ -49,7 +51,9 @@ select tables_are('private', array['owner_profile', 'parcel_detail', 'message_ou
   'kvkk_request',
   -- Wave 3 (T07, T06, T09, T04 sweep).
   'visit_notice', 'visit_postponement', 'missed_visit', 'visit_reconciliation', 'contract_end',
-  'contract_sweep_ticket'], 'private has the personal data tables');
+  'contract_sweep_ticket',
+  -- Forecast for the work calendar (IP20): staff planning data, no personal data.
+  'weather_forecast', 'weather_forecast_fetch'], 'private has the personal data tables');
 
 select is(
   (select count(*) from pg_class c join pg_namespace n on n.oid = c.relnamespace
@@ -74,7 +78,8 @@ select is(
 select is(
   (select count(*) from information_schema.tables t
    where t.table_schema = 'public' and t.table_type = 'BASE TABLE'
-     and t.table_name not in ('org', 'metric_definition', 'fruit_species', 'robot_model')
+     and t.table_name not in ('org', 'metric_definition', 'fruit_species', 'robot_model',
+                              'weather_cell', 'weather_daily', 'weather_normal')
      and not exists (select 1 from information_schema.columns c
                      where c.table_schema = 'public' and c.table_name = t.table_name and c.column_name = 'org_id')),
   0::bigint,

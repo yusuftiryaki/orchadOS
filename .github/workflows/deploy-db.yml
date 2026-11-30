@@ -29,6 +29,7 @@ on:
       - "scripts/demo-lock-check.sh"
       - "scripts/retention-check.sh"
       - "scripts/vault-signup-cleanup.sh"
+      - "scripts/weather-forecast-setup.sh"
   workflow_dispatch:
 
 concurrency:
@@ -131,3 +132,13 @@ jobs:
       - name: Check the unverified-account clean-up
         if: ${{ !cancelled() && steps.guard.outputs.ready == 'true' && steps.link.outcome == 'success' }}
         run: scripts/retention-check.sh signup
+
+      # İP20 (docs/calisma-takvimi.md): the User-Agent MET Norway requires
+      # (app name and contact address; a repository secret) as an Edge secret,
+      # Vault weather_forecast_url, one call and a report. Without the secret
+      # the forecast stays off. Only after a clean deploy.
+      - name: Set up the weather forecast
+        if: steps.guard.outputs.ready == 'true'
+        env:
+          WEATHER_FORECAST_USER_AGENT: ${{ secrets.WEATHER_FORECAST_USER_AGENT }}
+        run: scripts/weather-forecast-setup.sh

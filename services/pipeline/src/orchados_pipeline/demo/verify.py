@@ -7,7 +7,10 @@ portal needs, the LiDAR crown values the tree card and the tour draw (version 4)
 the world clouds of the tour's 3D world (version 5), parcel A's winter scans with
 their world clouds and LiDAR skeleton and pruning values (version 6),
 the service card (unpriced, buyable) and the done mowing job with its proof
-photos and the own-work note included. Part two runs as postgres: media
+photos and the own-work note included, and every published visit's weather box
+(version 7: synthetic source, full coverage, the frost, chill and heat the demo
+story needs). Part two runs as postgres: the weather days and normals of the
+demo parcels' synthetic cell, media
 objects, persona lockdown, a billing setting that only switches the service layer
 on, the catalogue row and its seasons, the robot model that can do it, no
 service price, the job's rows (done by the robot MARABA-I), the parcels' species,
@@ -19,6 +22,7 @@ from __future__ import annotations
 import json
 
 from . import ids
+from . import weather as demo_weather
 from .dataset import (
     DEMO_SPECIES,
     FEATURED,
@@ -199,7 +203,9 @@ select json_build_object(
     join storage.objects o on o.bucket_id = 'media'
       and o.name = 'org/' || a.org_id || '/parcel/' || a.parcel_id || '/' || a.content_hash
     where p.parcel_id = {lit(B)}),
-  'proof_links_b', (select count(*) from public.service_request_photo where parcel_id = {lit(B)})
+  'proof_links_b', (select count(*) from public.service_request_photo where parcel_id = {lit(B)}),
+  -- Version 7: each published visit's weather box as the owner reads it.
+  'weather_cards', {weather_cards_sql(ds)}
 )::text;"""
     admin = f"""
 select json_build_object(
@@ -286,7 +292,9 @@ select json_build_object(
       and kind in ('mowing', 'spraying', 'tillage', 'manual_entry') and status = 'published'),
   'robot_notes', (select count(*) from public.parcel_robot_note where org_id = {lit(ORG)}),
   'notifications', (select count(*) from public.notification where org_id = {lit(ORG)}),
-  'registry', (select to_regclass('private.demo_org') is not null)
+  'registry', (select to_regclass('private.demo_org') is not null),
+  -- Version 7: the synthetic weather of the demo parcels' cell.
+  'weather', {weather_admin_sql()}
 )::text;"""
     return (
         "begin;\n"
@@ -380,6 +388,7 @@ def problems(owner: dict, admin: dict, ds: Dataset) -> list[str]:
         "drawing needs height, diameter and base",
     )
     out.extend(winter_problems(owner, ds))
+    out.extend(weather_problems(owner, admin, ds))
     need(
         admin["missing_media"] == 0,
         f"{admin['missing_media']} storage:// uris without an object in media",
@@ -465,6 +474,79 @@ def problems(owner: dict, admin: dict, ds: Dataset) -> list[str]:
     need(admin["published_job_sessions"] == 0, "a service job session is published")
     need(admin["robot_notes"] == 2, f"{admin['robot_notes']} robot notes, expected 2")
     need(admin["notifications"] == 0, f"{admin['notifications']} notifications for the demo org")
+    return out
+
+
+def weather_cards_sql(ds: Dataset) -> str:
+    """The parts of parcel_weather_summary each published visit's box draws from, as
+    the owner reads them: the portal's period, as of the visit's publication."""
+    parts = []
+    for v, first, last in demo_weather.card_periods(ds):
+        s = (
+            f"public.parcel_weather_summary({lit(v.parcel.id)}, {lit(first.isoformat())}::date, "
+            f"{lit(last.isoformat())}::date, {lit(v.published_at)}::timestamptz)"
+        )
+        parts.append(
+            f"{lit(v.key)}, (select jsonb_build_object("
+            "'source', s->'source', 'ratio', s->'coverage'->'ratio', "
+            "'days', s->'period'->'days', 'frost_nights', s->'frost'->'nights', "
+            "'winter_nights', s->'frost'->'winter_nights', "
+            "'late_nights', jsonb_array_length(s->'frost'->'late_nights'), "
+            "'hot_days', s->'heat'->'hot_days', 'chill_hours', s->'chill'->'hours', "
+            "'chill_normal', s->'chill'->'hours_normal', "
+            "'water_year_coverage', s->'precip'->'water_year_coverage', "
+            "'water_year_normal_mm', s->'precip'->'water_year_normal_mm') "
+            f"from {s} s)"
+        )
+    return "json_build_object(" + ", ".join(parts) + ")"
+
+
+def weather_admin_sql() -> str:
+    """The demo parcels' synthetic cell and its days and normals (as postgres)."""
+    first, last = demo_weather.FIRST_DAY.isoformat(), demo_weather.LAST_DAY.isoformat()
+    cell = lambda p: (  # noqa: E731
+        f"(select weather_cell_id from private.parcel_weather_cell({lit(p)}, "
+        f"{lit(demo_weather.SOURCE)}))"
+    )
+    return f"""(
+    select json_build_object(
+      'cell_a', {cell(A)}, 'cell_b', {cell(B)},
+      'days', (select count(distinct d.day) from public.weather_daily d
+               where d.weather_cell_id = {cell(A)} and d.day between {lit(first)}::date and {lit(last)}::date),
+      'normals', (select count(distinct n.month_day) from public.weather_normal n
+                  where n.weather_cell_id = {cell(A)} and n.period = {lit(demo_weather.NORMAL_PERIOD)})))"""
+
+
+def weather_problems(owner: dict, admin: dict, ds: Dataset) -> list[str]:
+    """Version 7: the synthetic weather is there, covers the demo parcels and every
+    published visit's box shows what metodoloji 9.1 draws (demo/weather.py STORY)."""
+    out = []
+    w = admin["weather"]
+    if not w["cell_a"] or w["cell_a"] != w["cell_b"]:
+        out.append(f"weather: demo parcels' synthetic cells {w['cell_a']}, {w['cell_b']}")
+        return out
+    days = (demo_weather.LAST_DAY - demo_weather.FIRST_DAY).days + 1
+    if w["days"] != days:
+        out.append(f"weather: {w['days']} days with data, expected {days}")
+    if w["normals"] != 366:
+        out.append(f"weather: {w['normals']} calendar days of normals, expected 366")
+    cards = owner["weather_cards"]
+    for v, _first, _last in demo_weather.card_periods(ds):
+        c = cards.get(v.key) or {}
+        if c.get("source") != demo_weather.SOURCE or c.get("ratio") != 1:
+            out.append(f"weather {v.key}: box source {c.get('source')}, coverage {c.get('ratio')}")
+            continue
+        if c.get("water_year_coverage") != 1 or c.get("water_year_normal_mm") is None:
+            out.append(f"weather {v.key}: water year without full data or normal")
+        for want in demo_weather.STORY.get(v.key, ()):
+            ok = {
+                "winter_frost": (c.get("winter_nights") or 0) > 0,
+                "chill": (c.get("chill_hours") or 0) > 0 and c.get("chill_normal") is not None,
+                "late_frost": (c.get("late_nights") or 0) > 0,
+                "hot": (c.get("hot_days") or 0) > 0,
+            }[want]
+            if not ok:
+                out.append(f"weather {v.key}: the box shows no {want.replace('_', ' ')}: {c}")
     return out
 
 

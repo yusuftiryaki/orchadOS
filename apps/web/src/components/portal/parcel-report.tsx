@@ -39,6 +39,7 @@ import { SectionNav, type SectionNavItem } from "./section-nav";
 import { IconCamera360, IconDownload } from "@/components/ui/icons";
 import type { ParcelViewers } from "@/lib/portal/viewers";
 import { ViewersCard } from "./viewers-card";
+import { WeatherBoxView } from "./weather-box";
 import layout from "./page.module.css";
 import styles from "./parcel.module.css";
 import { speciesName } from "@/lib/species";
@@ -247,6 +248,7 @@ export function ParcelReportView({
             </div>
             <Dimensions report={report} base={base} />
             <Metrics metrics={report.metrics} />
+            {report.weather && <WeatherBoxView box={report.weather} />}
             {boundary && (
               <div id="sinir" className={styles.anchor}>
                 {boundary}

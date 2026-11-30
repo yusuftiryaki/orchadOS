@@ -1,0 +1,47 @@
+/* Shared print styles for the DemoDay booth materials (OBA brand).
+   Sizes are in mm; every page includes 3 mm bleed on each side unless noted. */
+@font-face{font-family:'DM Sans';font-weight:400;src:url(../fonts/DMSans-latin-ext-0.woff2) format('woff2');unicode-range:U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C4,U+2113,U+2C60-2C7F,U+A720-A7FF}
+@font-face{font-family:'DM Sans';font-weight:400;src:url(../fonts/DMSans-latin-1.woff2) format('woff2');unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}
+@font-face{font-family:'DM Sans';font-weight:500;src:url(../fonts/DMSans-latin-ext-0.woff2) format('woff2');unicode-range:U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C4,U+2113,U+2C60-2C7F,U+A720-A7FF}
+@font-face{font-family:'DM Sans';font-weight:500;src:url(../fonts/DMSans-latin-1.woff2) format('woff2');unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}
+@font-face{font-family:'DM Sans';font-weight:700;src:url(../fonts/DMSans-latin-ext-0.woff2) format('woff2');unicode-range:U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C4,U+2113,U+2C60-2C7F,U+A720-A7FF}
+@font-face{font-family:'DM Sans';font-weight:700;src:url(../fonts/DMSans-latin-1.woff2) format('woff2');unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}
+@font-face{font-family:'Domine';font-weight:500;src:url(../fonts/Domine-latin-ext-2.woff2) format('woff2');unicode-range:U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C4,U+2113,U+2C60-2C7F,U+A720-A7FF}
+@font-face{font-family:'Domine';font-weight:500;src:url(../fonts/Domine-latin-3.woff2) format('woff2');unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}
+@font-face{font-family:'Domine';font-weight:700;src:url(../fonts/Domine-latin-ext-2.woff2) format('woff2');unicode-range:U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C4,U+2113,U+2C60-2C7F,U+A720-A7FF}
+@font-face{font-family:'Domine';font-weight:700;src:url(../fonts/Domine-latin-3.woff2) format('woff2');unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}
+
+:root{--dark:#11261F;--dark2:#1B3A2F;--light:#F5F2E8;--card:#FBF9F2;--line:#DAD6C6;--green:#2F6B3A;
+  --pist:#A8C256;--amber:#D9922B;--tint:#E3EBC6;--ink:#3D4A43;--mute:#5A665F;--night:#0C1A22;--pale:#C9D8CC}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{background:#888}
+body{font-family:'DM Sans',sans-serif;color:var(--dark);-webkit-print-color-adjust:exact;print-color-adjust:exact;
+  font-kerning:normal;text-rendering:geometricPrecision}
+.page{position:relative;overflow:hidden;background:var(--light);break-after:page}
+.page:last-child{break-after:auto}
+.serif{font-family:'Domine',serif}
+.dark{background:var(--dark);color:var(--light)}
+
+/* Logo: mark (a tree crown with the robot's route around it) + OBA wordmark.
+   Size everything with --u on .logo (1 unit = mark height). */
+.logo{display:flex;align-items:center;gap:calc(var(--u)*.26);color:var(--dark)}
+.logo svg{width:var(--u);height:var(--u);flex:none;overflow:visible}
+.logo .word{display:flex;flex-direction:column;justify-content:center}
+.logo b{font:700 calc(var(--u)*.92)/.8 'Domine',serif;letter-spacing:.01em}
+.logo i{font:500 calc(var(--u)*.17)/1 'DM Sans',sans-serif;font-style:normal;letter-spacing:.16em;
+  text-transform:uppercase;margin-top:calc(var(--u)*.16);white-space:nowrap}
+.dark .logo,.logo.on-dark{color:var(--light)}
+.logo .ring{stroke:currentColor}
+.logo .crown{fill:var(--pist)}
+.logo .bot{fill:var(--amber)}
+.logo .gap{fill:var(--light)}
+.dark .logo .gap,.logo.on-dark .gap{fill:var(--dark)}
+
+.eyebrow{font-weight:700;letter-spacing:.14em;text-transform:uppercase;color:var(--green)}
+.dark .eyebrow{color:var(--pist)}
+.qr{background:var(--light);display:block}
+.shot{display:block;width:100%;border-radius:var(--r,4mm);overflow:hidden;background:var(--night)}
+.shot img{display:block;width:100%;height:100%;object-fit:cover}
+.note{color:var(--mute)}
+.dark .note{color:var(--pale)}
+[data-svg] svg{display:block;width:100%;height:auto}

@@ -1,0 +1,1088 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tarama kiti — sensör bloğu, taşıyıcı direk ve yuva — imalat çizimi (Rev C)</title>
+<style>
+  @page { size: A4 landscape; margin: 0; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: #d5d9de; color: #111;
+    font-family: "DejaVu Sans", "Liberation Sans", Arial, sans-serif; }
+  .sheet { width: 297mm; height: 210mm; margin: 8mm auto; background: #fff; position: relative;
+    overflow: hidden; box-shadow: 0 1px 6px rgba(0,0,0,.25); break-after: page; }
+  @media print { body { background: #fff; } .sheet { margin: 0; box-shadow: none; } }
+  .sheet > svg.draw { position: absolute; left: 0; top: 0; width: 297mm; height: 210mm; }
+
+  /* drawing styles: 1 user unit = 1 mm on paper */
+  svg .frame { fill: none; stroke: #111; stroke-width: .5; }
+  svg .pt { fill: #e8ecf0; stroke: #111; stroke-width: .35; stroke-linejoin: round; }
+  svg .pw { fill: #fff; stroke: #111; stroke-width: .35; stroke-linejoin: round; }
+  svg .ln { fill: none; stroke: #111; stroke-width: .35; }
+  svg .thin { fill: none; stroke: #111; stroke-width: .18; }
+  svg .buy { fill: #fff; fill-opacity: .6; stroke: #555; stroke-width: .25; stroke-dasharray: 1.6 .8; }
+  svg .buyl { fill: none; stroke: #555; stroke-width: .25; stroke-dasharray: 1.6 .8; }
+  svg .cab { fill: none; stroke: #1d4ed8; stroke-width: .35; stroke-dasharray: 2 .8; }
+  svg .hid { fill: none; stroke: #111; stroke-width: .2; stroke-dasharray: .9 .6; }
+  svg .cl { fill: none; stroke: #777; stroke-width: .15; stroke-dasharray: 5 1 1 1; }
+  svg .dim { fill: none; stroke: #111; stroke-width: .15; }
+  svg .ext { fill: none; stroke: #111; stroke-width: .12; }
+  svg .lead { fill: none; stroke: #111; stroke-width: .15; }
+  svg .hole { fill: #fff; stroke: #111; stroke-width: .3; }
+  svg .pin { fill: #cfd5db; stroke: #111; stroke-width: .3; }
+  svg .weld { fill: #111; stroke: none; }
+  svg .gnd { fill: url(#hatch); stroke: none; }
+  svg .sec { fill: url(#hatch); stroke: #111; stroke-width: .35; }
+  svg .sec2 { fill: url(#hatch2); stroke: #111; stroke-width: .35; }
+  svg .bal { fill: #fff; stroke: #111; stroke-width: .25; }
+  svg .wrn { fill: none; stroke: #c2410c; stroke-width: .35; }
+  svg text { fill: #111; }
+  svg .t { font-size: 2.5px; }
+  svg .ts { font-size: 2.1px; }
+  svg .tb { font-size: 2.2px; font-weight: 700; }
+  svg .tv { font-size: 2.8px; font-weight: 700; letter-spacing: .1px; }
+  svg .tw { font-size: 2.1px; fill: #c2410c; }
+  svg .tc { font-size: 2.1px; fill: #1d4ed8; }
+
+  /* HTML blocks placed on the sheet in mm */
+  .box { position: absolute; font-size: 2.45mm; line-height: 1.32; }
+  .box h2 { font-size: 3.3mm; margin: 0 0 1.6mm; }
+  .box h3 { font-size: 2.7mm; margin: 2.4mm 0 1mm; }
+  .box p { margin: 0 0 1.2mm; }
+  .box ul, .box ol { margin: 0 0 1.2mm; padding-left: 4mm; }
+  .box li { margin: 0 0 .7mm; }
+  .box table { border-collapse: collapse; width: 100%; font-size: 2.3mm; }
+  .box th, .box td { border: .2mm solid #111; padding: .5mm .9mm; text-align: left; vertical-align: top; }
+  .box th { background: #eef1f4; font-weight: 700; }
+  .box td.n, .box th.n { text-align: right; white-space: nowrap; }
+  .warn { border: .35mm solid #c2410c; padding: 1.4mm 2mm; }
+  .warn h3 { color: #c2410c; margin-top: 0; }
+  .muted { color: #555; }
+  .tblock { position: absolute; left: 187mm; top: 175mm; width: 100mm; height: 27mm;
+    border: .5mm solid #111; display: grid; grid-template-columns: 1fr 22mm 20mm;
+    grid-template-rows: 9mm 6mm 6mm 6mm; font-size: 2.2mm; background: #fff; }
+  .tblock > div { border-right: .2mm solid #111; border-bottom: .2mm solid #111; padding: .6mm 1.2mm; overflow: hidden; }
+  .tblock .k { display: block; font-size: 1.7mm; color: #555; text-transform: uppercase; letter-spacing: .1mm; }
+  .tblock .ttl { grid-column: 1 / 4; font-size: 3mm; font-weight: 700; line-height: 1.15; }
+  .tblock .sub { grid-column: 1 / 2; font-weight: 700; font-size: 2.6mm; }
+</style>
+</head>
+<body>
+
+<!-- shared SVG definitions (not display:none, or Chrome drops the patterns) -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <marker id="ar" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="2.3" markerHeight="2.3"
+            markerUnits="userSpaceOnUse" orient="auto-start-reverse">
+      <path d="M0,1.6 L10,5 L0,8.4 z" fill="#111"/>
+    </marker>
+    <pattern id="hatch" width="1.6" height="1.6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+      <rect width="1.6" height="1.6" fill="#fff"/>
+      <line x1="0" y1="0" x2="0" y2="1.6" stroke="#111" stroke-width=".15"/>
+    </pattern>
+    <pattern id="hatch2" width="1.1" height="1.1" patternUnits="userSpaceOnUse" patternTransform="rotate(-45)">
+      <rect width="1.1" height="1.1" fill="#e8ecf0"/>
+      <line x1="0" y1="0" x2="0" y2="1.1" stroke="#111" stroke-width=".12"/>
+    </pattern>
+  </defs>
+</svg>
+
+<!-- ============ SHEET 1: general assembly ============ -->
+<section class="sheet" id="s1">
+  <svg class="draw" viewBox="0 0 297 210"></svg>
+  <div class="box" style="left:186mm; top:12mm; width:98mm;">
+    <h2>Genel montaj</h2>
+    <p>Kit üç kaynaklı gruptan oluşur. <b>K1</b> sensör bloğu bütün cihazları taşır: LiDAR, kamera, anten, RTK alıcısı, elektronik kutusu ve akü. K1 üç parçadır: <b>gövde</b>, 300 mm <b>uzatma</b> ve <b>kafa</b>; uzatma sökülünce kafa gövdeye bağlanır (kompakt düzen, sayfa 5). <b>K2</b> taşıyıcı direk, K1'i flanşından dört topuzla tutar. K1 ile K2 arasından kablo geçmez. Direk, taşıyıcıdaki <b>K3</b> yuvasına girer ve tek pimle kilitlenir. Pim kademeleri (25 mm adımla 0…+200) bütün kiti birlikte yükseltir; sensörlerin birbirine göre yeri kademeyle değişmez.</p>
+    <h3>Yükseklikler (yerden, mm)</h3>
+    <table>
+      <tr><th>Düzen, taşıyıcı</th><th class="n">Yuva</th><th class="n">Kademe</th><th class="n">LiDAR</th><th class="n">Kamera</th><th class="n">Anten</th></tr>
+      <tr><td>Göz hizası: robot, araba, ATV</td><td class="n">180</td><td class="n">0</td><td class="n">≈600</td><td class="n">≈1600</td><td class="n">≈1700</td></tr>
+      <tr><td>Göz hizası, yükseltilmiş (ATV)</td><td class="n">180</td><td class="n">+200</td><td class="n">≈800</td><td class="n">≈1800</td><td class="n">≈1900</td></tr>
+      <tr><td>Kompakt (uzatma yok)</td><td class="n">180</td><td class="n">0</td><td class="n">≈600</td><td class="n">≈1300</td><td class="n">≈1400</td></tr>
+      <tr><td>Kompakt, yükseltilmiş</td><td class="n">180</td><td class="n">+200</td><td class="n">≈800</td><td class="n">≈1500</td><td class="n">≈1600</td></tr>
+    </table>
+    <p class="muted" style="margin-top:1mm">Yuva yüzeyi 180 değilse kademe ona göre seçilir (her kademe 25 mm). Anten değeri faz merkezinin tahminidir. Kamera ve anten yükseklikleri cihazlar elde ölçülünce kesinleşir (sayfa 9, teyit listesi).</p>
+    <h3>Gruplar</h3>
+    <ul>
+      <li><b>K1</b> Sensör bloğu, 1.1–1.14: sayfa 2; kamera kafesi ve anten: sayfa 3; akü, kutu, alıcı ve kablolar: sayfa 4; uzatma ve flanşlar: sayfa 5</li>
+      <li><b>K2</b> Taşıyıcı direk, 2.1–2.2: sayfa 6</li>
+      <li><b>K3</b> Yuva, 3.1–3.3, <b>3 adet</b> (robot, araba, ATV): sayfa 7</li>
+      <li>Kesim listesi ve bağlantı elemanları: sayfa 8; notlar, montaj, kontrol: sayfa 9</li>
+    </ul>
+    <p>Kesik çizgiyle gösterilenler satın alınan cihazlardır, imalata dahil değildir: LiDAR (Unitree L2), kamera (Insta360 X4 Air), GNSS anteni (ANT-M7), RTK alıcısı (Radiolink F9P), elektronik kutusu, akü ve adaptörü.</p>
+    <p><b>Çelik parça yok.</b> Bütün cıvata, pim ve somunlar paslanmaz (A2/A4) olmalı, çünkü robotta pusula (manyetometre) var.</p>
+    <p class="muted">Kontrol değerleri: anten faz merkezi ile LiDAR merkezi arası [−0,15; 0; +1,10] m, kompaktta [−0,15; 0; +0,80] m (tahmini). Kitin kütlesi yuva hariç ≈5,1 kg, ağırlık merkezi yerden ≈0,85 m; kompaktta ≈4,4 kg, ≈0,75 m.</p>
+  </div>
+  <div class="tb" data-n="1" data-name="Genel montaj" data-scale="1:10"></div>
+</section>
+
+<!-- ============ SHEET 2: K1 sensor block ============ -->
+<section class="sheet" id="s2">
+  <svg class="draw" viewBox="0 0 297 210"></svg>
+  <div class="box" style="left:135mm; top:104mm; width:150mm;">
+    <h3 style="margin-top:0">K1 notları</h3>
+    <ul>
+      <li>K1 üç kaynaklı parçadır: <b>gövde</b> (1.1, 1.2, 1.12), <b>uzatma</b> (1.13, 1.14, 1.12), <b>kafa</b> (1.3–1.8). Flanşlardan 4'er B21 cıvatayla bağlanırlar (sayfa 5). Vidalı parçalar: 1.9, 1.10 (sayfa 4), 1.11 (sayfa 3).</li>
+      <li>Üç parça takılıyken 1.2'ye diklik: tepede en çok 3 mm sapma. 1.4 boynu 1.1 ile aynı eksende olmalı: en çok 1 mm kaçıklık. Kafesin dikmeleri (1.6) 1.2'nin X eksenine paralel olmalı: en çok 1°.</li>
+      <li>1.1'in arka yüzüne (−X) 8 adet M5 perçin somun (B11) çakılır: z = 60, 180, 260, 420; her yükseklikte y = ±10 (sayfa 4).</li>
+      <li>Ölçüler 1.2'nin alt yüzünden (z = 0, ayrım yüzeyi) verilmiştir. Yerden yükseklik = z + 560 (kademe 0). Kompakt düzende 778'in üstündeki bütün z değerleri 300 azalır.</li>
+      <li>Bütün kablolar K1'in üstünde kalır, kısa ve sabittir (sayfa 4, kablo tablosu).</li>
+    </ul>
+  </div>
+  <div class="tb" data-n="2" data-name="K1 — Sensör bloğu" data-scale="çizimde"></div>
+</section>
+
+<!-- ============ SHEET 3: camera cage and antenna ============ -->
+<section class="sheet" id="s3">
+  <svg class="draw" viewBox="0 0 297 210"></svg>
+  <div class="box" style="left:196mm; top:118mm; width:89mm; font-size:2.15mm;">
+    <h3 style="margin-top:0">Kafes notları</h3>
+    <ul>
+      <li>1.3–1.8 birlikte kaynaklıdır (kafa). Kafes kapalı bir çerçevedir; kamera yandan (±Y) girer.</li>
+      <li>Dikmeler iki lensin birleştiği düzlemde (önde, arkada) durur ve kamera kadar kalındır: panoramada en az görünen yer.</li>
+      <li>1/4"-20 diş 1.5'ten geçip 1.4'e 7 mm girer. B9, B13 ile sabitlenir.</li>
+      <li>Arka dikmede Ø10 kablo deliği: üst plakanın 15 mm altında, X yönünde. Koaksiyel bu delikten geçip dikmenin arka yüzünden iner.</li>
+      <li>F9P'nin vida deliği yok: 1.8'e B18 ile yapıştırılır, B17 ile boyna sarılır.</li>
+    </ul>
+  </div>
+  <div class="tb" data-n="3" data-name="K1 — Kamera kafesi, anten" data-scale="çizimde"></div>
+</section>
+
+<!-- ============ SHEET 4: battery, box, receiver, cables ============ -->
+<section class="sheet" id="s4">
+  <svg class="draw" viewBox="0 0 297 210"></svg>
+  <div class="box" style="left:112mm; top:12mm; width:173mm; font-size:2.35mm;">
+    <h3 style="margin-top:0">Akü ve elektronik kutusu</h3>
+    <ul>
+      <li><b>1.10 akü plakası</b>, 1.1'in arka yüzüne 4 adet B12 vidayla bağlanır. Akü adaptörü (akünün markasına göre, ör. 18 V Makita) plakaya 4 vidayla bağlanır; delikleri adaptöre göre yerinde delinir. Akü yukarıdan aşağı sürülerek takılır, kilit dili tutar; ayrıca B19 kayışı sarılır.</li>
+      <li><b>1.9 kutu plakası</b> aynı şekilde 4 adet B12 ile bağlanır. Kutu (alınacak): IP65, dış ölçüsü en çok 200 (boy) × 150 (en) × 80 (derinlik), kapağı arkaya (−X) açılır. İçinde Pi 4, iki DC-DC düşürücü, SSD, kameranın PD modülü, sigorta. Anahtar kutunun yan yüzünde. Kutu plakaya kendi köşe delikleriyle 4 vidayla bağlanır; delikler kutuya göre yerinde delinir.</li>
+      <li>Kablolar kutuya <b>alttan</b>, rakorla girer; su kutunun içine akmaz.</li>
+      <li><b>F9P</b> boyundaki 1.8 plakasında durur (sayfa 3). 50 cm'lik anten kablosu ancak alıcı antenin yakınındaysa yeter.</li>
+    </ul>
+    <h3>Kablo tablosu</h3>
+    <table>
+      <tr><th>No</th><th>Kablo</th><th>Nereden → nereye</th><th>Yol</th><th class="n">Gereken</th><th>Elde</th></tr>
+      <tr><td>1</td><td>GNSS koaksiyeli</td><td>anten (B15) → F9P</td><td>1.7 altı, arka dikme, boyun</td><td class="n">≈0,30 m</td><td>0,50 m (kitle gelen)</td></tr>
+      <tr><td>2</td><td>USB (ham GNSS)</td><td>F9P → kutu (Pi)</td><td>boyun, 1.1 arka yüzü</td><td class="n">≈0,55 m</td><td>0,96 m</td></tr>
+      <tr><td>3</td><td>Kamera beslemesi, USB-C</td><td>kutu (PD) → kamera</td><td>1.1, boyun, arka dikme</td><td class="n">≈0,80 m</td><td>alınacak; kamera ucu açılı (L)</td></tr>
+      <tr><td>4</td><td>LiDAR (Ethernet + 12 V)</td><td>L2 → kutu</td><td>1.2 üstü, 1.1 yanı</td><td class="n">≈0,45 m</td><td>L2'nin kendi kablosu</td></tr>
+      <tr><td>5</td><td>Akü beslemesi</td><td>adaptör → kutu (sigorta, anahtar)</td><td>1.1 arka yüzü</td><td class="n">≈0,30 m</td><td>adaptörün kablosu</td></tr>
+      <tr><td>6</td><td>Robot fişi (yalnız robotta)</td><td>kutu → robot soketi</td><td>1.1, 2.1</td><td class="n">≈0,80 m</td><td>en çok 1 m (sipariş 6.4)</td></tr>
+    </table>
+    <p class="muted" style="margin-top:1mm">K1 ile K2 arasından kablo geçmez; yalnız robotta 6 numara direk boyunca iner. Kablolar 1.1'e ve boyna kablo bağıyla (B20), uzatmaya (1.13) sökülebilir cırt bantla (B17) 150 mm'de bir bağlanır. Kompakt düzende 2 ve 3 numaranın 300 mm fazlası kutunun üstünde sarılıp cırtlanır. Kamera ve anten uçlarında 50 mm gevşek bırakılır.</p>
+  </div>
+  <div class="tb" data-n="4" data-name="K1 — Akü, kutu, alıcı, kablolar" data-scale="1:4"></div>
+</section>
+
+<!-- ============ SHEET 5: extension and flanges ============ -->
+<section class="sheet" id="s5">
+  <svg class="draw" viewBox="0 0 297 210"></svg>
+  <div class="box" style="left:163mm; top:94mm; width:122mm; font-size:2.3mm;">
+    <h3 style="margin-top:0">Uzatma ve flanş notları</h3>
+    <ul>
+      <li><b>İki düzen:</b> göz hizası = gövde + uzatma + kafa; kompakt = gövde + kafa. İkisinde de LiDAR'ın yeri aynıdır; kamera ve anten tam 300 mm iner.</li>
+      <li>Dört flanş (1.12 ×2, 1.14, 1.3) <b>üst üste sıkıştırılıp birlikte delinir</b>: 4× Ø6,6 ve 2× Ø5,8. Pim delikleri sonra raybalanır: 1.12'de Ø6 H7 (B2 çakılı), 1.14 ve 1.3'te pim elle geçer, boşluk en çok 0,05 mm.</li>
+      <li>Flanşlar kaynatılırken eşine (ya da 8 mm düz plakaya) cıvatayla bağlı tutulur; böylece yüzey çarpılmaz. Kaynaktan sonra alın yüzünün düzlüğü en çok 0,1 mm; daha fazlaysa frezelenir. Pim delikleri kontrol edilir, gerekirse yeniden raybalanır.</li>
+      <li>Pimler (+30; 0) ve (0; −30)'dadır: parçalar döndürülmüş takılamaz. Uzatmanın altında delik, üstünde pim var: ters de takılamaz.</li>
+      <li>1.4 boynu 1.3'ün deliğine 6 mm girer, altta 2 mm boşluk kalır. Üstten çevresel, alttan dolgu kaynağı; alttaki kaynak yüzeyden taşmaz (taşlanır).</li>
+      <li>1.13'ün alt ucuna, arka yüze Ø5 delik: kaynak gazı ve su çıkışı.</li>
+      <li>B21 çapraz sırayla, 8 N·m sıkılır. Düzen değişince yüzeyler silinir; araya çapak, toprak girmemeli.</li>
+      <li>Her düzenin <b>ayrı kalibrasyon kaydı</b> vardır; oturum, takılı düzenin kaydıyla açılır.</li>
+    </ul>
+  </div>
+  <div class="tb" data-n="5" data-name="K1 — Uzatma ve flanşlar" data-scale="çizimde"></div>
+</section>
+
+<!-- ============ SHEET 6: K2 carrier mast ============ -->
+<section class="sheet" id="s6">
+  <svg class="draw" viewBox="0 0 297 210"></svg>
+  <div class="box" style="left:187mm; top:110mm; width:98mm;">
+    <h3 style="margin-top:0">K2 notları</h3>
+    <ul>
+      <li>2.2 flanşı 2.1'e dik ve ortalı kaynatılır: 334 mm boyda en çok 1 mm sapma.</li>
+      <li><b>Pim delikleri (anahtar):</b> Delik ekseni arka yüzden (−X) 15 mm içeridedir, yani merkezden 5 mm geride. 3.1'deki delik de aynı tarafa kaçıktır. Direk ters takılırsa (180° dönük) delikler 10 mm kaçar ve pim girmez.</li>
+      <li>9 delik, 25 mm adımla: kademe 0 (robot, araba, ATV) en üst delik; +200 en alt delik. Kademe büyüdükçe kit yükselir.</li>
+      <li>2.1'in alt ucuna 1×45° pah kırılır. Dış köşeler yuvaya takılırsa 0,5 mm kırılır.</li>
+    </ul>
+  </div>
+  <div class="tb" data-n="6" data-name="K2 — Taşıyıcı direk" data-scale="çizimde"></div>
+</section>
+
+<!-- ============ SHEET 7: K3 socket ============ -->
+<section class="sheet" id="s7">
+  <svg class="draw" viewBox="0 0 297 210"></svg>
+  <div class="box" style="left:228mm; top:12mm; width:57mm; font-size:2.25mm;">
+    <h3 style="margin-top:0">K3 notları (3 adet, hepsi aynı)</h3>
+    <ul>
+      <li>Robot, araba ve ATV için birer yuva yapılır.</li>
+      <li><b>Geçme:</b> 3.1'in iç ölçüsü 40,2–40,8 mm olmalı, 2.1 içine elle kayarak girmeli. Profil kesilmeden önce bir parça 2.1 ile denenir. 50×50×5 bulunmazsa 50×50×4 alınır, iki iç yüzüne 1 mm POM şerit yapıştırılır.</li>
+      <li>3.1 300 mm boyundadır: kademe +200'de bile direk yuvanın içinde 90 mm kalır.</li>
+      <li>3.3 vida bloğu arka yüze kaynatılır, sonra blok ve duvar boyunca M8 diş açılır (13 mm). Bu vida yalnız boşluk alır; yüksekliği pim tutar.</li>
+      <li>3.2'nin üstüne <b>“İLERİ →”</b> kazınır; taşıyıcının ileri yönüne bakar.</li>
+      <li><b>Taşıyıcı tarafı:</b> düz yüzeyde 120×120 desende 4 adet Ø9 delik (ya da M8 diş), yerden 180 mm'de. Taşıyıcı braketleri bu çizime dahil değildir.</li>
+    </ul>
+  </div>
+  <div class="tb" data-n="7" data-name="K3 — Yuva (3 adet)" data-scale="çizimde"></div>
+</section>
+
+<!-- ============ SHEET 8: cut list and fasteners ============ -->
+<section class="sheet" id="s8">
+  <svg class="draw" viewBox="0 0 297 210"></svg>
+  <div class="box" style="left:13mm; top:11mm; width:132mm;">
+    <h3 style="margin-top:0">Kesim listesi</h3>
+    <table>
+      <tr><th>Poz</th><th>Ad</th><th>Malzeme</th><th class="n">Ölçü</th><th class="n">Adet</th></tr>
+      <tr><td>1.1</td><td>Blok borusu</td><td>Al 6063-T6 kare boru 40×40×3</td><td class="n">462</td><td class="n">1</td></tr>
+      <tr><td>1.2</td><td>LiDAR plakası (blok flanşı)</td><td>Al 6061-T6 levha 8</td><td class="n">270×120</td><td class="n">1</td></tr>
+      <tr><td>1.3</td><td>Kafa flanşı (Ø20,2 delikli)</td><td>Al 6061-T6 levha 8</td><td class="n">80×80</td><td class="n">1</td></tr>
+      <tr><td>1.4</td><td>Kamera boynu</td><td>Al 6061-T6 dolu mil Ø20</td><td class="n">162</td><td class="n">1</td></tr>
+      <tr><td>1.5</td><td>Kafes alt kirişi</td><td>Al 6061-T6 lama 20×8</td><td class="n">90</td><td class="n">1</td></tr>
+      <tr><td>1.6</td><td>Kafes dikmesi</td><td>Al 6061-T6 lama 20×8</td><td class="n">150</td><td class="n">2</td></tr>
+      <tr><td>1.7</td><td>Kafes üst plakası</td><td>Al 6061-T6 levha 4</td><td class="n">90×40</td><td class="n">1</td></tr>
+      <tr><td>1.8</td><td>Alıcı plakası</td><td>Al 6061-T6 levha 3</td><td class="n">60×34</td><td class="n">1</td></tr>
+      <tr><td>1.9</td><td>Kutu plakası</td><td>Al 6061-T6 levha 4</td><td class="n">220×150</td><td class="n">1</td></tr>
+      <tr><td>1.10</td><td>Akü plakası</td><td>Al 6061-T6 levha 4</td><td class="n">180×100</td><td class="n">1</td></tr>
+      <tr><td>1.11</td><td>Anten bileziği (tornada)</td><td>POM-C dolu mil Ø45</td><td class="n">Ø40×15</td><td class="n">1</td></tr>
+      <tr><td>1.12</td><td>Pimli flanş (gövde üstü, uzatma üstü)</td><td>Al 6061-T6 levha 8</td><td class="n">80×80</td><td class="n">2</td></tr>
+      <tr><td>1.13</td><td>Uzatma borusu</td><td>Al 6063-T6 kare boru 40×40×3</td><td class="n">284</td><td class="n">1</td></tr>
+      <tr><td>1.14</td><td>Uzatma alt flanşı</td><td>Al 6061-T6 levha 8</td><td class="n">80×80</td><td class="n">1</td></tr>
+      <tr><td>2.1</td><td>Direk borusu</td><td>Al 6063-T6 kare boru 40×40×3</td><td class="n">334</td><td class="n">1</td></tr>
+      <tr><td>2.2</td><td>Direk flanşı</td><td>Al 6061-T6 levha 8</td><td class="n">120×120</td><td class="n">1</td></tr>
+      <tr><td>3.1</td><td>Yuva borusu</td><td>Al 6063-T6 kare boru 50×50×5</td><td class="n">300</td><td class="n">3</td></tr>
+      <tr><td>3.2</td><td>Yuva taban plakası</td><td>Al 6061-T6 levha 8</td><td class="n">150×150</td><td class="n">3</td></tr>
+      <tr><td>3.3</td><td>Vida bloğu</td><td>Al 6061-T6 levha 8</td><td class="n">25×25</td><td class="n">3</td></tr>
+    </table>
+    <p class="muted" style="margin-top:1mm"><b>Alınacak boylar (fireyle):</b> 40×40×3: 1,25 m · 50×50×5: 1,0 m · lama 20×8: 0,5 m · Ø20 mil: 0,2 m · POM Ø45: 30 mm · 8, 4 ve 3 mm levha: parçalar su jeti ya da lazerle DXF'ten kesilir; DXF'te yalnız KESIM katmanı kesilir, ISARET katmanındaki delikler sonra delinir. 6061-T6 levha bulunmazsa 5083 ya da 5754 kullanılır; 2024 ve 7075 kullanılmaz (TIG ile çatlar).</p>
+    <h3>Malzeme seçimi</h3>
+    <table>
+      <tr><th>Yer</th><th>Malzeme</th><th>Neden</th></tr>
+      <tr><td>Direk ve bloklar (1.1, 1.13, 2.1, 3.1)</td><td>Al 6063-T6 profil</td><td>hafif, kaynaklanır, manyetik değil, standart profil</td></tr>
+      <tr><td>Flanşlar, plakalar, lama, boyun</td><td>Al 6061-T6</td><td>kaynaklanır, diş ve rayba tutar</td></tr>
+      <tr><td>Anten bileziği (1.11)</td><td>POM-C</td><td>metal değil, anteni çizmez</td></tr>
+      <tr><td>Cıvata, pim, somun, topuz vidası</td><td>paslanmaz A2 / A4</td><td>pas yapmaz; siyah ya da galvaniz çelik kullanılmaz (pusula)</td></tr>
+      <tr><td>Kaynak teli</td><td>ER5356</td><td>6061 + 6063 için; eloksalda rengi uyar</td></tr>
+    </table>
+  </div>
+
+  <div class="box" style="left:150mm; top:11mm; width:135mm;">
+    <h3 style="margin-top:0">Bağlantı elemanları (metal olanlar paslanmaz A2/A4)</h3>
+    <table>
+      <tr><th>Poz</th><th>Parça</th><th class="n">Adet</th><th>Yeri</th></tr>
+      <tr><td>B1</td><td>Erkek yıldız topuz M8×20 (vida A2)</td><td class="n">4</td><td>2.2 → 1.2</td></tr>
+      <tr><td>B2</td><td>Silindirik pim Ø6×14 m6 (ISO 2338)</td><td class="n">6</td><td>2.2 (2) ve 1.12 (2×2), çakılır</td></tr>
+      <tr><td>B3</td><td>Bilyalı kilit pimi Ø8, kullanılabilir boy 55–60, halkalı</td><td class="n">2</td><td>3.1 / 2.1 (biri yedek)</td></tr>
+      <tr><td>B4</td><td>Pim emniyet halatı, uçları halkalı, ~200 mm</td><td class="n">2</td><td>B3 → 2.2</td></tr>
+      <tr><td>B5</td><td>Kelebek başlı vida M8×25, ucu plastik</td><td class="n">3</td><td>3.3</td></tr>
+      <tr><td>B6</td><td>Kauçuk takoz Ø30×20, M8 çift erkek, shore 60–70</td><td class="n">12</td><td>3.2 altı, yuva başına 4</td></tr>
+      <tr><td>B7</td><td>M8 somun + pul</td><td class="n">24</td><td>takozlar</td></tr>
+      <tr><td>B8</td><td>M3×12 imbus + pul</td><td class="n">4</td><td>L2 → 1.2</td></tr>
+      <tr><td>B9</td><td>1/4"-20 UNC saplama, 25 mm</td><td class="n">1</td><td>1.5 + 1.4 (kamera)</td></tr>
+      <tr><td>B10</td><td>1/4"-20 kilit halkası, tırtıllı, Ø≈20×4</td><td class="n">1</td><td>B9 üstünde</td></tr>
+      <tr><td>B11</td><td>M5 perçin somun, alüminyum, düz başlı</td><td class="n">8</td><td>1.1 arka yüzü</td></tr>
+      <tr><td>B12</td><td>M5×12 imbus + pul</td><td class="n">8</td><td>1.9, 1.10 → B11</td></tr>
+      <tr><td>B13</td><td>Vida sabitleyici, orta mukavemet (ör. Loctite 243)</td><td class="n">1</td><td>B9</td></tr>
+      <tr><td>B14</td><td>M6×25 tırtıllı başlı vida, ucu kauçuk pabuçlu</td><td class="n">2</td><td>1.6 (kamerayı yandan tutar)</td></tr>
+      <tr><td>B15</td><td>SMA panel geçişli adaptör, 4 mm levhaya uygun</td><td class="n">1</td><td>1.7 (anten)</td></tr>
+      <tr><td>B16</td><td>M3×10 imbus</td><td class="n">2</td><td>1.7 → 1.11</td></tr>
+      <tr><td>B17</td><td>Cırt bant 20 mm, ~250 mm</td><td class="n">6</td><td>F9P → 1.8 (2), kablolar → 1.13 (4)</td></tr>
+      <tr><td>B18</td><td>Çift taraflı köpük bant, 1–2 mm</td><td class="n">1</td><td>F9P → 1.8</td></tr>
+      <tr><td>B19</td><td>Akü kayışı, cırtlı, 25 mm</td><td class="n">1</td><td>akü → 1.10</td></tr>
+      <tr><td>B20</td><td>Kablo bağı, UV dayanımlı, 200 mm</td><td class="n">25</td><td>kablolar</td></tr>
+      <tr><td>B21</td><td>M6×30 imbus + 2 pul + fiberli somun</td><td class="n">8</td><td>flanşlar (ek başına 4)</td></tr>
+    </table>
+    <p class="muted" style="margin-top:1mm">Cihaza göre yerinde delinip bağlananlar: akü adaptörü (1.10'a 4 vida M4), elektronik kutusu (1.9'a 4 vida M4); vidaları B12 ile birlikte alınır.</p>
+  </div>
+  <div class="tb" data-n="8" data-name="Kesim listesi, bağlantı elemanları" data-scale="—"></div>
+</section>
+
+<!-- ============ SHEET 9: notes, assembly, checks ============ -->
+<section class="sheet" id="s9">
+  <svg class="draw" viewBox="0 0 297 210"></svg>
+  <div class="box" style="left:13mm; top:11mm; width:132mm;">
+    <h3 style="margin-top:0">Genel notlar</h3>
+    <ol>
+      <li>Ölçüler mm'dir. Çizimden ölçü alınmaz; yazılı ölçü geçerlidir.</li>
+      <li>Toleranssız ölçüler ±0,5 mm, kesim boyları ±1 mm, açılar ±0,5°.</li>
+      <li>Kaynaklar TIG ile, çevresel köşe kaynağı (a3; lama ve 3–4 mm levhada a2) olarak yapılır. Siyah üçgenler kaynak yerlerini gösterir. Çarpılmayı azaltmak için karşılıklı dikişlerle ve puntalayarak kaynatılır.</li>
+      <li>1.2 ve 2.2 üst üste sıkıştırılıp birlikte delinir (Ø6,8 ve Ø5,8). Sonra 2.2'deki topuz delikleri Ø9 açılır, 1.2'ye M8 diş çekilir. Pim delikleri 2.2'de Ø6 H7 (pim sıkı), 1.2'de Ø6,1 (pim elle geçer) yapılır.</li>
+      <li>1.9 ve 1.10, 1.1'in arka yüzüne tutulup perçin somun delikleriyle birlikte işaretlenir.</li>
+      <li>2.1 ve 3.1'deki pim delikleri aynı referanstan, arka yüzden (−X) ölçülerek delinir.</li>
+      <li>Çapaklar alınır, keskin kenarlar 0,5×45° kırılır. Eloksal istenirse kaynak ve diş işlerinden sonra yapılır.</li>
+    </ol>
+    <div class="warn">
+      <h3>Kesmeden önce teyit edilecekler</h3>
+      <ul>
+        <li><b>L2 delik deseni:</b> 4 adet M3 deliğin yeri LiDAR'ın tabanından şablonla aktarılır; bu çizimde ölçüsü verilmemiştir. L2'nin ileri ekseni +X'e bakar.</li>
+        <li><b>Kamera</b> (ölçülen 110×50×20, lensler hariç): 1/4" yuvasının tabanın ortasında olduğu ve derinliği (en az 6 mm); lens merkezinin tabandan yüksekliği (≈85 varsayıldı); USB-C girişi, pil kapağı ve kart yuvası hangi yüzde. Kafes takılıyken açılabilmeli; B14 vidaları bunların üstüne gelirse vida yüksekliği kaydırılır.</li>
+        <li><b>Anten</b> (Ø30×60, vida yeri yok): alt uçtaki SMA'nın cinsi (dişi mi erkek mi), B15 buna göre alınır. Kesin çapı (1.11'in iç çapı = çap + 0,3–0,5). Faz merkezi (tabandan ≈30 varsayıldı).</li>
+        <li><b>F9P</b> (50×30): kalınlığı, USB ve anten girişlerinin hangi uçta olduğu.</li>
+        <li><b>50×50×5 profil:</b> iç ölçüsü ve köşe radyüsü 2.1 ile denenir (sayfa 7).</li>
+      </ul>
+    </div>
+  </div>
+  <div class="box" style="left:152mm; top:11mm; width:133mm;">
+    <h3 style="margin-top:0">Montaj sırası</h3>
+    <ol>
+      <li>K1'in üç parçası, K2 ve üç K3 kaynatılır, delinir ve diş çekilir. Perçin somunlar çakılır.</li>
+      <li>B2 pimleri 2.2'ye ve 1.12'lere çakılır. Gövde, uzatma ve kafa pimlere oturtulup B21 ile sıkılır. K1, 2.2'nin pimlerine oturtulur ve B1 topuzlarıyla alttan sıkılır.</li>
+      <li>L2 1.2'ye B8 vidalarıyla bağlanır; ileri ekseni +X.</li>
+      <li>B15 1.7'ye takılır, 1.11 B16 ile 1.7'ye vidalanır, anten B15'e vidalanır. Koaksiyel arka dikme ve boyun boyunca iner.</li>
+      <li>F9P 1.8'e B18 ve B17 ile bağlanır; koaksiyel ve USB takılır.</li>
+      <li>Kamera kafese yandan sokulur, B9'a vidalanır. Lensler ±Y'ye bakınca B10 sıkılır, sonra B14'ler elle sıkılır.</li>
+      <li>Akü adaptörü 1.10'a, kutu 1.9'a bağlanır. İki plaka B12 ile 1.1'e vidalanır.</li>
+      <li>Kablolar sayfa 4'teki tabloya göre bağlanır ve B20 ile sabitlenir.</li>
+      <li>Yuvalar B6 takozlarıyla taşıyıcılara bağlanır; “İLERİ →” işareti taşıyıcının ileri yönüne bakar.</li>
+      <li>Direk yuvaya sokulur, kademe seçilir, B3 pimi takılır, B5 vidası elle sıkılır.</li>
+    </ol>
+    <h3>Teslim alırken kontrol</h3>
+    <ul>
+      <li>Direk her yuvaya elle kayarak giriyor; pim dokuz kademenin hepsine zorlamadan geçiyor.</li>
+      <li>Direk 180° dönük takılınca pim girmiyor. K1 flanşa ters oturmuyor.</li>
+      <li>B5 sıkılınca tepede elle hissedilen boşluk kalmıyor.</li>
+      <li>Kamera kafese yandan girip çıkıyor, saplamada dönerken dikmelere değmiyor. B14 sıkılınca kamera elle oynamıyor.</li>
+      <li>Kafa hem uzatmaya hem doğrudan gövdeye elle, boşluksuz oturuyor; flanşlar arasına 0,1 mm sentil girmiyor. Parçalar dönük ya da ters takılamıyor.</li>
+      <li>Anten B15'e oturuyor, 1.11'in içinde boşluksuz duruyor.</li>
+      <li>Akü yukarıdan takılıp kilitleniyor; kutunun kapağı K1 takılıyken açılıyor.</li>
+      <li>Yerden yükseklikler sayfa 1'deki tabloya ±10 mm uyuyor.</li>
+    </ul>
+  </div>
+  <div class="tb" data-n="9" data-name="Notlar, montaj, kontrol" data-scale="—"></div>
+</section>
+
+<script>
+// ?sheet=N shows only that sheet (for previews and screenshots)
+const only = new URLSearchParams(location.search).get("sheet");
+if (only) {
+  document.querySelectorAll(".sheet").forEach((s) => { if (s.id !== "s" + only) s.style.display = "none"; });
+  document.body.style.background = "#fff";
+  document.querySelector("#s" + only).style.margin = "0";
+}
+
+const f = (n) => String(Math.round(n * 100) / 100);
+
+// A view maps object mm (x right, z up) onto paper mm: X = ox + x*s, Y = oy - z*s.
+function view(svg, { s, ox, oy }) {
+  const X = (x) => ox + x * s, Y = (z) => oy - z * s, o = [];
+  const A = {
+    X, Y,
+    rect(x0, z0, x1, z1, c = "pt") {
+      o.push(`<rect class="${c}" x="${f(Math.min(X(x0), X(x1)))}" y="${f(Math.min(Y(z0), Y(z1)))}" width="${f(Math.abs(x1 - x0) * s)}" height="${f(Math.abs(z1 - z0) * s)}"/>`);
+      return A;
+    },
+    line(x0, z0, x1, z1, c = "ln") {
+      o.push(`<line class="${c}" x1="${f(X(x0))}" y1="${f(Y(z0))}" x2="${f(X(x1))}" y2="${f(Y(z1))}"/>`);
+      return A;
+    },
+    pline(pts, c = "cab") {
+      o.push(`<polyline class="${c}" points="${pts.map(([x, z]) => f(X(x)) + "," + f(Y(z))).join(" ")}"/>`);
+      return A;
+    },
+    poly(pts, c = "pt") {
+      o.push(`<polygon class="${c}" points="${pts.map(([x, z]) => f(X(x)) + "," + f(Y(z))).join(" ")}"/>`);
+      return A;
+    },
+    circ(x, z, r, c = "hole") {
+      o.push(`<circle class="${c}" cx="${f(X(x))}" cy="${f(Y(z))}" r="${f(r * s)}"/>`);
+      return A;
+    },
+    cross(x, z, len = 2.5) {
+      const px = X(x), py = Y(z);
+      o.push(`<path class="cl" d="M${f(px - len)},${f(py)}H${f(px + len)}M${f(px)},${f(py - len)}V${f(py + len)}"/>`);
+      return A;
+    },
+    text(x, z, t, { dx = 0, dy = 0, a = "start", c = "t", rot = 0 } = {}) {
+      return A.ptext(X(x) + dx, Y(z) + dy, t, { a, c, rot });
+    },
+    ptext(px, py, t, { a = "start", c = "t", rot = 0 } = {}) {
+      const tr = rot ? ` transform="rotate(${rot} ${f(px)} ${f(py)})"` : "";
+      o.push(`<text class="${c}" x="${f(px)}" y="${f(py)}" text-anchor="${a}"${tr}>${t}</text>`);
+      return A;
+    },
+    // vertical dimension between z0 and z1, dimension line at object x `at` (+ paper offset)
+    dimV(x0, z0, x1, z1, at, label, { off = 0, tdx = 0, tdy = 0 } = {}) {
+      const px = X(at) + off;
+      for (const [x, z] of [[x0, z0], [x1, z1]]) {
+        const sx = X(x), d = px >= sx ? 1 : -1;
+        o.push(`<line class="ext" x1="${f(sx + d * 0.7)}" y1="${f(Y(z))}" x2="${f(px + d * 1.2)}" y2="${f(Y(z))}"/>`);
+      }
+      o.push(`<line class="dim" x1="${f(px)}" y1="${f(Y(z0))}" x2="${f(px)}" y2="${f(Y(z1))}" marker-start="url(#ar)" marker-end="url(#ar)"/>`);
+      const tx = px - 0.8 + tdx, ty = (Y(z0) + Y(z1)) / 2 + tdy;
+      o.push(`<text class="t" x="${f(tx)}" y="${f(ty)}" text-anchor="middle" transform="rotate(-90 ${f(tx)} ${f(ty)})">${label}</text>`);
+      return A;
+    },
+    // horizontal dimension between x0 and x1, dimension line at object z `at` (+ paper offset, + = down)
+    dimH(x0, z0, x1, z1, at, label, { off = 0, tdx = 0, tdy = 0 } = {}) {
+      const py = Y(at) + off;
+      for (const [x, z] of [[x0, z0], [x1, z1]]) {
+        const sy = Y(z), d = py >= sy ? 1 : -1;
+        o.push(`<line class="ext" x1="${f(X(x))}" y1="${f(sy + d * 0.7)}" x2="${f(X(x))}" y2="${f(py + d * 1.2)}"/>`);
+      }
+      o.push(`<line class="dim" x1="${f(X(x0))}" y1="${f(py)}" x2="${f(X(x1))}" y2="${f(py)}" marker-start="url(#ar)" marker-end="url(#ar)"/>`);
+      o.push(`<text class="t" x="${f((X(x0) + X(x1)) / 2 + tdx)}" y="${f(py - 0.8 + tdy)}" text-anchor="middle">${label}</text>`);
+      return A;
+    },
+    // ordinate: leader from a point to paper x `px`, label beyond it
+    ord(x, z, px, label, { c = "t" } = {}) {
+      const sx = X(x), sy = Y(z), r = px > sx;
+      o.push(`<line class="ext" x1="${f(sx + (r ? 0.7 : -0.7))}" y1="${f(sy)}" x2="${f(px)}" y2="${f(sy)}"/>`);
+      return A.ptext(px + (r ? 0.8 : -0.8), sy + 0.85, label, { a: r ? "start" : "end", c });
+    },
+    // leader + text (paper end point); "\n" splits lines
+    lead(x, z, px, py, label, { a = "start", c = "ts" } = {}) {
+      const sx = X(x), sy = Y(z);
+      o.push(`<circle cx="${f(sx)}" cy="${f(sy)}" r=".3" fill="#111"/>`);
+      o.push(`<line class="lead" x1="${f(sx)}" y1="${f(sy)}" x2="${f(px)}" y2="${f(py)}"/>`);
+      String(label).split("\n").forEach((l, i) =>
+        A.ptext(px + (a === "end" ? -0.6 : 0.6), py + 0.75 + i * 2.5, l, { a, c }));
+      return A;
+    },
+    // balloon with part number
+    ball(x, z, px, py, label) {
+      const sx = X(x), sy = Y(z), r = 2.5, ang = Math.atan2(sy - py, sx - px);
+      o.push(`<circle cx="${f(sx)}" cy="${f(sy)}" r=".3" fill="#111"/>`);
+      o.push(`<line class="lead" x1="${f(px + r * Math.cos(ang))}" y1="${f(py + r * Math.sin(ang))}" x2="${f(sx)}" y2="${f(sy)}"/>`);
+      o.push(`<circle class="bal" cx="${f(px)}" cy="${f(py)}" r="${r}"/>`);
+      if (label.length > 3) return A.ptext(px, py + 0.65, label, { a: "middle", c: "tb\" style=\"font-size:1.65px" });
+      return A.ptext(px, py + 0.8, label, { a: "middle", c: "tb" });
+    },
+    // weld mark: small filled triangle in the corner at (x,z), legs toward qx (x) and qz (z)
+    weld(x, z, qx, qz, k = 1.0) {
+      const px = X(x), py = Y(z);
+      o.push(`<polygon class="weld" points="${f(px)},${f(py)} ${f(px + qx * k)},${f(py)} ${f(px)},${f(py - qz * k)}"/>`);
+      return A;
+    },
+    // horizontal break line (zigzag) across x0..x1 at z
+    zig(x0, x1, z) {
+      const a = X(x0) - 1, b = X(x1) + 1, y = Y(z), m = (a + b) / 2;
+      o.push(`<polyline class="thin" points="${f(a)},${f(y)} ${f(m - 1)},${f(y)} ${f(m - 0.4)},${f(y - 1.3)} ${f(m + 0.4)},${f(y + 1.3)} ${f(m + 1)},${f(y)} ${f(b)},${f(y)}"/>`);
+      return A;
+    },
+    // square ring (section of a square tube), outer and inner half-widths
+    ring(o2, i2, c) {
+      o.push(`<path class="${c}" fill-rule="evenodd" d="M${f(X(-o2))},${f(Y(-o2))}H${f(X(o2))}V${f(Y(o2))}H${f(X(-o2))}Z M${f(X(-i2))},${f(Y(-i2))}H${f(X(i2))}V${f(Y(i2))}H${f(X(-i2))}Z"/>`);
+      return A;
+    },
+    raw(str) { o.push(str); return A; },
+    done() { svg.insertAdjacentHTML("beforeend", o.join("")); },
+  };
+  return A;
+}
+
+function frame(svg) {
+  svg.insertAdjacentHTML("beforeend", `<rect class="frame" x="10" y="8" width="277" height="194"/>`);
+}
+function vtitle(svg, x, y, t, sub = "") {
+  svg.insertAdjacentHTML("beforeend",
+    `<text class="tv" x="${x}" y="${y}" text-anchor="middle">${t}</text>` +
+    (sub ? `<text class="ts" x="${x}" y="${y + 2.8}" text-anchor="middle">${sub}</text>` : ""));
+}
+function fwd(svg, x, y) { // "ileri →" arrow
+  svg.insertAdjacentHTML("beforeend",
+    `<line class="dim" x1="${x}" y1="${y}" x2="${x + 12}" y2="${y}" marker-end="url(#ar)"/>` +
+    `<text class="ts" x="${x}" y="${y - 1}">ileri (+X)</text>`);
+}
+
+// title blocks
+const total = document.querySelectorAll(".sheet").length;
+document.querySelectorAll(".tb").forEach((el) => {
+  const { n, name, scale } = el.dataset;
+  el.className = "tblock";
+  el.innerHTML = `
+    <div class="ttl">Tarama kiti — sensör bloğu, taşıyıcı direk, yuva</div>
+    <div class="sub">${name}</div><div><span class="k">Ölçek</span>${scale}</div><div><span class="k">Sayfa</span>${n} / ${total}</div>
+    <div><span class="k">Proje</span>orchadOS · tarama kiti mekaniği</div><div><span class="k">Çizim no</span>OK-MEK-001</div><div><span class="k">Rev</span>C — taslak</div>
+    <div><span class="k">Ölçüler</span>mm · çizimden ölçü alınmaz</div><div><span class="k">Tarih</span>29.11.2026</div><div><span class="k">Malzeme</span>Al, POM, A2/A4</div>`;
+});
+
+// K1 geometry, z from the underside of 1.2 (separation surface); ground = z + 560 at step 0
+// tower: 1.1 8-470, 1.12 470-478, [extension: 1.14 478-486, 1.13 486-770, 1.12 770-778], 1.3 778-786
+// compact layout: no extension, everything above 778 moves down by 300
+// cage: neck 786-942, crossbar 942-950, posts 950-1100, top plate 1100-1104, collar 1104-1119
+// camera 955-1065 (lens centre ~1040), antenna 1112-1172 (phase centre ~1142)
+function k1Flange(v, z0, dz = 0) { // 80x80x8 flange, underside at z0
+  v.rect(-40, z0 + dz, 40, z0 + 8 + dz);
+}
+function k1Tower(v, dz = 0, ext = true) {
+  v.rect(-20, 8 + dz, 20, 470 + dz);                                       // 1.1
+  k1Flange(v, 470, dz);                                                    // 1.12
+  if (ext) {
+    k1Flange(v, 478, dz);                                                  // 1.14
+    v.rect(-20, 486 + dz, 20, 770 + dz);                                   // 1.13
+    k1Flange(v, 770, dz);                                                  // 1.12
+  }
+  k1Flange(v, ext ? 778 : 478, dz);                                        // 1.3
+}
+function k1Rear(v, dz = 0, hz = 0) { // hz: height shift of the head (compact layout)
+  // battery and box on the rear face, receiver on the neck (side view, x forward)
+  v.rect(-24, 30 + dz, -20, 210 + dz);                                     // 1.10
+  v.rect(-124, 40 + dz, -24, 200 + dz, "buy");                             // adapter + battery
+  v.rect(-24, 230 + dz, -20, 450 + dz);                                    // 1.9
+  v.rect(-104, 240 + dz, -24, 440 + dz, "buy");                            // box
+  v.rect(-13, 840 + dz + hz, -10, 900 + dz + hz);                                    // 1.8
+  v.rect(-28, 845 + dz + hz, -13, 895 + dz + hz, "buy");                             // F9P
+}
+function k1Cage(v, dz = 0) {
+  v.rect(-10, 786 + dz, 10, 942 + dz);                                     // 1.4
+  v.rect(-45, 942 + dz, 45, 950 + dz);                                     // 1.5
+  v.rect(-45, 950 + dz, -37, 1100 + dz).rect(37, 950 + dz, 45, 1100 + dz); // 1.6
+  v.rect(-45, 1100 + dz, 45, 1104 + dz);                                   // 1.7
+  v.rect(-25, 955 + dz, 25, 1065 + dz, "buy").circ(0, 1040 + dz, 12, "buyl"); // camera
+  v.rect(-15, 1112 + dz, 15, 1172 + dz, "buy");                            // antenna
+  v.rect(-20, 1104 + dz, 20, 1119 + dz);                                   // 1.11
+  for (const sg of [-1, 1]) v.rect(sg * 45, 1004 + dz, sg * 53, 1016 + dz, "pin"); // B14 heads
+}
+
+// ---------------- SHEET 1: general assembly ----------------
+{
+  const svg = document.querySelector("#s1 svg.draw");
+  frame(svg);
+  // side view (viewed from the right, +X to the right), z = height above ground
+  const v = view(svg, { s: 0.1, ox: 84, oy: 195 });
+  v.rect(-270, -50, 330, 0, "gnd").line(-270, 0, 330, 0, "ln");
+  v.rect(-120, 140, 120, 180, "sec");
+  for (const x of [-60, 60]) v.rect(x - 15, 180, x + 15, 200, "buy");               // B6 dampers
+  v.rect(-75, 200, 75, 208);                                                           // 3.2
+  v.rect(-25, 208, 25, 508);                                                           // 3.1
+  v.rect(-33, 435.5, -25, 460.5);                                                      // 3.3
+  v.rect(-48, 444, -33, 452, "buy");                                                   // B5
+  v.rect(-20, 218, 20, 508, "hid");                                                    // 2.1 inside 3.1
+  v.rect(-20, 508, 20, 552);                                                           // 2.1 visible
+  v.circ(-5, 483, 7, "pin").circ(-5, 483, 4, "pw");                                    // B3 head
+  v.rect(-60, 552, 60, 560);                                                           // 2.2
+  for (const x of [-45, 45]) v.rect(x - 16, 538, x + 16, 552, "buy");                  // B1 knobs
+  v.rect(-60, 560, 210, 568);                                                          // 1.2
+  v.poly([[112.5, 568], [187.5, 568], [187.5, 615], [180, 633], [120, 633], [112.5, 615]], "buy"); // L2
+  v.text(150, 590, "L2", { a: "middle", c: "ts" });
+  k1Tower(v, 560);
+  k1Rear(v, 560);
+  k1Cage(v, 560);
+  v.text(-74, 664, "akü", { a: "middle", c: "ts" });
+  v.text(-64, 884, "kutu", { a: "middle", c: "ts" });
+  v.cross(150, 600.5, 2).cross(0, 1600, 2).cross(0, 1702, 2);
+  v.line(0, 190, 0, 1750, "cl").line(150, 560, 150, 700, "cl");
+  // ordinates
+  v.ord(-270, 0, 50, "0 zemin");
+  v.ord(-120, 180, 50, "180 yuva yüzeyi");
+  v.ord(-60, 560, 50, "560 ayrım yüzeyi (2.2 | 1.2)");
+  v.ord(-25, 1600, 50, "≈1600 kamera merkezi");
+  v.ord(-15, 1702, 50, "≈1700 anten faz merkezi");
+  v.ord(187.5, 600.5, 116, "≈600 LiDAR merkezi");
+  v.dimH(0, 700, 150, 640, 700, "150");
+  // balloons, rear (left)
+  v.ball(-28, 1420, 62, 60, "F9P");
+  v.ball(-12, 1450, 62, 52, "1.8");
+  v.ball(-22, 900, 62, 104, "1.9");
+  v.ball(-22, 700, 62, 124, "1.10");
+  v.ball(-33, 448, 62, 152, "3.3");
+  v.ball(-5, 483, 62, 144, "B3");
+  // balloons, front (right)
+  v.ball(20, 1675, 125, 22, "1.11");
+  v.ball(45, 1662, 125, 29, "1.7");
+  v.ball(45, 1580, 125, 36, "1.6");
+  v.ball(45, 1506, 125, 43, "1.5");
+  v.ball(10, 1400, 125, 52, "1.4");
+  v.ball(40, 1342, 125, 59, "1.3");
+  v.ball(40, 1334, 125, 66, "1.12");
+  v.ball(20, 1200, 125, 76, "1.13");
+  v.ball(40, 1042, 125, 88, "1.14");
+  v.ball(40, 1034, 125, 95, "1.12");
+  v.ball(20, 860, 125, 114, "1.1");
+  v.ball(210, 564, 125, 142, "1.2");
+  v.ball(60, 556, 125, 149, "2.2");
+  v.ball(20, 530, 125, 156, "2.1");
+  v.ball(25, 400, 125, 164, "3.1");
+  v.ball(75, 204, 125, 178, "3.2");
+  v.ball(60, 190, 125, 186, "B6");
+  v.done();
+  fwd(svg, 96, 191);
+  vtitle(svg, 80, 13, "SAĞDAN GÖRÜNÜŞ 1:10", "göz hizası düzeni, yuva yüzeyi 180, kademe 0");
+
+  // front view (viewed from the front: +Y to the right)
+  const w = view(svg, { s: 0.1, ox: 158, oy: 195 });
+  w.rect(-150, -50, 150, 0, "gnd").line(-150, 0, 150, 0, "ln");
+  w.rect(-120, 140, 120, 180, "sec");
+  for (const y of [-60, 60]) w.rect(y - 15, 180, y + 15, 200, "buy");
+  w.rect(-75, 800, 75, 1000, "buy");                                                   // box behind
+  w.rect(-38, 600, 38, 760, "buy");                                                    // battery behind
+  w.rect(-75, 200, 75, 208).rect(-25, 208, 25, 508).rect(-20, 508, 20, 552);
+  w.rect(-60, 552, 60, 560).rect(-60, 560, 60, 568);
+  for (const y of [-45, 45]) w.rect(y - 16, 538, y + 16, 552, "buy");
+  k1Tower(w, 560);
+  w.rect(-10, 1346, 10, 1502);
+  w.poly([[-37.5, 568], [37.5, 568], [37.5, 615], [30, 633], [-30, 633], [-37.5, 615]], "buy");
+  w.rect(-10, 1502, 10, 1510).rect(-10, 1510, 10, 1660);                               // 1.5, front post
+  w.raw(`<path class="buyl" d="M${f(w.X(10))},${f(w.Y(1612))} a1,1.2 0 0 1 0,2.4 M${f(w.X(-10))},${f(w.Y(1612))} a1,1.2 0 0 0 0,2.4"/>`);
+  w.rect(-20, 1660, 20, 1664).rect(-15, 1672, 15, 1732, "buy").rect(-20, 1664, 20, 1679);
+  w.line(0, 190, 0, 1750, "cl");
+  w.lead(11, 1600, 172, 30, "lens +Y");
+  w.lead(-11, 1600, 144, 30, "lens −Y", { a: "end" });
+  w.lead(-75, 900, 140, 100, "kutu ve akü\nbloğun arkasında", { a: "end" });
+  w.done();
+  vtitle(svg, 158, 13, "ÖNDEN GÖRÜNÜŞ 1:10", "sol (+Y) sağda");
+}
+
+// ---------------- SHEET 2: K1 sensor block ----------------
+{
+  const svg = document.querySelector("#s2 svg.draw");
+  frame(svg);
+  // side view 1:8, z = 0 at underside of 1.2 (= separation surface)
+  const v = view(svg, { s: 0.125, ox: 76, oy: 182 });
+  v.rect(-60, 0, 210, 8);                                                    // 1.2
+  v.poly([[112.5, 8], [187.5, 8], [187.5, 55], [180, 73], [120, 73], [112.5, 55]], "buy");
+  v.text(150, 30, "L2", { a: "middle", c: "ts" });
+  k1Tower(v);
+  for (const x of [-17, 17]) v.line(x, 8, x, 470, "hid").line(x, 486, x, 770, "hid");
+  v.line(-10, 778, -10, 786, "hid").line(10, 778, 10, 786, "hid");
+  k1Rear(v);
+  k1Cage(v);
+  v.text(-74, 116, "akü", { a: "middle", c: "ts" });
+  v.text(-64, 336, "kutu", { a: "middle", c: "ts" });
+  // welds
+  v.weld(-20, 8, -1, 1).weld(20, 8, 1, 1);
+  for (const sg of [-1, 1]) v.weld(sg * 20, 470, sg, -1).weld(sg * 20, 486, sg, 1).weld(sg * 20, 770, sg, -1);
+  v.weld(-10, 786, -1, 1).weld(10, 786, 1, 1).weld(-10, 942, -1, -1).weld(10, 942, 1, -1);
+  v.weld(-37, 950, 1, 1).weld(37, 950, -1, 1).weld(-37, 1100, 1, -1).weld(37, 1100, -1, -1);
+  v.cross(150, 40.5, 2).cross(0, 1040, 2).cross(0, 1142, 2);
+  v.line(0, -20, 0, 1190, "cl").line(150, -20, 150, 90, "cl");
+  // dimensions (front side of the tube)
+  v.dimV(20, 8, 40, 470, 70, "462", { off: 0 });
+  v.dimV(40, 478, 40, 778, 70, "300 (uzatma)", { off: 0 });
+  v.dimV(40, 786, 10, 942, 70, "156", { off: 0 });
+  v.dimV(210, 0, 45, 950, 120, "950", { off: 0 });
+  v.dimH(-60, 0, 210, 0, 0, "270", { off: 10 });
+  v.dimH(0, -20, 150, -20, 0, "150", { off: 4.5 });
+  v.ord(187.5, 40.5, 110, "≈40,5 LiDAR merkezi", { c: "ts" });
+  v.ord(25, 1040, 110, "≈1040 kamera merkezi (yerden ≈1600)", { c: "ts" });
+  v.ord(15, 1142, 110, "≈1142 anten faz merkezi (≈1700)", { c: "ts" });
+  // rear: positions of 1.9 and 1.10
+  v.dimV(-124, 0, -124, 30, -124, "30", { off: -4 });
+  v.dimV(-124, 30, -124, 210, -124, "180", { off: -4 });
+  v.dimV(-124, 210, -104, 230, -124, "20", { off: -4, tdx: -2.2 });
+  v.dimV(-104, 230, -104, 450, -124, "220", { off: -4 });
+  // balloons (left)
+  v.ball(-20, 1112, 44, 38, "1.11");
+  v.ball(-45, 1102, 44, 46, "1.7");
+  v.ball(-45, 1030, 44, 54, "1.6");
+  v.ball(-45, 946, 44, 64, "1.5");
+  v.ball(-10, 920, 44, 71, "1.4");
+  v.ball(-12, 870, 44, 78, "1.8");
+  v.ball(-40, 782, 44, 85, "1.3");
+  v.ball(-40, 774, 44, 92, "1.12");
+  v.ball(-20, 630, 44, 102, "1.13");
+  v.ball(-40, 482, 44, 112, "1.14");
+  v.ball(-40, 474, 44, 119, "1.12");
+  v.ball(-20, 460, 44, 127, "1.1");
+  v.ball(-22, 300, 44, 140, "1.9");
+  v.ball(-22, 120, 44, 166, "1.10");
+  v.ball(-60, 4, 44, 188, "1.2");
+  v.done();
+  fwd(svg, 88, 196);
+  vtitle(svg, 76, 15, "K1 SENSÖR BLOĞU — SAĞDAN 1:8", "z = 0: 1.2 alt yüzü (ayrım yüzeyi)");
+
+  // 1.2 top view 1:2.5 (x forward to the right, y left = up)
+  const p = view(svg, { s: 0.4, ox: 186, oy: 58 });
+  p.rect(-60, -60, 210, 60);
+  p.rect(-20, -20, 20, 20, "pw").rect(-17, -17, 17, 17, "hid");
+  for (const [x, y] of [[-45, -45], [45, -45], [-45, 45], [45, 45]]) { p.circ(x, y, 4).circ(x, y, 3.4, "hid").cross(x, y, 2.5); }
+  for (const [x, y] of [[45, 0], [0, -45]]) p.circ(x, y, 3.05).cross(x, y, 2);
+  p.rect(112.5, -37.5, 187.5, 37.5, "wrn").cross(150, 0, 3);
+  p.text(150, 28, "L2 oturma yeri 75×75", { a: "middle", c: "tw" });
+  p.text(150, -24, "4× M3: yeri L2'den", { a: "middle", c: "tw" });
+  p.text(150, -30, "şablonla aktarılır", { a: "middle", c: "tw" });
+  p.line(-70, 0, 220, 0, "cl").line(0, -70, 0, 70, "cl");
+  p.dimH(-60, 60, 210, 60, 60, "270", { off: -9 });
+  p.dimH(0, 60, 150, 37.5, 60, "150", { off: -4 });
+  p.dimH(-45, -60, 45, -60, -60, "90", { off: 5 });
+  p.dimV(210, -60, 210, 60, 210, "120", { off: 5 });
+  p.dimV(-60, -45, -60, 45, -60, "90", { off: -5 });
+  p.lead(45, -45, 225, 87, "4× M8 diş, boydan boya (B1)");
+  p.lead(45, 0, 225, 91.5, "2× Ø6,1 kayar (B2): (+45; 0) ve (0; −45)");
+  p.lead(0, -45, 225, 91.5, "");
+  p.done();
+  vtitle(svg, 198, 14, "1.2 LİDAR PLAKASI — ÜSTTEN 1:2,5", "ileri (+X) sağda, sol (+Y) yukarıda · t = 8");
+}
+
+// ---------------- SHEET 3: camera cage and antenna ----------------
+{
+  const svg = document.querySelector("#s3 svg.draw");
+  frame(svg);
+  // view A from +Y (posts at ±X), 1:2.5, K1 z
+  const v = view(svg, { s: 0.4, ox: 72, oy: 520 });
+  v.rect(-10, 830, 10, 942).zig(-10, 10, 830);                             // 1.4
+  v.rect(-13, 840, -10, 900);                                              // 1.8
+  v.rect(-28, 845, -13, 895, "buy").text(-20.5, 870, "F9P", { a: "middle", c: "ts", rot: -90, dx: 0.8 });
+  v.rect(-45, 942, 45, 950);                                               // 1.5
+  v.line(-3.2, 935, -3.2, 942, "hid").line(3.2, 935, 3.2, 942, "hid");
+  v.rect(-3.2, 950, 3.2, 960, "pin");                                      // B9
+  v.rect(-10, 950, 10, 954, "pin");                                        // B10
+  v.rect(-25, 955, 25, 1065, "buy").circ(0, 1040, 12, "buyl");             // camera
+  v.text(0, 980, "X4 Air", { a: "middle", c: "ts" });
+  v.rect(-45, 950, -37, 1100).rect(37, 950, 45, 1100);                     // 1.6
+  v.line(-45, 1080, -37, 1080, "hid").line(-45, 1090, -37, 1090, "hid");   // Ø10 cable hole
+  for (const sg of [-1, 1]) {
+    v.rect(sg * 25, 1005, sg * 28, 1015, "buy");                           // rubber pad
+    v.rect(sg * 28, 1007, sg * 45, 1013, "pin");                           // B14 shank
+    v.rect(sg * 45, 1002, sg * 53, 1018, "pin");                           // B14 head
+  }
+  v.rect(-45, 1100, 45, 1104);                                             // 1.7
+  v.rect(-3.2, 1086, 3.2, 1112, "pin").rect(-4.5, 1095, 4.5, 1100, "pin"); // B15 + nut
+  v.rect(-15, 1112, 15, 1172, "buy").text(0, 1150, "ANT-M7", { a: "middle", c: "ts" });
+  v.rect(-20, 1104, -15.25, 1119, "sec").rect(15.25, 1104, 20, 1119, "sec"); // 1.11 (section)
+  v.line(-17.6, 1100, -17.6, 1110, "hid").line(17.6, 1100, 17.6, 1110, "hid");
+  // coax: bulkhead -> through the rear post -> down its rear face -> neck -> F9P
+  v.pline([[0, 1086], [-3, 1085], [-49, 1085], [-49, 945], [-40, 934], [-15, 926], [-17, 910], [-20, 895]]);
+  v.weld(-10, 942, -1, -1).weld(10, 942, 1, -1);
+  v.weld(-37, 950, 1, 1).weld(37, 950, -1, 1).weld(-37, 1100, 1, -1).weld(37, 1100, -1, -1);
+  v.weld(-13, 900, -1, 1, 0.8).weld(-13, 840, -1, -1, 0.8);
+  v.line(0, 825, 0, 1185, "cl");
+  v.cross(0, 1040, 2).cross(0, 1142, 2);
+  // dimensions
+  v.dimH(-45, 1104, 45, 1104, 1180, "90", { off: -1 });
+  v.dimH(-37, 1070, 37, 1070, 1070, "74", { off: 0, tdx: 10 });
+  v.dimV(45, 950, 45, 1100, 45, "150", { off: 16 });
+  v.dimV(45, 950, 45, 1010, 45, "60", { off: 10 });
+  v.dimV(-45, 1085, -45, 1100, -45, "15", { off: -10, tdx: -2.2 });
+  v.dimV(-28, 840, -28, 900, -45, "60", { off: -8 });
+  v.dimV(-45, 900, -45, 942, -45, "42", { off: -8 });
+  for (const [z, t] of [[942, "942 boyun üstü"], [955, "955 kamera tabanı"], [1040, "≈1040 kamera merkezi*"],
+                        [1104, "1104 üst plaka üstü"], [1142, "≈1142 anten faz merkezi*"]]) {
+    v.ord(z === 1142 ? 15 : z === 1104 ? 45 : z === 942 ? 45 : 25, z, 112, t, { c: "ts" });
+  }
+  v.lead(0, 1092, 36, 50, "B15 SMA panel\ngeçişi", { a: "end" });
+  v.lead(-20, 1112, 36, 60, "1.11 POM", { a: "end" });
+  v.lead(-45, 1085, 36, 70, "Ø10 kablo deliği\n(arka dikme)", { a: "end" });
+  v.lead(-49, 1030, 36, 84, "koaksiyel\n(kablo 1)", { a: "end", c: "tc" });
+  v.lead(-50, 1010, 36, 108, "B14 M6,\nkauçuk uçlu", { a: "end" });
+  v.lead(-8, 952, 36, 124, "B10 kilit\nhalkası", { a: "end" });
+  v.lead(-2, 957, 36, 132, "B9 1/4\"-20", { a: "end" });
+  v.done();
+  svg.insertAdjacentHTML("beforeend", `<text class="ts" x="18" y="198">* kamera ve antenin ölçüsüne göre teyit edilir (sayfa 9)</text>`);
+  vtitle(svg, 72, 15, "KAFES — SOLDAN (+Y) 1:2,5", "dikmeler önde ve arkada · K1 z'si");
+
+  // view B from +X (y to the right), 1:2.5
+  const w = view(svg, { s: 0.4, ox: 166, oy: 520 });
+  w.rect(-17, 840, 17, 900).rect(-15, 845, 15, 895, "hid");               // 1.8, F9P behind
+  w.rect(-10, 830, 10, 942).zig(-10, 10, 830);                             // 1.4
+  w.rect(-10, 942, 10, 950);                                               // 1.5
+  w.rect(-10, 950, 10, 1100);                                              // front post
+  w.raw(`<path class="buyl" d="M${f(w.X(10))},${f(w.Y(1052))} a2.4,4.8 0 0 1 0,9.6 M${f(w.X(-10))},${f(w.Y(1052))} a2.4,4.8 0 0 0 0,9.6"/>`);
+  w.circ(0, 1010, 8, "pin").circ(0, 1010, 3, "pw");                       // B14 head end-on
+  w.rect(-20, 1100, 20, 1104);                                             // 1.7
+  w.rect(-15, 1112, 15, 1172, "buy");
+  w.rect(-20, 1104, 20, 1119);                                             // 1.11
+  w.line(0, 825, 0, 1185, "cl");
+  w.dimH(-20, 1104, 20, 1104, 1180, "40", { off: -1 });
+  w.dimH(-10, 942, 10, 942, 942, "20", { off: 6, tdx: 7 });
+  w.dimH(-17, 840, 17, 840, 840, "34", { off: 6, tdx: 10 });
+  w.lead(-13, 1047, 150, 92, "lens −Y", { a: "end" });
+  w.lead(13, 1047, 182, 92, "lens +Y");
+  w.lead(9, 1080, 182, 99, "kamera ön dikmenin\narkasında; dikme\nkamera kadar kalın (20)");
+  w.done();
+  vtitle(svg, 166, 15, "KAFES — ÖNDEN (+X) 1:2,5", "sol (+Y) sağda");
+
+  // 1.7 top view 1:1 (x right, y up)
+  const p = view(svg, { s: 1, ox: 234, oy: 44 });
+  p.rect(-45, -20, 45, 20);
+  p.rect(-45, -10, -37, 10, "hid").rect(37, -10, 45, 10, "hid");
+  p.circ(0, 0, 20, "buyl").circ(0, 0, 15.25, "buyl");
+  p.circ(0, 0, 3.25).cross(0, 0, 4);
+  for (const x of [-17.6, 17.6]) p.circ(x, 0, 1.7).cross(x, 0, 2.5);
+  p.line(-50, 0, 50, 0, "cl");
+  p.dimH(-45, -20, 45, -20, -20, "90", { off: 8 });
+  p.dimH(-17.6, -20, 17.6, -20, -20, "35,2", { off: 4 });
+  p.dimV(45, -20, 45, 20, 45, "40", { off: 4 });
+  p.lead(0, 0, 213, 27, "Ø6,5 (B15)", { a: "end" });
+  p.lead(-17.6, 0, 213, 31, "2× Ø3,4 (B16)", { a: "end" });
+  p.done();
+  vtitle(svg, 236, 15, "1.7 ÜST PLAKA — ÜSTTEN 1:1", "t = 4 · kesik daire: 1.11");
+
+  // 1.11 section 1:1
+  const c = view(svg, { s: 1, ox: 238, oy: 102 });
+  c.rect(-20, 0, -15.25, 15, "sec").rect(15.25, 0, 20, 15, "sec");
+  c.rect(-18.85, 0, -16.35, 6, "pw").rect(16.35, 0, 18.85, 6, "pw");
+  c.line(-24, 7.5, 24, 7.5, "cl").line(0, -3, 0, 18, "cl");
+  c.dimH(-15.25, 0, 15.25, 0, 0, "Ø30,5 (anten çapı + 0,5)", { off: 5 });
+  c.dimH(-20, 0, 20, 0, 0, "Ø40", { off: 10 });
+  c.dimV(20, 0, 20, 15, 20, "15", { off: 4 });
+  c.lead(17.6, 3, 266, 92, "2× M3,\n6 derin");
+  c.done();
+  vtitle(svg, 238, 80, "1.11 ANTEN BİLEZİĞİ — KESİT 1:1", "POM-C");
+}
+
+// ---------------- SHEET 4: battery, box, receiver ----------------
+{
+  const svg = document.querySelector("#s4 svg.draw");
+  frame(svg);
+  // rear view 1:4 (looking from -X; y to the right), K1 z
+  const v = view(svg, { s: 0.25, ox: 60, oy: 186 });
+  v.rect(-60, 0, 60, 8);                                                   // 1.2 edge
+  v.rect(-20, 8, 20, 480).zig(-20, 20, 480);                               // 1.1
+  v.rect(-50, 30, 50, 210);                                                // 1.10
+  v.rect(-38, 40, 38, 200, "buy");                                         // adapter + battery
+  v.rect(-75, 230, 75, 450);                                               // 1.9
+  v.rect(-75, 240, 75, 440, "buy");                                        // box
+  for (const z of [60, 180, 260, 420]) for (const y of [-10, 10]) v.circ(y, z, 2.75).cross(y, z, 1.4);
+  v.text(0, 120, "akü", { a: "middle", c: "ts" });
+  v.text(0, 340, "kutu", { a: "middle", c: "ts" });
+  v.line(0, -5, 0, 490, "cl");
+  // dimensions right
+  v.dimV(50, 0, 50, 30, 75, "30", { off: 5 });
+  v.dimV(50, 30, 50, 210, 75, "180", { off: 5 });
+  v.dimV(50, 210, 75, 230, 75, "20", { off: 5, tdx: -2.4 });
+  v.dimV(75, 230, 75, 450, 75, "220", { off: 5 });
+  // hole positions left
+  v.dimV(-10, 30, -10, 60, -75, "30", { off: -5 });
+  v.dimV(-10, 60, -10, 180, -75, "120", { off: -5 });
+  v.dimV(-10, 230, -10, 260, -75, "30", { off: -5 });
+  v.dimV(-10, 260, -10, 420, -75, "160", { off: -5 });
+  v.dimH(-10, 450, 10, 450, 450, "20", { off: -4, tdx: 6 });
+  v.dimH(-75, 450, 75, 450, 450, "150", { off: -9 });
+  v.dimH(-50, 210, 50, 210, 210, "100", { off: -2.5, tdx: 12 });
+  v.lead(10, 420, 112, 96, "8× B11 M5 perçin somun (1.1); plakalarda 8× Ø5,5 (B12)");
+  v.lead(75, 340, 112, 112, "kutu: dış en çok 200 × 150 × 80; kapağı arkaya açılır");
+  v.lead(38, 120, 112, 150, "akü + adaptör: delikleri yerinde delinir; akü yukarıdan sürülür");
+  v.done();
+  vtitle(svg, 60, 15, "1.1 ARKA YÜZ, 1.9, 1.10 — ARKADAN 1:4", "K1 z'si · plakalar t = 4");
+}
+
+// ---------------- SHEET 5: extension and flanges ----------------
+{
+  const svg = document.querySelector("#s5 svg.draw");
+  frame(svg);
+  // both layouts 1:20
+  const layout = (ox, ext) => {
+    const v = view(svg, { s: 0.05, ox, oy: 114 }), h = ext ? 0 : -300;
+    v.rect(-220, -60, 260, 0, "gnd").line(-220, 0, 260, 0, "ln").rect(-100, 140, 100, 180, "sec");
+    v.rect(-75, 200, 75, 208).rect(-25, 208, 25, 508).rect(-20, 508, 20, 552).rect(-60, 552, 60, 560);
+    v.rect(-60, 560, 210, 568);
+    v.poly([[112.5, 568], [187.5, 568], [187.5, 615], [180, 633], [120, 633], [112.5, 615]], "buy");
+    k1Tower(v, 560, ext);
+    if (ext) v.rect(-40, 1038, 40, 1338, "wrn");
+    k1Rear(v, 560, h);
+    k1Cage(v, 560 + h);
+    v.ord(187.5, 600, ox + 14, "≈600", { c: "ts" });
+    v.ord(45, 1600 + h, ox + 14, `≈${1600 + h} kamera`, { c: "ts" });
+    v.ord(15, 1702 + h, ox + 14, `≈${1700 + h} anten`, { c: "ts" });
+    if (ext) v.lead(40, 1200, ox + 14, 54, "uzatma 300", { c: "tw" });
+    v.done();
+  };
+  layout(26, true);
+  layout(74, false);
+  vtitle(svg, 34, 15, "GÖZ HİZASI 1:20", "gövde + uzatma + kafa");
+  vtitle(svg, 80, 15, "KOMPAKT 1:20", "gövde + kafa");
+
+  // joint section 1:2 (body to extension), K1 z
+  const j = view(svg, { s: 0.5, ox: 56, oy: 403 });
+  for (const sg of [-1, 1]) {
+    j.rect(sg * 17, 435, sg * 20, 470, "sec").rect(sg * 17, 486, sg * 20, 522, "sec");
+  }
+  j.rect(-40, 470, 40, 478, "sec2").rect(-40, 478, 40, 486, "sec2");
+  j.zig(-20, 20, 435).zig(-20, 20, 522);
+  j.rect(27, 470, 33, 484, "pin");                                         // B2 at (+30; 0)
+  j.rect(-33, 461, -27, 493.6, "pin").rect(-36, 486, -24, 487.6, "pin").rect(-35, 487.6, -25, 493.6, "pin"); // B21
+  j.rect(-36, 468.4, -24, 470, "pin").rect(-35, 462, -25, 468.4, "pin");
+  j.weld(-20, 470, -1, -1, 1.6).weld(20, 470, 1, -1, 1.6).weld(-20, 486, -1, 1, 1.6).weld(20, 486, 1, 1, 1.6);
+  j.line(0, 428, 0, 530, "cl").line(-30, 452, -30, 502, "cl").line(30, 458, 30, 496, "cl");
+  j.dimH(-40, 470, 40, 470, 440, "80", { off: 11.5 });
+  j.dimH(-30, 462, 30, 462, 440, "60", { off: 6.5 });
+  j.dimV(40, 470, 40, 486, 40, "16", { off: 5 });
+  j.lead(-30, 491, 30, 150, "B21 M6×30", { a: "end" });
+  j.lead(-38, 482, 30, 163, "1.14", { a: "end" });
+  j.lead(-38, 474, 30, 168, "1.12", { a: "end" });
+  j.lead(30, 482, 84, 150, "B2 pim, 1.12'ye\nçakılı, 1.14'e kayar");
+  j.lead(18.5, 515, 84, 143, "1.13");
+  j.lead(18.5, 445, 84, 178, "1.1");
+  j.done();
+  vtitle(svg, 56, 130, "EK YERİ — KESİT 1:2", "cıvata ve pim kesit düzlemine çevrilmiş · z = 478");
+
+  // extension 1:2.5, z = 0 at its underside
+  const e = view(svg, { s: 0.4, ox: 130, oy: 150 });
+  e.rect(-40, 0, 40, 8).rect(-20, 8, 20, 292).rect(-40, 292, 40, 300);
+  e.line(-17, 8, -17, 292, "hid").line(17, 8, 17, 292, "hid");
+  e.rect(27, 300, 33, 306, "pin").rect(-3, 300, 3, 306, "pin");
+  for (const x of [-30, 30]) for (const z of [0, 292]) e.line(x - 3.3, z, x - 3.3, z + 8, "hid").line(x + 3.3, z, x + 3.3, z + 8, "hid");
+  e.weld(-20, 8, -1, 1).weld(20, 8, 1, 1).weld(-20, 292, -1, -1).weld(20, 292, 1, -1);
+  e.line(-20, 22.5, -17, 22.5, "hid").line(-20, 27.5, -17, 27.5, "hid");
+  e.line(0, -10, 0, 315, "cl");
+  e.dimV(40, 0, 40, 300, 40, "300", { off: 10 });
+  e.dimV(20, 8, 20, 292, 40, "284", { off: 4 });
+  e.dimV(-20, 0, -20, 25, -40, "25", { off: -2, tdx: -2.2 });
+  e.dimH(-40, 0, 40, 0, 0, "80", { off: 8 });
+  e.lead(-20, 25, 118, 126, "Ø5", { a: "end" });
+  e.ball(-40, 296, 108, 24, "1.12");
+  e.ball(-20, 200, 108, 70, "1.13");
+  e.ball(-40, 4, 108, 156, "1.14");
+  e.done();
+  fwd(svg, 124, 164);
+  vtitle(svg, 130, 15, "UZATMA — SAĞDAN 1:2,5", "z = 0: uzatmanın alt yüzü");
+
+  // flanges 1:2 (top views, x forward to the right, y up)
+  const flange = (ox, pinned) => {
+    const p = view(svg, { s: 0.5, ox, oy: 52 });
+    p.rect(-40, -40, 40, 40);
+    p.rect(-20, -20, 20, 20, "hid").rect(-17, -17, 17, 17, "hid");
+    if (!pinned) p.circ(0, 0, 10.1, "wrn");
+    for (const x of [-30, 30]) for (const y of [-30, 30]) p.circ(x, y, 3.3).cross(x, y, 2.5);
+    for (const [x, y] of [[30, 0], [0, -30]]) p.circ(x, y, 3, pinned ? "pin" : "hole").cross(x, y, 2.5);
+    p.line(-48, 0, 48, 0, "cl").line(0, -48, 0, 48, "cl");
+    p.dimH(-40, 40, 40, 40, 40, "80", { off: -8 });
+    p.dimH(-30, 40, 30, 30, 40, "60", { off: -3.5, tdx: 5 });
+    p.dimV(-40, -40, -40, 40, -40, "80", { off: -8 });
+    p.dimV(-40, -30, -30, 30, -40, "60", { off: -3.5, tdy: 5 });
+    p.dimH(0, -30, 30, 0, -40, "30", { off: 4, tdx: 0 });
+    p.dimV(30, 0, 0, -30, 40, "30", { off: 4 });
+    p.lead(-30, -30, ox - 12, 83, "4× Ø6,6 (B21)");
+    p.lead(30, 0, ox + 6, 86.5, pinned ? "2× Ø6 H7, B2 çakılı" : "2× Ø6 raybalı (kayar)");
+    if (!pinned) p.lead(-7, -7, ox - 18, 90, "Ø20,2: yalnız 1.3'te (1.14'te yok)", { c: "tw" });
+    p.done();
+  };
+  flange(190, true);
+  flange(252, false);
+  vtitle(svg, 190, 15, "1.12 PİMLİ FLANŞ — ÜSTTEN 1:2", "2 adet · t = 8");
+  vtitle(svg, 252, 15, "1.14 ve 1.3 — ÜSTTEN 1:2", "1'er adet · t = 8 · 1.3'te boru yok");
+}
+
+// ---------------- SHEET 6: K2 carrier mast ----------------
+{
+  const svg = document.querySelector("#s6 svg.draw");
+  frame(svg);
+  const holes = [265, 240, 215, 190, 165, 140, 115, 90, 65];
+  // side view 1:2.5, z = 0 at bottom of 2.1
+  const v = view(svg, { s: 0.4, ox: 66, oy: 182 });
+  v.rect(-20, 0, 20, 334).line(-17, 0, -17, 334, "hid").line(17, 0, 17, 334, "hid");
+  v.line(-20, 3, -17, 0, "thin").line(20, 3, 17, 0, "thin");
+  v.rect(-60, 334, 60, 342);
+  v.weld(-20, 334, -1, -1).weld(20, 334, 1, -1);
+  for (const x of [-45, 45]) v.rect(x - 16, 320, x + 16, 334, "buy");
+  v.rect(42, 342, 48, 348, "pin").rect(-3, 342, 3, 348, "pin");
+  holes.forEach((z, i) => { v.circ(-5, z, 4.1).cross(-5, z, 3); v.ord(20, z, 82, `${z} ${i ? "kademe +" + i * 25 : "kademe 0 (nominal)"}`, { c: "ts" }); });
+  v.line(0, -10, 0, 355, "cl");
+  v.dimV(-20, 0, -20, 65, -60, "65", { off: -4 });
+  v.dimV(-20, 65, -20, 265, -60, "8 × 25 = 200", { off: -4 });
+  v.dimV(-20, 0, -20, 334, -60, "334", { off: -10 });
+  v.dimV(-60, 342, -20, 0, -60, "342", { off: -16 });
+  v.dimH(-20, 265, -5, 265, 290, "15", { off: -1, tdx: -1 });
+  v.text(-20, 290, "arka yüz (−X)", { dy: -4.5, a: "end", c: "ts" });
+  v.lead(-5, 65, 100, 168, "9× Ø8,2 boydan boya (iki Y yüzü)");
+  v.lead(45, 345, 100, 42, "B2 pim (2.2'ye çakılı)");
+  v.lead(45, 320, 100, 50, "B1 topuz (alttan)");
+  v.ball(20, 30, 92, 180, "2.1");
+  v.ball(-60, 338, 30, 50, "2.2");
+  v.done();
+  fwd(svg, 72, 197);
+  vtitle(svg, 66, 15, "2.1 + 2.2 — SAĞDAN 1:2,5", "z = 0: direğin alt ucu");
+
+  // front view 1:2.5 (looking at the +X face)
+  const w = view(svg, { s: 0.4, ox: 150, oy: 182 });
+  w.rect(-20, 0, 20, 334).rect(-60, 334, 60, 342);
+  w.weld(-20, 334, -1, -1).weld(20, 334, 1, -1);
+  for (const z of holes) for (const y of [-20, 17]) { w.line(y, z - 4.1, y + 3, z - 4.1, "hid").line(y, z + 4.1, y + 3, z + 4.1, "hid"); }
+  for (const y of [-45, 45]) w.rect(y - 16, 320, y + 16, 334, "buy");
+  w.line(0, -10, 0, 355, "cl");
+  w.dimH(-20, 0, 20, 0, 0, "40", { off: 5 });
+  w.dimH(-60, 342, 60, 342, 342, "120", { off: -5 });
+  w.done();
+  vtitle(svg, 150, 15, "2.1 + 2.2 — ÖNDEN 1:2,5", "ön yüz (+X)");
+
+  // 2.2 top view 1:2
+  const p = view(svg, { s: 0.5, ox: 232, oy: 66 });
+  p.rect(-60, -60, 60, 60);
+  p.rect(-20, -20, 20, 20, "hid").rect(-17, -17, 17, 17, "hid");
+  for (const [x, y] of [[-45, -45], [45, -45], [-45, 45], [45, 45]]) p.circ(x, y, 4.5).cross(x, y, 3);
+  for (const [x, y] of [[45, 0], [0, -45]]) p.circ(x, y, 3, "pin").cross(x, y, 2.5);
+  p.line(-70, 0, 70, 0, "cl").line(0, -70, 0, 70, "cl");
+  p.dimH(-60, 60, 60, 60, 60, "120", { off: -9 });
+  p.dimH(-45, 60, 45, 45, 60, "90", { off: -4 });
+  p.dimV(60, -60, 60, 60, 60, "120", { off: 9 });
+  p.dimV(60, -45, 45, 45, 60, "90", { off: 4 });
+  p.lead(-45, -45, 205, 104, "4× Ø9 boydan boya (B1)", { a: "end" });
+  p.lead(45, 0, 270, 104, "2× Ø6 H7, B2 çakılı:\n(+45; 0) ve (0; −45)", { a: "end" });
+  p.done();
+  vtitle(svg, 232, 15, "2.2 DİREK FLANŞI — ÜSTTEN 1:2", "t = 8 · ileri (+X) sağda, sol (+Y) yukarıda");
+}
+
+// ---------------- SHEET 7: K3 socket ----------------
+{
+  const svg = document.querySelector("#s7 svg.draw");
+  frame(svg);
+  // side view 1:2.5, z = 0 at underside of 3.2
+  const v = view(svg, { s: 0.4, ox: 70, oy: 178 });
+  v.rect(-75, 0, 75, 8);
+  v.rect(-25, 8, 25, 308).line(-20, 8, -20, 308, "hid").line(20, 8, 20, 308, "hid");
+  v.rect(-33, 235.5, -25, 260.5);
+  v.line(-33, 244, -20, 244, "hid").line(-33, 252, -20, 252, "hid");
+  v.rect(-50, 244.5, -33, 251.5, "buy");
+  v.weld(-25, 8, -1, 1).weld(25, 8, 1, 1).weld(-33, 260.5, 1, 1, 0.8).weld(-33, 235.5, 1, -1, 0.8);
+  v.circ(-5, 283, 4.1).cross(-5, 283, 3);
+  for (const x of [-60, 60]) {
+    v.line(x - 4.25, 0, x - 4.25, 8, "hid").line(x + 4.25, 0, x + 4.25, 8, "hid");
+    v.rect(x - 15, -20, x + 15, 0, "buy").line(x, -26, x, 14, "cl");
+  }
+  v.line(0, -5, 0, 320, "cl");
+  v.dimV(-25, 8, -25, 308, -75, "300", { off: -5 });
+  v.dimV(-33, 248, -25, 308, -75, "60", { off: -11 });
+  v.dimV(-75, 0, -75, 8, -75, "8", { off: -2, tdx: -2.4 });
+  v.dimV(25, 308, -1, 283, 75, "25", { off: 4 });
+  v.dimH(-25, 308, -5, 283, 308, "20", { off: -6 });
+  v.dimH(-75, 0, 75, 0, 0, "150", { off: 17 });
+  v.dimH(-60, -20, 60, -20, 0, "120", { off: 12.5 });
+  v.lead(-5, 283, 100, 76, "Ø8,2 boydan boya\n(iki Y yüzü)");
+  v.lead(-29, 260.5, 28, 62, "3.3 (25×25×8)", { a: "end" });
+  v.lead(-27, 248, 28, 70, "M8 diş (13)", { a: "end" });
+  v.lead(-45, 251.5, 28, 78, "B5", { a: "end" });
+  v.lead(60, 2, 100, 160, "4× Ø8,5\n(B6 takoz)");
+  v.ball(25, 120, 104, 110, "3.1");
+  v.ball(75, 4, 104, 150, "3.2");
+  v.done();
+  fwd(svg, 104, 196);
+  vtitle(svg, 70, 15, "K3 YUVA — SAĞDAN 1:2,5", "z = 0: 3.2 alt yüzü");
+
+  // top view 1:2.5
+  const p = view(svg, { s: 0.4, ox: 160, oy: 62 });
+  p.rect(-75, -75, 75, 75);
+  p.rect(-25, -25, 25, 25).rect(-20, -20, 20, 20, "pw");
+  p.rect(-33, -12.5, -25, 12.5);
+  for (const [x, y] of [[-60, -60], [60, -60], [-60, 60], [60, 60]]) p.circ(x, y, 4.25).cross(x, y, 3);
+  for (const y of [-25, 20]) { p.line(-9.1, y, -9.1, y + 5, "hid").line(-0.9, y, -0.9, y + 5, "hid"); }
+  p.line(-85, 0, 85, 0, "cl").line(0, -85, 0, 85, "cl");
+  p.dimH(-75, 75, 75, 75, 75, "150", { off: -9 });
+  p.dimH(-60, 60, 60, 60, 75, "120", { off: -4 });
+  p.dimV(75, -75, 75, 75, 75, "150", { off: 9 });
+  p.dimV(75, -60, 60, 60, 75, "120", { off: 4 });
+  p.ptext(p.X(34), p.Y(12) + 0.8, "İLERİ →", { c: "tb" });
+  p.done();
+  vtitle(svg, 160, 15, "3.2 + 3.1 — ÜSTTEN 1:2,5", "t = 8 · ileri (+X) sağda");
+
+  // section A-A 1:1 at z = 283 (pin axis), mast inserted
+  const a = view(svg, { s: 1, ox: 162, oy: 140 });
+  a.ring(25, 20, "sec").ring(20, 17, "sec2");
+  a.rect(-9, -31, -1, 31, "pin").rect(-13, -35, 3, -31, "pin");
+  a.rect(-45, -4, -25, 4, "buy");
+  a.line(-30, 0, 30, 0, "cl").line(0, -32, 0, 32, "cl").line(-5, -38, -5, 36, "cl");
+  a.dimH(-25, 25, -5, 25, 25, "20", { off: -9 });
+  a.dimH(-20, 20, -5, 20, 25, "15", { off: -4 });
+  a.dimV(25, -25, 25, 25, 25, "50", { off: 6 });
+  a.dimV(20, -20, 20, 20, 25, "40", { off: 2.5 });
+  a.lead(-5, -33, 152, 192, "B3 Ø8 bilyalı pim", { a: "end" });
+  a.lead(-35, 4, 134, 128, "B5 (z = 248'de)", { a: "end" });
+  a.done();
+  vtitle(svg, 162, 98, "KESİT A–A 1:1", "pim ekseninde (z = 283), direk takılı");
+
+  // wrong orientation, 1:1
+  const r = view(svg, { s: 1, ox: 224, oy: 140 });
+  r.ring(25, 20, "sec").ring(20, 17, "sec2");
+  for (const y of [-25, 20]) r.rect(-9.1, y, -0.9, y + 5, "pw");
+  for (const y of [-20, 17]) r.rect(0.9, y, 9.1, y + 3, "pw");
+  r.line(-5, -32, -5, 32, "cl").line(5, -32, 5, 32, "cl");
+  r.dimH(-5, 25, 5, 25, 25, "10", { off: -4 });
+  r.raw(`<path d="M${f(r.X(-6))},${f(r.Y(6))} l12,12 M${f(r.X(6))},${f(r.Y(6))} l-12,12" stroke="#c2410c" stroke-width=".6"/>`);
+  r.done();
+  vtitle(svg, 224, 98, "TERS TAKILIRSA (180°) 1:1", "delikler 10 mm kaçar, pim girmez");
+}
+
+// ---------------- SHEETS 8-9: lists only (frame) ----------------
+frame(document.querySelector("#s8 svg.draw"));
+frame(document.querySelector("#s9 svg.draw"));
+</script>
+</body>
+</html>
