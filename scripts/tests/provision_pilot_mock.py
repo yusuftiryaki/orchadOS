@@ -207,10 +207,12 @@ class Handler(BaseHTTPRequestHandler):
             return self.reply(201, [])
         # scripts/weather-forecast-setup.sh
         if "dispatch_weather_forecast()" in q:
-            return self.reply(201, [{"called": bool(vault.get("weather_forecast_url") and vault.get("orchados_cron_secret"))}])
+            return self.reply(201, [{"id": 7 if vault.get("weather_forecast_url") and vault.get("orchados_cron_secret") else None}])
+        if "net._http_response" in q:
+            return self.reply(201, [{"code": "200", "content": '{"claimed":1}'}])
         if "private.weather_forecast_fetch" in q:
             cron = vault.get("orchados_cron_secret", "")
-            return self.reply(201, [{"jobs": 1, "cron_digest": digest(cron) if cron else "", "cells": 2, "good": 1,
+            return self.reply(201, [{"jobs": 1, "cron_digest": digest(cron) if cron else "", "parcels": 3, "cells": 2, "good": 1,
                                      "failed": 1, "refused": db.get("forecast_refused", 0),
                                      "errors": "http_error 429", "last_success": "2026-11-30 07:23"}])
         ups = re.findall(r"perform vault\.create_secret\('([^']*)', '([^']*)'\);", q)
