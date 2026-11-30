@@ -135,7 +135,7 @@ Tasarım ve L2'nin teknik değerleri: [tarama-kiti.md](tarama-kiti.md#lidar-unit
 | 7.2 | **Raspberry Pi 4 Model B** | 1 | Soğutucu. Saat pili (RTC) yok: saat açılışta GNSS ile kurulur. Bellek açılışta `free -h` ile okunur; ROS 2 ile kayıt için en az 2 GB, tercihen 4 GB | **Elde var** | — |
 | 7.3 | Pi sistem kartı (microSD) | 1 | 32–128 GB, "high endurance" ya da endüstriyel | **Elde var** | — |
 | 7.4 | **Kayıt SSD'si** (USB 3) | 1 | Lexar SL300 512 GB | **Alındı** | 3.999 TL |
-| 7.5 | DC-DC düşürücü, akü → 12 V | 1 | Ayarlı; çıkış 12 V'a ayarlanır, **en az 3 A**; LiDAR için. Fiş DC 3,5 × 1,35 mm, orta uç artı. L2 kâğıtta 12 V 1 A ister, ama IMU (ısıtıcısıyla) açıkken kutudan çıkan 12 V 1 A adaptör yetmedi: birkaç dakika sonra motor durdu, sonraki açılışlarda adaptör aşırı akım korumasına geçti (21 Kasım 2026). Kalkış ve ısıtma payı için 3 A. Eldeki düşürücünün akım değeri etiketinden okunur, 3 A'in altındaysa yenisi alınır | **Elde var** (akımı kontrol edilecek) | — |
+| 7.5 | DC-DC düşürücü, akü → 12 V | 1 | Ayarlı; çıkış 12 V'a ayarlanır, **en az 3 A**; LiDAR için. Fiş DC 3,5 × 1,35 mm, orta uç artı (masada doğrulandı, 24 Kasım 2026: ters bağlanınca L2 açılmıyor). L2 kâğıtta 12 V 1 A ister, ama IMU (ısıtıcısıyla) açıkken kutudan çıkan 12 V 1 A adaptör yetmedi: birkaç dakika sonra motor durdu, sonraki açılışlarda adaptör aşırı akım korumasına geçti (21 Kasım 2026). Ayarlı güç kaynağında ölçülen: 8–11 W, en çok ~0,9 A (24 Kasım 2026, oda sıcaklığı, IMU açık); 1 A'lik adaptörün payı soğukta ısıtma (13 W) ve kalkışa yetmiyor. Kalkış ve ısıtma payı için 3 A. Eldeki düşürücünün akım değeri etiketinden okunur, 3 A'in altındaysa yenisi alınır | **Elde var** (akımı kontrol edilecek) | — |
 | 7.6 | DC-DC düşürücü, akü → 5 V, en az 3 A | 1 | Ayarlı; çıkış 5,1 V'a ayarlanır. Pi için. Pi 4'ün USB portları toplam 1,2 A verir; SSD ve alıcı bunu paylaşır. Girişin 18 V aküyü kaldırdığı ve yük altında çıkışın 5,0–5,2 V kaldığı masada multimetreyle doğrulanır | **Elde var** | — |
 | 7.7 | Ethernet kablosu | 1 | Kısa (0,3–0,5 m), Cat5e; LiDAR'ın RJ45 ucu ile Pi arasına | Alınacak | 2–5 $ |
 | 7.8 | USB-C veri kablosu | 1 | Kısa; RTK alıcısından Pi'a ham GNSS | Alınacak | 3–6 $ |
@@ -146,6 +146,7 @@ Tasarım ve L2'nin teknik değerleri: [tarama-kiti.md](tarama-kiti.md#lidar-unit
 | 7.13 | Sigorta yuvası, sigorta ve açma/kapama anahtarı | 1 set | Akü girişine. Kit 18 V'ta ~1,5 A çeker; sigorta buna göre seçilir | Alınacak | 3–6 $ |
 | 7.14 | Dış bağlantı konnektörü | 4 | GX12/GX16 havacılık tipi; akü, LiDAR ve anten çıkışı için | Alınacak | 3–5 $ / adet |
 | 7.15 | Kablo ve küçük malzeme | 1 set | İnce kablo, JST konnektörler, makaron, kablo bağı | Alınacak | 5–15 $ |
+| 7.16 | SSD kablosu, USB-C → USB-A, USB 3 | 1 | Kısa (0,3 m), açıları uygun, "USB 3.x / 5 Gbps ya da 10 Gbps" yazan. SL300 yalnız C–C kabloyla geldi; Pi 4'ün USB 3 portları A tipi, USB-C portu yalnız besleme. Şarj kablosu USB 2'dir: masada SSD mavi portta 480 Mb/s'de bağlandı (24 Kasım 2026). Takılınca hız `/sys/bus/usb/devices/*/speed`'den okunur, 5000 olmalı | Alınacak | 3–8 $ |
 
 **SSD'nin bağlantısı:** USB-C fişi titreşimde gevşeyebilir; SSD kutunun içine sabitlenir ve kablo gerilimsiz bağlanır.
 
@@ -160,8 +161,8 @@ Tasarım ve L2'nin teknik değerleri: [tarama-kiti.md](tarama-kiti.md#lidar-unit
 | 3. Güç (2 akü, şarj aleti, 2 adaptör, USB-C PD) | 170–310 $ |
 | 4. Mekanik (4.1–4.8; el arabası elde varsa hariç) | 180–400 $ |
 | 5. Telefon ve diğer | 30–60 $ (telefon hariç) |
-| 7. LiDAR'lı kitin kalanları (7.5–7.15: DC-DC'ler, kablolar, kutu, sigorta, konnektörler, LiDAR plakası, kalibrasyon hedefi) | 90–180 $ |
-| **Kalanların toplamı (telefon hariç)** | **~470–950 $** |
+| 7. LiDAR'lı kitin kalanları (7.5–7.16: DC-DC'ler, kablolar, kutu, sigorta, konnektörler, LiDAR plakası, kalibrasyon hedefi) | 95–190 $ |
+| **Kalanların toplamı (telefon hariç)** | **~475–960 $** |
 | 1.6 Kamera yedek bataryası (yalnız kamera aküden beslenemezse) | 60–100 $ |
 | 6. Robot soketi (robotla taranacaksa; konnektör hariç) | 25–50 $ |
 
@@ -200,11 +201,11 @@ Parça parça ayrıntılı liste [tarama-kiti.md](tarama-kiti.md#doğrulanacakla
     - Çift bant: GPS L2C, Galileo E5b, GLONASS L2 ve BeiDou B2I sinyalleri var (23–46 dB-Hz). ANT-M7 ve kablo çift bantta çalışıyor.
 - [ ] **Radiolink RTK F9P, kalanlar:**
     - Tam açık gökyüzünde (dam ya da açık alan) `gnss-check` tekrarı. Masadaki denemede iki bantta faz veren uydu en çok 7'ydi (beklenen 10+); antenin yeri gökyüzünün bir kısmını kapatıyordu. Açıkta da düşük kalırsa anten incelenir.
-    - Pi'da USB gecikmesinin `gnss-check` ile doğrulanması (Pi internetliyken; beklenen ~55 ms). PPS teli çekilmiyor (karar 20 Kasım 2026).
+    - Pi'da USB gecikmesinin `gnss-check` ile doğrulanması (Pi internetliyken): 24 Kasım 2026'da ölçüldü, 38–39 ms (geliştirme bilgisayarındaki 55 değil); chrony'nin `offset`'i 0,039'a çekildi. PPS teli çekilmiyor (karar 20 Kasım 2026).
     - Anten kablosunun boyu direğe yetiyor mu (1.3).
     - Ham kaydın RINEX'e çevrilmesi ve PPK denemesi (TUSAGA hesabıyla).
 - [ ] **Raspberry Pi 4:** kayıt yazılımının kurulumu; telefonun Pi'ı bulması, ön kontrol ve uyarılar; chrony'nin alıcının USB zamanına kilitlenmesi; iki saatlik kayıtta veri kaybı olmaması, SSD ve alıcıya USB akımının (toplam 1,2 A) yetmesi ve kapalı kutuda ısınıp yavaşlamaması (`vcgencmd get_throttled`); kablo çekip takınca kaydın sürmesi
 - [ ] **Insta360 X4 Air:** kayıt sırasında USB-C'den beslenerek iki saat kesintisiz 8K kayıt ve ısınma; SanDisk 256 GB kartla kart hızı uyarısı çıkmaması; gerçek `.insv` dosyasının işleme hattından geçmesi ve jiroskop verisi
-- [ ] **Unitree L2:** masada adaptörüyle ilk nokta bulutu; negatif açı kipinin açılması; sürücünün Raspberry Pi 4'te çalışması
+- [ ] **Unitree L2:** masada adaptörüyle ilk nokta bulutu; negatif açı kipinin açılması; sürücünün Raspberry Pi 4'te çalışması. 24 Kasım 2026: ayarlı güç kaynağıyla ilk bulut ve sürücü Pi 4'te tamam (bulut 12 Hz, ~4 500 nokta; IMU ~250 Hz). Negatif açı kipi açık (taban düzleminin −6°'ye kadar altı görülüyor) ve IMU masa kontrolleri tamam (README, "L2 sürücüsü"); kalan: L2'nin kendi adaptörüyle değil, kitin 3 A düşürücüsüyle beslenmesi
 - [ ] Taşıyıcının titreşiminin panorama netliğine ve LiDAR yörüngesine etkisi; gerekirse taşıyıcı tarafında ek sönümleme ya da daha düşük hız. Sensör bloğunun ve taşıyıcı direğin pim kilidinin taşlık arazide kaymaması
 - [ ] Kalan parçaların güncel fiyatları
