@@ -691,16 +691,19 @@ test.describe("360° tour viewer", () => {
         pitch: -Math.atan2(heightM, metres * 0.8),
       });
     }, target);
-    await page.mouse.move(frame.x + point.x - 30, frame.y + point.y);
-    await page.mouse.move(frame.x + point.x, frame.y + point.y, { steps: 3 });
+    // Measured again: the keys above may have scrolled the page.
+    await viewer.scrollIntoViewIfNeeded();
+    const box = (await viewer.boundingBox())!;
+    await page.mouse.move(box.x + point.x - 30, box.y + point.y);
+    await page.mouse.move(box.x + point.x, box.y + point.y, { steps: 3 });
     await expect(viewer.locator('[data-go="true"]')).toHaveCount(1);
-    await page.mouse.click(frame.x + point.x, frame.y + point.y);
+    await page.mouse.click(box.x + point.x, box.y + point.y);
     await expect(viewer).toHaveAttribute("data-panorama", target);
     await expect(viewer).toHaveAttribute("data-loaded", "true", { timeout: 30_000 });
     await expect(page).toHaveURL(`${TOUR}?panorama=${target}`);
 
     // Up in the sky there is no disc.
-    await page.mouse.move(frame.x + frame.width / 2, frame.y + 20, { steps: 3 });
+    await page.mouse.move(box.x + box.width / 2, box.y + 20, { steps: 3 });
     await expect(viewer.locator("[data-go]")).toHaveCount(0);
 
     // The compass turns the view north.
