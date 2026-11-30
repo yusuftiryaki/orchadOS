@@ -32,7 +32,7 @@ Her PR'da değişen bileşenin testleri GitHub Actions'ta otomatik koşar. `main
 | `deploy-db-demo` | `main`'de aynı yollar değişince, ya da elle (yalnızca `main`'den) | `demo` ortamında koşar; aynısını demo projesine yapar. Önce demo projesinin kilitlerini denetler (aşağıda, Demo turu). Demo projesi açılana kadar iş akışı GitHub'da devre dışıdır. `DEMO_HOST=test` iken `test` ortamında koşar ve yalnızca ortak demo kilitlerini denetler. İki kipte de en sonda GoTrue denetim kaydı temizliğini denetler (aşağıda, Kısa saklama denetimleri) |
 | `demo-data` | Yalnızca elle (`workflow_dispatch`, yalnızca `main`'den) | `test` ya da `demo` ortamında koşar. Demo turu verisini test ya da demo projesine yükler, açar ya da kapatır (aşağıda, Demo turu). `DEMO_HOST=test` iken `project=demo` test projesidir |
 | `provision-demo` | Yalnızca elle (`workflow_dispatch`, yalnızca `main`'den) | `demo` ortamında koşar. Demo turunu test projesinde (`host=test`, şimdilik varsayılan) ya da ayrı Supabase projesinde (`host=separate`) ve Vercel `orchados-demo` projesinde kurar ya da günceller; tekrar çalıştırmak güvenlidir. Migration ve veri yüklemez (aşağıda, Demo turu › Kurulum) |
-| `ci-scripts` | `scripts/provision-demo.sh`, `scripts/provision-pilot-signup.sh`, `scripts/vault-signup-cleanup.sh`, `scripts/demo-lock-check.sh`, `scripts/retention-check.sh`, testleri ya da dağıtım, demo ve pilot kayıt iş akışları değişince | shellcheck, actionlint ve sahte Supabase/Vercel API'sine karşı `scripts/test-provision-demo.sh` (demo kilitleri ve kısa saklama denetimleri dahil) ile `scripts/test-provision-pilot.sh` (pilot kaydı ve `signup_cleanup_url`); gönderilen her SQL düz bir Postgres servisinde çalıştırılır (`scripts/test-script-sql.sh`). Kilit ve saklama sorguları ayrıca `ci-db-web`'de yerel Supabase'te hazırlanmış satırlarla denenir (`scripts/test-demo-lock-sql.sh`) |
+| `ci-scripts` | `scripts/provision-demo.sh`, `scripts/provision-pilot-signup.sh`, `scripts/vault-signup-cleanup.sh`, `scripts/weather-forecast-setup.sh`, `scripts/demo-lock-check.sh`, `scripts/retention-check.sh`, testleri ya da dağıtım, demo ve pilot kayıt iş akışları değişince | shellcheck, actionlint ve sahte Supabase/Vercel API'sine karşı `scripts/test-provision-demo.sh` (demo kilitleri ve kısa saklama denetimleri dahil) ile `scripts/test-provision-pilot.sh` (pilot kaydı ve `signup_cleanup_url`); gönderilen her SQL düz bir Postgres servisinde çalıştırılır (`scripts/test-script-sql.sh`). Kilit ve saklama sorguları ayrıca `ci-db-web`'de yerel Supabase'te hazırlanmış satırlarla denenir (`scripts/test-demo-lock-sql.sh`) |
 | `keepalive` | Haftada iki kez | Ücretsiz Supabase projelerinin (test, pilot) duraklatılmaması için küçük bir istek. Test adresi yoksa ya da yanıt gelmezse (`000`) başarısız olur |
 
 **Dakika bütçesi:** Private repoda ayda 2.000 dakika ücretsiz. İş akışları sadece ilgili klasör değişince koşar. Firmware araç zinciri ve Flutter önbelleğe alınır.
@@ -49,7 +49,7 @@ Bir projenin veritabanına dokunan her iş, o projenin **GitHub Environment**'ı
 
 **Eksik secret işi başarısız kılar;** uyarıyla atlanıp yeşil bitmez. Tek istisna kurulmadan önceki test projesidir ve açıkça seçilir: repo değişkeni `SUPABASE_TEST_PENDING=1` (`gh variable set SUPABASE_TEST_PENDING --body 1`) varken `deploy-db` ve `keepalive`'ın test isteği uyarıyla atlanır. Henüz açılmamış bir demo ya da pilot projesinin iş akışı devre dışı bırakılır (`gh workflow disable deploy-db-demo`), proje açılınca yeniden açılır (`gh workflow enable deploy-db-demo`).
 
-**Repo düzeyinde kalanlar** yalnızca herkese açık değerlerdir: `SUPABASE_URL`, `SUPABASE_ANON_KEY` (`keepalive`, `ci-field`'ın APK derlemesi), `PILOT_SUPABASE_URL`, `PILOT_SUPABASE_ANON_KEY` (`keepalive`). anon anahtarı zaten her web derlemesinde bulunur. Zamanlanmış `keepalive` bu yüzden onay beklemez. `test` ortamındaki `SUPABASE_URL`/`SUPABASE_ANON_KEY` aynı değerlerin kopyasıdır (`demo-data` için).
+**Repo düzeyinde kalanlar** yalnızca herkese açık değerlerdir: `SUPABASE_URL`, `SUPABASE_ANON_KEY` (`keepalive`, `ci-field`'ın APK derlemesi), `PILOT_SUPABASE_URL`, `PILOT_SUPABASE_ANON_KEY` (`keepalive`). Ayrıca hava tahmininin `WEATHER_FORECAST_USER_AGENT`'ı (aşağıda, Hava tahmini). anon anahtarı zaten her web derlemesinde bulunur. Zamanlanmış `keepalive` bu yüzden onay beklemez. `test` ortamındaki `SUPABASE_URL`/`SUPABASE_ANON_KEY` aynı değerlerin kopyasıdır (`demo-data` için).
 
 | Secret | Nereden |
 | --- | --- |
@@ -98,7 +98,7 @@ Test projesi öneksiz adları, pilot `PILOT_`, demo (İP13) `DEMO_` önekini kul
 
 ## Edge Function'lar, bildirimler ve telefonla giriş
 
-`deploy-db`, `deploy-db-pilot` ve `deploy-db-demo` `supabase/functions` altındaki sekiz fonksiyonun hepsini dağıtır: `invite-user`, `send-notifications`, `send-sms`, `customer-signup` (İP12 kayıt), `payments`, `payment-callback`, `payment-webhook` (İP12 ödeme), `demo-start` (İP13 demo turu). `verify_jwt` ayarı `supabase/config.toml`'dan gelir. Servis anahtarı sadece Supabase içinde kalır.
+`deploy-db`, `deploy-db-pilot` ve `deploy-db-demo` `supabase/functions` altındaki bütün fonksiyonları dağıtır: `invite-user`, `send-notifications`, `send-sms`, `customer-signup` (İP12 kayıt), `payments`, `payment-callback`, `payment-webhook` (İP12 ödeme), `demo-start` (İP13 demo turu), `contract-documents` (T04 sözleşme belgeleri), `weather-forecast` (İP20 hava tahmini). `verify_jwt` ayarı `supabase/config.toml`'dan gelir. Servis anahtarı sadece Supabase içinde kalır.
 
 **Fonksiyon secret'ları** (`supabase secrets set --project-ref <ref> AD=değer` ya da panel → Edge Functions → Secrets):
 
@@ -113,6 +113,33 @@ Test projesi öneksiz adları, pilot `PILOT_`, demo (İP13) `DEMO_` önekini kul
 - Authentication → Phone açık, dışarıdan üye olma kapalı. Send SMS Hook → `https://<ref>.supabase.co/functions/v1/send-sms`, aynı secret.
 - Vault: `notifications_dispatch_url` (send-notifications adresi) ve `notifications_service_key`. `pg_cron` dakikada bir kuyruğu işletir; Vault boşsa hiçbir şey yapmaz.
 - Test projesinde giriş kodları ve bildirimler gönderilmez; SQL düzenleyicide `select * from private.message_outbox order by created_at desc` ile okunur.
+
+## Hava tahmini (İP20)
+
+Tasarım: [calisma-takvimi.md](calisma-takvimi.md). `pg_cron` işi `weather-forecast` her saatin 23. dakikasında `private.dispatch_weather_forecast()` ile `weather-forecast` Edge Function'ını çağırır; fonksiyon zamanı gelen 0,1° hücreler için MET Norway tahminini çeker ve `private.weather_forecast`'a yazar. `verify_jwt = false`; yalnız `x-orchados-cron-secret` kabul edilir. Parsel kimliği ve konumu gönderilmez (hücre merkezi gönderilir). Demo projesinde kurulmaz: demo org'unun parselleri için tahmin çekilmez.
+
+**Kurulum:** `deploy-db` ve `deploy-db-pilot` en sonda `scripts/weather-forecast-setup.sh` çalıştırır. Elle yapılacak tek şey, repo düzeyinde bir secret:
+
+```bash
+gh secret set WEATHER_FORECAST_USER_AGENT --body '<uygulama adı>/<sürüm> <iletişim adresi>'
+```
+
+MET Norway'in koşulu: uygulama adı ve ulaşılabilir bir iletişim adresi (site ya da e-posta). Değer repoya girmez. Secret yoksa betik uyarır ve hiçbir şey yazmaz; Edge secret'ı yoksa fonksiyon 503 `not_configured` döner, hücre talep etmez ve hiçbir istek yapmaz. Yerelde ve CI'da tanımlanmaz (testler `synthetic` kaynağı kullanır). Betik her dağıtımda:
+
+- Edge secret'ı `WEATHER_FORECAST_USER_AGENT`'ı yazar.
+- Vault `weather_forecast_url`'i (`https://<ref>.supabase.co/functions/v1/weather-forecast`) ekler ya da düzeltir. `orchados_cron_secret`'a dokunmaz; Edge `ORCHADOS_CRON_SECRET` ile aynı değilse uyarır (o zaman iş çalışamaz; aşağıda, Ödeme ve kayıt).
+- İşi bir kez çağırır ve sonucu sayılarla raporlar (hücre, User-Agent yazılmaz). `pg_cron` işi yoksa ya da MET Norway 403 dönerse iş başarısız olur. Yalnız rapor: `scripts/weather-forecast-setup.sh status`.
+
+Denetim (SQL düzenleyici): ilk çağrıdan sonra her hücre için bir satır görünür. `http_status` 403 ise User-Agent reddedilmiş, 429 ise trafik sınırına takılınmıştır (fonksiyon o koşuyu bitirir, hücre en erken bir saat sonra yeniden denenir); `error = 'parse_error'` cevap biçiminin değiştiğini gösterir. Fonksiyon günlüğünde `deprecated_version` (HTTP 203) ürün sürümünün kalkacağını söyler.
+
+```sql
+select source, grid_lat, grid_lon, last_attempt_at, last_success_at, last_status, http_status, error
+  from private.weather_forecast_fetch order by last_attempt_at desc;
+select grid_lat, grid_lon, max(issued_at) as issued_at, count(*) as runs
+  from private.weather_forecast group by 1, 2;
+```
+
+Kapatmak için GitHub secret'ı (yoksa sonraki dağıtım yeniden yazar) ve Vault'taki `weather_forecast_url` silinir; kayıtlı koşular kalır.
 
 ## Ödeme ve kayıt (İP12)
 

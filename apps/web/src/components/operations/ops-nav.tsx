@@ -6,6 +6,7 @@ import { boHref } from "@/lib/back-office/urls";
 import { t } from "@/lib/i18n";
 import { backOfficeText } from "@/lib/i18n/messages/back-office";
 import { visitsText } from "@/lib/i18n/messages/visits";
+import { workabilityText } from "@/lib/i18n/messages/workability";
 import { opsServicesText } from "@/lib/i18n/messages/ops-services";
 import { notificationsHref } from "@/lib/notifications/urls";
 import { serviceHref } from "@/lib/operations/services";
@@ -32,6 +33,8 @@ const groups: { label: string; items: Item[] }[] = [
       { href: opsHref.visits(), label: T.visits },
       // IP15: weed mowing requests and the service catalogue.
       { href: serviceHref.queue(), label: opsServicesText.nav },
+      // IP20: planned work with its weather.
+      { href: opsHref.workCalendar(), label: workabilityText.nav },
       { href: notificationsHref(), label: t.notifications.nav },
     ],
   },

@@ -219,6 +219,21 @@ export function recordWeather(payload: unknown): Record<string, number> {
   return JSON.parse(out.trim()) as Record<string, number>;
 }
 
+// Records a forecast fetch the way the weather-forecast Edge Function does
+// (İP20, service role); tests write source "synthetic".
+export async function recordForecast(payload: Record<string, unknown>) {
+  const { error } = await admin()
+    .schema("public" as Untyped)
+    .rpc("record_weather_forecast", { p_payload: payload });
+  if (error) throw new Error(`record_weather_forecast: ${error.message} (${error.details})`);
+}
+
+// Removes the forecast runs and fetch states of a source (global tables, like
+// purgeWeather).
+export async function purgeForecast(source = "synthetic") {
+  await call("purge_forecast", { p_source: source });
+}
+
 // Deletes the auth users whose e-mail matches (test accounts of a fixture).
 export async function deleteUsers(match: (email: string) => boolean) {
   const auth = admin().auth.admin;

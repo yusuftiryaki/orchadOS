@@ -13,6 +13,7 @@ import {
 import { ActionForm } from "@/components/back-office/action-form";
 import { Facts, day, money, when } from "@/components/back-office/parts";
 import { Field, Notice } from "@/components/operations/field";
+import { ServiceDateField } from "@/components/operations/service-date-field";
 import ops from "@/components/operations/operations.module.css";
 import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
@@ -48,6 +49,8 @@ import { opsHref } from "@/lib/operations/urls";
 import { addDays, todayIn } from "@/lib/operations/visits";
 import { isUuid } from "@/lib/supabase/query";
 import { createClient } from "@/lib/supabase/server";
+import { loadWorkDays } from "@/lib/workability/data";
+import { serviceActivity } from "@/lib/workability/jobs";
 import styles from "../service.module.css";
 
 const S = opsServicesText;
@@ -74,9 +77,16 @@ export default async function Page({
   if (!view) notFound();
   const { request: r, row, events, photos } = view;
   const scheduled = r.status === "scheduled";
-  const linkable = scheduled
-    ? await linkableVisitAssets(supabase, r.parcel_id)
-    : { visitDay: null, assets: [] };
+  // A pre-request is not binding (H37): it is scheduled only once the owner
+  // has turned it into a request in season.
+  const schedulable = r.status === "requested" || scheduled;
+  // IP20: the forecast of the job's days; undefined when the rule engine has no
+  // activity for the service.
+  const activity = schedulable ? serviceActivity(r.service_type?.operation_kind) : null;
+  const [linkable, workDays] = await Promise.all([
+    scheduled ? linkableVisitAssets(supabase, r.parcel_id) : { visitDay: null, assets: [] },
+    activity ? loadWorkDays(supabase, r.parcel_id, activity) : undefined,
+  ]);
   const urls = await createMediaSigner(supabase, { scope: user.id }).signUrls([
     ...photos.map((p) => p.uri),
     ...linkable.assets.map((a) => a.uri),
@@ -337,10 +347,6 @@ export default async function Page({
     </>
   );
 
-  // A pre-request is not binding (H37): it is scheduled only once the owner
-  // has turned it into a request in season.
-  const schedulable = r.status === "requested" || scheduled;
-
   const actions = (
     <>
       {schedulable && (
@@ -353,19 +359,15 @@ export default async function Page({
           </p>
           <ActionForm action={scheduleServiceAction} testId="service-schedule-form">
             <input type="hidden" name="request_id" value={r.id} />
-            <Field label={S.date}>
-              <input
-                id="service-scheduled-date"
-                type="date"
-                name="scheduled_date"
-                min={earliest}
-                max={addDays(today, 365)}
-                defaultValue={
-                  r.scheduled_date && r.scheduled_date >= earliest ? r.scheduled_date : earliest
-                }
-                required
-              />
-            </Field>
+            <ServiceDateField
+              data={workDays}
+              planned={scheduled ? r.scheduled_date : null}
+              initial={
+                r.scheduled_date && r.scheduled_date >= earliest ? r.scheduled_date : earliest
+              }
+              min={earliest}
+              max={addDays(today, 365)}
+            />
             {quoteMax != null ? (
               <Field label={S.amount} hint={S.amountHint(money(quoteMax))}>
                 <input

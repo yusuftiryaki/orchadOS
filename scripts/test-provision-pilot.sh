@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # shellcheck disable=SC2016 # jq programs in single quotes
-# Tests scripts/provision-pilot-signup.sh and scripts/vault-signup-cleanup.sh
-# against a mock Supabase Management API and Vercel API
+# Tests scripts/provision-pilot-signup.sh, scripts/vault-signup-cleanup.sh and
+# scripts/weather-forecast-setup.sh against a mock Supabase Management API and Vercel API
 # (scripts/tests/provision_pilot_mock.py): opening sign-ups on a pilot without
 # them, an idempotent second run, Netgsm arriving, the Send SMS hook set up,
 # REQUIRE_SMS, a cron secret out of step, closing sign-ups, a dry run, and the
@@ -227,10 +227,40 @@ check "vault-signup-cleanup: an API error fails" bash -c "! env -i PATH='$PATH' 
 check "vault-signup-cleanup: refuses a bad ref" bash -c "! env -i PATH='$PATH' SUPABASE_ACCESS_TOKEN=x SUPABASE_PROJECT_REF='a;b' bash '$here/vault-signup-cleanup.sh' >/dev/null 2>&1"
 check "vault-signup-cleanup: no token in the output" bash -c "! grep -q sb-token-SECRET '$work/v1.vsc'"
 
-# Every SQL text the scripts sent, except the sign-up switch (needs the
-# billing tables; scripts/test-demo-lock-sql.sh runs it on the local database).
+# --- scripts/weather-forecast-setup.sh ----------------------------------------
+UA_VALUE="app-SECRET/1.0 contact@example.com"
+wfs() { # NAME [VAR=value ...] [-- ARG]
+  local name=$1 rc=0; shift
+  local env=() args=()
+  while [ $# -gt 0 ]; do if [ "$1" = -- ]; then shift; args=("$@"); break; fi; env+=("$1"); shift; done
+  ctl clear-log
+  env -i PATH="$PATH" SUPABASE_API="$base/sb" SUPABASE_ACCESS_TOKEN=sb-token-SECRET SUPABASE_PROJECT_REF=$P \
+    SETTLE_SECONDS=0 "${env[@]}" bash "$here/weather-forecast-setup.sh" "${args[@]}" >"$work/$name.wfs" 2>&1 || rc=$?
+  curl -fsS "$base/__ctl/state" -X POST -d '{}' -H 'Content-Type: application/json' >"$work/$name.json"
+  return $rc
+}
+ctl reset
+check "weather-forecast-setup: no User-Agent secret is a warning" wfs w0
+check "weather-forecast-setup: and sets nothing" J w0 '(.log | length) == 0 and (.vault | has("weather_forecast_url") | not)'
+check "weather-forecast-setup: sets up" wfs w1 WEATHER_FORECAST_USER_AGENT="$UA_VALUE"
+check "weather-forecast-setup: Edge secret and Vault URL" J w1 --arg p $P --arg u "$UA_VALUE" \
+  '.secrets.WEATHER_FORECAST_USER_AGENT == $u and .vault.weather_forecast_url == "https://\($p).supabase.co/functions/v1/weather-forecast"'
+check "weather-forecast-setup: the cron secret is not touched" J w1 '(.vault | has("orchados_cron_secret") | not) and (.secrets | has("ORCHADOS_CRON_SECRET") | not)'
+check "weather-forecast-setup: warns without the cron secret" grep -q "::warning::Vault orchados_cron_secret" "$work/w1.wfs"
+ctl patch '{"vault":{"orchados_cron_secret":"cron-SECRET"},"secrets":{"ORCHADOS_CRON_SECRET":"cron-SECRET"}}'
+check "weather-forecast-setup: runs again" wfs w2 WEATHER_FORECAST_USER_AGENT="$UA_VALUE"
+check "weather-forecast-setup: calls the function, no warning" bash -c "grep -q 'Dispatched: true' '$work/w2.wfs' && ! grep -q '::' '$work/w2.wfs'"
+check "weather-forecast-setup: status writes nothing" wfs w3 -- status
+check "weather-forecast-setup: status sends one read query" J w3 '[.log[] | select(.method == "POST")] | length == 1 and (.[0].body.query | test("^select"))'
+ctl patch '{"db":{"forecast_refused":1}}'
+check "weather-forecast-setup: a refused User-Agent fails" bash -c "! env -i PATH='$PATH' SETTLE_SECONDS=0 SUPABASE_API='$base/sb' SUPABASE_ACCESS_TOKEN=sb-token-SECRET SUPABASE_PROJECT_REF=$P bash '$here/weather-forecast-setup.sh' status >/dev/null 2>&1"
+check "weather-forecast-setup: nothing secret in the output" bash -c "! grep -qE 'sb-token-SECRET|app-SECRET|contact@|cron-SECRET' '$work'/w*.wfs"
+ctl reset
+
+# Every SQL text the scripts sent, except the forecast call and report (they
+# need the İP20 tables) and the sign-up switch (needs the billing tables; scripts/test-demo-lock-sql.sh runs it on the local database).
 curl -fsS -X POST -d '{}' -H 'Content-Type: application/json' "$base/__ctl/queries" |
-  jq '[.[] | select(test("public\\.org_billing_setting (\\(|set )") | not)]' >"$work/queries.json"
+  jq '[.[] | select(test("public\\.org_billing_setting (\\(|set )|private\\.(dispatch_weather_forecast|weather_forecast_fetch)") | not)]' >"$work/queries.json"
 check "sql: read query, Vault upserts and the URL upsert were sent" jq -e '
   any(.[]; test("as billing_table")) and any(.[]; test("orchados_cron_secret")) and any(.[]; test("contract_documents_sweep_url"))
   and (length >= 3)' "$work/queries.json" >/dev/null
