@@ -21,6 +21,7 @@ import { changeSpan, localFrame, overviewStart, toEN, type LocalFrame } from "@/
 import { loadWorldCloud } from "@/lib/world/stream";
 import { winterSummary, type TreeWinter, type WinterSummary } from "@/lib/world/skeleton";
 import { growthOf, worldVisits, type Growth, type WorldVisit } from "@/lib/world/visits";
+import { compassPoint, type CompassPoint } from "@/lib/portal/tour-view";
 import { NO_INPUT, type WalkInput } from "@/lib/world/walk";
 import {
   WorldScene,
@@ -175,6 +176,10 @@ export default function WorldView({
   const focusRef = useRef(focusTreeId);
   // Overview or walk, and what the keys and the direction pad ask for.
   const [nav, setNav] = useState<Navigation>("orbit");
+  // Where the view looks (8 points, for the compass's name); the needle
+  // itself is turned by the scene every frame.
+  const [facing, setFacing] = useState<CompassPoint>("N");
+  const needleRef = useRef<HTMLSpanElement>(null);
   const keysRef = useRef(new Set<string>());
   const padRef = useRef<Partial<WalkInput>>({});
   const shownRef = useRef(visitId);
@@ -245,6 +250,8 @@ export default function WorldView({
         onSelect: setSelected,
         onViewpoint: (id) => descendRef.current(id),
         onNavigation: setNav,
+        compass: () => needleRef.current,
+        onHeading: (azimuth) => setFacing(compassPoint(azimuth)),
         onEntered: () => {
           setStatus("world");
           const focus = focusRef.current;
@@ -299,6 +306,11 @@ export default function WorldView({
   useEffect(() => {
     sceneRef.current?.select(selected);
   }, [selected, status]);
+
+  // The compass appears with the world: turn its needle at once.
+  useEffect(() => {
+    if (status === "world") sceneRef.current?.refresh();
+  }, [status]);
 
   // Flies down into a panorama viewpoint; the tour goes on there.
   const descend = useCallback((viewpointId: string) => {
@@ -511,6 +523,24 @@ export default function WorldView({
             data-testid="world-walk"
           >
             {nav === "walk" ? tw.overview : tw.walk}
+          </button>
+        )}
+        {status === "world" && (
+          <button
+            type="button"
+            className={styles.compass}
+            onClick={() => sceneRef.current?.faceNorth()}
+            aria-label={t.portal.tour.compassLabel(t.portal.tour.facing[facing])}
+            title={t.portal.tour.compassLabel(t.portal.tour.facing[facing])}
+            data-testid="world-compass"
+            data-facing={facing}
+          >
+            <span ref={needleRef} aria-hidden="true" className={styles.needle}>
+              <svg viewBox="0 0 24 24" width="30" height="30">
+                <path d="M12 2 16 12H8z" className={styles.needleNorth} />
+                <path d="M12 22 16 12H8z" className={styles.needleSouth} />
+              </svg>
+            </span>
           </button>
         )}
         {status === "world" && hasViewpoints && (

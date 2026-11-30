@@ -66,8 +66,12 @@ const GROUND_DISC_ID = "ground:disc";
 
 const RAD = Math.PI / 180;
 
-// A click on the ground: walks to the panorama found there; null when none.
-export type GroundPicker = (yawDeg: number, groundM: number) => (() => void) | null;
+// The panorama a click on the ground would walk to (its id, and the walk);
+// null when none.
+export type GroundPicker = (
+  yawDeg: number,
+  groundM: number,
+) => { id: string; walk: () => void } | null;
 
 // The walk being made, for the transition: direction (yaw in the old
 // panorama) and length.
@@ -113,6 +117,7 @@ export function TourViewer({
   transition = null,
   pickGround,
   onStep,
+  onAim,
   focus,
   markers,
   preload,
@@ -145,12 +150,15 @@ export function TourViewer({
   pickGround?: GroundPicker;
   // ↑ (1) or ↓ (-1) pressed, with the current view yaw.
   onStep?: (dir: 1 | -1, viewYawDeg: number) => void;
+  // The panorama under the mouse's disc changed (null: none), so that the
+  // tour can sign and download it before the click.
+  onAim?: (panoramaId: string | null) => void;
   focus: TourFocus;
   markers: TourMarker[];
   preload: string[];
   onMarker: (id: string) => void;
   onLoadError: (panoramaId: string, kind: ImageKind, url: string) => void;
-  // Current yaw (degrees from the centre column), at most every 150 ms.
+  // Current yaw (degrees from the centre column, whole), at most every 150 ms.
   onViewChange?: (yawDeg: number) => void;
   // Escape pressed while the viewer (or a control in it) has the focus.
   onEscape?: () => void;
@@ -170,6 +178,7 @@ export function TourViewer({
     interactive,
     pickGround,
     onStep,
+    onAim,
     transition,
     headingDeg,
     cameraHeightM,
@@ -181,6 +190,7 @@ export function TourViewer({
       interactive,
       pickGround,
       onStep,
+      onAim,
       transition,
       headingDeg,
       cameraHeightM,
@@ -191,6 +201,7 @@ export function TourViewer({
     interactive,
     pickGround,
     onStep,
+    onAim,
     transition,
     headingDeg,
     cameraHeightM,
@@ -225,6 +236,7 @@ export function TourViewer({
         callbacks.current.onMarker(marker.id);
       });
       let lastView = 0;
+      let lastYaw = NaN;
       viewer.addEventListener("position-updated", ({ position }) => {
         const yawDeg = position.yaw / RAD;
         const azimuth = callbacks.current.headingDeg + yawDeg;
@@ -235,7 +247,11 @@ export function TourViewer({
         if (now - lastView < 150) return;
         lastView = now;
         setFacing(compassPoint(azimuth));
-        callbacks.current.onViewChange?.(yawDeg);
+        // Whole degrees: the tour (map wedge, preloads) re-renders on it.
+        const rounded = Math.round(yawDeg);
+        if (rounded === lastYaw) return;
+        lastYaw = rounded;
+        callbacks.current.onViewChange?.(rounded);
       });
       // A click (tap) on the ground walks to the panorama found there.
       viewer.addEventListener("click", ({ data }) => {
@@ -245,11 +261,11 @@ export function TourViewer({
         if (!(data.target as Element | null)?.closest?.(".psv-canvas-container")) return;
         const ground = groundDistance(data.pitch / RAD, h);
         if (ground === null) return;
-        const walk = pick(normalize180(data.yaw / RAD), ground);
-        if (!walk) return;
+        const target = pick(normalize180(data.yaw / RAD), ground);
+        if (!target) return;
         lastWalk.current = Date.now();
         hideDisc(plugin, viewer.container);
-        walk();
+        target.walk();
       });
       // ↑ and ↓ (W, S) walk; Shift with the arrows tilts the view.
       const keys = viewer.config.keyboardActions ?? {};
@@ -308,6 +324,12 @@ export function TourViewer({
     if (!plugin) return;
     let frame = 0;
     let last: PointerEvent | null = null;
+    let aimed: string | null = null;
+    const aim = (id: string | null) => {
+      if (id === aimed) return;
+      aimed = id;
+      callbacks.current.onAim?.(id);
+    };
     const update = () => {
       frame = 0;
       const event = last;
@@ -321,6 +343,7 @@ export function TourViewer({
         !target?.closest?.(".psv-canvas-container")
       ) {
         hideDisc(plugin, container);
+        aim(null);
         return;
       }
       const box = container.getBoundingClientRect();
@@ -331,11 +354,13 @@ export function TourViewer({
       const ground = groundDistance(point.pitch / RAD, h);
       if (ground === null) {
         hideDisc(plugin, container);
+        aim(null);
         return;
       }
       const yawDeg = normalize180(point.yaw / RAD);
-      const go = pick(yawDeg, ground) !== null;
-      showDisc(plugin, container, groundDisc(yawDeg, ground, h), go);
+      const found = pick(yawDeg, ground);
+      aim(found?.id ?? null);
+      showDisc(plugin, container, groundDisc(yawDeg, ground, h), found !== null);
     };
     const onMove = (event: PointerEvent) => {
       if (event.pointerType !== "mouse") return;

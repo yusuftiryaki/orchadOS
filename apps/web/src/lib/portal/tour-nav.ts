@@ -102,8 +102,11 @@ export function destination(from: Position, azimuthDeg: number, distance: number
   return [from[0] + east / (RAD * EARTH_RADIUS_M * Math.cos(lat0)), lat];
 }
 
-// A click on the ground is this close to a panorama at most.
+// A click on the ground is this close to a panorama at most, or this share
+// of its distance when farther (far clicks are less precise: a pixel there
+// covers more ground, and panoramas along a row can be 15 m apart).
 export const GROUND_PICK_RADIUS_M = 6;
+export const GROUND_PICK_SHARE = 0.6;
 // ...and that panorama this far from the camera at most.
 export const GROUND_PICK_RANGE_M = 40;
 
@@ -122,7 +125,7 @@ export function groundTarget<T extends TourPanorama>(
   current: T,
   yawDeg: number,
   groundM: number,
-  { radiusM = GROUND_PICK_RADIUS_M, rangeM = GROUND_PICK_RANGE_M } = {},
+  { radiusM = GROUND_PICK_RADIUS_M, share = GROUND_PICK_SHARE, rangeM = GROUND_PICK_RANGE_M } = {},
 ): GroundTarget<T> | null {
   const point = destination(current.position, current.headingDeg + yawDeg, groundM);
   let best: T | null = null;
@@ -135,7 +138,7 @@ export function groundTarget<T extends TourPanorama>(
     best = p;
     bestDistance = d;
   }
-  if (!best || bestDistance > radiusM) return null;
+  if (!best || bestDistance > Math.max(radiusM, share * groundM)) return null;
   const [e, n] = offsetM(current.position, best.position);
   return {
     panorama: best,

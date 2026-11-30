@@ -13,6 +13,7 @@ import {
   RUN_FACTOR,
   stepToward,
   TURN_SPEED,
+  turnBetween,
   WALK_SPEED,
   walkStep,
   type WalkState,
@@ -68,6 +69,31 @@ describe("walking", () => {
     expect(state.e).toBeCloseTo(3);
     expect(state.n).toBeCloseTo(4);
     expect(state.yawDeg).toBeCloseTo((Math.atan2(3, 4) * 180) / Math.PI);
+  });
+
+  it("walks to a point keeping the view's direction, slowing down at the end", () => {
+    let state: WalkState = { ...AT, yawDeg: 200 };
+    let arrived = false;
+    const speeds: number[] = [];
+    for (let frames = 0; !arrived && frames < 400; frames++) {
+      const before = state;
+      ({ state, arrived } = stepToward(state, [6, 8], 0.05, { keepHeading: true }));
+      speeds.push(Math.hypot(state.e - before.e, state.n - before.n) / 0.05);
+    }
+    expect(arrived).toBe(true);
+    expect(state.e).toBeCloseTo(6);
+    expect(state.n).toBeCloseTo(8);
+    expect(state.yawDeg).toBe(200);
+    // Full speed on the way, much slower over the last step.
+    expect(Math.max(...speeds)).toBeCloseTo(WALK_SPEED * RUN_FACTOR);
+    expect(speeds.at(-1)!).toBeLessThan(WALK_SPEED);
+  });
+
+  it("turns the short way round", () => {
+    expect(turnBetween(350, 10)).toBeCloseTo(20);
+    expect(turnBetween(10, 350)).toBeCloseTo(-20);
+    expect(turnBetween(90, 270)).toBeCloseTo(180);
+    expect(turnBetween(0, 0)).toBe(0);
   });
 
   it("looks around by dragging, with the pitch limited", () => {

@@ -1741,7 +1741,7 @@ export const tr = {
         overview: "Kuşbakışı",
         overviewHint: "Bahçeye yukarıdan bakmaya dönün",
         walkCaption:
-          "Sürükleyerek etrafa bakın. W/S ya da ↑/↓ ile ileri geri yürüyün, A/D ile yana adım atın, ←/→ ile dönün, Shift ile hızlanın. Zemine çift tıklayınca oraya yürürsünüz.",
+          "Sürükleyerek etrafa bakın. W/S ya da ↑/↓ ile ileri geri yürüyün, A/D ile yana adım atın, ←/→ ile dönün, Shift ile hızlanın. Zemine tıklayınca bakış yönünüz değişmeden oraya yürürsünüz; pusula kuzeye döndürür.",
         viewpointHint:
           "Zemindeki beyaz halkalar panorama noktalarıdır; birine tıklayınca o noktanın panoramasına inersiniz.",
         nearestPanorama: "En yakın panoramaya in",

@@ -113,6 +113,14 @@ describe("walking", () => {
     expect(groundTarget(row, here, 90, 3.5)!.panorama.id).toBe("s1");
   });
 
+  it("forgives far clicks more (panoramas 20 m apart)", () => {
+    const far = [here, pano("n20", 0, 20, 0)];
+    // 7 m short of it: beyond the 6 m radius, within 60% of 13 m.
+    expect(groundTarget(far, here, -90, 13)!.panorama.id).toBe("n20");
+    // Nearer, the radius stays 6 m: 12 m short of it is too far.
+    expect(groundTarget(far, here, -90, 8)).toBeNull();
+  });
+
   it("does not walk at one's feet or where no panorama is near", () => {
     expect(groundTarget(row, here, -90, 1.2)).toBeNull();
     // West: nothing within the pick radius.

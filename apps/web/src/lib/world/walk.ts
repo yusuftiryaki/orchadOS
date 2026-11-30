@@ -71,30 +71,44 @@ export function walkStep(state: WalkState, input: WalkInput, dtS: number, b: Bou
   return { e, n, yawDeg, pitchDeg: state.pitchDeg };
 }
 
-// One frame of walking towards a ground point (double click); `arrived` once
-// there. The heading turns to face the way one walks.
+// Slows down this far before the point it walks to (m/s per metre left).
+const ARRIVE_EASE = 2.5;
+
+// One frame of walking towards a ground point (a click on the ground, a tree
+// to approach); `arrived` once there. It slows down over the last metres.
+// By default the heading turns to face the way one walks; `keepHeading`
+// keeps looking the same way, as in Street View.
 export function stepToward(
   state: WalkState,
   target: [number, number],
   dtS: number,
-  speed = WALK_SPEED * RUN_FACTOR,
+  { speed = WALK_SPEED * RUN_FACTOR, keepHeading = false } = {},
 ): { state: WalkState; arrived: boolean } {
   const dt = Math.max(0, Math.min(dtS, 0.1));
   const de = target[0] - state.e;
   const dn = target[1] - state.n;
   const d = Math.hypot(de, dn);
   if (d <= ARRIVE_M) return { state: { ...state, e: target[0], n: target[1] }, arrived: true };
-  const step = Math.min(d, speed * dt);
-  const yawDeg = normalize360((Math.atan2(de, dn) * 180) / Math.PI);
+  const v = Math.min(speed, WALK_SPEED * 0.5 + ARRIVE_EASE * d);
+  const step = Math.min(d, v * dt);
+  const yawDeg = keepHeading ? state.yawDeg : normalize360((Math.atan2(de, dn) * 180) / Math.PI);
+  // Within reach: end exactly on the point.
+  const arrived = step >= d - ARRIVE_M;
   return {
     state: {
-      e: state.e + (de / d) * step,
-      n: state.n + (dn / d) * step,
+      e: arrived ? target[0] : state.e + (de / d) * step,
+      n: arrived ? target[1] : state.n + (dn / d) * step,
       yawDeg,
       pitchDeg: state.pitchDeg,
     },
-    arrived: step >= d - ARRIVE_M,
+    arrived,
   };
+}
+
+// The shortest turn from one azimuth to another, degrees in (-180, 180].
+export function turnBetween(fromDeg: number, toDeg: number): number {
+  const d = normalize360(toDeg - fromDeg);
+  return d > 180 ? d - 360 : d;
 }
 
 // Dragging to look around: pixels to degrees (a full screen height turns the

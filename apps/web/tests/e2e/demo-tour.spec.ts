@@ -679,11 +679,16 @@ test.describe("360° tour viewer", () => {
       const plugin = v.getPlugin(
         "markers",
       ) as import("@photo-sphere-viewer/markers-plugin").MarkersPlugin;
-      const tip = (plugin.getMarker(`pano:${id}`).config.polygon as [number, number][])[0];
-      // 4 m ahead on the ground, the camera 1.8 m above it.
+      const marker = plugin.getMarker(`pano:${id}`);
+      const tip = (marker.config.polygon as [number, number][])[0];
+      // The chevron's tip lies 3 m ahead on the ground: the camera height.
+      const heightM = 3 * Math.tan(-tip[1]);
+      // Most of the way there on the ground (the tooltip ends "(8 m)").
+      const tooltip = marker.config.tooltip as { content: string };
+      const metres = Number(/\((\d+) m\)/.exec(tooltip.content)![1]);
       return v.dataHelper.sphericalCoordsToViewerCoords({
         yaw: tip[0],
-        pitch: -Math.atan2(1.8, 4),
+        pitch: -Math.atan2(heightM, metres * 0.8),
       });
     }, target);
     await page.mouse.move(frame.x + point.x - 30, frame.y + point.y);
@@ -1038,6 +1043,41 @@ test.describe("3D world", () => {
     await page.mouse.up();
     await settle();
     expect(await labelPlaces()).not.toBe(before);
+
+    // The compass turns the view north (docs/3d-dunya.md §10.4).
+    const compass = page.getByTestId("world-compass");
+    await compass.click();
+    await expect(compass).toHaveAttribute("data-facing", "N");
+    await expect(compass).toHaveAccessibleName(/kuzeye bakıyorsunuz/);
+    await settle();
+
+    // A disc follows the mouse on the ground; a click there glides to it,
+    // still looking north.
+    const canvas = page.getByTestId("world-canvas");
+    const stage = (await canvas.boundingBox())!;
+    let ground: { x: number; y: number } | null = null;
+    for (const fy of [0.8, 0.72, 0.88, 0.65]) {
+      for (const fx of [0.5, 0.35, 0.65]) {
+        const at = { x: stage.x + stage.width * fx, y: stage.y + stage.height * fy };
+        await page.mouse.move(at.x, at.y, { steps: 2 });
+        await page.waitForTimeout(100);
+        if ((await canvas.getAttribute("data-cursor")) === "ground") {
+          ground = at;
+          break;
+        }
+      }
+      if (ground) break;
+    }
+    expect(ground).not.toBeNull();
+    // Up in the sky there is none.
+    await page.mouse.move(stage.x + stage.width / 2, stage.y + 60, { steps: 2 });
+    await expect(canvas).not.toHaveAttribute("data-cursor", "ground");
+    before = await labelPlaces();
+    await page.mouse.click(ground!.x, ground!.y);
+    await settle();
+    expect(await labelPlaces()).not.toBe(before);
+    await expect(world).toHaveAttribute("data-nav", "walk");
+    await expect(compass).toHaveAttribute("data-facing", "N");
 
     // Back up to the overview, then down into the nearest panorama: the tour
     // goes on there (the address now names it).

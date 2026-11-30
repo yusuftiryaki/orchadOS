@@ -164,18 +164,28 @@ export function Tour({
   const viewRef = useRef<(() => TourView | null) | null>(null);
 
   const neighbours = useMemo(() => tourNeighbours(panoramas, current), [panoramas, current]);
+  // The panorama under the mouse's disc on the ground: signed and downloaded
+  // ahead like a neighbour, so a click there opens without waiting.
+  const [aimId, setAimId] = useState<string | null>(null);
+  const aimed = useMemo(
+    () => (aimId ? (panoramas.find((p) => p.id === aimId && p.id !== current.id) ?? null) : null),
+    [aimId, panoramas, current.id],
+  );
+  const ahead = useMemo(
+    () =>
+      aimed && !neighbours.some((n) => n.panorama.id === aimed.id)
+        ? [...neighbours.map((n) => n.panorama), aimed]
+        : neighbours.map((n) => n.panorama),
+    [neighbours, aimed],
+  );
 
   // Sign what the current panorama and its neighbours need (URLs about to
   // expire included), one request at a time per id.
   useEffect(() => {
-    const around = [current, ...neighbours.map((n) => n.panorama)];
+    const around = [current, ...ahead];
     const ids = around.flatMap((p) => [p.previewAssetId, p.fullAssetId]).filter(Boolean);
     const fresh = dropStale(signed, ids as string[], Date.now());
-    const missing = idsToSign(
-      current,
-      neighbours.map((n) => n.panorama),
-      fresh,
-    ).filter((id) => !requested.current.has(id));
+    const missing = idsToSign(current, ahead, fresh).filter((id) => !requested.current.has(id));
     if (missing.length === 0) return;
     for (const id of missing) requested.current.add(id);
     signTourImagesAction(data.parcel.id, missing)
@@ -185,7 +195,7 @@ export function Tour({
         setSigned((s) => addSigned(s, result.urls, Date.now()));
         if (result.capped) setCapped(true);
       });
-  }, [current, neighbours, signed, data.parcel.id]);
+  }, [current, ahead, signed, data.parcel.id]);
 
   const choice = chooseImage(current, signed, bad);
   let image: string | null;
@@ -291,10 +301,13 @@ export function Tour({
 
   // Preload towards where the visitor looks (in 45° steps, not every frame).
   const viewSector = Math.round(viewYaw / 45) * 45;
-  const preload = useMemo(
-    () => preloadUrls(neighbours, viewSector, signed),
-    [neighbours, viewSector, signed],
-  );
+  const preload = useMemo(() => {
+    const urls = preloadUrls(neighbours, viewSector, signed);
+    // The aimed panorama first: a click is likely.
+    const aimAsset = aimed ? (aimed.previewAssetId ?? aimed.fullAssetId) : null;
+    const aimUrl = aimAsset ? signed[aimAsset]?.url : null;
+    return aimUrl && !urls.includes(aimUrl) ? [aimUrl, ...urls] : urls;
+  }, [neighbours, viewSector, signed, aimed]);
 
   // Opens `next` looking at `yaw`. Walking returns to the overview zoom and
   // drops the tree focus; time travel keeps both (the same tree, another year).
@@ -414,7 +427,10 @@ export function Tour({
     (yawDeg: number, groundM: number) => {
       const target = groundTarget(panoramas, current, yawDeg, groundM);
       if (!target) return null;
-      return () => walkTo(target.panorama, target.yawDeg, target.distanceM);
+      return {
+        id: target.panorama.id,
+        walk: () => walkTo(target.panorama, target.yawDeg, target.distanceM),
+      };
     },
     [panoramas, current, walkTo],
   );
@@ -552,6 +568,7 @@ export function Tour({
               transition={look.transition}
               pickGround={pickGround}
               onStep={onStep}
+              onAim={setAimId}
               focus={viewerFocus}
               markers={markers}
               preload={preload}
