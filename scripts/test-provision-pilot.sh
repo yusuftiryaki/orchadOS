@@ -249,7 +249,7 @@ check "weather-forecast-setup: the cron secret is not touched" J w1 '(.vault | h
 check "weather-forecast-setup: warns without the cron secret" grep -q "::warning::Vault orchados_cron_secret" "$work/w1.wfs"
 ctl patch '{"vault":{"orchados_cron_secret":"cron-SECRET"},"secrets":{"ORCHADOS_CRON_SECRET":"cron-SECRET"}}'
 check "weather-forecast-setup: runs again" wfs w2 WEATHER_FORECAST_USER_AGENT="$UA_VALUE"
-check "weather-forecast-setup: calls the function, no warning" bash -c "grep -q 'Dispatched: true' '$work/w2.wfs' && ! grep -q '::' '$work/w2.wfs'"
+check "weather-forecast-setup: calls the function, no warning" bash -c "grep -q 'Called: HTTP 200' '$work/w2.wfs' && ! grep -q '::' '$work/w2.wfs'"
 check "weather-forecast-setup: status writes nothing" wfs w3 -- status
 check "weather-forecast-setup: status sends one read query" J w3 '[.log[] | select(.method == "POST")] | length == 1 and (.[0].body.query | test("^select"))'
 ctl patch '{"db":{"forecast_refused":1}}'
@@ -260,7 +260,7 @@ ctl reset
 # Every SQL text the scripts sent, except the forecast call and report (they
 # need the İP20 tables) and the sign-up switch (needs the billing tables; scripts/test-demo-lock-sql.sh runs it on the local database).
 curl -fsS -X POST -d '{}' -H 'Content-Type: application/json' "$base/__ctl/queries" |
-  jq '[.[] | select(test("public\\.org_billing_setting (\\(|set )|private\\.(dispatch_weather_forecast|weather_forecast_fetch)") | not)]' >"$work/queries.json"
+  jq '[.[] | select(test("public\\.org_billing_setting (\\(|set )|private\\.(dispatch_weather_forecast|weather_forecast_fetch)|net\\._http_response") | not)]' >"$work/queries.json"
 check "sql: read query, Vault upserts and the URL upsert were sent" jq -e '
   any(.[]; test("as billing_table")) and any(.[]; test("orchados_cron_secret")) and any(.[]; test("contract_documents_sweep_url"))
   and (length >= 3)' "$work/queries.json" >/dev/null

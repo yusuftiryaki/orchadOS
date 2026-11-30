@@ -71,15 +71,24 @@ end \$\$;"
 
   # A new Edge secret reaches the function within seconds.
   sleep "${SETTLE_SECONDS:-20}"
-  query "private.dispatch_weather_forecast()" "select private.dispatch_weather_forecast() is not null as called"
-  echo "Dispatched: $(jq -r '.[0].called' "$tmp/resp")"
+  query "private.dispatch_weather_forecast()" "select private.dispatch_weather_forecast() as id"
+  id=$(jq -r '.[0].id // ""' "$tmp/resp")
   sleep "${SETTLE_SECONDS:-60}"
+  if [[ "$id" =~ ^[0-9]+$ ]]; then
+    # The function answers with counts ({claimed, recorded, ...}) or an error code.
+    query "weather-forecast answer" "select coalesce(status_code::text, '') as code, coalesce(left(content, 200), '') as content
+  from net._http_response where id = $id"
+    echo "Called: HTTP $(jq -r '.[0].code // "no answer yet"' "$tmp/resp") $(jq -r '.[0].content // ""' "$tmp/resp")"
+  else
+    echo "Not called (no Vault address or cron secret)."
+  fi
 fi
 
 query "forecast status" "select
   (select count(*) from cron.job where jobname = 'weather-forecast' and active) as jobs,
   coalesce((select encode(sha256(convert_to(decrypted_secret, 'UTF8')), 'hex')
     from vault.decrypted_secrets where name = 'orchados_cron_secret' and decrypted_secret <> '' limit 1), '') as cron_digest,
+  (select count(*) from private.weather_fetch_points()) as parcels,
   count(*) as cells,
   count(*) filter (where last_status in ('ok', 'not_modified')) as good,
   count(*) filter (where last_status = 'error') as failed,
@@ -89,7 +98,7 @@ query "forecast status" "select
   from private.weather_forecast_fetch where source = 'met_norway'"
 row=$(jq -c '.[0]' "$tmp/resp")
 get() { jq -r --arg k "$1" '.[$k] // ""' <<<"$row"; }
-echo "Forecast cells: $(get cells), last fetch good: $(get good), failed: $(get failed) $(get errors); last success (UTC): $(get last_success)"
+echo "Parcels to forecast: $(get parcels); cells: $(get cells), last fetch good: $(get good), failed: $(get failed) $(get errors); last success (UTC): $(get last_success)"
 
 rc=0
 if [ "$(get jobs)" = 0 ]; then
