@@ -740,8 +740,11 @@ export class WorldScene {
     this.dirty = true;
   }
 
-  // Draws the next frame (e.g. a compass needle that has just appeared).
+  // The overlay changed (a control appeared, moved or went away): measure
+  // the areas labels avoid again and draw the next frame (also turns a
+  // compass needle that has just appeared).
   refresh() {
+    this.covered = null;
     this.dirty = true;
   }
 

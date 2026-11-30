@@ -307,10 +307,11 @@ export default function WorldView({
     sceneRef.current?.select(selected);
   }, [selected, status]);
 
-  // The compass appears with the world: turn its needle at once.
+  // After every render of the overlay (bar, panel, pad, compass): the scene
+  // measures the areas its labels avoid again and turns the compass needle.
   useEffect(() => {
-    if (status === "world") sceneRef.current?.refresh();
-  }, [status]);
+    sceneRef.current?.refresh();
+  });
 
   // Flies down into a panorama viewpoint; the tour goes on there.
   const descend = useCallback((viewpointId: string) => {
