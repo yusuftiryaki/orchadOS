@@ -219,17 +219,18 @@ def test_usb_latency_is_measured_without_full_seconds():
 
 
 def test_usb_latency_against_an_ntp_clock_is_compared_with_chrony():
-    report, _ = check(latency_ms=70)
+    far = CHRONY_USB_OFFSET_MS + 15
+    report, _ = check(latency_ms=far)
     report.clock_reference = "ntp.example"
     assert verdict(report)[1] == [
-        f"USB latency 70 ms differs from the chrony offset {CHRONY_USB_OFFSET_MS} ms"
+        f"USB latency {far} ms differs from the chrony offset {CHRONY_USB_OFFSET_MS} ms"
     ]
     # Against the receiver itself (GNSS, PPS) or an unknown clock it means nothing.
     for ref in ("GNSS", "PPS", None):
         report.clock_reference = ref
         assert verdict(report) == ([], [])
     report.clock_reference = "ntp.example"
-    report.usb_latency_ms["median"] = 58.0
+    report.usb_latency_ms["median"] = CHRONY_USB_OFFSET_MS + 3.0
     assert verdict(report) == ([], [])
 
 
