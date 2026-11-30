@@ -40,7 +40,7 @@ Kökten çalıştırılır; `apps/web` içinde aynı betikler `pnpm dev`, `pnpm 
 
 `apps/web` içinde ayrıca: `pnpm test:unit`, `pnpm test:integration`, `pnpm format` (Prettier ile yazar), `pnpm office:dev-data` (ofis aracının geliştirme verisi, aşağıda).
 
-**Entegrasyon ve tarayıcı testleri** çalışan yerel Supabase ister: önce `pnpm db:start && pnpm db:reset`. Adres ve anahtarlar ortam değişkenlerinden, yoksa `supabase status` çıktısından okunur; `.env.local` gerekmez. Testler `supabase/` örnek verisini değiştirmez; ihtiyaç duydukları ek kayıtları (ikinci parsel, başka işletme, örnek değerlendirme) servis anahtarıyla kendileri ekler ve sonunda siler.
+**Entegrasyon ve tarayıcı testleri** çalışan yerel Supabase ister: önce `pnpm db:start && pnpm db:reset`. Adres ve anahtarlar ortam değişkenlerinden, yoksa `supabase status` çıktısından okunur; `.env.local` gerekmez. Testler `supabase/` örnek verisini değiştirmez; ihtiyaç duydukları ek kayıtları (ikinci parsel, başka işletme, örnek değerlendirme) servis anahtarıyla kendileri ekler ve sonunda siler. Hava testleri (İP19: `tests/integration/weather.test.ts`, `tests/e2e/portal-weather.spec.ts`) sentetik hava verisini yükleyicinin yolundan yazar (`private.record_weather`, `docker exec` ile `psql`; kapsayıcı `SUPABASE_DB_CONTAINER`, varsayılan `supabase_db_orchados`) ve `testing.purge_weather` ile siler.
 
 **Veritabanı tipleri:** Şema değişince (`supabase/migrations/`) `pnpm db:reset && pnpm web:typegen` çalıştırılır ve üretilen dosya commit'lenir.
 
@@ -78,6 +78,8 @@ apps/web/
 │       ├── media/               # storage:// adresleri, toplu imzalama ve önbellek, panorama varyantları
 │       ├── expert/              # mevsim, metrik seçimi, özet (saf TS); sorgular, kararlar, bulgular
 │       ├── operations/          # form doğrulama, sınır geometrisi, gecikme hesabı (saf TS); sorgular, yazmalar
+│       ├── weather/             # İP19 "Ziyaretler arası hava": dönem, kutu satırları, uzman grafiği (saf TS);
+│       │                        # parcel_weather_summary / parcel_weather_daily okuma
 │       ├── supabase/            # sunucu istemcisi, proxy oturum yenileme, sayfalı sorgu (fetchAll)
 │       ├── parcels.ts           # parsel sorguları (sadece satır bazlı yetkiyle)
 │       └── database.types.ts    # üretilmiş; elle değiştirilmez

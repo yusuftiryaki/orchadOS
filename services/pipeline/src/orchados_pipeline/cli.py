@@ -256,6 +256,10 @@ def main(argv: list[str] | None = None) -> int:
 
     add_yield_parser(sub)
 
+    from .weather.cli import add_parser as add_weather_parser
+
+    add_weather_parser(sub)
+
     pp = sub.add_parser("params", help="print default parameters as JSON")
     pp.add_argument("--hash", action="store_true", help="print only the parameter hash")
 
@@ -275,6 +279,10 @@ def main(argv: list[str] | None = None) -> int:
             from .fruit.cli import run as run_yield
 
             return run_yield(args)
+        if args.command == "weather":
+            from .weather.cli import run as run_weather
+
+            return run_weather(args)
         if args.command == "params":
             p = PipelineParams()
             print(p.params_hash() if args.hash else p.model_dump_json(indent=2))

@@ -11,6 +11,7 @@ import type { MetricSummaryRow } from "@/lib/portal/metrics";
 import { scoreRulesFor, share } from "@/lib/portal/score";
 import { servicesText } from "@/lib/i18n/messages/services";
 import { longDate } from "@/lib/services/format";
+import type { WeatherBox } from "@/lib/weather/box";
 import { BoundaryFooter, Bullets, Footer, Header, SampleWatermark, sampleInfo } from "./parts";
 import { COLORS, pdf, registerFonts } from "./theme";
 
@@ -235,6 +236,8 @@ export function ReportDocument({
           </View>
         )}
 
+        {report.weather && <WeatherPdf box={report.weather} />}
+
         <BoundaryFooter />
         <Footer left={`${t.inventoryReport.generated(formatDate(now.toISOString()))}`} />
       </Page>
@@ -282,6 +285,25 @@ function CarePdf({ care }: { care: CareDimension }) {
           {servicesText.care.ownWork(care.ownWork.map(longDate).join(", "))}
         </Text>
       )}
+    </View>
+  );
+}
+
+// "Ziyaretler arası hava" (docs/metodoloji.md 9.1), the texts of the
+// portal's box (components/portal/weather-box.tsx).
+function WeatherPdf({ box }: { box: WeatherBox }) {
+  return (
+    <View style={pdf.section} wrap={false}>
+      <Text style={pdf.h2}>
+        {box.title}
+        <Text style={{ fontWeight: 400, color: COLORS.muted }}>{` · ${box.period}`}</Text>
+      </Text>
+      {box.lines.map((line) => (
+        <Text key={line} style={pdf.p}>
+          {line}
+        </Text>
+      ))}
+      <Text style={[pdf.muted, { marginTop: 2 }]}>{box.note}</Text>
     </View>
   );
 }

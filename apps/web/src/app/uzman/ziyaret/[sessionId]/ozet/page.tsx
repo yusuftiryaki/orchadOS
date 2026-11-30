@@ -7,6 +7,7 @@ import { followupMessage, listFollowups } from "@/lib/expert/followups";
 import { loadPipelineChecks } from "@/lib/expert/pipeline-checks";
 import { loadReview } from "@/lib/expert/review";
 import { loadOwnWork } from "@/lib/services/data";
+import { loadExpertWeather } from "@/lib/weather/data";
 import { t } from "@/lib/i18n";
 import { createClient } from "@/lib/supabase/server";
 
@@ -25,11 +26,20 @@ export default async function Page({
   const ctx = await loadReview(supabase, sessionId);
   if (!ctx) notFound();
 
-  const [followups, checks, ownWork] = await Promise.all([
+  const [followups, checks, ownWork, weather] = await Promise.all([
     listFollowups(supabase, { parcelIds: [ctx.session.parcelId] }),
     loadPipelineChecks(supabase, sessionId),
     // IP15 independence: orchadOS mowing before this visit.
     loadOwnWork(supabase, ctx.session.parcelId, ctx.session.time),
+    // IP19: the weather since the previous published visit, as the owner's
+    // report card will show it (as of publication once published).
+    loadExpertWeather(supabase, {
+      parcelId: ctx.session.parcelId,
+      visitTime: ctx.session.time,
+      previousTime: ctx.previous?.time ?? null,
+      asOf: ctx.session.status === "published" ? ctx.session.publishedAt : null,
+      season: ctx.session.season,
+    }),
   ]);
 
   const findingError =
@@ -45,6 +55,7 @@ export default async function Page({
       followups={followups.filter((f) => f.sourceSessionId === sessionId)}
       followupMessage={followupMessage(query)}
       checks={checks}
+      weather={weather}
       notice={<OwnWorkNotice days={ownWork} />}
     />
   );
