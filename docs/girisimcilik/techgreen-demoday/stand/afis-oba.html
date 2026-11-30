@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="tr"><head><meta charset="utf-8">
+<title>OBA afişi A2 (tek afiş: marka, orchadOS, MARABA-I)</title>
+<link rel="stylesheet" href="stand.css">
+<style>
+/* A2 420 × 594 mm + 3 mm bleed; text kept 20 mm inside the trim. The one poster
+   for a low-budget stand: brand, both products, how it works, demo QR. */
+@page{size:426mm 600mm;margin:0}
+.page{width:426mm;height:600mm;display:flex;flex-direction:column}
+.pad{padding-left:23mm;padding-right:23mm}
+header{padding-top:24mm;padding-bottom:17mm}
+header .logo{--u:27mm}
+h1{font:500 28mm/1.08 'Domine',serif;margin-top:13mm}
+h1 em{font-style:normal;color:var(--pist)}
+header p{font:400 8.4mm/1.32 'DM Sans';color:var(--pale);margin-top:6mm}
+.prods{display:grid;grid-template-columns:1fr 1fr;gap:8mm;margin-top:20mm}
+.card{background:var(--card);border:.5mm solid var(--line);border-radius:4mm;overflow:hidden}
+.card .img{height:158mm;position:relative;background:var(--night)}
+.card .img img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.card .img.robot img{object-position:50% 42%}
+.card .body{padding:6.5mm 7mm 7.5mm}
+.card .eyebrow{font-size:4.4mm}
+.card b{display:block;font:700 14mm/1 'Domine',serif;margin-top:2mm}
+.card p{font:400 6.2mm/1.38 'DM Sans';color:var(--ink);margin-top:3mm}
+.steps{display:grid;grid-template-columns:repeat(4,1fr);gap:6mm;margin-top:24mm}
+.steps div{border-top:1.2mm solid var(--pist);padding-top:3.5mm}
+.steps b{font:700 9mm/1.1 'Domine',serif}
+.steps p{font:400 5.6mm/1.35 'DM Sans';color:var(--ink);margin-top:1.8mm}
+footer{margin-top:auto;padding-top:12mm;padding-bottom:22mm;display:flex;align-items:center;gap:10mm}
+footer .qr{width:64mm;height:64mm;border-radius:2mm;flex:none}
+footer h2{font:700 13mm/1.1 'Domine',serif}
+footer p{font:400 6.6mm/1.35 'DM Sans';color:var(--pale);margin-top:2.5mm}
+footer .url{font-weight:700;color:var(--pist)}
+footer .note{font-size:3.9mm;margin-top:4mm}
+</style></head>
+<body>
+<div class="page">
+  <header class="dark pad">
+    <div class="logo"></div>
+    <h1>Her ağacı görür.<br><em>Gördüğü işi yapar.</em></h1>
+    <p>Meyve bahçeleri için dijital ikiz, uzman değerlendirmesi ve otonom bahçe hizmetleri. İlk pazarımız Antep fıstığı.</p>
+  </header>
+  <section class="pad">
+    <div class="prods">
+      <div class="card">
+        <div class="img"><img src="../assets/dunya.jpg" alt=""></div>
+        <div class="body"><div class="eyebrow">Platform</div><b>orchadOS</b>
+          <p>Bahçenin ağaç ağaç dijital ikizi: karne, sağlık haritası, 360° gezi ve LiDAR ile 3D bahçe. Her ağacın boyu ve tacı ölçülür.</p></div>
+      </div>
+      <div class="card">
+        <div class="img robot"><img src="maraba-3d/maraba-orchard.jpg" alt=""></div>
+        <div class="body"><div class="eyebrow">Robot</div><b>MARABA-I</b>
+          <p>Tarama kitini taşıyan, otu biçen elektrikli bahçe robotu. Düzenli ziyaretleri otonom yapacak; bir operatör 2–4 robotu izler.</p></div>
+      </div>
+    </div>
+    <div class="steps">
+      <div><b>Tara</b><p>RTK GPS, 360° kamera ve LiDAR ile her ağaç.</p></div>
+      <div><b>Değerlendir</b><p>Yapay zekâ ön değerlendirir, mühendis onaylar.</p></div>
+      <div><b>Gör</b><p>Karne ve 3D bahçe telefonunuzda.</p></div>
+      <div><b>Yap</b><p>Ot biçme; öncesi ve sonrası kanıtlı.</p></div>
+    </div>
+  </section>
+  <footer class="dark pad">
+    <img class="qr" src="../assets/demo-qr.svg" alt="">
+    <div>
+      <h2>Örnek bahçeyi telefonunuzda gezin</h2>
+      <p>QR'ı okutun: <span class="url">orchados-demo.vercel.app</span></p>
+      <p class="note">Görüntüler sentetik örnek bahçeden; MARABA-I temsili görsel, otonomisi simülasyonda doğrulandı.</p>
+    </div>
+  </footer>
+</div>
+<script src="stand.js"></script>
+</body></html>

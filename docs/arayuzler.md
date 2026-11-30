@@ -302,7 +302,7 @@ MCAP konuları (varsayılan; donanımda doğrulanınca kesinleşir): `/unilidar/
 
 Kayıt servisi alıcının seri portunun tek sahibidir (gpsd yok); her NAV-PVT'nin zamanını chrony'ye SOCK refclock'u (`/run/chrony.gnss.sock`, refid `GNSS`) ile verir. Tam saniye çözümleri gönderilmez: RXM-RAWX onlarla çıktığı için ~7 ms geç gelirler. MCAP'teki damgalar Pi'ın sistem saatindendir.
 
-- **PPS teli yokken (Radiolink F9P'nin varsayılanı; sahip, 20 Kasım 2026):** chrony `GNSS`'i birincil kaynak alır. NAV-PVT, çözümün zamanından ~55 ms sonra varır (masada ölçüldü: 51–63 ms); chrony bunu `offset 0.055` ile düşer (`CHRONY_USB_OFFSET_MS`). Kalan hata birkaç ms'dir. chrony'nin hata sınırı (|sistem ofseti| + kök gecikmesinin yarısı + kök dağılımı) ≤ 5 ms ise saat `usb`'dir. Gecikme `orchados-recorder gnss-check` ile, sistem saati NTP'deyken ölçülür. Tasarım: [2026-11-20-usb-saat-design.md](superpowers/specs/2026-11-20-usb-saat-design.md).
+- **PPS teli yokken (Radiolink F9P'nin varsayılanı; sahip, 20 Kasım 2026):** chrony `GNSS`'i birincil kaynak alır. NAV-PVT, çözümün zamanından kitin Pi 4'ünde ~39 ms sonra varır (24 Kasım 2026, NTP'ye karşı: 34–48 ms; geliştirme bilgisayarında 55 ms); chrony bunu `offset 0.039` ile düşer (`CHRONY_USB_OFFSET_MS`). Kalan hata birkaç ms'dir. chrony'nin hata sınırı (|sistem ofseti| + kök gecikmesinin yarısı + kök dağılımı) ≤ 5 ms ise saat `usb`'dir. Gecikme `orchados-recorder gnss-check` ile, sistem saati NTP'deyken ölçülür. Tasarım: [2026-11-20-usb-saat-design.md](superpowers/specs/2026-11-20-usb-saat-design.md).
 - **PPS teli takılıysa:** tel Pi'ın GPIO18'ine bağlanır (`pps-gpio`); chrony PPS'i (`refid PPS`, `lock GNSS`, `prefer`) seçer, `GNSS` yalnız kenarların saniyesini verir. Saat `pps`'tir.
 
 ## Medya depolama
