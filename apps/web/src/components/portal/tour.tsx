@@ -31,6 +31,7 @@ import {
   type Neighbour,
   type TourPanorama,
 } from "@/lib/portal/tour";
+import { chevronPolygon, groundTarget, keepHeading, stepTarget } from "@/lib/portal/tour-nav";
 import type { SignedTourImages } from "@/lib/portal/tour-sign";
 import {
   addSigned,
@@ -51,10 +52,13 @@ import { PortalMap } from "./portal-map";
 import { placeholderPanorama } from "./tour-placeholder";
 import { TourTreePanel } from "./tour-tree-panel";
 import {
+  TOUR_DEFAULT_PITCH,
   TOUR_DEFAULT_ZOOM,
   TourViewer,
+  WALK_PITCH_RANGE,
   type TourFocus,
   type TourMarker,
+  type TourTransition,
   type TourView,
 } from "./tour-viewer";
 import type {
@@ -70,8 +74,11 @@ import worldStyles from "./world.module.css";
 // The 3D world (three.js scene, cloud reader) loads only when opened.
 const WorldView = dynamic(() => import("./world-view"), { ssr: false });
 
-// 360° tour of the latest published visit: viewer with arrows to the
-// neighbouring panoramas and tree markers, and a map to jump anywhere. The
+// 360° tour of the latest published visit: viewer with chevrons on the
+// ground towards the neighbouring panoramas and tree markers, and a map to
+// jump anywhere. Walking is as in Street View (lib/portal/tour-nav.ts): a
+// click on the ground or a chevron, ↑ and ↓, or a step button walks there
+// and keeps the compass direction the visitor looks in. The
 // panorama on screen is kept in the address (?panorama=), so a reload, a
 // shared link or the browser's Back from a tree card comes back to it.
 //
@@ -118,10 +125,19 @@ export function Tour({
   const [visitIndex, setVisitIndex] = useState(startPoint.visitIndex);
   const panoramas = visits[visitIndex]?.panoramas ?? data.panoramas;
   const [current, setCurrent] = useState<TourPanorama>(startPoint.panorama);
-  const [look, setLook] = useState<{ yaw: number; zoom: number | null; version: number }>({
+  const [look, setLook] = useState<{
+    yaw: number;
+    pitch: number;
+    zoom: number | null;
+    version: number;
+    // How the viewer goes there (null: no transition, e.g. back from 3D).
+    transition: TourTransition | null;
+  }>({
     yaw: startPoint.lookYawDeg,
+    pitch: TOUR_DEFAULT_PITCH,
     zoom: null,
     version: 0,
+    transition: null,
   });
   // The focused tree (its id), and the request counter for the viewer.
   const [focus, setFocus] = useState<{ treeId: string | null; version: number }>({
@@ -196,6 +212,7 @@ export function Tour({
   // The focused tree's crown values in the visit on screen (time travel
   // switches to that visit's values, or none).
   const tourVisit = visits[visitIndex] ?? null;
+  const cameraHeightM = tourVisit?.cameraHeightM ?? DEFAULT_CAMERA_HEIGHT_M;
   const crown = (focused && tourVisit?.crowns[focused.tree.id]) || null;
   const worldAssetId = tourVisit?.worldAssetId ?? null;
   const worldTrees = useMemo<WorldTree[]>(
@@ -232,12 +249,7 @@ export function Tour({
   const crownMarkers = useMemo<TourMarker[]>(() => {
     const guide = crownGuide(crown);
     if (!guide || !focused) return [];
-    const drawn = panoramaGuide(
-      guide,
-      current,
-      focused.tree.position,
-      tourVisit?.cameraHeightM ?? DEFAULT_CAMERA_HEIGHT_M,
-    );
+    const drawn = panoramaGuide(guide, current, focused.tree.position, cameraHeightM);
     if (!drawn) return [];
     return crownGuideMarkers(drawn, {
       heightText: t.portal.tree.guide.height(formatMeasure(guide.topM, "m")),
@@ -245,16 +257,20 @@ export function Tour({
       inertClass: styles.crownInert,
       labelClass: styles.crownLabel,
     });
-  }, [crown, focused, current, tourVisit]);
+  }, [crown, focused, current, cameraHeightM]);
 
   const markers = useMemo<TourMarker[]>(() => {
-    const arrows = neighbours.map((n) => ({
+    // Chevrons lying on the ground at the visitor's feet, as in Street View.
+    const arrows = neighbours.map((n): TourMarker => ({
+      kind: "polygon",
       id: `pano:${n.panorama.id}`,
-      yawDeg: n.yawDeg,
-      pitchDeg: -28,
-      html: `<div class="${styles.arrowMarker}" data-arrow="${n.panorama.id}">▲</div>`,
+      points: chevronPolygon(n.yawDeg, cameraHeightM),
+      fill: "#fff",
+      stroke: "#000",
+      strokeWidth: 2,
+      className: styles.chevron,
       tooltip: `${tt.arrow} (${Math.round(n.distanceM)} m)`,
-      size: 44,
+      attributes: { "data-arrow": n.panorama.id },
     }));
     const treeIcons = trees.map((m) => {
       const isFocused = m.tree.id === focus.treeId;
@@ -271,7 +287,7 @@ export function Tour({
     });
     // The crown drawing under the markers, so they stay clickable.
     return [...crownMarkers, ...arrows, ...treeIcons];
-  }, [neighbours, trees, focus.treeId, crownMarkers]);
+  }, [neighbours, trees, focus.treeId, crownMarkers, cameraHeightM]);
 
   // Preload towards where the visitor looks (in 45° steps, not every frame).
   const viewSector = Math.round(viewYaw / 45) * 45;
@@ -283,9 +299,23 @@ export function Tour({
   // Opens `next` looking at `yaw`. Walking returns to the overview zoom and
   // drops the tree focus; time travel keeps both (the same tree, another year).
   const goTo = useCallback(
-    (next: TourPanorama, yaw: number, { keepView = false }: { keepView?: boolean } = {}) => {
+    (
+      next: TourPanorama,
+      yaw: number,
+      {
+        keepView = false,
+        pitch = TOUR_DEFAULT_PITCH,
+        transition = { travel: null },
+      }: { keepView?: boolean; pitch?: number; transition?: TourTransition | null } = {},
+    ) => {
       setCurrent(next);
-      setLook((l) => ({ yaw, zoom: keepView ? null : TOUR_DEFAULT_ZOOM, version: l.version + 1 }));
+      setLook((l) => ({
+        yaw,
+        pitch,
+        zoom: keepView ? null : TOUR_DEFAULT_ZOOM,
+        version: l.version + 1,
+        transition,
+      }));
       setViewYaw(yaw);
       setFarNote(null);
       setMoved(true);
@@ -351,16 +381,51 @@ export function Tour({
       const next = visits[index]?.panoramas.find((p) => p.id === target.panoramaId);
       if (!next) return;
       if (index !== visitIndex) setVisitIndex(index);
-      goTo(next, normalize180(target.azimuthDeg - next.headingDeg));
+      // The world has flown down there already: no transition.
+      goTo(next, normalize180(target.azimuthDeg - next.headingDeg), { transition: null });
     },
     [visits, visitIndex, goTo],
   );
 
-  // Keep looking the way we were walking.
+  // Walks to `next`, `travel` away along yaw `travelYaw`, still looking the
+  // same compass direction (and up or down, within limits), as in Street
+  // View.
+  const walkTo = useCallback(
+    (next: TourPanorama, travelYawDeg: number, travelM: number) => {
+      const v = viewRef.current?.();
+      const yaw = v?.yawDeg ?? viewYaw;
+      const [low, high] = WALK_PITCH_RANGE;
+      const pitch = Math.min(high, Math.max(low, v?.pitchDeg ?? TOUR_DEFAULT_PITCH));
+      goTo(next, keepHeading(current, yaw, next), {
+        pitch,
+        transition: { travel: { yawDeg: travelYawDeg, distanceM: travelM } },
+      });
+    },
+    [current, viewYaw, goTo],
+  );
+
   const walk = useCallback(
-    (n: Neighbour<TourPanorama>) =>
-      goTo(n.panorama, normalize180(n.azimuthDeg - n.panorama.headingDeg)),
-    [goTo],
+    (n: Neighbour<TourPanorama>) => walkTo(n.panorama, n.yawDeg, n.distanceM),
+    [walkTo],
+  );
+
+  // A click on the ground: the panorama nearest that point, if any.
+  const pickGround = useCallback(
+    (yawDeg: number, groundM: number) => {
+      const target = groundTarget(panoramas, current, yawDeg, groundM);
+      if (!target) return null;
+      return () => walkTo(target.panorama, target.yawDeg, target.distanceM);
+    },
+    [panoramas, current, walkTo],
+  );
+
+  // ↑ / ↓: the neighbour ahead of (or behind) the view.
+  const onStep = useCallback(
+    (dir: 1 | -1, viewYawDeg: number) => {
+      const n = stepTarget(neighbours, viewYawDeg, dir);
+      if (n) walk(n);
+    },
+    [neighbours, walk],
   );
 
   const onMarker = useCallback(
@@ -479,8 +544,14 @@ export function Tour({
               imageKind={kind}
               fullUrl={fullUrl}
               lookYawDeg={look.yaw}
+              lookPitchDeg={look.pitch}
               lookZoom={look.zoom}
               lookVersion={look.version}
+              headingDeg={current.headingDeg}
+              cameraHeightM={cameraHeightM}
+              transition={look.transition}
+              pickGround={pickGround}
+              onStep={onStep}
               focus={viewerFocus}
               markers={markers}
               preload={preload}
@@ -500,7 +571,7 @@ export function Tour({
                   visits={worldVisitList}
                   visitId={world.visitId}
                   start={world.start}
-                  cameraHeightM={tourVisit?.cameraHeightM ?? DEFAULT_CAMERA_HEIGHT_M}
+                  cameraHeightM={cameraHeightM}
                   trees={worldTrees}
                   viewpoints={worldViewpoints}
                   onExit={leaveWorld}
@@ -539,7 +610,7 @@ export function Tour({
             )}
           </div>
           <p className={`muted ${styles.small}`} data-testid="tour-zoom-hint">
-            {tt.zoomHint}
+            {tt.walkHint} {tt.zoomHint}
           </p>
           {neighbours.length > 0 && (
             <nav className={styles.tourSteps} aria-label={tt.steps} data-testid="tour-steps">

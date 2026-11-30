@@ -302,7 +302,7 @@ Genel durum skoru için öneri: sınıf ağırlıklarının ortalaması (Sağlı
 **4. Bahçe gezisi (360°):**
 
 - Haritada izin üzerindeki bir noktaya dokunulunca o noktanın panoraması açılır.
-- Yerdeki oklarla dört yöne ilerlenir; grid tarama sayesinde her koridora girilebilir.
+- Gezinme Street View gibidir: yere yatık oklarla ya da zemine tıklayarak ilerlenir, ↑/↓ ile ileri ve geri yürünür; yürürken bakış yönü korunur ve görüntü yürünen yöne doğru akarak değişir. Grid tarama sayesinde her koridora girilebilir.
 - Ağaçların üzerinde sınıfına göre renkli işaretçiler durur; işaretçiye dokununca ağaç karnesi açılır.
 - Köşede konumu ve bakış yönünü gösteren mini harita vardır.
 - Zamanda gezinme: Aynı nokta, farklı ziyaret tarihlerinde görülebilir.

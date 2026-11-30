@@ -105,8 +105,9 @@ async function walk(page: Page, visited: Set<string>) {
       ) as import("@photo-sphere-viewer/markers-plugin").MarkersPlugin;
       const arrows = plugin.getMarkers().filter((m) => m.id.startsWith("pano:"));
       const pick = arrows.find((m) => !seen.includes(m.id.slice(5))) ?? arrows[0];
-      const position = pick.config.position as { yaw: number; pitch: number };
-      v.rotate({ yaw: position.yaw, pitch: -0.3 });
+      // The chevron's tip lies along its direction.
+      const tip = (pick.config.polygon as [number, number][])[0];
+      v.rotate({ yaw: tip[0], pitch: -0.3 });
       return pick.id.slice(5);
     },
     [...visited],

@@ -64,4 +64,34 @@ describe("panorama markers", () => {
       zIndex: 0,
     });
   });
+
+  it("draws a polygon marker with its fill, stroke and tooltip", () => {
+    expect(
+      psvMarkerConfig({
+        kind: "polygon",
+        id: "pano:2",
+        points: [
+          { yawDeg: 0, pitchDeg: -30 },
+          { yawDeg: 10, pitchDeg: -35 },
+          { yawDeg: -10, pitchDeg: -35 },
+        ],
+        fill: "#fff",
+        stroke: "#000",
+        strokeWidth: 2,
+        tooltip: "go",
+        className: "chevron",
+        attributes: { "data-arrow": "2" },
+      }),
+    ).toEqual({
+      id: "pano:2",
+      polygon: [
+        [0, -30 * RAD],
+        [10 * RAD, -35 * RAD],
+        [-10 * RAD, -35 * RAD],
+      ],
+      svgStyle: { fill: "#fff", stroke: "#000", strokeWidth: "2", strokeLinejoin: "round" },
+      tooltip: { content: "go", position: "top center" },
+      className: "chevron",
+    });
+  });
 });
