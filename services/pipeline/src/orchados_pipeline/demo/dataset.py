@@ -50,7 +50,7 @@ from ..geo import LocalFrame
 from . import ids
 
 DATASET_NAME = "orchados-demo"
-DATASET_VERSION = 6
+DATASET_VERSION = 7
 # Media and value seeds stay those of version 1, so the rows and files of version
 # 1 come out the same in every later version (cumulative versions, §10.3).
 SEED_VERSION = 1
@@ -68,6 +68,10 @@ WORLD_VERSION = 5
 # The version that added parcel A's two winter scans (İP17 Faz 2b): the visits, all
 # their rows (ids v6) and files; earlier rows and media do not change.
 WINTER_VERSION = 6
+# The version that added the demo parcels' synthetic weather (İP19-D, demo/weather.py):
+# weather cells, daily rows and normals through private.record_weather. No org row,
+# no derived id, no media.
+WEATHER_VERSION = 7
 # Fruit species of the demo parcels (public.fruit_species): pistachio, the
 # species the methodology covers.
 DEMO_SPECIES = "antep_fistigi"

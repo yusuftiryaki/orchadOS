@@ -1,3 +1,4 @@
+import { execFileSync } from "node:child_process";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { resolveSupabaseEnv } from "./local-supabase";
 
@@ -189,6 +190,33 @@ export async function selectableColumns(
     (columns[row.table_name] ??= []).push(row.column_name);
   }
   return columns;
+}
+
+// Removes the weather cells of a source with their daily rows and normals
+// (İP19). The weather tables are global, so purgeOrg and purgeParcels never
+// reach them; tests write synthetic data and remove it with this.
+export async function purgeWeather(source = "synthetic") {
+  await call("purge_weather", { p_source: source });
+}
+
+// Writes weather data the way the loader does: private.record_weather over
+// psql (no API role may call it; docs/veri-modeli.md "Hava verisi (İP19)"),
+// through `docker exec` on the local stack's database container. Returns the
+// function's counts.
+export function recordWeather(payload: unknown): Record<string, number> {
+  const container = process.env.SUPABASE_DB_CONTAINER ?? "supabase_db_orchados";
+  const json = JSON.stringify(payload);
+  if (json.includes("$weather$")) throw new Error("recordWeather: payload holds the quote tag");
+  const out = execFileSync(
+    "docker",
+    ["exec", "-i", container, "psql", "-U", "postgres", "-d", "postgres", "-X", "-q", "-At"],
+    {
+      input: `\\set ON_ERROR_STOP on\nselect private.record_weather($weather$${json}$weather$::jsonb);\n`,
+      encoding: "utf8",
+      maxBuffer: 64 * 1024 * 1024,
+    },
+  );
+  return JSON.parse(out.trim()) as Record<string, number>;
 }
 
 // Deletes the auth users whose e-mail matches (test accounts of a fixture).

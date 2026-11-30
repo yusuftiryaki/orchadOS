@@ -15,6 +15,9 @@ import type { HealthClass, MarkerState } from "@/lib/map/tree-style";
 import { createMediaSigner, type PublicMirror } from "@/lib/media/signer";
 import { fetchLatestAssessments, listParcels, type ParcelSummary } from "@/lib/parcels";
 import { loadOwnWork } from "@/lib/services/data";
+import { seasonOf } from "@/lib/expert/season";
+import type { WeatherBox } from "@/lib/weather/box";
+import { loadVisitWeather, WEATHER_VISIT_KINDS } from "@/lib/weather/data";
 import type { Client } from "@/lib/supabase/types";
 import {
   approvalOf,
@@ -344,6 +347,9 @@ export interface ParcelReport {
   coverage: Record<string, VisitCoverage>;
   // Report card dimensions of the latest visit.
   dimensions: ReportDimensions | null;
+  // "Ziyaretler arası hava" of the latest visit (docs/metodoloji.md 9.1), as
+  // of its publication; null without weather data (no box).
+  weather?: WeatherBox | null;
 }
 
 export interface VisitCoverage {
@@ -581,6 +587,7 @@ export async function getParcelReport(
   let metrics: MetricSummaryRow[] = [];
   let audit: AuditConfidence | null = null;
   let dimensions: ReportDimensions | null = null;
+  let weather: WeatherBox | null = null;
   if (latest) {
     const yearBefore = previousYearVisit(
       visits.map((v) => ({ id: v.id, time: sessionTime(v) })),
@@ -595,13 +602,29 @@ export async function getParcelReport(
           .order("id")
           .range(from, to),
       );
-    const [defs, rows, yearBeforeRows, ownWork] = await Promise.all([
+    // The weather period runs from the previous published visit (one with a
+    // report card) to this one.
+    const weatherPrevious = visits.find(
+      (v) =>
+        v.id !== latest.id &&
+        (WEATHER_VISIT_KINDS as readonly string[]).includes(v.kind) &&
+        Date.parse(sessionTime(v)) < Date.parse(latest.time),
+    );
+    const [defs, rows, yearBeforeRows, ownWork, visitWeather] = await Promise.all([
       metricDefinitions(supabase),
       measurementsOf(latest.id),
       yearBefore ? measurementsOf(yearBefore.id) : Promise.resolve([]),
       // IP15 independence: orchadOS mowing before this visit.
       loadOwnWork(supabase, parcelId, latest.time),
+      loadVisitWeather(supabase, {
+        parcelId,
+        visitTime: latest.time,
+        previousTime: weatherPrevious ? sessionTime(weatherPrevious) : null,
+        asOf: latest.publishedAt,
+        season: seasonOf(latest.time, latest.methodologyVersion),
+      }),
     ]);
+    weather = visitWeather.box;
     metrics = summarizeMetrics(defs, rows);
     audit = auditConfidence(
       active,
@@ -682,6 +705,7 @@ export async function getParcelReport(
     mapVisits,
     coverage,
     dimensions,
+    weather,
   };
 }
 

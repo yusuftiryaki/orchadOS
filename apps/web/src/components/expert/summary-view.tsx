@@ -20,6 +20,8 @@ import { PipelineChecksPanel } from "./pipeline-checks";
 import { PublishForm } from "./publish-form";
 import { VisitHeader } from "./review-view";
 import { SpeciesNotice } from "@/components/species-notice";
+import type { ExpertWeather } from "@/lib/weather/data";
+import { WeatherPanel } from "./weather-panel";
 
 // Codes listed before "and N more"; the review page's filter shows them all.
 const UNREVIEWED_SHOWN = 60;
@@ -34,6 +36,7 @@ export function SummaryView({
   followups = [],
   followupMessage,
   checks,
+  weather = null,
   notice = null,
 }: {
   ctx: ReviewContext;
@@ -45,6 +48,8 @@ export function SummaryView({
   followupMessage?: { saved: boolean; error: string | null };
   // Coverage and presence check of the processing pipeline.
   checks?: PipelineChecks;
+  // IP19: weather between the previous published visit and this one.
+  weather?: ExpertWeather | null;
   // Read-only information about the visit (IP15 independence note).
   notice?: React.ReactNode;
 }) {
@@ -179,6 +184,8 @@ export function SummaryView({
 
             {checks && <PipelineChecksPanel checks={checks} />}
           </div>
+
+          {weather && <WeatherPanel weather={weather} />}
 
           {(editable || bulk.approved != null) && (
             <div className={styles.panel}>

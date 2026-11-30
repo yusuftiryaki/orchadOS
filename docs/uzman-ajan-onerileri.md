@@ -2,6 +2,7 @@
 
 **Durum:** Bu belgedeki her karar bir **AI uzman ajanın** (ziraat mühendisi rolünde çalıştırılan bir dil modeli) önerisidir. **27 Ekim 2026'da işletme kararıyla `methodology-v0.1` olarak kabul edildi.** Bir ziraat mühendisinin görüşü değildir; kaynak ya da saha ölçümüne dayanmaz. Pilotta uzman düzeltmeleri ve AI uyum ölçümü bu kararları sınar. Kabul edilen kurallar ve açık kalanlar: [metodoloji.md](metodoloji.md), bölüm 11. Bölüm 6'daki sorular pilot uzmanla görüşülürse diye duruyor; kabul için şart değil.
 **v0.2 (28 Ekim 2026):** Bölüm 7, "Kapsamlı" paketin 6 ziyaretlik takvimi ve yeni ay–mevsim eşlemesi. İşletme talimatıyla uzman ajanın kararı nihai kabul edildi ve `methodology-v0.2` olarak uygulandı; yine bir ziraat mühendisinin görüşü değildir.
+**weather-v1 (27 Kasım 2026):** Bölüm 8, hava verisinin (İP19) eşikleri ve gösterimi. Uzman ajan kararı; henüz uygulanmadı, bir ziraat mühendisi tarafından doğrulanmadı.
 **Tarih:** 27 Ekim 2026 · **Dayanak:** `docs/metodoloji.md` (methodology-v0), `docs/MVP.md`, `docs/mvp-denetimi.md`
 
 **Nasıl okunur:**
@@ -19,6 +20,7 @@
 5. [Belgelerdeki çelişkiler ve eksikler](#5-belgelerdeki-çelişkiler-ve-eksikler)
 6. [Gerçek uzmana sorulacak soruların toplu listesi](#6-gerçek-uzmana-sorulacak-soruların-toplu-listesi)
 7. [Metodoloji v0.2: "Kapsamlı" paketin 6 ziyaretlik takvimi](#7-metodoloji-v02-kapsamlı-paketin-6-ziyaretlik-takvimi)
+8. [Hava verisi (İP19): eşikler ve gösterim](#8-hava-verisi-i̇p19-eşikler-ve-gösterim)
 
 ---
 
@@ -622,6 +624,9 @@ Aşağıdaki her satır bir SVG'ye dönüşür. "Mesafe" ağacın gövdesine ola
 15. Bir ziyarette AI ile ne kadar uyuşmazlık görürseniz o ziyaretteki AI önerilerine güvenmezsiniz?
 16. Envanter raporunda "kuru görünen" ağaç sayısı ve aşılatma önerisi verilmeli mi?
 17. Arşivinizde referans olarak kullanılabilecek fotoğraf var mı? İkinci değerlendirici kim olabilir?
+18. (Hava, bölüm 8) Uzun, Kırmızı ve Siirt'in soğuklama ihtiyacı için güvendiğiniz bir sayı var mı (saat ya da porsiyon)? Hangi kışlarda bölgede soğuklama yetmedi, belirtisi neydi?
+19. (Hava, bölüm 8) Bahçenin çukur yerlerinde geç don, yakındaki istasyona göre kaç derece daha soğuk oluyor? Hangi tarihten sonraki don fıstıkta zarar yapar?
+20. (Hava, bölüm 8) Geçen yılın meyve yükü ya da Ağustos'ta dökülen çiçek gözleri, ertesi yılın yükünü ağaç bazında ne kadar güvenilir gösteriyor?
 
 ---
 
@@ -670,3 +675,252 @@ Aşağıdaki her satır bir SVG'ye dönüşür. "Mesafe" ağacın gövdesine ola
 1. Pilot bahçelerde hasat ne zaman başlıyor ve hırsızlık hangi haftalarda yoğunlaşıyor? 1–20 Ağustos penceresi tutar mı?
 2. İkinci ek ziyaret Mart sonunda mı olsun, Haziran ortasında mı (psilla ve karazenk ilaçlamasının etkisi, Haziran dökümü, ot biçimi)?
 3. Çöpleme kaç gün sürüyor? Hasat sonrası ziyareti hasattan kaç gün sonra yapılmalı (önerilen 3–21 gün)?
+
+---
+
+## 8. Hava verisi (İP19): eşikler ve gösterim
+
+**Tarih:** 27 Kasım 2026 · **Durum:** Uzman ajan kararı; bir ziraat mühendisi tarafından doğrulanmadı. Parametre seti: `weather-v1`. · **Dayanak:** [veri-modeli.md](veri-modeli.md) "Zamansal durum: kavram eşlemesi" ve "Hava verisi (İP19, taslak)", [plan.md](plan.md) İP19, [metodoloji.md](metodoloji.md) bölüm 2, 8 ve 9.
+
+**Genel ilke.** Hava verisi ne gözlemdir ne ölçümdür: yaklaşık 9 km'lik bir grid hücresinin **model değeridir**. Bu bölümdeki her gösterim kuralı buna göre yazıldı:
+- Sahibe yalnız olgu gösterilir (ne kadar yağdı, ne kadar sıcak ya da soğuk oldu). Ağaç ya da bahçe hakkında yargı ("yetersiz soğuklama", "susuz kaldı") ve öneri ("sulama yapın") kutuda yer almaz.
+- Yorum gerekiyorsa aynı kaynağın uzun yıllar ortalamasıyla karşılaştırılır. Bu karşılaştırma tarımsal değil istatistiksel bir ifadedir ve ERA5-Land'in yağıştaki sistematik hatasını büyük ölçüde götürür (aynı hücre, aynı kaynak).
+- Kaynakta olmayan bir değer önerilmez (dolu, rüzgâr hamlesi; bkz. 8.8).
+
+### 8.1 Soğuklama: model, başlangıç, ihtiyaç ve yorum
+
+**Öneri:**
+- **İki model saklanır, Utah saklanmaz.** Taslaktaki `chill_hours` (0–7,2 °C arasındaki saatler) ve `chill_portions` (Dinamik Model) **Kabul**. Utah modeli ilk sürümde hesaplanmaz; saatlik ham veri kaynaktan yeniden çekilebildiği için gerekirse sonra eklenir.
+- **Uzman ve İP18 için birincil model Dinamik Model** (porsiyon). Ilık günlerin birikimi geri almasını hesaba katar; ılık kışlarda saat modelinden daha güvenilirdir.
+- **Karnede saat gösterilir** (0–7,2 °C), porsiyon gösterilmez. Gaziantep'te üretici "soğuklama saati"ni bilir; "porsiyon" ona bir şey söylemez. Sayının yanında uzun yıllar ortalamasıyla karşılaştırma bulunur (8.6).
+- **Etiket açık yazılır:** "0–7,2 °C arasında geçen saat". Yörede ve eski literatürde "7,2 °C altındaki saat" (Weinberger 1950) de kullanılır; bu tanım sıfırın altındaki saatleri de saydığı için daha büyük bir sayı verir. İki tanım karıştırılmasın.
+- **Başlangıç: 1 Kasım, sabit** (`chill_start = 11-01`). **Sezon sonu: Şubat'ın son günü** (`chill_end = 02-28`, artık yılda 29). Kış ziyaretinde birikim 1 Kasım'dan ziyaret gününe kadardır; ziyaret Mart'taysa (Kapsamlı #2) sezon toplamı gösterilir.
+- **Karnede "yeterli / sınırda / yetersiz" yorumu yapılmaz.** Yalnız sayı ve normale göre konum ("normale yakın", "normalin altında", "normalin üstünde") gösterilir.
+- **Uzman panelinde başvuru bandı** gösterilir, kaynağıyla ve "Gaziantep çeşitleri için doğrulanmadı" notuyla: Kerman (California) için 54–60 porsiyon.
+
+**Gerekçe:**
+- Yaprak dökümüne göre başlangıç için parsel başına yaprak dökümü tarihi yok; ziyaretler bunu yakalamaz. Sabit tarih yıllar ve parseller arasında karşılaştırmayı korur. Dinamik Model Ekim'in ılık günlerinde zaten az biriktirdiği için 1 Ekim ile 1 Kasım arasındaki fark küçüktür. Literatürdeki ihtiyaç değerleri de çoğunlukla 1 Kasım–Şubat sonu birikimiyle verilir (California uygulaması).
+- Çeşit bazında güvenilir sayı bulamadım. Türk kaynaklarında yalnız göreli sıralama var: standart çeşitler içinde soğuklama ihtiyacı en düşük Uzun'da, en yüksek Ohadi'de (Ankara Üniversitesi açık ders notu, Antep fıstığı). Kerman için UC Cooperative Extension 2014 kışından 54–58 porsiyon, başka bir UC kaynağı 58–60 porsiyon veriyor. Saat olarak 700 ile 1000 saat arasında birbirini tutmayan değerler var. Pope ve ark. (2015) California'da 900 saatin yaklaşık 69 porsiyona karşılık geldiğini gösteriyor: iki model arasında sabit bir çevirme yok.
+- Bu belirsizlikle karneye "yetersiz" yazmak, ölçmediğimiz bir şeyi kesin bilgi gibi sunmak olur. Ayrıca grid ile bahçe arasındaki sıcaklık farkı (rakım, çukur) soğuklamayı yüzlerce saat kaydırabilir. Gaziantep kışlarında soğuklama çoğu yıl yeter; yetmediği kışlar ılık kışlardır ve bunu normale göre konum zaten gösterir.
+
+**Güven:**
+- İki modelin saklanması, karnede saat ve 1 Kasım: **orta–yüksek**.
+- Karnede yargı yerine normale göre konum: **yüksek**.
+- Kerman bandının Gaziantep çeşitlerine aktarılması: **düşük**. Yalnız uzman için başvuru olarak gösterilir.
+
+**Gerçek uzmana soru:** Uzun, Kırmızı ve Siirt için güvendiğiniz bir soğuklama sayısı var mı (Antepfıstığı Araştırma Enstitüsü çalışmaları)? Bölgede soğuklamanın yetmediği bir kış hatırlıyor musunuz; belirtisi neydi (düzensiz göz patlaması, geç ve uzun çiçeklenme)?
+
+### 8.2 Sıcak gün eşiği
+
+**Öneri:**
+- `hot_day_tmax_c = 38`: günün en yüksek sıcaklığı 38 °C ya da üstüyse sıcak gün.
+- **Tüm yıl sayılır.** Bu eşik Gaziantep'te pratikte yalnız Haziran–Eylül arasında aşılır; ayrı bir dönem kuralı gerekmez. Karnede satır yalnız dönem Mayıs–Eylül ile kesişiyorsa gösterilir.
+- **Uzman ve İP18 için ayrıca iç dolum penceresindeki sayı:** `kernel_fill_window = 07-01..08-20`.
+- Uzman panelinde dönemin en yüksek sıcaklığı tarihiyle gösterilir.
+
+**Gerekçe:**
+- Fıstık sıcağa dayanıklıdır; 35 °C Gaziantep'te sıradan bir yaz günüdür, sayı her yaz yüksek çıkar ve bilgi taşımaz. 40 °C ise grid değerinde nadiren görülür: ERA5-Land saatlik ve ~9 km ortalama olduğu için günlük en yüksek sıcaklığı istasyona göre çoğunlukla 1–2 °C düşük verir. 38 °C, yıllar arasında fark gösteren ve sıcak dalgasını yakalayan bir eşik.
+- İç dolum (Temmuz–Ağustos ortası) sıcak ve kuru geçerse boş ve yarım iç oranı artabilir. Bu ilişkinin eşiği literatürde belirsiz; bulduğum bir UC sunumu "kritik sıcaklık bilinmiyor" diyor. Bu yüzden pencere sayısı yalnız uzmana ve İP18'e girer, sahibe yorum yapılmaz.
+
+**Güven:** 38 °C eşiği: **orta** (yerel sıcak dalgası deneyimine dayanır, fizyolojik eşik değil). İç dolum penceresinin tarihleri: **orta** (rakıma ve çeşide göre 1–2 hafta kayar).
+
+**Gerçek uzmana soru:** Hangi sıcaklıktan sonra "bu yaz fıstığı yaktı" dersiniz? İç dolumda kaç gün süren sıcak dalgası iç doluluğunu bozar?
+
+### 8.3 Don günü: kış donu ve geç don
+
+**Öneri:**
+- `frost_day_tmin_c = 0`: günün en düşük sıcaklığı 0 °C'nin **altındaysa** don günü (gecesi).
+- **Kış donu ile geç don ayrı sayılır.** Geç don penceresi **tarihle**: `late_frost_window = 03-15..05-15`. Fenolojiye göre pencere için parsel başına uyanma tarihi yok; Kapsamlı #2 (Mart sonu) tomurcuk kabarmasını görse bile her pakette bu ziyaret yok.
+- **Geç don uyarısı yalnız uzmana ve ops'a:** pencere içinde grid en düşük sıcaklığı 2 °C ya da altına inerse (`late_frost_alert_tmin_c = 2`) uzman panelinde "geç don olası" uyarısı çıkar. Bu, bölüm 5 madde 13'teki dona bağlı ek ziyaretin tetikleyicisi olabilir. Geçici veri ~5–6 gün gecikmeyle geldiği için uyarı 3–10 günlük ziyaret penceresinin içinde kalır.
+- **Kış donunun sayısı karnede bağlamdır,** yorum yapılmaz. Uzman için ayrıca şiddetli soğuk bayrağı: `severe_cold_tmin_c = -15`.
+- **Rakım düzeltmesi yapılmaz.** Parsel ile hücre arasındaki rakım farkı 200 m'yi aşarsa (`elevation_note_m = 200`) karne kutusunun alt notunda bir cümleyle belirtilir, uzman farkı her zaman görür.
+
+**Gerekçe:**
+- 0 °C'nin altı klimatolojide standart don günü tanımıdır; sahip de "don" kelimesini böyle anlar.
+- Kış donu uyuyan fıstık için risk değildir; Gaziantep'te her kış onlarca don gecesi olur. Sahibe kış don sayısını risk gibi göstermek gereksiz kaygı yaratır, bağlam olarak kalabilir.
+- Asıl risk uyanmadan sonraki dondur. Gaziantep'te fıstık çoğu yıl Nisan'da uyanır ve Nisan ortası ile sonunda çiçeklenir; pencere bunu iki yandan geniş tutar.
+- Grid değeri çukurdaki bahçeyi göstermez. Durgun ve açık gecelerde soğuk hava vadilere ve bahçenin çukur kısımlarına çöker; buralar hücre ortalamasından birkaç derece daha soğuk olabilir. Bu yüzden uzman uyarısının eşiği 0 değil 2 °C: grid 1 °C gösterirken çukurda don olmuş olabilir. Aynı nedenle rakıma göre standart sıcaklık düşüşü (yaklaşık 6,5 °C/km) uygulamak don gecelerinde yanıltır: sıcaklık terselmesinde alçak yer daha soğuktur.
+- Fıstığın kış dayanımı için güvenilir bir sayım yok; −15 °C yalnız uzmana "bu kışa bak" demek için.
+
+**Güven:** 0 °C tanımı: **yüksek**. Geç don penceresi: **orta**. 2 °C uyarı eşiği: **düşük–orta** (çukur etkisi bahçeden bahçeye çok değişir; pilotta kalibre edilmeli). −15 °C bayrağı: **düşük**.
+
+**Gerçek uzmana soru:** Bahçenin çukur yerinde geç don, yakındaki MGM istasyonundan ya da yöre ortalamasından kaç derece daha soğuk oluyor? Hangi tarihten sonraki don fıstıkta zarar yapar, kaç derecede?
+
+### 8.4 Büyüme derece-günü
+
+**Öneri:**
+- `gdd_base_c = 7`, üst sınır yok (`gdd_upper_c = null`).
+- Yöntem: günlük ortalama sıcaklıktan, `max(0, t_mean_c − 7)` (`gdd_method = daily_mean`).
+- Başlangıç: `gdd_start = 04-15` (Gaziantep için tam çiçeklenmenin yaklaşık tarihi). İP18 bir parselin gözlenmiş çiçeklenme tarihini bilirse onu kullanır.
+- **Karnede gösterilmez;** yalnız uzman paneli ve İP18.
+
+**Gerekçe:**
+- California fıstık meyve gelişimi modellerinde taban sıcaklık 7 °C kullanılıyor (UC Davis, Ferguson grubu, "Using Heat Unit to Predict Pistachio Maturity and Size", 2016 raporu); birikim tam çiçeklenmeden başlar, çatlama ve olgunluk için yaklaşık 2400 derece-gün veriliyor. Bulduğum kaynaklarda üst sınır yok. Türk kaynaklarında çeşitler için 2715 (Kırmızı) ile 2861 (Ohadi) arasında sıcaklık toplamı değerleri geçiyor; tabanını ve başlangıcını doğrulayamadım.
+- Yaz günlük ortalaması her zaman 7 °C'nin üstünde olduğu için günlük ortalama yöntemi saatlik hesaptan yalnız ilkbaharda biraz ayrılır.
+- Derece-gün sahibe bir şey söylemez ve tek başına bir sonuç göstermez; hasat tahmini gibi bir kullanımı olursa ancak İP18 içinden ve aralıkla gösterilir.
+
+**Güven:** 7 °C taban: **orta** (California'dan aktarma). Başlangıç tarihi: **düşük–orta**. Karnede gösterilmemesi: **yüksek**.
+
+**Gerçek uzmana soru:** Pilot bahçelerde tam çiçeklenme ve hasat başlangıcı genelde hangi tarihlerde? Enstitünün sıcaklık toplamı değerleri hangi taban ve başlangıçla hesaplanmış?
+
+### 8.5 Yağış ve su açığı
+
+**Öneri:**
+- **Sahibe yağış gösterilir:** milimetre ve yanında "metrekareye kg" (`precip_mm`; 1 mm = metrekareye 1 kg su, televizyondaki hava durumunun dili). İki toplam: ziyaretler arası dönemin yağışı ve **su yılı** başından (1 Ekim, `water_year_start = 10-01`) bu yana toplam; ikincisinin yanında normale göre oran (8.6).
+- **Su açığı (ET0 − yağış) sahibe gösterilmez;** yalnız uzman paneli ve İP18. Toplam ET0 de uzman panelinde.
+- **Kutuda öneri dili kullanılmaz.** "Sulama yapın", "susuz kaldı", "kuraklık riski" gibi ifadeler kutuya girmez. Uzman bir `drought_stress` bulgusunda hava verisine atıf yapabilir ("Ekim'den bu yana yağış uzun yıllar ortalamasının %55'i"); ama bulgu ve önerisi görüntüdeki kanıta dayanır, hava verisi tek başına bulgu doğurmaz.
+
+**Gerekçe:**
+- Kuru tarım bahçesinin su durumunu belirleyen, yazın değil kış ve ilkbaharda toprağa giren yağıştır. Su yılı (1 Ekim–30 Eylül) Türkiye'de hidrolojide standart; Gaziantep'te yağışlar Ekim–Kasım'da başlar. Su yılı birikiminin normale oranı kıraç bahçenin sahibi için en anlamlı tek sayıdır.
+- Yaz su açığı her yıl büyüktür (Haziran–Ağustos ET0 günde 6–7 mm, yağış neredeyse sıfır). Kıraç bahçede ET0 − yağış sahibe her yaz "yüzlerce mm açık" gösterir; bilgi taşımaz ve kaygı yaratır. Sulu bahçede ise uygulanan suyu bilmiyoruz; açığı göstermek sulama tavsiyesine kayar.
+- Bağımsız denetçi olarak sulama kararı vermeyiz: bahçenin toprağını, kök derinliğini ve sulamasını ölçmüyoruz. Öneri yalnız uzmanın, kanıta dayanan bulgusunda olur (metodoloji bölüm 8).
+
+**Güven:** Su yılı ve normale oran: **yüksek**. Su açığının sahibe gösterilmemesi: **orta–yüksek** (sulu bahçe sahibi bunu isteyebilir; ilk sürümde değil).
+
+**Gerçek uzmana soru:** Kıraç bahçede hangi aylardaki yağışı ürün için en belirleyici görüyorsunuz (Kasım–Mart mı, Nisan–Mayıs mı)? Damla sulamalı bahçe sahibine ET0'ı göstermek işe yarar mı?
+
+### 8.6 Uzun dönem normali (1991–2020)
+
+**Öneri:** **İlk sürümde gösterilsin, yalnız iki değer için:**
+- Su yılı yağışı: 1 Ekim'den ziyaret gününe kadar birikimin, aynı takvim aralığının 1991–2020 ortalamasına oranı.
+- Soğuklama saati: 1 Kasım'dan ziyaret gününe (en geç Şubat sonuna) kadar birikimin aynı aralığın ortalamasına oranı. Uzman panelinde porsiyon için de.
+
+Normal aynı hücrenin ERA5-Land verisinden hesaplanır (`normal_period = 1991-2020`). Gösterim:
+- Oran 5'in katına yuvarlanır ("%70'i").
+- Yağışta %85–115 "uzun yıllar ortalamasına yakın" (`precip_normal_band = [85, 115]`), soğuklamada %90–110 (`chill_normal_band = [90, 110]`). Bandın altı "ortalamanın altında", üstü "ortalamanın üstünde", her zaman oranla birlikte.
+- Normal hesaplanamamışsa satır oransız gösterilir; karşılaştırma uydurulmaz.
+
+Sıcak gün, don, ET0 ve derece-gün için ilk sürümde normal yok.
+
+**Gerekçe:** Normal olmadan "186 mm" sahip için yorumsuz bir sayıdır, "normalin %70'i" ise tek bakışta anlaşılır. Aynı kaynağın normali ERA5-Land'in dağlık arazideki yağış hatasını büyük ölçüde götürür; mutlak değerden daha güvenilirdir. Yağışın yıldan yıla oynaklığı soğuklamadan büyüktür; bandlar bu yüzden farklı. Diğer değerler için normal ilk sürümde karar değiştirmez, maliyeti ertelenebilir.
+
+**Güven:** İki değerle sınırlı normal: **yüksek**. Band sınırları: **orta**.
+
+**Gerçek uzmana soru:** Sahip "normalin %70'i" ifadesini doğru anlar mı, yoksa "geçen yıldan az" gibi bir karşılaştırma mı daha tanıdık?
+
+### 8.7 Karne metni ve uzman paneli
+
+**Öneri: "Ziyaretler arası hava" kutusu.** Başlık satırında dönem, altında **en fazla 4 satır**, sırası sabit. Satır yalnız döneme uyuyorsa gösterilir; kapsama %80'in altındaysa (`coverage_min = 0.80`, **Kabul**) o satırda değer yerine "veri eksik" yazar.
+
+1. **Yağış** (her zaman): dönem toplamı, su yılı toplamı ve normale oranı.
+2. **Sıcaklık** (en fazla iki satır; öncelik geç don > yaz > kış):
+   - **Geç don**, dönem geç don penceresiyle kesişiyorsa: dönemin pencereye düşen kısmındaki don gecesi sayısı, en düşük sıcaklık ve tarihi; don olduysa çukur notu.
+   - **Yaz**, dönem Mayıs–Eylül ile kesişiyorsa: en yüksek sıcaklık ve tarihi, 38 °C'yi geçen gün sayısı.
+   - **Kış**, yalnız geç don satırı yoksa: en düşük sıcaklık ve tarihi, don gecesi sayısı. (Mart ziyaretinde geç don satırı kışın yerine geçer.)
+3. **Soğuklama** (yalnız kış ziyaretlerinde, Kapsamlı #2 dahil): 1 Kasım'dan bu yana saat ve normale göre konum.
+
+Bu kurallarla kutu en fazla 4 satır olur: yaz ile geç don birlikte çıkabilir ama o dönemde soğuklama satırı yoktur.
+
+Kutunun altında, satır sayılmaz: kaynak atfı ve "bahçenizde ölçülmedi" notu; parsel ile hücre arasındaki rakım farkı 200 m'yi aşarsa rakım cümlesi; geçici veri içeren günler varsa bir ek cümle.
+
+Sıcaklıklar tam sayıya yuvarlanır; −3 ile +3 °C arası bir ondalıkla. Soğuklama saati 10'a, yağış 1 mm'ye yuvarlanır.
+
+**Örnek: yaz ziyareti (Temmuz)**
+
+> **Ziyaretler arası hava** · 28 Nisan – 9 Temmuz (72 gün)
+> Yağış: 41 mm (metrekareye 41 kg). 1 Ekim'den bu yana 298 mm; uzun yıllar ortalamasının %75'i, ortalamanın altında.
+> Bu dönemde don olmadı; en düşük 6 °C (2 Mayıs).
+> En yüksek sıcaklık 40 °C (2 Temmuz). 38 °C'yi geçen 6 gün oldu.
+> *Kaynak: Copernicus ERA5-Land. Değerler bahçenizin bulunduğu yaklaşık 9 km'lik bölgenin ortalamasıdır, bahçenizde ölçülmedi. Bahçenin çukur ya da yüksek yerlerinde sıcaklık birkaç derece farklı olabilir.*
+
+Yaz örneğinde dönem 15 Mayıs'a kadar geç don penceresine girdiği için geç don satırı yaz satırından önce gelir; don olmadıysa kısa yazılır ve çukur notu eklenmez.
+
+**Örnek: ilkbahar ziyareti (Nisan sonu)**
+
+> **Ziyaretler arası hava** · 27 Mart – 29 Nisan (33 gün)
+> Yağış: 52 mm (metrekareye 52 kg). 1 Ekim'den bu yana 402 mm; uzun yıllar ortalamasına yakın (%95).
+> Bu dönemde 2 gece don oldu; en düşük −1,5 °C (6 Nisan). Bahçenin çukur yerlerinde daha soğuk olmuş olabilir.
+> *Kaynak: Copernicus ERA5-Land. Değerler bahçenizin bulunduğu yaklaşık 9 km'lik bölgenin ortalamasıdır, bahçenizde ölçülmedi.*
+
+**Örnek: kış ziyareti (Ocak), soğuklama satırıyla**
+
+> **Ziyaretler arası hava** · 14 Ekim – 16 Ocak (94 gün)
+> Yağış: 168 mm (metrekareye 168 kg). 1 Ekim'den bu yana 175 mm; uzun yıllar ortalamasının %80'i, ortalamanın altında.
+> En düşük sıcaklık −7 °C (9 Ocak). 23 gece don oldu.
+> Soğuklama: 1 Kasım'dan bu yana 0–7,2 °C arasında 860 saat geçti; uzun yıllar ortalamasına yakın (%105). Birikim Şubat sonuna kadar sürer.
+> *Kaynak: Copernicus ERA5-Land. Değerler bahçenizin bulunduğu yaklaşık 9 km'lik bölgenin ortalamasıdır, bahçenizde ölçülmedi. Bahçeniz bu bölgenin ortalama yüksekliğinden yaklaşık 250 m daha alçakta; sıcaklıklar burada yazılandan farklı olabilir. Son 4 günün verisi geçicidir.*
+
+**Mart ziyaretinde (Kapsamlı #2) soğuklama satırı:** "Bu kışın soğuklaması (1 Kasım – 28 Şubat): 0–7,2 °C arasında 1.420 saat; uzun yıllar ortalamasına yakın (%100)."
+
+**"Veri eksik" örneği:** "Yağış: veri eksik (bu dönemin 61 gününden 40'ının verisi var)."
+
+**Uzman panelinde ek olarak:**
+- Dönemin günlük grafiği: en düşük ve en yüksek sıcaklık çizgisi, yağış çubukları, önceki ve bu ziyaretin işaretleri; geç don penceresi ve iç dolum penceresi gölgeli.
+- Soğuklama: saat ve porsiyon, ikisinin normale oranı; Kerman başvuru bandı (54–60 porsiyon, California, doğrulanmadı).
+- Toplam ET0 ve su açığı (mm); su yılı yağışının ay ay dağılımı.
+- Derece-gün (15 Nisan'dan, taban 7 °C).
+- Geç don penceresinde grid en düşük sıcaklığın 2 °C ya da altına indiği gecelerin listesi; şiddetli soğuk bayrağı.
+- İç dolum penceresinde 38 °C'yi geçen gün sayısı.
+- Çiçeklenme penceresinde yağışlı gün sayısı (8.8).
+- Hücre: kimliği, parsele uzaklığı, rakım farkı; veri kapsaması ve geçici gün sayısı; parametre seti sürümü.
+- Geçen yılın aynı dönemiyle yan yana karşılaştırma (iki sezon biriktikçe).
+
+**Gerekçe:**
+- Sahip çiftçidir; dört satırdan uzun bir hava kutusu okunmaz ve karnenin asıl konusu olan ağaçların önüne geçer. Yağış her mevsim anlamlı olduğu için ilk sıradadır.
+- Mevsime göre tek sıcaklık satırı, o dönemde bahçe için önemli olanı gösterir: kışın soğuk, ilkbaharda geç don, yazın sıcak.
+- "Metrekareye kg" Türkiye'de televizyondaki hava durumunun dilidir; mm'yi yanında açıklar.
+- Not cümlesi hem kaynağı hem sınırı söyler; çukur ve rakım uyarısı don ve soğuklamada grid hatasının en büyük nedenidir.
+
+**Güven:** Kutunun yapısı ve satır sayısı: **orta–yüksek**. Metinler: **orta** (pilot sahiplerle denenmeli).
+
+**Gerçek uzmana soru:** Sahibe bu kutuda eksik ya da fazla gördüğünüz bir satır var mı? Kış don sayısını sahibe göstermek kaygı yaratır mı?
+
+### 8.8 Taslağın geri kalanı
+
+**"Zamansal durum" bölümündeki kurallar:**
+
+- **Tahmin bir ölçümdür. — Kabul.**
+- **Gözlenen, ölçülen, tahmin edilen ve çıkarılan ayrı tutulur. — Kabul, bir ekle.** Hava verisi dördünden de ayrı bir sınıftır: bahçede ölçülmemiş, modellenmiş çevre verisi. Portal ve rapor metinlerinde hava değerleri için "ölçüm" kelimesi kullanılmasın.
+- **Veri yetmiyorsa tahmin yazılmaz. — Kabul.**
+- **Ziyaretler arasındaki durum için ağaç başına model kurulmaz. — Kabul (güven: yüksek).** Ağaç başına su durumu kök derinliğine, toprağa, anaca (menengiç, buttum), eğime ve yan ağaçlarla rekabete bağlıdır. Bunların hiçbiri ölçülmüyor; 9 km'lik hücre ise bir parselin bütün ağaçlarına aynı değeri verir. Böyle bir model ağaçlar arasındaki farkı veriden değil varsayımdan üretir. Ek: ilk sürümde parsel düzeyinde bir "stres endeksi" de sahibe gösterilmesin.
+- **Aday 1, periyodisite beklentisi: Değiştir.** Periyodisitenin ana nedeni soğuklama değil, önceki yılın ürün yüküdür: var yılında, iç dolum sırasında o yılın sürgünlerindeki çiçek gözleri dökülür ve ertesi yıl yük azalır. Soğuklama çiçeklenmenin düzenini ve zamanını etkiler; ayrı ve daha zayıf bir etkidir. Öneri:
+  - Ana girdi önceki yılların `fruit_load_scale`'i (bir ve iki yıl önce; metodoloji 4.7'deki iki yıl kuralıyla uyumlu).
+  - Daha güçlü aday bir **gözlemdir**, model değil: Ağustos ziyaretinde (Kapsamlı #5) o yılın sürgünlerinde çiçek gözü dökümü ya da kış ziyaretinde bir yaşlı sürgündeki çiçek gözü yoğunluğu, yakın plan sorusu olarak. Ertesi yılın yükünü doğrudan gösterir.
+  - Hava değişkenleri ikincil girdidir: soğuklama, geç don, çiçeklenmede yağışlı günler.
+  - Başlangıç parsel düzeyi. Gözlem ağaç başına yapıldığı için ağaç düzeyi ikinci sezon sonunda değerlendirilir; bu "durum geçiş modeli" değil, gözlenmiş bir göstergeye dayanan beklentidir.
+- **Aday 2, kuru tarımda FAO-56 su dengesi: Değiştir (önce daha az varsayımlı bir gösterge).** FAO-56 su dengesi kök bölgesinin tutabileceği su miktarını ister. Kıraç fıstıkta kökler birkaç metreye iner ve toprak derinliği parselden parsele çok değişir. Fıstığın bitki katsayıları (Kc) California'nın sulu bahçelerinden gelir; stresli kıraç ağaca uymaz. Sonuç büyük ölçüde varsayılan toprak suyunu yansıtır. Öneri: Önce aynı kaynağın normaline göre standartlaştırılmış bir kuraklık göstergesi gelsin (3, 6 ve 12 aylık standart yağış ya da yağış–ET0 endeksi; SPI ya da SPEI), parsel düzeyinde ve yalnız uzmana. FAO-56 dengesi ancak parselin toprak derinliği bilinirse ele alınır. ERA5-Land'in kendi toprak nemi (dört katman, 2,9 m'ye kadar) de model değeridir ve toprak dokusu kaba; ilk sürümde gösterilmesin.
+
+**Hava verisi taslağında eksik değerler:**
+
+| Değer | ERA5-Land veriyor mu | İlk sürüm |
+| --- | --- | --- |
+| Çiçeklenmede yağışlı gün sayısı (`precip_mm ≥ 1`, `bloom_window = 04-10..05-05`) | Evet (yağıştan türer) | **Evet, yalnız uzman ve İP18.** Fıstık rüzgârla tozlanır; çiçeklenmede yağmur tozlanmayı ve meyve tutumunu düşürebilir. Tabloya yeni sütun gerekmez (güven: orta) |
+| Dolu | **Hayır.** Dolu grid hücresinden küçük ölçekli bir olaydır; ERA5-Land'de değişkeni yok | Hayır. Dolu zararı yalnız ziyarette gözlenebilir. Bulgu türleri listesinde dolu zararı yok; ayrı bir maddeyle sonra ele alınabilir |
+| Kuvvetli rüzgâr | **Kısmen.** Yalnız saatlik ortalama 10 m rüzgâr bileşenleri var, hamle (gust) yok; grid ortalaması kuvvetli rüzgârı düşük gösterir | Hayır. `wind_mean_ms` ET0 için kalır, sahibe gösterilmez |
+| Toprak sıcaklığı | Evet (dört katman, model değeri) | Hayır. Fıstık için ilk sürümde karar değiştiren bir kullanımı yok |
+| Kar örtüsü | Evet (model değeri) | Hayır |
+| Bağıl nem | Evet (çiğlenme noktasından; taslakta `rh_mean_pct` var) | Uzman panelinde gerek yok. Hastalık riski gibi bir kullanım ancak ayrı bir kararla |
+
+**Belgelerdeki eksikler (ana ajan için):**
+1. **Yayımlanmış karnedeki hava değerleri değişmemeli.** Taslak hava verisini yayın kuralından muaf tutuyor; bu tablolar için doğru. Ama karne yayımlandığı andaki değerleri göstermeli. Geçici veri sonradan kesinleşince eski karne sessizce değişmesin: ya yayın anındaki özet saklanır, ya özet yayın zamanındaki satırlarla (`fetched_at ≤ yayın zamanı`) yeniden üretilir. Karnede geçici gün varsa bu yazılır (8.7 örneği). Proje ilkesi "eski raporlar kendi sürümüyle kalır" ile aynı.
+2. **Dönem özeti uç değerlerin tarihini de döndürmeli.** `parcel_weather_summary` dönemin en düşük ve en yüksek sıcaklığını tarihiyle, geç don penceresindeki don gecelerini ve uzman uyarısı için 2 °C altı geceleri ayrıca vermeli; bugünkü tanımda yalnız sayılar var.
+3. **Taslak eşiklerin "metodoloji.md'de belirleneceğini" söylüyor.** Bu bölümün parametreleri `weather-v1` olarak metodolojiye (bölüm 9, karne) bir alt bölüm halinde taşınmalı.
+4. **Dona bağlı ek ziyaret** (bölüm 5 madde 13) için geç don uyarısı doğal bir tetikleyicidir; plan ya da metodolojide bağlantı kurulabilir.
+
+### 8.9 Pilot uzmana sorular
+
+1. Uzun, Kırmızı ve Siirt için güvendiğiniz bir soğuklama sayısı var mı? Bölgede soğuklamanın yetmediği bir kış oldu mu, belirtisi neydi?
+2. Bahçenin çukur yerinde geç don yöre ortalamasından kaç derece daha soğuk oluyor? Hangi tarihten sonraki don, kaç derecede zarar yapar?
+3. Hangi sıcaklıktan sonra "bu yaz fıstığı yaktı" dersiniz? İç dolumda kaç gün süren sıcak dalgası iç doluluğunu bozar?
+4. Kıraç bahçede hangi aylardaki yağış ürün için en belirleyici?
+5. Geçen yılın meyve yükü ya da Ağustos'ta dökülen çiçek gözleri, ertesi yılın yükünü ağaç bazında ne kadar güvenilir gösteriyor? Saha personeline çiçek gözü sayımı yaptırılabilir mi?
+6. Pilot bahçelerde tam çiçeklenme ve hasat başlangıcı genelde hangi tarihlerde? Çiçeklenmede yağmur meyve tutumunu ne kadar etkiliyor?
+7. Karnedeki hava kutusunda eksik ya da fazla bir satır var mı? Sahip "uzun yıllar ortalamasının %70'i" ifadesini doğru anlar mı?
+8. (8.10) Hasattan sonra sahiple geçen sezonun yağışından mı söz edersiniz, yeni sezonun ilk yağmurlarından mı? "Yağış sezonu başladı" demek için hangi tarih ya da miktar anlamlı?
+
+### 8.10 Su yılının ilk günlerinde yağış satırı
+
+**Öneri:** Seçenek (b), bir tarih eşiğiyle. Ziyaret günü su yılının ilk **60 gününe** düşüyorsa (1 Ekim–29 Kasım; `water_year_min_days = 60`), yağış satırında yeni su yılının toplamı yerine **biten su yılının** toplamı ve normale oranı yazılır. Dönem yağışı cümlesi her zamanki gibi kalır. 60. günden sonra cümle yeniden "1 Ekim'den bu yana" olur. Biten su yılının verisinin kapsaması %80'in altındaysa ya da normali yoksa cümle oransız ya da "veri eksik" yazılır (8.6, 8.7 kuralları).
+
+Örnek, hasat sonrası ziyareti (Ekim):
+
+> Yağış: 18 mm (metrekareye 18 kg). Geçen su yılı (1 Ekim 2025 – 30 Eylül 2026): 412 mm; uzun yıllar ortalamasının %80'i, ortalamanın altında.
+
+**Gerekçe:**
+- Ekim'deki ziyaret çoğunlukla hasat sonrası ziyaretidir (#6, 15 Eylül–31 Ekim); takvimdeki en sık ziyaretlerden biri. Bu ziyarette sahip için anlamlı olan, az önce biten sezonun ürününü besleyen geçen su yılının yağışıdır. Seçenek (a) bu bilgiyi tam en ilgili anda saklardı.
+- Gaziantep'te Ekim ve Kasım yağışı yıllık toplamın küçük bir kısmıdır (kabaca beşte biri; aynı hücrenin normali kesin değeri verir). Küçük toplamların normale oranı çok oynar. Tek bir yağmurlu gün "%300" gösterebilir. 60 gün sonra, normalde Ekim ve Kasım yağışı birikmiş olur ve oran anlam kazanır. Kış ziyaretinin penceresi (15 Aralık'tan itibaren) eşiğin dışında kalır; kış ziyaretleri yeni su yılını gösterir.
+- Tarih eşiği basittir ve sahibe öngörülebilir. "Normalin şu kadar mm'yi geçmesi" gibi bir miktar eşiği hücreden hücreye daha doğru olurdu, ama normali olmayan hücrede çalışmaz.
+
+**Güven:** Seçenek (b): **yüksek**. 60 günlük eşik: **orta** (normalin Ekim–Kasım payına göre 45 ile 75 gün arası da savunulabilir).
+
+**Gerçek uzmana soru:** Hasattan sonra sahiple konuşurken geçen sezonun yağışından mı söz edersiniz, yoksa yeni sezonun ilk yağmurlarından mı? Gaziantep'te "yağış sezonu başladı" demek için hangi tarih ya da miktar size anlamlı gelir?
