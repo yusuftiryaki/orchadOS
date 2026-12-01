@@ -237,6 +237,30 @@
   text-align: center;
 }
 
+.arTop {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.arChoices {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--space-1);
+  max-height: 40vh;
+  overflow-y: auto;
+}
+
+.arTree {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  width: 100%;
+}
+
 .arControls {
   composes: arNote;
   display: flex;

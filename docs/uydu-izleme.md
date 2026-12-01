@@ -2,13 +2,13 @@
 
 1 Aralık 2026 · Yusuf
 
-Üç parça: uydudan ot tahmini (yalnız personel), haritadan bahçeye iniş ve ot katmanı (demo), bahçenin masada artırılmış gerçeklikle gösterimi.
+Dört parça: uydudan ot tahmini (yalnız personel), haritadan bahçeye iniş ve ot katmanı (demo), bahçenin masada artırılmış gerçeklikle gösterimi, bahçede ağaçların üstünde artırılmış gerçeklik.
 
 | Parça | Durum |
 | --- | --- |
 | Uydu gözlemi ve ot tahmini (`weed-signal-v1`) | Yazılım var. Toplama gerçek bahçe bağlanınca elle başlatılır. Eşikler kalibre edilmedi, yerde doğrulanmadı |
 | Haritadan iniş, 3D dünyada ot katmanı | Var. İniş bütün parsellerde; ot katmanı yalnız demo parsellerinde, sentetik veriyle |
-| Masada AR | Var (Android Chrome). Gerçek telefonda denenmedi; iPhone Safari'de düğme çıkmaz |
+| Masada AR, bahçede AR | Var (Android Chrome). Gerçek telefonda ve bahçede denenmedi; iPhone Safari'de düğme çıkmaz |
 
 ## 1. Ne iddia ediyoruz, ne etmiyoruz
 
@@ -56,7 +56,9 @@ Gezideki "Uzaydan in" düğmesi: ülke haritasından parselin sınırına uçuş
 - **Ot katmanı** zemine serilen 10 m'lik karelerdir. Kuşkuya yer bırakmamak için göstergesi her zaman görüntünün gününü ve "uydu tahmini, ölçüm değil" ya da "sentetik örnek, gerçek uydu verisi değil" yazısını taşır. Bulutun renklerine karışmaz; 3D dünyada kutuyla açılıp kapanır.
 - **Demo verisi (sürüm 9):** Parsel başına 2025 yazından üç, 2026 ilkbaharından iki sentetik gözlem (`demo/satellite.py`). Demo konumu temsilîdir; gerçek uydu verisi oraya serilmez.
 
-## 6. Masada artırılmış gerçeklik
+## 6. Artırılmış gerçeklik
+
+### 6.1 Masada
 
 3D dünyada "Masada göster (AR)": WebXR `immersive-ar` oturumu açılır, yüzey bulununca halka belirir, dokununca nokta bulutu oraya yerleşir (uzun kenarı ~80 cm). Çevirme ve boyutlandırma düğmelerle.
 
@@ -65,10 +67,20 @@ Gezideki "Uzaydan in" düğmesi: ülke haritasından parselin sınırına uçuş
 - Kamera görüntüsü tarayıcıda kalır, hiçbir yere gönderilmez.
 - **Denenmeyen:** gerçek telefon. Birim testleri ölçek ve merkezlemeyi, tarayıcı testi reddedilen kamerayı denetler.
 
+### 6.2 Bahçede
+
+Gezideki "Bahçede AR" (Android Chrome, bahçedeyken): telefon ağaçlara tutulunca kodları üzerlerinde, taç çapı halkası ve boy çizgisi ölçülmüş ağaçlarda; ortadaki ağacın sınıfı, boyu, taç çapı ve karne bağlantısı altta.
+
+- **Konum GPS'ten alınmaz.** Telefonun GPS'i 3–5 m, pusulası ~10° yanılır; ağaçlar 6–8 m aralıklıdır. Ziyaretçi kodunu bildiği **iki ağacın dibine dokunup** kodlarını seçer; haritanın dönüşü ve kayması bu iki noktadan hesaplanır (`lib/world/orchard-ar.ts`).
+- **Denetim:** Dokunulan noktaların arası haritadakiyle 1,2 m'den fazla farklıysa yanlış ağaç seçilmiştir, dokunuş reddedilir. İki ağaç en az 4 m aralıklı olmalıdır. Eşit aralıklı bahçede **aynı aralıktaki başka bir çift** seçilirse denetim bunu yakalayamaz; ekran yakındaki bir kodu karşılaştırmayı ister. Sahadaki doğru kullanım, kodu etiketten ya da karneden bilinen ağaçlarla başlamaktır.
+- **Kayma:** İzleme yürüdükçe kayar. 30 m'den uzak ağaç çizilmez; dokunulan ağaçlardan 25 m uzaklaşınca yeniden hizalama önerilir. Düz zemin varsayılır (etiketler dokunulan noktaların ortalama yüksekliğine göre).
+- **Gizlilik:** Konum yalnız istenirse, oturumdan önce sorulur; yalnız ağaç listesini sıralar ve telefonda kalır. Kamera görüntüsü de telefonda kalır.
+- **Denenmeyen:** gerçek telefon ve gerçek bahçe. Hizalama hesabı birim testlerle (dokunuşlar 15 cm hatalıyken 15 m'de 1 m altı), reddedilen kamera tarayıcı testiyle sınanır.
+
 ## 7. Yapılmayanlar
 
-Ağaç bazında uydu değeri, 20 dönümde uydu termali, meyve boyu, santimetreyle ot boyu, bahçede ağaca tutulan AR (telefon konumu 8 m aralıkta yetmez), sahibe bildirim.
+Ağaç bazında uydu değeri, 20 dönümde uydu termali, meyve boyu, santimetreyle ot boyu, sahibe bildirim.
 
 ## 8. Testler
 
-`supabase/tests/85_satellite.test.sql`; `services/pipeline/tests/test_satellite.py`, `test_demo_satellite.py`; web birim `lib/satellite/satellite.test.ts`, `lib/world/descent-ar.test.ts`; entegrasyon `satellite.test.ts`; tarayıcı `satellite-ops.spec.ts`, `demo-tour.spec.ts` (iniş, ot katmanı, AR reddi).
+`supabase/tests/85_satellite.test.sql`; `services/pipeline/tests/test_satellite.py`, `test_demo_satellite.py`; web birim `lib/satellite/satellite.test.ts`, `lib/world/descent-ar.test.ts`, `lib/world/orchard-ar.test.ts`; entegrasyon `satellite.test.ts`; tarayıcı `satellite-ops.spec.ts`, `demo-tour.spec.ts` (iniş, ot katmanı, iki AR görünümünde kamera reddi).
