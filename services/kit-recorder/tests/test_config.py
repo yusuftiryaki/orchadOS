@@ -45,3 +45,25 @@ def test_unknown_keys_are_refused(tmp_path):
 
 def test_example_config_is_the_default():
     assert load(EXAMPLE) == Config()
+
+
+def test_lidar_standby_defaults_and_overrides(tmp_path):
+    from orchados_recorder.config import Config, load
+
+    assert Config().lidar.standby is True
+    assert Config().lidar.address == "192.168.1.62:6101"
+    p = tmp_path / "r.toml"
+    p.write_text('[lidar]\nstandby = false\naddress = "10.0.0.5:7000"\n')
+    c = load(p)
+    assert c.lidar.standby is False and c.lidar.address == "10.0.0.5:7000"
+
+
+def test_lidar_standby_must_be_a_boolean(tmp_path):
+    import pytest
+
+    from orchados_recorder.config import load
+
+    p = tmp_path / "r.toml"
+    p.write_text('[lidar]\nstandby = "no"\n')
+    with pytest.raises(ValueError, match="standby"):
+        load(p)

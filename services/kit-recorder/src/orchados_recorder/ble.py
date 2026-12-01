@@ -169,14 +169,16 @@ async def run_server(recorder, name: str, *, lock: threading.Lock | None = None)
     await server.start()
     log.info("BLE: advertising as %s", name)
 
-    def locked_tick() -> bytes:
+    def locked_tick(connected: bool | None) -> bytes:
         with lock:
+            if connected is not None:
+                recorder.set_connected(connected)
             return recorder.tick()
 
     next_tick = time.monotonic()
     try:
         while True:
-            status = await loop.run_in_executor(None, locked_tick)
+            status = await loop.run_in_executor(None, locked_tick, await _connected(server))
             runner.publish(status)
             await _keep_advertising(server)
             next_tick += STATUS_INTERVAL_S
@@ -184,6 +186,15 @@ async def run_server(recorder, name: str, *, lock: threading.Lock | None = None)
     finally:
         commands.shutdown(wait=False, cancel_futures=True)
         await server.stop()
+
+
+async def _connected(server) -> bool | None:
+    """Whether a phone is subscribed to the status; None: not known now."""
+    try:
+        return bool(await server.is_connected())
+    except Exception as exc:  # never let BLE trouble stop the recording
+        log.debug("BLE: cannot tell whether a phone is connected: %s", exc)
+        return None
 
 
 async def _keep_advertising(server) -> None:

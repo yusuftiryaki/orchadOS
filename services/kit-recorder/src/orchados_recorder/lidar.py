@@ -44,6 +44,9 @@ class LidarConfig:
     # Turns the negative-angle mode on and checks it: exit 0 on, 3 off, else unknown.
     # Empty: the mode is not checked ("unknown" passes the pre-check).
     mode_command: list[str] | None = field(default=None)
+    # Put the L2 in standby while nothing is recorded (standby.py).
+    standby: bool = True
+    address: str = "192.168.1.62:6101"
 
 
 @dataclass(frozen=True)
