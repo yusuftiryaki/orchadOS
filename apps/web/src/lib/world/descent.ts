@@ -7,6 +7,10 @@ import type { Bounds, Position } from "@/lib/map/geo";
 export const START_ZOOM = 5;
 export const PITCH_DEG = 52;
 export const FLY_MS = 7000;
+// The country stays on screen until its tiles are drawn, at least HOLD_MIN_MS
+// and at most HOLD_MAX_MS (a slow connection must not hold the descent up).
+export const HOLD_MIN_MS = 1200;
+export const HOLD_MAX_MS = 3500;
 // How long the orchard (and its weed layer) is shown before the 3D world opens.
 export const DWELL_MS = 1600;
 export const DWELL_LAYER_MS = 3200;

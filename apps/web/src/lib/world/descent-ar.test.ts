@@ -1,7 +1,15 @@
 import { describe, expect, it } from "vitest";
 import type { Bounds } from "@/lib/map/geo";
 import { arModel, arSupported, clampSize, MAX_SIZE_M, scaleText, tableScale } from "./ar";
-import { arrivalZoom, centreOf, MAX_ZOOM, START_ZOOM, startCentre } from "./descent";
+import {
+  arrivalZoom,
+  centreOf,
+  HOLD_MAX_MS,
+  HOLD_MIN_MS,
+  MAX_ZOOM,
+  START_ZOOM,
+  startCentre,
+} from "./descent";
 import { NO_TREE } from "./format";
 
 const bounds: Bounds = [
@@ -10,6 +18,11 @@ const bounds: Bounds = [
 ];
 
 describe("descent", () => {
+  it("holds the country for a bounded time", () => {
+    expect(HOLD_MIN_MS).toBeLessThan(HOLD_MAX_MS);
+    expect(HOLD_MAX_MS).toBeLessThanOrEqual(4000);
+  });
+
   it("starts over the country, drawn towards the orchard", () => {
     const [lon, lat] = startCentre(centreOf(bounds));
     expect(lon).toBeGreaterThan(35.2);
