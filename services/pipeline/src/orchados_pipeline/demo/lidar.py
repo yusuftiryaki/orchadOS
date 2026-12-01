@@ -31,7 +31,6 @@ import math
 import multiprocessing as mp
 import os
 from contextlib import contextmanager
-from functools import cache
 
 import numpy as np
 
@@ -48,7 +47,8 @@ from ..lidar.crown import (
 )
 from ..models import Producer
 from .dataset import Dataset, Tree, Visit, load, rng, tree_class, tree_values
-from .render import Capsule, Ellipsoid, _bilinear, fbm_tile, tree_shape
+from .render import FRINGE_LEAVES, PROFILES, Capsule, Ellipsoid, leaf_lookup, tree_shape
+from .render import _leaves as _leaf_sheets
 
 # Metric codes the demo writes (method lidar_crown; size_class is left out).
 CODES = ("tree_height", "crown_diameter", "crown_volume", "crown_base_height")
@@ -101,19 +101,24 @@ def _capsule_points(cp: Capsule, n: int, g: np.random.Generator) -> np.ndarray:
     return cp.a + t * axis + cp.r * (np.cos(phi) * e1 + np.sin(phi) * e2)
 
 
-@cache
-def _leaf_tiles() -> tuple[np.ndarray, np.ndarray]:
-    # The renderer's leaf noise (render.make_scene): same keys, same tiles.
-    return fbm_tile("leaf", 256, 4, 16), fbm_tile("leaf-fine", 256, 2, 64)
-
-
-def _leaves(e: Ellipsoid, pts: np.ndarray) -> np.ndarray:
-    """Where the renderer draws leaves on the ellipsoid (not a hole), as a mask."""
-    leaf, leaf_fine = _leaf_tiles()
-    px, py, pz = (pts[:, i].astype(np.float32) for i in range(3))
-    fine = _bilinear(leaf_fine, (px + 0.7 * py) * 40 + e.tex[0], pz * 40 + e.tex[1])
-    clump = _bilinear(leaf, (px - 0.6 * py) * 6 + e.tex[1], pz * 6 + e.tex[0])
-    return (0.6 * fine + 0.4 * clump) >= e.holes
+def _leaves(e: Ellipsoid, pts: np.ndarray, fringe: bool = False) -> np.ndarray:
+    """Where the renderer draws leaves on the ellipsoid (render._ellipsoid at the
+    leaf sheet's finest level), as a mask: the body's leaves, or on the outer
+    layer only the loose ones."""
+    nrm = (pts - e.c) / (e.r * (e.fringe if fringe else 1.0)) ** 2
+    nrm /= np.linalg.norm(nrm, axis=1, keepdims=True) + 1e-12
+    _, cover, rnd = leaf_lookup(
+        _leaf_sheets()[0],
+        *(pts[:, i] for i in range(3)),
+        *(nrm[:, i] for i in range(3)),
+        (e.tex[1], e.tex[0]) if fringe else e.tex,
+    )
+    if fringe:
+        return (cover >= 0.6) & (rnd < FRINGE_LEAVES) & (rnd >= max(e.holes, 0.0))
+    keep = cover >= 0.5
+    if e.holes > 0:
+        keep &= rnd >= e.holes
+    return keep
 
 
 def _aisle_side(visit: Visit, tree: Tree) -> np.ndarray:
@@ -123,10 +128,13 @@ def _aisle_side(visit: Visit, tree: Tree) -> np.ndarray:
     return np.array([0.0, 1.0 if aisle >= y else -1.0])
 
 
-def tree_points(ds: Dataset, visit: Visit, tree: Tree) -> np.ndarray:
-    """Synthetic LiDAR points of one tree in a scan, parcel-local metres (x, y, z)."""
+def tree_points(
+    ds: Dataset, visit: Visit, tree: Tree, detail: float = PROFILES["full"].clumps_m2
+) -> np.ndarray:
+    """Synthetic LiDAR points of one tree in a scan, parcel-local metres (x, y, z);
+    detail: the leaf clumps of the profile the tree is drawn with (render.tree_shape)."""
     cls = tree_class(visit.key, tree.code)
-    shape = tree_shape(tree, cls, tree_values(visit, tree, cls), visit.key)
+    shape = tree_shape(tree, cls, tree_values(visit, tree, cls), visit.key, detail)
     g = rng(f"lidar:{visit.key}:{tree.code}")
     foliage = [p for p in shape.prims if isinstance(p, Ellipsoid)]
     # Wood: trunk and branches; a sapling's planting stake is not the tree.
@@ -145,6 +153,9 @@ def tree_points(ds: Dataset, visit: Visit, tree: Tree) -> np.ndarray:
         if e.scale > 0:  # leaves: holes where the renderer shows through
             pts = pts[_leaves(e, pts)]
         chunks.append(pts)
+        # The loose leaves outside the clumps (render.FRINGE) are left out: on a
+        # crop they are thinner than a pixel, and the crown guide must land on
+        # the crown one sees.
     for c, length, a in zip(wood, wood_len, wood_area, strict=True):
         n = max(int(length * WOOD_PER_M), int(a * scale))
         chunks.append(_capsule_points(c, n, g))
@@ -159,22 +170,26 @@ def tree_points(ds: Dataset, visit: Visit, tree: Tree) -> np.ndarray:
         inside |= (q * q).sum(axis=1) < 0.97
     pts = pts[~inside]
 
-    # Far side of the crown, away from the aisle: fewer points.
-    side = _aisle_side(visit, tree)
-    rel = pts[:, :2] - np.asarray(tree.xy)
-    r = np.hypot(rel[:, 0], rel[:, 1]) + 1e-9
-    facing = (rel @ side) / r
-    keep = FAR_SIDE_KEEP + (1 - FAR_SIDE_KEEP) * np.clip(0.5 + 0.5 * facing, 0, 1)
-    pts = pts[g.random(len(pts)) < keep]
+    # Far side of the crown, away from the aisle: fewer points. A grid scan
+    # (dataset version 8) passes the tree on every side.
+    if not visit.cross:
+        side = _aisle_side(visit, tree)
+        rel = pts[:, :2] - np.asarray(tree.xy)
+        r = np.hypot(rel[:, 0], rel[:, 1]) + 1e-9
+        facing = (rel @ side) / r
+        keep = FAR_SIDE_KEEP + (1 - FAR_SIDE_KEEP) * np.clip(0.5 + 0.5 * facing, 0, 1)
+        pts = pts[g.random(len(pts)) < keep]
 
     pts = pts + g.normal(0, POINT_SIGMA_M, pts.shape)
     return pts[pts[:, 2] >= MIN_HEIGHT_M]
 
 
-def tree_cloud(ds: Dataset, visit: Visit, tree: Tree) -> TreeCloud:
+def tree_cloud(
+    ds: Dataset, visit: Visit, tree: Tree, detail: float = PROFILES["full"].clumps_m2
+) -> TreeCloud:
     """The tree's points in the crown stage's frame (cloud.extract_trees)."""
     p = visit.parcel
-    pts = tree_points(ds, visit, tree)
+    pts = tree_points(ds, visit, tree, detail)
     dx, dy = pts[:, 0] - tree.xy[0], pts[:, 1] - tree.xy[1]
     e, n = p.to_en(dx, dy)  # linear: a local offset maps to an east/north offset
     local = np.column_stack([e, n, pts[:, 2]])
@@ -201,11 +216,12 @@ def present_trees(ds: Dataset, visit: Visit) -> list[Tree]:
     return [t for t in ds.trees[visit.parcel.key] if tree_class(visit.key, t.code) != "absent"]
 
 
-def _measure(job: tuple[str, str]) -> tuple:
-    visit_key, code = job
+def _measure(job: tuple[str, str, float]) -> tuple:
+    visit_key, code, detail = job
     ds = load()
     v = ds.visit(visit_key)
-    return measure_tree(tree_cloud(ds, v, ds.tree(v.parcel.key, code)), POINT_SIGMA_M, params())
+    cloud = tree_cloud(ds, v, ds.tree(v.parcel.key, code), detail)
+    return measure_tree(cloud, POINT_SIGMA_M, params())
 
 
 @contextmanager
@@ -224,14 +240,17 @@ def _single_threaded_blas():
                 os.environ[k] = v
 
 
-def measure_visit(ds: Dataset, visit: Visit, workers: int = 1) -> CrownReport:
+def measure_visit(
+    ds: Dataset, visit: Visit, workers: int = 1, profile: str = "full"
+) -> CrownReport:
     """The crown stage's report of a scan (lidar/crown.py measure, tree by tree).
 
     With workers > 1 the trees are measured in spawned processes (as the renderer:
     a fork after OpenCV has started its thread pool can deadlock); the result does
-    not depend on it.
+    not depend on it. The trees are those the profile draws (its leaf clumps).
     """
-    jobs = [(visit.key, t.code) for t in present_trees(ds, visit)]
+    detail = PROFILES[profile].clumps_m2
+    jobs = [(visit.key, t.code, detail) for t in present_trees(ds, visit)]
     if workers <= 1 or len(jobs) <= 2:
         results = [_measure(j) for j in jobs]
     else:

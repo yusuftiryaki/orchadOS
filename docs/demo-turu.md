@@ -541,9 +541,9 @@ IP okuma, proxy sırrı ve HMAC için `_shared/signup.ts` kullanılır.
     - A'nın envanter oturumu
     - B'nin tamamlanmış ot biçme talebi (`service_request_id`, sürüm 2; `hizmet-sonuc` adımı)
 
-### 8.2 İçerik (sürüm 7)
+### 8.2 İçerik (sürüm 8)
 
-Sürüm 1 aşağıdaki tablonun İP15, İP16, İP17 ve İP19 satırları dışındaki her şeydir; sürüm 2 hizmet katmanını ekler, sürüm 3 işi otonom robot MARABA-I'ye verir, sürüm 4 LiDAR taç ölçümlerini, sürüm 5 gezinin 3D dünyasını, sürüm 6 A'nın iki kış taramasını, sürüm 7 demo parsellerinin sentetik hava verisini ekler (§10.3).
+Sürüm 1 aşağıdaki tablonun İP15, İP16, İP17 ve İP19 satırları dışındaki her şeydir; sürüm 2 hizmet katmanını ekler, sürüm 3 işi otonom robot MARABA-I'ye verir, sürüm 4 LiDAR taç ölçümlerini, sürüm 5 gezinin 3D dünyasını, sürüm 6 A'nın iki kış taramasını, sürüm 7 demo parsellerinin sentetik hava verisini ekler. Sürüm 8 demoyu gerçek iş akışına ve görünüşe yaklaştırır: A'nın 2026 taraması tam grid, kamera 1,6 m, bütün görüntüler yeni çiziciyle, 3D dünyalar kitin LiDAR'ının benzetilmiş taramasından (§9, §10.3, §10.6).
 
 | | A "Örnek Bahçe – Kuzey" | B "Örnek Bahçe – Dere" |
 | --- | --- | --- |
@@ -552,12 +552,12 @@ Sürüm 1 aşağıdaki tablonun İP15, İP16, İP17 ve İP19 satırları dışı
 | Sınır | Saha yürüyüşünden, sahip kişisi onaylamış | Aynı |
 | Envanter | 2025-06-10, onaylı. Doğrulama kalemleri, gövde etiketleri, ~16 önizleme panorama, kapıyı geçen kapsama raporu, varlık ölçümleri. Envanter raporunda panorama güven satırı görünür | 2026-06-09, onaylı, ~8 önizleme panorama, kapsama raporu |
 | Periyodik tarama | 2025-07-15 ve 2026-07-14 (yaz), ikisi de yayımlanmış. Bir yıl arayla ve aynı mevsimde; karne puanı "aynı mevsim" karşılaştırmasını, meyve yükü geçen yılla kıyası gösterir | 2026-07-16, yayımlanmış |
-| Kış taramaları (İP17 Faz 2b, sürüm 6) | 2026-01-20 (budamadan önce) ve 2026-02-24 (budamadan sonra), yayımlanmış; iki yazın arasında, A 2026 yazı en yeni ziyaret kalır, tur ayarı değişmez. Yaz taramalarıyla aynı yol (4 koridor, 40 nokta), yalnız önizleme, ağaç başına en iyi bir kesit. Yapraksız ağaçlar dal silindirleriyle çizilir (aşağıda); ikinci taramada verimli ve yaşlı ağaçların çoğunda 2–4 inceltme kesimi (2. sıra dal), birkaçında, gençlerde ve fidanda hiç ya da bir. Ağaç başına değerlendirme (65 sağlıklı, 3 dikkat, 2 sorunlu), kışta geçerli uzman kodları (§8.3; `pruning_status` budamadan önce `not_done`, sonra kesim sayısına göre: 3+ `done`, 1–2 `partial`), `tree_visible` yapraksız mevsimde `unsure`. LiDAR: iki taramada `lidar_qsm` (`scaffold_branch_count`, `wood_volume`, `fractal_dimension`), ikincisinde `lidar_pruning` (`pruning_cut_count`, `pruning_status`, `pruned_wood_volume`, `pruned_wood_fraction`); yalnız aşamanın ölçtüğü ağaçlara (69/70, fidan `S3-11` tek yanlı). Her taramada dal iskeletini taşıyan dünya bulutu; ikincisinde budanan dallar (`segment_kind = 1`) ve kesim noktaları da ([arayuzler.md](arayuzler.md#3d-dünya-bulutu), "Kış iskeleti ve budama"). Test profilinde ~27 bin nokta, ~670 KB; tam profilde ~230 bin nokta, ~2,9 MB; iki profilde de ~21.500 iskelet parçası, ikincide 2.774'ü budanmış, 161 kesim | Yok |
-| Panorama | Her taramada ~40 nokta: 4 koridor, 8 m'de bir. 2026'da tam (4K) ve önizleme, 2025'te yalnızca önizleme. Noktalar iki yılda neredeyse aynı yerdedir, böylece zaman yolculuğu çalışır | ~16 nokta, önizleme |
+| Kış taramaları (İP17 Faz 2b, sürüm 6) | 2026-01-20 (budamadan önce) ve 2026-02-24 (budamadan sonra), yayımlanmış; iki yazın arasında, A 2026 yazı en yeni ziyaret kalır, tur ayarı değişmez. 2025 yaz taramasıyla aynı yol (4 koridor, 40 nokta), yalnız önizleme, ağaç başına en iyi bir kesit. Yapraksız ağaçlar dal silindirleriyle çizilir (aşağıda); ikinci taramada verimli ve yaşlı ağaçların çoğunda 2–4 inceltme kesimi (2. sıra dal), birkaçında, gençlerde ve fidanda hiç ya da bir. Ağaç başına değerlendirme (65 sağlıklı, 3 dikkat, 2 sorunlu), kışta geçerli uzman kodları (§8.3; `pruning_status` budamadan önce `not_done`, sonra kesim sayısına göre: 3+ `done`, 1–2 `partial`), `tree_visible` yapraksız mevsimde `unsure`. LiDAR: iki taramada `lidar_qsm` (`scaffold_branch_count`, `wood_volume`, `fractal_dimension`), ikincisinde `lidar_pruning` (`pruning_cut_count`, `pruning_status`, `pruned_wood_volume`, `pruned_wood_fraction`); yalnız aşamanın ölçtüğü ağaçlara (69/70, fidan `S3-11` tek yanlı). Her taramada dal iskeletini taşıyan dünya bulutu; ikincisinde budanan dallar (`segment_kind = 1`) ve kesim noktaları da ([arayuzler.md](arayuzler.md#3d-dünya-bulutu), "Kış iskeleti ve budama"). Test profilinde ~27 bin nokta, ~670 KB; tam profilde ~230 bin nokta, ~2,9 MB; iki profilde de ~21.500 iskelet parçası, ikincide 2.774'ü budanmış, 161 kesim | Yok |
+| Panorama | 2026 (sürüm 8): gerçek iş akışındaki grid tarama ([MVP.md](MVP.md) Modül 3): önce sıra boyunca 7 koridorun hepsi, sonra ağaç sütunları arasındaki 13 dik koridor, koridor boyunca ~3,5 m'de bir nokta, uçlar dahil; bir sıra koridorundan zaten çekilmiş kesişimler tekrar alınmaz. 253 nokta, hepsinde önizleme; eski taramaların dört koridorunda 7 m'de bir, 44 noktada tam (4K) görüntü. 2025: 4 koridor, 8 m'de bir, 40 nokta, yalnızca önizleme. 2025 noktaları 2026'nın sıra koridorlarının üstündedir, böylece zaman yolculuğu aynı yeri bulur | ~16 nokta, önizleme |
 | Ölçümler | Her taramada aktif ağaç başına bir ölçüm: yazda geçerli ve portalın okuduğu her ağaç kodu için (§8.3). Meyve yükü ortalaması 2025'te ~2,3, 2026'da ~1,4 (periyodisite; karnede "düşük") | Aynı, tek tarama |
 | Ağaç kesiti | Her taramada aktif ağaç başına iki yön | Ağaç başına bir ya da iki |
 | LiDAR taç ölçümleri (İP16, sürüm 4) | Her taramada yerinde duran her ağaca `tree_height`, `crown_diameter`, `crown_volume` ve gizli `crown_base_height` (`algorithm`, `lidar_crown` `0.2.0`, parametre hash'i, 1σ belirsizlik, güven; ölçüm anı taramanın başı, kaydeden operasyon kişisi). Kesilen ağaçta (`S6-2`, 2026) yok; 2026'da kuru `S4-3`'ün çıplak dalları taç aşamasına tek yanlı görünür, yalnız boyu var. Değerler sentetiktir ama rastgele değildir: aşağıdaki kurala bakın. Ağaç karnesinde değer tablosu ve kesitler üzerinde taç çizimi, 360° gezide seçilen ağacın değerleri ve çizimi. Kış taramalarında taç ölçümü yoktur | Aynı, tek tarama |
-| 3D dünya (İP17, sürüm 5) | 2025 ve 2026 taramalarında parselin renkli nokta bulutu (`world_cloud`, `application/vnd.orchados.world-cloud`): panoramaların çizildiği sahneden örneklenir, gerçek `lidar world` aşamasıyla o taramanın panoramalarından renklendirilir; zaman taşımaz. Tam profilde ~320 bin nokta, ~3,5 MB; test profilinde ~36 bin nokta, ~400 KB. Gezide "3D dünya" düğmesi ([3d-dunya.md](3d-dunya.md)) | Yok |
+| 3D dünya (İP17, sürüm 5; sürüm 8'den beri benzetilmiş tarama) | 2025 ve 2026 taramalarında parselin renkli nokta bulutu (`world_cloud`, `application/vnd.orchados.world-cloud`): kitin LiDAR'ı (Unitree L2, yerden 0,6 m, 360°, ufkun 6° altından 80° yukarıya, 30 m menzil) taramanın rotası boyunca benzetilir: panoramaların çizildiği aynı sahneye her 1,5 m'de bir 360° tarama atılır (yaprak boşluklarından içeri görür, ağacın uzak yüzü seyrek, kitin dibindeki zemin yok). Dönüşler gerçek `lidar world` aşamasıyla inceltilir ve o taramanın panoramalarından renklendirilir; zaman taşımaz (`demo/world.py`). Tam profilde ~850 bin nokta, ~9,4 MB; test profilinde ~36 bin nokta, ~400 KB. Gezide "3D dünya" düğmesi ([3d-dunya.md](3d-dunya.md)) | Yok |
 | Yakın plan | ~10 ağaçta 2–3 fotoğraf (bulgusu olan ağaçlar) | ~3 ağaç |
 | Son ziyaretin sınıfları | Yaklaşık: 52 sağlıklı, 9 dikkat, 5 sorunlu, 1 kuru, 2 boş yer, 1 yeni dikim | Çoğu sağlıklı, 2 dikkat, 1 sorunlu |
 | Bulgular | 2026'da ~10, 2025'te ~5 (türler aşağıda) | ~3 |
@@ -571,7 +571,7 @@ Sürüm 1 aşağıdaki tablonun İP15, İP16, İP17 ve İP19 satırları dışı
 | Robot notu (İP15) | düz, taş az, en alçak dal 60 cm | hafif eğim, taş orta, 45 cm |
 | Hava verisi (İP19, sürüm 7) | İki parsel aynı 0,1°'lik hücrede (37,1; 37,6): `synthetic` kaynak, hattın kendi üreticisi ve varsayılan tohumu (`weather fetch --source synthetic` ile aynı değerler). Günlük satırlar 2024-10-01'den (ilk ziyaretin su yılının başı) demo ziyaretlerinin en yeni yayın gününe (2026-07-20) kadar, 1991–2020 normalleri. Karne kutusu "Sentetik demo verisi; gerçek hava değildir" der. Kutularda: A 2025 yazı (son 90 gün) bir 38 °C günü; A kış 2026-01-20 (2025-07-15'ten beri) 34 don gecesi, en düşük −8,5 °C, 892 soğuklama saati, yazdan 3 sıcak gün; A 2026-02-24 26 don gecesi; A 2026 yazı (2026-02-24'ten beri, ilkbaharı kapsar) Mart'ta 6 geç don gecesi (en düşük −2,7 °C, 22 Mart) ve 38 °C'yi geçen 9 gün | B 2026 yazı (son 90 gün): 38 °C'yi geçen 9 gün, geç don penceresinin kalanında don yok |
 
-**LiDAR değerleri çizilen ağaçtan gelir (sürüm 4):** Portal taç çizimini (`crown-guide.ts`) kesitin pozundan ve oturumun kamera yüksekliğinden (2,0 m) izdüşürür; çizgilerin ağacın üstüne düşmesi için değerler çizicinin ağacından türetilir. Derleme her taramada her ağacın o yılki görünüşünün (`render.tree_shape`: sınıfı, yaprak boşlukları, meyve salkımları, gövde ve ana kollar) yüzeyinden sentetik bir nokta bulutu örnekler (koridordan uzak yan seyrek, 2 cm nokta gürültüsü, hereğin dışında) ve işleme hattının kendi taç aşamasıyla (`lidar/crown.py`, varsayılan parametreler) ölçer; rapor derlemede `runs/<tarama>/crown.json` olarak durur (`demo/lidar.py`). Yükleyici bu raporu `lidar upload`'un yük kurucusu ve denetimleriyle satıra çevirir. Boy, çizilen tacın tepesine; çap ve taç tabanı çizilen tacın genişliğine ve altına oturur (kesit üzerinde denetlenir, `tests/test_demo_lidar.py`). İki yıl aynı görünen ağacın değerleri yeni bir örneklemden gelir, birkaç santim farklıdır. Değerler `size_class` önerisini içermez (gizli öneri; demoda gösterilmez).
+**LiDAR değerleri çizilen ağaçtan gelir (sürüm 4):** Portal taç çizimini (`crown-guide.ts`) kesitin pozundan ve oturumun kamera yüksekliğinden (1,6 m; sürüm 7'ye kadar 2,0 m) izdüşürür; çizgilerin ağacın üstüne düşmesi için değerler çizicinin ağacından türetilir. Derleme her taramada her ağacın o yılki görünüşünün (`render.tree_shape`: sınıfı, yaprak boşlukları, meyve salkımları, gövde ve ana kollar) yüzeyinden sentetik bir nokta bulutu örnekler (profilin çizdiği yaprak kümeleri ve gevşek yaprakları; tek koridordan taranan ağaçta koridordan uzak yan seyrek, grid taramada her yan; 2 cm nokta gürültüsü, hereğin dışında) ve işleme hattının kendi taç aşamasıyla (`lidar/crown.py`, varsayılan parametreler) ölçer; rapor derlemede `runs/<tarama>/crown.json` olarak durur (`demo/lidar.py`). Yükleyici bu raporu `lidar upload`'un yük kurucusu ve denetimleriyle satıra çevirir. Boy, çizilen tacın tepesine; çap ve taç tabanı çizilen tacın genişliğine ve altına oturur (kesit üzerinde denetlenir, `tests/test_demo_lidar.py`). İki yıl aynı görünen ağacın değerleri yeni bir örneklemden gelir, birkaç santim farklıdır. Değerler `size_class` önerisini içermez (gizli öneri; demoda gösterilmez).
 
 **Kış ağaçları ve ölçümleri (sürüm 6):** A'nın her ağacına `lidar/synthetic.make_tree` ile bir dal hiyerarşisi kurulur: boy, taç (çizilen tacın ~1,1 yarıçapı) ve gövde yaz çiziminden; ana kol sayısı yaş sınıfına göre (genç 3, verimli 4, yaşlı 5). Yuvadan tohumlanır, iki kış taramasında aynıdır; gövde gibi eğilir ve döndürülür. Budamada `synthetic.prune` her ağaçtan `pruning_cuts` kadar 2. sıra dalı (alt dallarıyla) keser. Çizici her dal parçasını kabuk silindiri olarak çizer (sorunlu ağaçta bir ana kol gri, kuru odun); taç gölgesi yoktur. Aynı silindirlerden 1200 nokta/m² ve düz zeminden 45 nokta/m² örneklenen bulutta (1 cm gürültü, `demo/world.py`'nin düzlemi) işleme hattının kendi aşamaları varsayılan parametrelerle çalışır: her taramada `lidar skeleton`, önce→sonra `lidar pruning`, sonra iskelet ve budamayla `lidar world` (o taramanın panoramalarından renklenir). Raporlar derlemede `runs/<tarama>/skeleton.json` ve `pruning.json` olarak durur; yükleyici onları `lidar upload`'un yük kurucusuyla satıra çevirir (`demo/winter.py`, `sqlgen.winter_measurements`). Kış taramalarında taç ölçümü yazılmaz: 3D dünyanın büyüme kipi bir ağacın boyunu en yakın önceki taç ölçümüyle karşılaştırır, 2026 yazı böylece 2025 yazıyla kıyaslanır.
 
@@ -631,29 +631,30 @@ A'nın 2026 bulgu türleri: kuruyan dal, gövde yarası ve zamk akıntısı, yap
 
 - **Kural:**
     - Panorama kuralı işleme hattıyla aynıdır: orta sütun `heading_deg` yönüne bakar, azimut sağa doğru artar, üst satır zenit, alt satır nadirdir.
-    - Kamera 2,0 m yüksekliktedir ve oturumun tarama kurulumuna `camera_height_m = 2.0` yazılır.
-    - Portalın işaretçi hesabı 1,8 m varsayar (`CAMERA_HEIGHT_M`). Ağaç işaretçileri bu yüzden 2–3° yüksekte durur. Bu, işleme hattıyla tutarlıdır ve kabul edilir.
+    - Kamera, kitin kamerası gibi 1,6 m yüksekliktedir ([tarama-kiti.md](tarama-kiti.md), 20 Kasım 2026; sürüm 7'ye kadar 2,0 m) ve oturumun tarama kurulumuna `camera_height_m = 1.6` yazılır.
+    - Portal ağaç işaretçilerini oturumun kamera yüksekliğiyle konumlar; bilinmiyorsa 1,8 m varsayar (`CAMERA_HEIGHT_M`).
 - **Çözünürlük ve hız:**
     - İç çizim profilin tam boyutundadır: test 1024×512, full 3840×1920. Önizlemeler ondan küçültülür, kesitler ondan kesilir.
     - Gökyüzü ve zemin numpy ile vektörel çizilir.
     - Ağaçlar nesne başına rasterleştirilir: her elipsoidin ve gövdenin sınır kutusu eşdikdörtgen uzaya izdüşürülür ve z-buffer yalnızca o piksellerde güncellenir. Bütün nesneler üzerinde piksel başına döngü yoktur.
     - Kış taramalarının yapraksız ağaçları ağaç başına yüzlerce dal silindiridir. Test profili, çapı panoramada 0,25 pikselden ince kalan dalları çizmez (`Profile.twig_px`): ışın onlara ancak arada bir değer, görüntüde birkaç dağınık pikselden fazlası değildirler, ama çizim süresinin çoğunu alırlar. Full profili her dalı çizer; yayımlanan görüntüleri bu yüzden değişmez.
     - Panoramalar bütün derleme boyunca tek bir işçi havuzunda çizilir; her ziyaret için yeni havuz açmak küçük bir ziyaretin çizimi kadar sürüyordu.
-    - Hedef süreler: test profili CI'da 90 saniyenin altında, full profili 10 dakikanın altında.
+    - Hedef süreler (sürüm 8): test profili CI'da 180 saniyenin altında, full profili dört çekirdekte ~15 dakika (A 2026'nın 253 panoraması ve iki benzetilmiş LiDAR taraması).
 - **Gökyüzü:** Ufuktan zenite renk geçişi. Güneş diski ve haresi, çekim tarihi ve saatine göre. Tohumlu fBm gürültüsüyle bulutlar.
-- **Ufuk:** Gürültülü tepe silueti ve uzaklıkla artan pus.
+- **Ufuk (sürüm 8):** Uzakta pusla grileşen kireçtaşı tepeleri, önlerinde yamaçları tarla bantlı çıplak tepeler, ufuk çizgisinde ara ara tarlalarla bölünmüş başka fıstık bahçelerinin sıra sıra tepeleri.
 - **Zemin:**
-    - kırmızımsı kahve toprak dokusu
-    - sıralara paralel izler
+    - yazın tozlu, kırmızımsı kahve toprak dokusu
+    - sıralara paralel hafif izler
     - kuru ot lekeleri
     - koridorlarda teker izi
     - sıra boyunca damla sulama borusu
-    - güneşe göre düşen taç gölgeleri
-- **Ağaçlar:**
-    - Gövde: dokulu ve hafif eğik bir silindir.
-    - Taç: 6–12 küçük elipsoit kümesi; Lambert gölgeleme ve z-buffer ile çizilir.
+    - güneşe göre düşen, yaprak aralarından benekli taç gölgeleri
+    - sürüm 8: güneşle gölgelenen kesek kabartması (yükseklik alanının eğimi) ve kameranın yakınında gölgeli taşlar (`stone_atlas`); ikisi uzaklıkla söner
+- **Ağaçlar (sürüm 8):**
+    - Gövde: dokulu ve hafif eğik bir silindir; alçak çataldan çıkan üç ya da dört ana kol (açık vazo), sorunlu ve kuru ağaçta dört.
+    - Taç: fıstığın geniş ve basık tacı; içte gölgede kalan yaprak tabakası ve dışta, çoğu kabukta duran yaprak kümeleri (profilin `clumps_m2` yoğunluğunda; tam profilde taç kesiti başına m² başına 3,2). Kümeler tek tek çizilmiş yaprakçıklardan oluşan bir yaprak atlasıyla (`leaf_atlas`, 0,8 m'lik döşeme, her yaprağın kendi ışığı, kenarı ve orta damarı) kaplanır; atlas yüzeyin en büyük normal ekseni boyunca izdüşülür (küp eşleme, uzama yok), uzaklığa göre bir mip seviyesinden okunur. Kümelerin dışında seyrek "gevşek yaprak" katmanı (`FRINGE`) silueti düzensiz yapar. Işık: gökyüzü, yaprağın kendi yönüne göre güneş, kümenin taçtaki yerine göre ortam örtmesi, ters ışıkta kenar yapraklarında yarı saydamlık. Meyve salkımları birkaç taneden oluşur.
     - Duruma göre görünüm:
-        - sağlıklı: koyu yeşil, yaz yaprağı, meyve salkımları
+        - sağlıklı: tozlu zeytin yeşili, yaz yaprağı, meyve salkımları
         - dikkat: sarımsı
         - sorunlu: seyrek, kahve lekeli
         - kuru: çıplak dallar
@@ -672,8 +673,8 @@ A'nın 2026 bulgu türleri: kuruyan dal, gövde yarası ve zamk akıntısı, yap
 
 | Profil | Tam panorama | Önizleme | Kesit | Yakın plan | Toplam |
 | --- | --- | --- | --- | --- | --- |
-| `full` (barındırılan projeler, yerel varsayılan) | 3840×1920 WebP, ~40 adet (A 2026) | 1920×960 WebP, ~200 adet (A yaz taramaları ~80, A kış taramaları 80, A envanteri 16, B envanteri 8, B taraması 14) | 1024² JPEG | 1600×1200 JPEG | ≤ 150 MB (sürüm 6: ~91 MB, 748 dosya) |
-| `test` (CI, e2e) | 1024×512 | 512×256 | 256² | 400×300 | ≤ 10 MB (sürüm 6: ~9,8 MB) |
+| `full` (barındırılan projeler, yerel varsayılan) | 3840×1920 WebP, 44 adet (A 2026, tam koridorlar) | 1920×960 WebP, 411 adet (A 2026 ızgarası 253, A 2025 40, A kış taramaları 80, A envanteri 16, B envanteri 8, B taraması 14) | 1024² JPEG | 1600×1200 JPEG | ≤ 300 MB (sürüm 8: ~242 MB, 965 dosya; kesitler ~92, önizlemeler ~82, 4K ~39, dünya bulutları ~25 MB; 4 çekirdekte ~15 dk) |
+| `test` (CI, e2e) | 1024×512 | 512×256 | 256² | 400×300 | ≤ 25 MB (sürüm 8: ~20,4 MB, 965 dosya) |
 
 Boyutlar işleme hattının yazdığı 4K ve 2K panoramalarla aynıdır. `full` ve `test` farklı hash'ler üretir; bir veritabanına yalnızca biri yüklenebilir (§10.2).
 
@@ -773,6 +774,7 @@ pnpm db:demo-tour [ek argümanlar]   # kök: demo load --target local --verify -
 - **Sürüm 5 (İP17, 3D dünya; sahip kararı 5 Kasım 2026):** A'nın iki taramasına birer `world_cloud` asset'i ve dosyası (§8.2): kimliği `v5:asset:<dosya anahtarı>`. Yalnız ekleme; başka satır ve eski medya değişmez, iki yeni dosya gelir. Sürüm 4 yüklü bir hedefte `load` yalnız bunları ekler.
 - **Sürüm 6 (İP17 Faz 2b, kış iskeleti ve budama):** A'nın iki kış taraması (§8.1, §8.2): oturumlar, capture ve asset satırları (önizlemeler, ağaç başına bir kesit, iskeletli iki dünya bulutu), kaynak bağları, varlık ve uzman ölçümleri, değerlendirmeler, LiDAR iskelet ve budama ölçümleri; hepsi `v6` kimlikli. Yalnız ekleme; eski satırlar ve medya baytları değişmez (aynı makinede derlenen sürüm 5 dosyaları bayt bayt aynıdır), test profilinde 222 yeni dosya. Sürüm 5 yüklü bir hedefte `load` yalnız bunları ekler. Portalda parselin bir önceki ziyareti artık 2026-02-24 kış taramasıdır; "aynı mevsim" karşılaştırması ve meyve yükünün geçen yılı yine 2025 yazıdır.
 - **Sürüm 7 (İP19, hava verisi):** Demo parsellerinin hücresinin sentetik hava verisi (§8.2): hücre, 2024-10-01 – 2026-07-20 günlük satırları, 1991–2020 normalleri. Değerleri hattın `synthetic` kaynağı ve yük kurucusu üretir (`demo/weather.py`; varsayılan tohum yeterli, seriye düzeltme yok); derleme yükü `weather.json` olarak tutar (manifestte `weather`: sha256 ve sayılar), yükleyici onu betiğin `weather` adımında (hizmetlerden sonra, hissedarlardan önce) tek yazma yolu `private.record_weather` ile aynı işlemde yazar. Her günlük satır gününün ertesi sabahı (04:30 UTC), normaller ilk günden önce "çekilmiş" sayılır: karneler ziyaretin yayın anına göre okunur, yükleme anıyla damgalanmış satır hiçbir karnede görünmezdi. `private.weather_fetch_points()` demo parsellerini dışarıda bıraktığı için hücreyi yükleyici kendisi hesaplar (sınırın ağırlık merkezi, hattın grid oturtması). Hava tabloları org'a bağlı değildir: `--reset-local` onları silmez, kimlik ve `on conflict` yoktur; tekrar yükleme `record_weather`'ın aynı değeri yeniden yazmama kuralına dayanır (sayılar `@record_weather` satırından). Sürüm 6 yüklü bir hedefte `load` yalnız hava satırlarını ekler; medya ve org satırları değişmez. Günler yükleme gününe göre uzamaz: hiçbir karne son yayından sonraki günü okumaz, derleme de her gün aynı kalır (web testlerinin aynı hücredeki sentetik fikstürü, 2025-10-01 – 2026-10-01, son iki günü geçici, bu yüzden demo satırlarıyla çakışmaz).
+- **Sürüm 8 (görünüş ve gerçek iş akışı; sahip isteği 1 Aralık 2026, yeni başlangıç):** Demo gerçek iş akışına ve görünüşe yaklaşır: A'nın 2026 taraması tam grid (§8.2), kamera kitin 1,6 m'si, bütün görüntüler yeni çiziciyle (yapraklı fıstık taçları, kesekli ve taşlı toprak, katmanlı ufuk; §9), A'nın yaz taramalarının 3D dünyaları kitin LiDAR'ının benzetilmiş taramasından (`demo/world.py`). Önceki sürümlere eklenemez: değişen medya ekleme-yalnızdır ve A 2026'nın panorama satırları başka yerlerdedir. Bu yüzden eski bir sürümle kayıtlı hedefe yükleme reddedilir (`FRESH_START_VERSION = 8`) ve hedef önce sıfırlanır: yerelde `load --reset-local`, barındırılan projede bir kez `demo reset` (§10.6). Sürüm 2'nin 524 medya anahtarından A 2026'nınkiler (239) dışındakiler yine üretilir (`tests/data/demo_v2_media_keys.txt`); kimlik ve tohum kuralları değişmez.
 - **Sürüm 3 (İP15, robot filosu; sahip kararı 2 Kasım 2026):** Ot biçmeyi otonom robot MARABA-I yapar. Yeni satır: demo org'unun `weed_mowing` satırı için `service_type_robot_model` (MARABA-I; robot modeli migration'ın tohumladığı genel bir kayıttır, demo verisi değildir). Değişen sürüm 2 satırları: katalog açıklaması ("parseldeki yabani otları otonom robotumuz MARABA-I biçer"), işin oturumu ve `operation`'ı (`performer = robot`, `details.robot_model = maraba_i`), talep (`robot_model_id` ve `terms_version` = `bakim-v2-taslak`, robotu anlatan ek sözleşme; temiz sürüm 3 yüklemesi de bunu yazar ve doğrulama bunu bekler). Kimliği türetilen yeni satır yoktur; `ROBOT_VERSION = 3` yalnız belgeler. Medya değişmez.
 
 ### 10.4 Barındırılan projeler
@@ -795,7 +797,7 @@ Adımlar:
 3. `load` için:
     1. `uv sync --locked`
     2. derleme ya da artefaktın indirilmesi; ikisi de sürüm taşımayan tek klasöre (`BUILD_DIR`, `demo build --out`): boyut sınırı, artefakt ve yükleme aynı klasörü okur (klasör adındaki sürüm sürüm 2'de eskimiş, artefakt saklanmamıştı)
-    3. boyut sınırı (150 MB)
+    3. boyut sınırı (300 MB; sürüm 8'den beri)
     4. artefaktın yüklenmesi (30 gün saklanır; dosya yoksa iş başarısız olur)
     5. `demo load --target remote --verify`; `demo` projesinde ayrıca `--demo-only`
 4. `enable` ve `disable` için yalnızca ilgili komut çalışır; derleme yapılmaz.
@@ -808,6 +810,16 @@ Secret'lar:
 Eşzamanlılık grubu, gerçekten yazılan veritabanına göre `demo-data-test` ya da `demo-data-demo`'dur.
 
 **Ortak barındırma (§15.1):** Repo değişkeni `DEMO_HOST=test` iken `project=demo` test projesine çözülür: iş `test` ortamında, test projesinin secret'larıyla koşar ve `--demo-only` verilmez (test sitesinin org'ları da oradadır). Değişken yoksa ya da başka bir değerdeyse eksik bir `DEMO_` secret'ı yine test projesine düşmez, iş başarısız olur.
+
+### 10.6 Sürüm 8'e geçiş (bir kez, barındırılan proje)
+
+Sürüm 8 eski demo satırlarının yerine geçer (§10.3); barındırılan projede demo org'u bir kez kaldırılıp sürüm 8 temiz yüklenir. Sahip kararı (1 Aralık 2026): demo org'u bir kez sıfırlanır. Gerçek müşteri verisine dokunulmaz: yalnız sabit kimlikli demo org'u (§8.1) ve onun satırları silinir, kişiler (persona) kalır.
+
+1. **Dosyalar:** Supabase panelinde Storage'da `media` ve `demo-media` kovalarında demo org'unun klasörü `org/de000000-0000-4000-8000-000000000001/` silinir. Panel Storage API'sini kullanır, dosyaların kendisi gider. Bu adım atlanırsa 2. adım yalnız `storage.objects` satırlarını siler, dosyalar depoda sahipsiz kalır (~90 MB).
+2. **Satırlar:** `main`'den `demo-data` iş akışı, `action = reset`, `confirm_reset = demo org`. İş, `orchados-pipeline demo reset --target remote --yes-remove-demo-org` çalıştırır: `supabase/testing/purge.sql`'in org temizleme fonksiyonlarının o oturuma özel `pg_temp` kopyalarıyla (`testing` şeması barındırılan projeye gitmez) demo org'unu tek işlemde, tetikleyiciler kapalı kaldırır. Demo org'u `private.demo_org`'da kayıtlı değilse hiçbir şey yapmaz.
+3. **Yükleme:** Aynı iş akışı, `action = load`. Kayıt sürümü 8 olur; doğrulama geçer. Gerekirse `action = enable`.
+
+Barındırılan projede `postgres` rolü `session_replication_role` ayarlayamazsa 2. adım hata verir ve hiçbir şey silinmez; o zaman aynı SQL (`demo reset`'in ürettiği, `loader.purge_org_sql`) Supabase SQL düzenleyicisinde yetkili rolle bir kez çalıştırılır.
 
 ### 10.5 Gerçek vitrin bahçesine geçiş (ileride)
 
@@ -1246,11 +1258,11 @@ Veritabanı ayarları ortam değişkeni değildir; `private.demo_org` satırınd
 
 - **Sentetik görünüm:** Panoramalar özenli çizilse de fotoğraf değildir. Gerçek his ancak bir vitrin bahçesiyle gelir (§10.5).
 - **Egress:** Rakamlar demo projesi içindir; pilot etkilenmez.
-    - Veri: tam veri kümesi ~115 MB'tır. Ayna kovayla birlikte depoda ~230 MB tutar.
+    - Veri: tam veri kümesi ~242 MB'tır (sürüm 8). Ayna kovayla birlikte depoda ~485 MB tutar.
     - Tipik ziyaretçi 5–15 MB indirir: turdaki önizlemeler, birkaç 4K panorama, ağaç karnesi kesitleri ve fotoğrafları, hash kontrolü.
-    - Her panoramayı iki yılda da, 4K dahil açan ve her ağaca bakan ziyaretçi en fazla bütün veri kümesini, ~115 MB, indirir.
+    - Her panoramayı iki yılda da, 4K dahil açan ve her ağaca bakan ziyaretçi en fazla bütün veri kümesini, ~242 MB, indirir.
     - Ayna adresleri herkese açıktır. Bir kazıyıcı oturum açmadan da sınırsız indirebilir. Bayt sınırı demo projesinin kotası ve harcama tavanıdır.
-    - Kotalar yaklaşık şöyledir: ücretsiz katmanda aylık ~5 GB (+5 GB önbellekli), Pro'da ~250 GB (+250 GB önbellekli). Güncel değer fiyat sayfasından doğrulanır. Bu, ücretsiz katmanda ~45–90, Pro'da ~2.000 tam indirme eder.
+    - Kotalar yaklaşık şöyledir: ücretsiz katmanda aylık ~5 GB (+5 GB önbellekli), Pro'da ~250 GB (+250 GB önbellekli). Güncel değer fiyat sayfasından doğrulanır. Bu, ücretsiz katmanda ~20–40, Pro'da ~1.000–2.000 tam indirme eder.
     - Günlük 500 başlatma sınırı tamamen dolarsa tipik ziyaretçiyle günde ~7,5 GB, ayda ~225 GB çıkar. Yani Pro'nun dahil kotasına yakındır.
     - Harcama tavanı açık kalır. Aşılırsa yalnızca demo projesi kısıtlanır. %80 kullanım uyarısı vardır; gerekirse `max_daily_starts` düşürülür.
 - **PDF:** Oturum başı 30 üretim vardır. Next veri önbelleği örnekler arasında paylaşılır, bu yüzden aynı PDF ikinci kez üretilmez. Kalan maliyet sunucu işidir.

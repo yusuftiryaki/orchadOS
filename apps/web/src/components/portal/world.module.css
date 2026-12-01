@@ -291,3 +291,29 @@
   grid-column: 3;
   grid-row: 2;
 }
+
+/* The compass in the bar: the needle turns with the view; a click turns
+   north. */
+.compass {
+  composes: chromeButton from "./portal.module.css";
+  position: relative;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border-radius: 50%;
+}
+
+.needle {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+}
+
+.needleNorth {
+  fill: var(--color-danger);
+}
+
+.needleSouth {
+  fill: var(--chrome-text);
+}

@@ -47,6 +47,17 @@ def add_parser(sub) -> None:
     ):
         p = dsub.add_parser(name, help=help_)
         p.add_argument("--target", choices=TARGETS, required=True)
+    rs = dsub.add_parser(
+        "reset",
+        help="remove the demo org from a hosted project (once, before dataset version 8)",
+    )
+    rs.add_argument("--target", choices=("remote",), required=True)
+    rs.add_argument(
+        "--yes-remove-demo-org",
+        action="store_true",
+        required=True,
+        help="confirm: every row of the synthetic demo org is deleted",
+    )
 
 
 def run(args: argparse.Namespace) -> int:
@@ -79,6 +90,9 @@ def run(args: argparse.Namespace) -> int:
         return 1 if loader.verify(db) else 0
     if args.demo_command == "enable":
         loader.enable(db)
+        return 0
+    if args.demo_command == "reset":
+        loader.reset_remote(db)
         return 0
     loader.disable(db)
     return 0

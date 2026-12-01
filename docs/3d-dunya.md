@@ -198,7 +198,7 @@ Sahibin dünyasıyla aynı bileşendir (`world-view.tsx`, `world-scene.ts`). Far
 - **Geçiş:** Üst çubuktaki "Yürü" düğmesi kamerayı kuşbakışının baktığı yere, göz hizasına (zemin + 1,6 m) indirir; yön korunur, bakış yataya iner (0,9 sn). "Kuşbakışı" aynı yönle yukarıya ve geriye çıkarır. Kuşbakışında zemine çift tıklamak da o noktada yürümeye başlatır.
 - **Bakış:** Sürükleyerek etrafa bakılır. Eğim ±80° ile sınırlıdır; görüş açısı 70°.
 - **Yürüme:** W/S ya da ↑/↓ ileri geri, A/D yana adım, ←/→ dönüş (90°/sn), Shift koşma. Hız 3 m/sn, koşarken 7,5 m/sn. Çapraz yürüme tek yönden hızlı değildir. Kamera zemini izler (2 m'lik zemin ızgarası) ve bulutun sınırından çıkmaz. Ağaçların içinden geçilebilir; çarpışma yoktur.
-- **Çift tıklama:** Zemine çift tıklayınca oraya yürünür ve yüz o yöne döner. "Ağaca yaklaş" yürürken ağacın 4 m önüne kadar yürütür.
+- **Tıklama ve çift tıklama:** Zemine tıklamak (ya da çift tıklamak) oraya süzülerek yürütür; bakış yönü değişmez (§10.4). "Ağaca yaklaş" yürürken ağacın 4 m önüne kadar yürütür ve yüzü ağaca döndürür.
 - **Telefon:** Sağ altta dört düğmeli yön takımı vardır: ileri, geri, sola dön, sağa dön. Basılı tutulunca yürür ya da döner. Klavyeyle basılınca kısa bir adım atılır. Düğmeler 44 px'tir.
 - **Odak:** Tuşlar dünya bölgesine odak varken çalışır. Seçim kutularında (denetim, renk) ok tuşları kutuya kalır. Pencere odağı kaybedince yürüme durur. Escape yine önce seçili ağacı, sonra dünyayı kapatır.
 
@@ -217,13 +217,30 @@ Sahibin dünyasıyla aynı bileşendir (`world-view.tsx`, `world-scene.ts`). Far
 - **Denetimler altında etiket yok:** Üst çubuk, ağaç paneli ve köşedeki yürüme düğmeleri ile açıklamanın kapladığı yere etiket konmaz; orada okunamaz ve tıklanamaz. Seçili ağacın etiketi de oraya düşünce gizlenir. Bu alanlar `data-world-chrome` ile işaretlidir.
 - Etiket katmanı kipini `data-scope` (`near`, `far`) ile gösterir; tarayıcı testi buna bakar.
 
-### 10.4 Kod
+### 10.4 Street View'a yakın gezinme
+
+**İstek (30 Kasım 2026, sahip):** panoramadaki Street View gezinmesinin ([panorama-gezi.md](panorama-gezi.md) §1.4) benzeri 3D dünyada da olsun.
+
+- **Zemin diski:** Yürürken fare zeminde gezindikçe altında 0,45 m yarıçaplı bir disk çizilir (dolgu ve kenar, noktaların üstünde). Disk bir ağaç ya da panorama halkası üstündeyken çıkmaz; ufkun üstünde ve zemin 150 m'den uzakta da çıkmaz. Tıklanabilecek bir şeyin (zemin, ağaç, halka) üstünde imleç el olur. Tuval, imlecin ne üstünde olduğunu `data-cursor` (`ground`, `pick`, boş) ile gösterir; tarayıcı testi buna bakar.
+- **Tıklayarak yürüme:** Yürürken zemine tek tıklama oraya süzülerek yürütür (7,5 m/sn, son metrelerde yavaşlayarak durur). Bakış yönü korunur. Seçili ağaç bırakılır. Ağaç ve halka tıklamaları eskisi gibidir: ağaç seçilir, halkadan panoramaya inilir.
+- **Halka vurgusu:** Fare bir panorama halkasının üstündeyken halka sarıya döner (her iki kipte).
+- **Pusula:** Üst çubukta, bakışla birlikte dönen bir pusula iğnesi vardır (kırmızı uç kuzey). Erişilebilir adı yönü söyler; tıklayınca görünüm 0,6 sn'de kuzeye döner: yürürken yerinde, kuşbakışında bakılan noktanın çevresinde. Az hareket tercihinde anında döner. İğne her karede sahnece döndürülür; React yalnızca 8 ana yönden biri değişince yeniden çizer.
+
+### 10.5 Performans
+
+- Etiket yerleşimi her karede ağaç başına yeni nesne üretmez: ağacın tepe, gövde ve orta noktaları ile taç yarıçapı denetim gösterilince bir kez hesaplanır, izdüşüm hazır vektörlerle yapılır.
+- Ekrandaki ağaçlar listesi kameranın konumu, yönü ve boyutuyla önbelleğe alınır; etiketler ve fareyle üstüne gelme aynı kareyi paylaşır.
+- Denetim alanlarının (üst çubuk, panel, köşe) ölçümü en çok 250 ms'de bir yapılır; boyut değişince yenilenir.
+- Etiket öğelerine yalnızca yeri, sırası ya da görünürlüğü değişince yazılır.
+- Seçili ağacın sarı çizimi değişince eskisinin geometrisi ve malzemesi serbest bırakılır (önceden her seçimde birikiyordu).
+
+### 10.6 Kod
 
 | Dosya | Görevi |
 | --- | --- |
 | `apps/web/src/lib/world/labels.ts` | Yakın/uzak kip, gösterilecek etiketler (çakışma elemesi), önden arkaya seçim (saf, birim testli; §10.3) |
-| `apps/web/src/lib/world/walk.ts` | Yürüme adımı, noktaya yürüme, bakış, sınırlar, zemine ışın, en yakın nokta (saf, birim testli) |
-| `apps/web/src/components/portal/world-scene.ts` | Gezinme durumu (`orbit`/`walk`), uçuşlar (kip geçişi, iniş), halkalar (`InstancedMesh`), sürükleyerek bakış, çift tıklama |
+| `apps/web/src/lib/world/walk.ts` | Yürüme adımı, noktaya yürüme (yönü koruyarak, yavaşlayarak duruş), kısa yoldan dönüş, bakış, sınırlar, zemine ışın, en yakın nokta (saf, birim testli) |
+| `apps/web/src/components/portal/world-scene.ts` | Gezinme durumu (`orbit`/`walk`), uçuşlar (kip geçişi, iniş), halkalar (`InstancedMesh`, üstündeki sarı), zemin diski, tıklayarak yürüme, kuzeye dönüş, pusula iğnesi, sürükleyerek bakış, çift tıklama |
 | `apps/web/src/components/portal/world-view.tsx` | "Yürü"/"Kuşbakışı", "En yakın panoramaya in", yön takımı (`PadButton`), tuşlar, inişte `onExit({ visitId, panoramaId, azimuthDeg })` |
 | `apps/web/src/components/portal/tour.tsx` | Denetimlerin panorama noktalarını dünyaya verir; inişte o denetime ve panoramaya geçer |
 

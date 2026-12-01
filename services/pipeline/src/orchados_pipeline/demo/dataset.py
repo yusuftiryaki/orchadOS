@@ -50,7 +50,7 @@ from ..geo import LocalFrame
 from . import ids
 
 DATASET_NAME = "orchados-demo"
-DATASET_VERSION = 7
+DATASET_VERSION = 8
 # Media and value seeds stay those of version 1, so the rows and files of version
 # 1 come out the same in every later version (cumulative versions, §10.3).
 SEED_VERSION = 1
@@ -72,6 +72,12 @@ WINTER_VERSION = 6
 # weather cells, daily rows and normals through private.record_weather. No org row,
 # no derived id, no media.
 WEATHER_VERSION = 7
+# The version that made the demo look and walk like the real thing: every image
+# re-rendered (leafy pistachio crowns, soil, horizon), the kit's camera height
+# (1.6 m), the 2026 scan of parcel A on the full grid (docs/MVP.md, Modül 3) and
+# the 3D worlds from a simulated scan of the kit's LiDAR (demo/world.py). A fresh
+# start: a target with an older version is reset before loading it (loader).
+LOOK_VERSION = 8
 # Fruit species of the demo parcels (public.fruit_species): pistachio, the
 # species the methodology covers.
 DEMO_SPECIES = "antep_fistigi"
@@ -79,7 +85,8 @@ DEMO_SPECIES = "antep_fistigi"
 PRODUCER = "orchados-demo"
 PRODUCER_VERSION = "1"
 METHODOLOGY = "methodology-v0.1"
-CAMERA_HEIGHT_M = 2.0
+# The kit's camera height above the ground (docs/tarama-kiti.md, 20 November 2026).
+CAMERA_HEIGHT_M = 1.6
 # Today, for the "no future dates" rule.
 TODAY = datetime(2026, 10, 28, tzinfo=UTC)
 
@@ -363,6 +370,14 @@ class Visit:
     aisles: tuple[float, ...] = ()  # local y of the driven aisles
     step_m: float = 8.0
     full_variants: bool = False
+    # The grid scan (docs/MVP.md, Modül 3): after the aisles along the rows, the
+    # cross corridors (local x), then nothing more (the edges are the first and
+    # last of each). Frames spread evenly over a corridor, ends included.
+    cross: tuple[float, ...] = ()
+    # Frames with a full (4K) image when full_variants: those on these aisles,
+    # every full_step-th along each; None: all frames.
+    full_aisles: tuple[float, ...] | None = None
+    full_step: int = 1
     uploaded: frozenset[int] | None = None  # frame indices with a preview; None: all
     weather: dict = field(default_factory=dict)
     # Dataset version that brought the visit: the version of its derived row ids.
@@ -386,22 +401,44 @@ class Visit:
             return []
         g = rng(f"frames:{self.parcel.key}:{self.kind}")  # same path in both years
         gy = rng(f"frames:{self.key}")
-        out = []
-        n = 0
+        p = self.parcel
+        out: list[Frame] = []
         t = self.start + timedelta(minutes=8)
-        xs = np.arange(0.0, self.parcel.length_m + 0.01, self.step_m)
-        for a, y in enumerate(self.aisles):
-            order = xs if a % 2 == 0 else xs[::-1]
-            heading = self.parcel.row_azimuth_deg + (0.0 if a % 2 == 0 else 180.0)
-            for x in order:
+
+        def stops(length: float) -> np.ndarray:
+            if self.cross:
+                return np.linspace(0.0, length, int(round(length / self.step_m)) + 1)
+            return np.arange(0.0, length + 0.01, self.step_m)
+
+        # (fixed coordinate, along x?) per corridor, in driving order.
+        corridors = [(y, True) for y in self.aisles] + [(x, False) for x in self.cross]
+        along_pts: list[tuple[float, float]] = []
+        for a, (fixed, along) in enumerate(corridors):
+            run = stops(p.length_m if along else p.width_m)
+            order = run if a % 2 == 0 else run[::-1]
+            base = p.row_azimuth_deg + (0.0 if along else 90.0)
+            heading = base + (0.0 if a % 2 == 0 else 180.0)
+            for k, pos in enumerate(order):
+                x, y = (float(pos), fixed) if along else (fixed, float(pos))
+                if not along and any(math.hypot(x - ax, y - ay) < 1.2 for ax, ay in along_pts):
+                    continue  # a crossing already photographed from the aisle
                 jx, jy = g.normal(0, 0.25), g.normal(0, 0.15)
                 # A year apart the crew walks nearly the same line.
                 jx += gy.normal(0, 0.3)
                 jy += gy.normal(0, 0.2)
-                if self.uploaded is None or n in self.uploaded:
-                    variants = ("full", "preview") if self.full_variants else ("preview",)
+                if not along:
+                    jx, jy = jy, jx
+                n = len(out)
+                if self.uploaded is not None and n not in self.uploaded:
+                    variants: tuple[str, ...] = ()
+                elif not self.full_variants:
+                    variants = ("preview",)
+                elif self.full_aisles is None or (
+                    along and fixed in self.full_aisles and k % self.full_step == 0
+                ):
+                    variants = ("full", "preview")
                 else:
-                    variants = ()
+                    variants = ("preview",)
                 out.append(
                     Frame(
                         index=n,
@@ -413,7 +450,8 @@ class Visit:
                         variants=variants,
                     )
                 )
-                n += 1
+                if along:
+                    along_pts.append((x, y))
                 t += timedelta(seconds=int(self.step_m * 1.8 + gy.integers(0, 6)))
             t += timedelta(seconds=40)
         return out
@@ -490,8 +528,15 @@ def _visits() -> list[Visit]:
             utc("2026-07-14 05:35"),
             utc("2026-07-14 07:55"),
             utc("2026-07-18 16:05"),
-            aisles=(0.0, 14.0, 28.0, 42.0),
+            # The full grid (dataset version 8): every aisle along the rows, every
+            # cross corridor between the tree columns, a frame every ~3.5 m;
+            # 4K images on the four aisles of the earlier scans, every 7 m.
+            aisles=tuple(float(y) for y in np.arange(0.0, A.width_m + 0.01, A.row_spacing_m)),
+            cross=tuple(float(x) for x in np.arange(0.0, A.length_m + 0.01, A.tree_spacing_m)),
+            step_m=3.5,
             full_variants=True,
+            full_aisles=(0.0, 14.0, 28.0, 42.0),
+            full_step=2,
             weather={**clear, "temp_c": 33},
         ),
         Visit(

@@ -555,7 +555,9 @@ test.describe("360° tour viewer", () => {
             .getMarkers()
             .find((m) => m.id.startsWith("pano:") && !done.includes(m.id.slice(5))) ??
           plugin.getMarkers().find((m) => m.id.startsWith("pano:"))!;
-        v.rotate({ yaw: (pick.config.position as { yaw: number }).yaw, pitch: -0.3 });
+        // The chevron's tip lies along its direction.
+        const tip = (pick.config.polygon as [number, number][])[0];
+        v.rotate({ yaw: tip[0], pitch: -0.3 });
         return pick.id.slice(5);
       },
       [...seen],
@@ -598,6 +600,117 @@ test.describe("360° tour viewer", () => {
     await page.reload();
     await expect(viewer).toHaveAttribute("data-panorama", arrow);
     await expect(viewer).toHaveAttribute("data-loaded", "true", { timeout: 30_000 });
+
+    expect(errors).toEqual([]);
+  });
+
+  test("walks as in Street View: chevrons, ↑ ↓, a click on the ground, the compass", async ({
+    page,
+  }) => {
+    test.setTimeout(120_000);
+    const errors = collectErrors(page);
+    const viewer = await openTour(page);
+    const compass = page.getByTestId("tour-compass");
+
+    // Looks along a chevron (its tip) and returns where it leads.
+    const faceArrow = (pitch: number, not: string[] = []) =>
+      viewer.evaluate(
+        (el, { pitch, not }) => {
+          const v = (el as ViewerEl).__viewer;
+          const plugin = v.getPlugin(
+            "markers",
+          ) as import("@photo-sphere-viewer/markers-plugin").MarkersPlugin;
+          const arrows = plugin.getMarkers().filter((m) => m.id.startsWith("pano:"));
+          const pick = arrows.find((m) => !not.includes(m.id.slice(5))) ?? arrows[0];
+          const tip = (pick.config.polygon as [number, number][])[0];
+          v.rotate({ yaw: tip[0], pitch });
+          return pick.id.slice(5);
+        },
+        { pitch, not },
+      );
+
+    // The chevrons lie on the ground: below the horizon, wider than tall.
+    const ahead = await faceArrow(-0.1);
+    const chevron = viewer.locator(`[data-arrow="${ahead}"]`);
+    const shape = (await chevron.boundingBox())!;
+    const frame = (await viewer.boundingBox())!;
+    expect(shape.y).toBeGreaterThan(frame.y + frame.height / 2);
+    expect(shape.width).toBeGreaterThan(shape.height);
+
+    // ↑ walks to the panorama ahead and keeps looking the same way; the old
+    // view flies away and is gone once the new one is shown.
+    const facing = (await compass.getAttribute("data-facing"))!;
+    await viewer.focus();
+    await page.keyboard.press("ArrowUp");
+    await expect(viewer).toHaveAttribute("data-panorama", ahead);
+    await expect(viewer).toHaveAttribute("data-loaded", "true", { timeout: 30_000 });
+    await expect(compass).toHaveAttribute("data-facing", facing);
+    await expect(viewer.getByTestId("tour-walk")).toHaveCount(0);
+    expect(await zoomLevel(viewer)).toBeCloseTo(20, 0);
+
+    // ↓ steps back (on the grid, to the nearest panorama behind: where we came
+    // from or one beside it), still facing the same way.
+    await page.waitForTimeout(500);
+    await page.keyboard.press("ArrowDown");
+    await expect(viewer).not.toHaveAttribute("data-panorama", ahead);
+    await expect(viewer).toHaveAttribute("data-loaded", "true", { timeout: 30_000 });
+    await expect(compass).toHaveAttribute("data-facing", facing);
+    const back = (await viewer.getAttribute("data-panorama"))!;
+
+    // Shift+↑ tilts the view instead of walking.
+    const pitchBefore = await viewer.evaluate(
+      (el) => (el as ViewerEl).__viewer.getPosition().pitch,
+    );
+    await page.keyboard.down("Shift");
+    await page.keyboard.down("ArrowUp");
+    await page.waitForTimeout(300);
+    await page.keyboard.up("ArrowUp");
+    await page.keyboard.up("Shift");
+    await expect
+      .poll(() => viewer.evaluate((el) => (el as ViewerEl).__viewer.getPosition().pitch))
+      .toBeGreaterThan(pitchBefore);
+    await expect(viewer).toHaveAttribute("data-panorama", back);
+
+    // The ground beyond a chevron: the disc follows the mouse there, and a
+    // click walks to the panorama nearest that point.
+    const target = await faceArrow(-0.35);
+    await page.waitForTimeout(300);
+    const point = await viewer.evaluate((el, id) => {
+      const v = (el as ViewerEl).__viewer;
+      const plugin = v.getPlugin(
+        "markers",
+      ) as import("@photo-sphere-viewer/markers-plugin").MarkersPlugin;
+      const marker = plugin.getMarker(`pano:${id}`);
+      const tip = (marker.config.polygon as [number, number][])[0];
+      // The chevron's tip lies 3 m ahead on the ground: the camera height.
+      const heightM = 3 * Math.tan(-tip[1]);
+      // Most of the way there on the ground (the tooltip ends "(8 m)").
+      const tooltip = marker.config.tooltip as { content: string };
+      const metres = Number(/\((\d+) m\)/.exec(tooltip.content)![1]);
+      return v.dataHelper.sphericalCoordsToViewerCoords({
+        yaw: tip[0],
+        pitch: -Math.atan2(heightM, metres * 0.8),
+      });
+    }, target);
+    // Measured again: the keys above may have scrolled the page.
+    await viewer.scrollIntoViewIfNeeded();
+    const box = (await viewer.boundingBox())!;
+    await page.mouse.move(box.x + point.x - 30, box.y + point.y);
+    await page.mouse.move(box.x + point.x, box.y + point.y, { steps: 3 });
+    await expect(viewer.locator('[data-go="true"]')).toHaveCount(1);
+    await page.mouse.click(box.x + point.x, box.y + point.y);
+    await expect(viewer).toHaveAttribute("data-panorama", target);
+    await expect(viewer).toHaveAttribute("data-loaded", "true", { timeout: 30_000 });
+    await expect(page).toHaveURL(`${TOUR}?panorama=${target}`);
+
+    // Up in the sky there is no disc.
+    await page.mouse.move(box.x + box.width / 2, box.y + 20, { steps: 3 });
+    await expect(viewer.locator("[data-go]")).toHaveCount(0);
+
+    // The compass turns the view north.
+    await compass.click();
+    await expect(compass).toHaveAttribute("data-facing", "N");
+    await expect(compass).toHaveAccessibleName(/kuzeye bakıyorsunuz/);
 
     expect(errors).toEqual([]);
   });
@@ -934,6 +1047,41 @@ test.describe("3D world", () => {
     await page.mouse.up();
     await settle();
     expect(await labelPlaces()).not.toBe(before);
+
+    // The compass turns the view north (docs/3d-dunya.md §10.4).
+    const compass = page.getByTestId("world-compass");
+    await compass.click();
+    await expect(compass).toHaveAttribute("data-facing", "N");
+    await expect(compass).toHaveAccessibleName(/kuzeye bakıyorsunuz/);
+    await settle();
+
+    // A disc follows the mouse on the ground; a click there glides to it,
+    // still looking north.
+    const canvas = page.getByTestId("world-canvas");
+    const stage = (await canvas.boundingBox())!;
+    let ground: { x: number; y: number } | null = null;
+    for (const fy of [0.8, 0.72, 0.88, 0.65]) {
+      for (const fx of [0.5, 0.35, 0.65]) {
+        const at = { x: stage.x + stage.width * fx, y: stage.y + stage.height * fy };
+        await page.mouse.move(at.x, at.y, { steps: 2 });
+        await page.waitForTimeout(100);
+        if ((await canvas.getAttribute("data-cursor")) === "ground") {
+          ground = at;
+          break;
+        }
+      }
+      if (ground) break;
+    }
+    expect(ground).not.toBeNull();
+    // Up in the sky there is none.
+    await page.mouse.move(stage.x + stage.width / 2, stage.y + 60, { steps: 2 });
+    await expect(canvas).not.toHaveAttribute("data-cursor", "ground");
+    before = await labelPlaces();
+    await page.mouse.click(ground!.x, ground!.y);
+    await settle();
+    expect(await labelPlaces()).not.toBe(before);
+    await expect(world).toHaveAttribute("data-nav", "walk");
+    await expect(compass).toHaveAttribute("data-facing", "N");
 
     // Back up to the overview, then down into the nearest panorama: the tour
     // goes on there (the address now names it).

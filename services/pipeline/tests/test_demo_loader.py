@@ -51,8 +51,8 @@ def test_the_real_build_passes(built):
         "7",
         7.0,
         True,
-        6,
-        8,
+        7,
+        9,
         None,
     ],
 )
@@ -270,15 +270,17 @@ V2_KEYS = Path(__file__).parent / "data" / "demo_v2_media_keys.txt"
 
 
 def test_every_media_file_of_version_2_is_still_built(built):
-    """Versions are cumulative (docs/demo-turu.md §10.3): every media file of version 2
-    (its key, which names the asset row) is still in the build, so a version 2 target
-    only gains files. Keys come from the dataset, not from rendering: unlike bytes,
-    they are the same on every CPU."""
+    """Every media file of version 2 (its key, which names the asset row) is still
+    in the build but those of parcel A's 2026 scan, which version 8 walks on the full
+    grid (a fresh start, docs/demo-turu.md §10.3). Keys come from the dataset, not from
+    rendering: unlike bytes, they are the same on every CPU."""
     _root, manifest = built
     keys = {f["key"] for f in manifest["files"]}
     v2 = set(V2_KEYS.read_text(encoding="utf-8").split())
     assert len(v2) == 524
-    assert v2 <= keys, sorted(v2 - keys)[:5]
+    kept = {k for k in v2 if not k.startswith("A26-")}
+    assert len(kept) == 524 - 239
+    assert kept <= keys, sorted(kept - keys)[:5]
 
 
 @pytest.mark.parametrize(
@@ -337,3 +339,15 @@ def test_workflow_builds_measures_keeps_and_loads_one_folder():
     assert 'demo build --profile full --out "$GITHUB_WORKSPACE/$BUILD_DIR"' in text
     assert '--build "$GITHUB_WORKSPACE/$BUILD_DIR"' in text
     assert "if-no-files-found: error" in text
+
+
+def test_remote_reset_runs_session_copies_of_the_local_cleanup():
+    """demo reset (docs/demo-turu.md §10.6): the hosted project never gets the testing
+    schema; the reset runs pg_temp copies of its org cleanup, for the demo org only."""
+    sql = loader.purge_org_sql(ids.ORG_ID)
+    assert "testing." not in sql
+    for name in loader.PURGE_FUNCTIONS:
+        assert f"create or replace function pg_temp.{name}(" in sql
+    assert "session_replication_role = replica" in sql
+    assert sql.rstrip().endswith(f"pg_temp.purge_org('{ids.ORG_ID}') where deleted > 0;")
+    assert loader.FRESH_START_VERSION == dataset.DATASET_VERSION

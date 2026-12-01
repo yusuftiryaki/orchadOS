@@ -169,3 +169,38 @@ export function animateView(viewer: Viewer, target: ViewTarget, instant = false)
     speed: VIEW_ANIMATION_MS,
   });
 }
+
+interface ThreeSceneHolder {
+  renderer?: {
+    renderer?: {
+      render?: (scene: unknown, camera: unknown) => void;
+      domElement?: HTMLCanvasElement;
+    };
+    scene?: unknown;
+    camera?: unknown;
+  };
+}
+
+// A still copy of the view on screen (the panorama only, without markers),
+// for a transition drawn over the viewer. The WebGL canvas keeps no drawing
+// buffer, so the scene is drawn once more and copied in the same task.
+// Null when the viewer's internals are not reachable.
+export function snapshotView(viewer: Viewer): HTMLCanvasElement | null {
+  const holder = (viewer as unknown as ThreeSceneHolder).renderer;
+  const three = holder?.renderer;
+  const source = three?.domElement;
+  if (!three?.render || !source || !holder?.scene || !holder.camera) return null;
+  if (source.width === 0 || source.height === 0) return null;
+  try {
+    three.render(holder.scene, holder.camera);
+    const copy = document.createElement("canvas");
+    copy.width = source.width;
+    copy.height = source.height;
+    const ctx = copy.getContext("2d");
+    if (!ctx) return null;
+    ctx.drawImage(source, 0, 0);
+    return copy;
+  } catch {
+    return null;
+  }
+}
