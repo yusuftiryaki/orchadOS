@@ -49,9 +49,11 @@ Parametreler `private.weed_signal_params`'tadır; `calibrated: false` taşır.
 
 ## 5. Haritadan bahçeye iniş
 
-Gezideki "Uzaydan in" düğmesi: önce ülke haritası (karolar çizilince, 1,2–3,5 sn), sonra parselin sınırına uçuş (7 sn), varsa ot katmanı ve göstergesi, sonra o ziyaretin 3D dünyası kuşbakışı. Bulutu olmayan ziyarette panoramaya dönülür.
+İnişin ayrı düğmesi yoktur: gezideki **"3D dünya"** düğmesi haritadan indirir (sahip kararı). Önce ülke haritası (karolar çizilince, 1,2–3,5 sn), sonra parselin sınırına uçuş (7 sn), varsa ot katmanı ve göstergesi, sonra o ziyaretin 3D dünyası kuşbakışı.
 
-- "Geç" hemen 3D dünyaya geçer; "Vazgeç" ve Escape panoramaya döner. Az hareket tercihinde uçuş yoktur. WebGL yoksa doğrudan devredilir.
+- **Bekleme yok:** Varışta 3D dünya haritanın altında yüklenir; harita, dünya açılana kadar ekranda kalır (en az 1,6 sn, ot katmanı varsa 3,2 sn).
+- **Dönüş:** "Panoramaya dön" eskisi gibi, düğmeye basıldığı andaki panoramaya ve bakışa uçar.
+- "Geç" inişi atlar; "Vazgeç" ve Escape panoramaya döner. Az hareket tercihinde uçuş yoktur. WebGL yoksa doğrudan 3D dünyaya devredilir. Sınırı ve konumu olmayan parselde iniş yoktur, fotoğraf buluta dönüşür ([3d-dunya.md](3d-dunya.md) §3). Personel ekranları iniş göstermez.
 - **Altlık** bugünkü haritadır (OpenStreetMap); keskin uydu fotoğrafı lisanslı görüntü ister.
 - **Ot katmanı** zemine serilen 10 m'lik karelerdir. Kuşkuya yer bırakmamak için göstergesi her zaman görüntünün gününü ve "uydu tahmini, ölçüm değil" ya da "sentetik örnek, gerçek uydu verisi değil" yazısını taşır. Bulutun renklerine karışmaz; 3D dünyada kutuyla açılıp kapanır.
 - **Demo verisi (sürüm 9):** Parsel başına 2025 yazından üç, 2026 ilkbaharından iki sentetik gözlem (`demo/satellite.py`). Demo konumu temsilîdir; gerçek uydu verisi oraya serilmez.

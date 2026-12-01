@@ -1698,7 +1698,8 @@ export const tr = {
       // The 3D world of the visit (docs/3d-dunya.md).
       world: {
         enter: "3D dünya",
-        enterHint: "Bahçeyi LiDAR taramasından 3D olarak ve ağaçların ölçüleriyle gör",
+        enterHint:
+          "Haritadan bahçenize inin; bahçeyi LiDAR taramasından 3D olarak ve ağaçların ölçüleriyle görün",
         region: "3D dünya",
         back: "Panoramaya dön",
         loading: "3D dünya yükleniyor…",

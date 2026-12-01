@@ -169,10 +169,16 @@ export function Tour({
   // The open 3D world: the visit's cloud and the view it starts from.
   const [world, setWorld] = useState<{
     visitId: string;
-    // Null: from the descent, straight in the overview.
-    start: WorldStartView | null;
+    start: WorldStartView;
+    // Opened after the descent from the map: above the orchard.
+    fromAbove: boolean;
+    ready: boolean;
   } | null>(null);
-  const [descending, setDescending] = useState(false);
+  // The descent from the map (İP21), and the world it leads to.
+  const [descending, setDescending] = useState<{
+    visitId: string;
+    start: WorldStartView;
+  } | null>(null);
   const [arReady, setArReady] = useState(false);
   const [orchardAr, setOrchardAr] = useState(false);
   useEffect(() => {
@@ -410,6 +416,7 @@ export function Tour({
   const leaveWorld = useCallback(
     (target?: WorldExitTarget) => {
       setWorld(null);
+      setDescending(null);
       if (!target) return;
       const index = visits.findIndex((v) => v.visit.id === target.visitId);
       const next = visits[index]?.panoramas.find((p) => p.id === target.panoramaId);
@@ -492,13 +499,15 @@ export function Tour({
     [trees, focus.treeId, focusTree],
   );
 
-  // Opens the 3D world from the view on screen: the transition starts at
-  // the panorama's exact yaw, pitch and zoom, over the image shown.
+  // Opens the 3D world: down from the map (İP21), then the cloud from above;
+  // leaving it flies back into this view of the panorama. A parcel without
+  // bounds has no descent: the photo on screen turns into the cloud.
+  const hasBounds = data.bounds !== null;
   const openWorld = useCallback(() => {
     if (!worldAssetId || !tourVisit) return;
     const v = viewRef.current?.();
     if (!v) return;
-    setWorld({
+    const next = {
       visitId: tourVisit.visit.id,
       start: {
         position: current.position,
@@ -508,15 +517,16 @@ export function Tour({
         fovDeg: v.fovDeg,
         photoUrl: v.kind === "full" && fullUrl ? fullUrl : image,
       },
-    });
-  }, [worldAssetId, tourVisit, current, fullUrl, image]);
+    };
+    if (hasBounds) setDescending(next);
+    else setWorld({ ...next, fromAbove: false, ready: false });
+  }, [worldAssetId, tourVisit, current, fullUrl, image, hasBounds]);
 
-  // The descent has arrived: the visit's 3D world from above, with the weed
-  // layer when the parcel has one; without a cloud, the panorama.
-  const arrive = useCallback(() => {
-    setDescending(false);
-    if (worldAssetId && tourVisit) setWorld({ visitId: tourVisit.visit.id, start: null });
-  }, [worldAssetId, tourVisit]);
+  // The map has reached the orchard: its 3D world opens under the map (once).
+  const openBelow = useCallback(() => {
+    if (!descending) return;
+    setWorld((w) => w ?? { ...descending, fromAbove: true, ready: false });
+  }, [descending]);
 
   // The viewer acts on a new version only (see TourViewer).
   const viewerFocus: TourFocus = {
@@ -608,36 +618,49 @@ export function Tour({
               interactive={!world && !descending && !orchardAr}
               viewRef={viewRef}
             >
-              {world ? (
-                <WorldView
-                  key={world.visitId}
-                  sign={signWorld}
-                  treeLink={worldTreeLink}
-                  visits={worldVisitList}
-                  visitId={world.visitId}
-                  start={world.start}
-                  cameraHeightM={cameraHeightM}
-                  trees={worldTrees}
-                  viewpoints={worldViewpoints}
-                  weed={data.weed}
-                  weedInitially={!world.start}
-                  onExit={leaveWorld}
-                />
+              {world || descending ? (
+                <>
+                  {world && (
+                    <WorldView
+                      key={world.visitId}
+                      sign={signWorld}
+                      treeLink={worldTreeLink}
+                      visits={worldVisitList}
+                      visitId={world.visitId}
+                      start={world.start}
+                      enterAbove={world.fromAbove}
+                      covered={!!descending}
+                      onReady={() => setWorld((w) => w && { ...w, ready: true })}
+                      cameraHeightM={cameraHeightM}
+                      trees={worldTrees}
+                      viewpoints={worldViewpoints}
+                      weed={data.weed}
+                      weedInitially={world.fromAbove}
+                      onExit={leaveWorld}
+                    />
+                  )}
+                  {descending && data.bounds && (
+                    <Descent
+                      name={data.parcel.name}
+                      boundary={data.boundary}
+                      bounds={data.bounds}
+                      weed={data.weed}
+                      ready={world?.ready ?? false}
+                      onArrive={openBelow}
+                      onDone={() => {
+                        openBelow();
+                        setDescending(null);
+                      }}
+                      onCancel={() => leaveWorld()}
+                    />
+                  )}
+                </>
               ) : orchardAr ? (
                 <OrchardArOverlay
                   trees={data.trees}
                   crowns={tourVisit?.crowns ?? NO_CROWNS}
                   treeHref={treeHref}
                   onClose={() => setOrchardAr(false)}
-                />
-              ) : descending && data.bounds ? (
-                <Descent
-                  name={data.parcel.name}
-                  boundary={data.boundary}
-                  bounds={data.bounds}
-                  weed={data.weed}
-                  onDone={arrive}
-                  onCancel={() => setDescending(false)}
                 />
               ) : (
                 <>
@@ -662,17 +685,6 @@ export function Tour({
                         data-testid="orchard-ar-enter"
                       >
                         {satelliteText.orchardAr.enter}
-                      </button>
-                    )}
-                    {data.bounds && (
-                      <button
-                        type="button"
-                        className={worldStyles.enter}
-                        onClick={() => setDescending(true)}
-                        title={satelliteText.descent.enterHint}
-                        data-testid="descent-enter"
-                      >
-                        <span aria-hidden="true">⤓</span> {satelliteText.descent.enter}
                       </button>
                     )}
                     {worldAssetId && (

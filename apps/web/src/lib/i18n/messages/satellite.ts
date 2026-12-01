@@ -45,8 +45,6 @@ export const satelliteText = {
     day: (date: string) => `Görüntü: ${date}`,
   },
   descent: {
-    enter: "Uzaydan in",
-    enterHint: "Haritadan bahçenize inin",
     region: "Uzaydan bahçeye iniş",
     skip: "Geç",
     cancel: "Vazgeç",

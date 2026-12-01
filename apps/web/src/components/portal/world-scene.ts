@@ -141,6 +141,9 @@ export interface WorldSceneOptions {
   // Staff (Faz 3): no panorama to start from; the world opens straight in the
   // overview and closes at once.
   startOverview?: boolean;
+  // The tour, after the descent from the map: opens straight in the overview,
+  // and still flies back down into the panorama.
+  enterAbove?: boolean;
   labelText: (tree: SceneTree) => string;
   onSelect: (treeId: string | null) => void;
   // A viewpoint ring was double clicked (the tour flies down into it).
@@ -1238,7 +1241,7 @@ export class WorldScene {
     this.frame = requestAnimationFrame(this.tick);
     const now = performance.now();
     if (this.phase === "entering") {
-      const ms = this.instant ? ENTER_MS : now - this.phaseStart;
+      const ms = this.instant || this.options.enterAbove ? ENTER_MS : now - this.phaseStart;
       this.applyState(enterState(ms), this.start, this.overview, true);
       if (ms >= ENTER_MS) {
         this.phase = "world";
