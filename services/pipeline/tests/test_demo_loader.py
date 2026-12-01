@@ -350,4 +350,4 @@ def test_remote_reset_runs_session_copies_of_the_local_cleanup():
         assert f"create or replace function pg_temp.{name}(" in sql
     assert "session_replication_role = replica" in sql
     assert sql.rstrip().endswith(f"pg_temp.purge_org('{ids.ORG_ID}') where deleted > 0;")
-    assert loader.FRESH_START_VERSION == dataset.DATASET_VERSION
+    assert loader.FRESH_START_VERSION == dataset.LOOK_VERSION <= dataset.DATASET_VERSION

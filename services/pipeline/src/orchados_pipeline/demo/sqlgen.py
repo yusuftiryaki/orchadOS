@@ -24,6 +24,8 @@ Insert order (no notification is ever queued):
     7 viewer profile, parcel_access
     8 questions and replies, under their authors' claims
     9 the registry row (loaded_at null), when private.demo_org exists
+    10 satellite (dataset version 9): the demo parcels' synthetic satellite observations
+       through private.record_satellite (demo/satellite.py), for the weed layer
 
 Captures, assets, lineage, the coverage report and the presence measurements
 come from upload.upload_run() over the build's run folders with an SQL-emitting
@@ -49,6 +51,7 @@ from ..media import media_key, media_uri
 from ..upload import SessionRow, UploadOptions, upload_run
 from . import ids
 from . import lidar as demo_lidar
+from . import satellite as demo_satellite
 from . import winter as demo_winter
 from . import world as demo_world
 from .build import frame_pose, read_weather
@@ -96,6 +99,7 @@ STEPS = (
     "access",
     "questions",
     "registry",
+    "satellite",
 )
 STATION = "orchados-demo"
 TOKEN_COLUMNS = (
@@ -1679,6 +1683,27 @@ def weather(ctx: Context) -> None:
     )
 
 
+SATELLITE_MARK = "@record_satellite "
+SATELLITE_MISSING = (
+    "private.record_satellite(jsonb) does not exist: apply the satellite migration (İP21) first"
+)
+
+
+def satellite(ctx: Context) -> None:
+    """Version 9: the synthetic observations through private.record_satellite, after the
+    registry (the function takes them for registered demo orgs only)."""
+    ctx.script.raw["satellite"].append(
+        "do $$\nbegin\n"
+        "  if to_regprocedure('private.record_satellite(jsonb)') is null then\n"
+        f"    raise exception {lit(SATELLITE_MISSING)};\n"
+        "  end if;\n"
+        "end\n$$;\n"
+        f"select private.record_satellite({lit(demo_satellite.payload())})::text "
+        "as demo_satellite_result \\gset\n"
+        f"\\echo {SATELLITE_MARK}:demo_satellite_result\n"
+    )
+
+
 def access(script: Script, ds: Dataset) -> None:
     a, b = ds.parcel("A"), ds.parcel("B")
     script.insert(
@@ -1810,4 +1835,5 @@ def generate(ds: Dataset, build: Path, manifest: dict, metrics: dict[str, Metric
         manifest["dataset_sha256"],
         manifest.get("source", "synthetic"),
     )
+    satellite(ctx)
     return script
