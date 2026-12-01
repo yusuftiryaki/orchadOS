@@ -15,6 +15,8 @@ import {
   DWELL_LAYER_MS,
   DWELL_MS,
   FLY_MS,
+  HOLD_MAX_MS,
+  HOLD_MIN_MS,
   PITCH_DEG,
   START_ZOOM,
   startCentre,
@@ -106,8 +108,30 @@ export default function Descent({
           pitch: PITCH_DEG,
         };
         m.once("moveend", () => setArrived(true));
-        if (prefersReducedMotion()) m.jumpTo(camera);
-        else m.flyTo({ ...camera, duration: FLY_MS, essential: true });
+        if (prefersReducedMotion()) {
+          m.jumpTo(camera);
+          return;
+        }
+        let flying = false;
+        const fly = () => {
+          if (flying) return;
+          flying = true;
+          m.flyTo({ ...camera, duration: FLY_MS, essential: true });
+        };
+        let drawn = false;
+        let held = false;
+        const timers = [
+          setTimeout(() => {
+            held = true;
+            if (drawn) fly();
+          }, HOLD_MIN_MS),
+          setTimeout(fly, HOLD_MAX_MS),
+        ];
+        m.once("idle", () => {
+          drawn = true;
+          if (held) fly();
+        });
+        m.once("remove", () => timers.forEach(clearTimeout));
       },
     },
     [],

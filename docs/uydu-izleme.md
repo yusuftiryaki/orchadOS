@@ -49,7 +49,7 @@ Parametreler `private.weed_signal_params`'tadır; `calibrated: false` taşır.
 
 ## 5. Haritadan bahçeye iniş
 
-Gezideki "Uzaydan in" düğmesi: ülke haritasından parselin sınırına uçuş (7 sn), varsa ot katmanı ve göstergesi, sonra o ziyaretin 3D dünyası kuşbakışı. Bulutu olmayan ziyarette panoramaya dönülür.
+Gezideki "Uzaydan in" düğmesi: önce ülke haritası (karolar çizilince, 1,2–3,5 sn), sonra parselin sınırına uçuş (7 sn), varsa ot katmanı ve göstergesi, sonra o ziyaretin 3D dünyası kuşbakışı. Bulutu olmayan ziyarette panoramaya dönülür.
 
 - "Geç" hemen 3D dünyaya geçer; "Vazgeç" ve Escape panoramaya döner. Az hareket tercihinde uçuş yoktur. WebGL yoksa doğrudan devredilir.
 - **Altlık** bugünkü haritadır (OpenStreetMap); keskin uydu fotoğrafı lisanslı görüntü ister.

@@ -1198,6 +1198,24 @@ test.describe("3D world", () => {
     // All the way down: the legend names the level, the day and the source.
     await enter.click();
     await expect(descent).toHaveAttribute("data-arrived", "true", { timeout: 30_000 });
+    // The map fills the viewer and the cells are drawn on it (it once had no
+    // height: a black frame that still "arrived").
+    const frame = (await descent.boundingBox())!;
+    const canvas0 = (await descent.locator(".maplibregl-canvas").boundingBox())!;
+    expect(canvas0.height).toBeGreaterThan(300);
+    expect(Math.abs(canvas0.height - frame.height)).toBeLessThan(2);
+    expect(Math.abs(canvas0.width - frame.width)).toBeLessThan(2);
+    const shown = await descent.locator(".maplibregl-map").evaluate((el) => {
+      const map = (el as HTMLElement & { __map: import("maplibre-gl").Map }).__map;
+      return {
+        zoom: map.getZoom(),
+        cells: map.queryRenderedFeatures({ layers: ["descent-weed"] }).length,
+        boundary: map.queryRenderedFeatures({ layers: ["descent-boundary"] }).length,
+      };
+    });
+    expect(shown.zoom).toBeGreaterThan(15);
+    expect(shown.cells).toBeGreaterThan(5);
+    expect(shown.boundary).toBeGreaterThan(0);
     const legend = page.getByTestId("weed-legend");
     await expect(legend).toContainText("Sentetik örnek, gerçek uydu verisi değil");
     await expect(legend).toContainText("13 May 2026");
