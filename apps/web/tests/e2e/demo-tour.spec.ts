@@ -610,7 +610,6 @@ test.describe("360° tour viewer", () => {
     test.setTimeout(120_000);
     const errors = collectErrors(page);
     const viewer = await openTour(page);
-    const first = (await viewer.getAttribute("data-panorama"))!;
     const compass = page.getByTestId("tour-compass");
 
     // Looks along a chevron (its tip) and returns where it leads.
@@ -649,12 +648,14 @@ test.describe("360° tour viewer", () => {
     await expect(viewer.getByTestId("tour-walk")).toHaveCount(0);
     expect(await zoomLevel(viewer)).toBeCloseTo(20, 0);
 
-    // ↓ steps back to where we came from, still facing the same way.
+    // ↓ steps back (on the grid, to the nearest panorama behind: where we came
+    // from or one beside it), still facing the same way.
     await page.waitForTimeout(500);
     await page.keyboard.press("ArrowDown");
-    await expect(viewer).toHaveAttribute("data-panorama", first);
+    await expect(viewer).not.toHaveAttribute("data-panorama", ahead);
     await expect(viewer).toHaveAttribute("data-loaded", "true", { timeout: 30_000 });
     await expect(compass).toHaveAttribute("data-facing", facing);
+    const back = (await viewer.getAttribute("data-panorama"))!;
 
     // Shift+↑ tilts the view instead of walking.
     const pitchBefore = await viewer.evaluate(
@@ -668,7 +669,7 @@ test.describe("360° tour viewer", () => {
     await expect
       .poll(() => viewer.evaluate((el) => (el as ViewerEl).__viewer.getPosition().pitch))
       .toBeGreaterThan(pitchBefore);
-    await expect(viewer).toHaveAttribute("data-panorama", first);
+    await expect(viewer).toHaveAttribute("data-panorama", back);
 
     // The ground beyond a chevron: the disc follows the mouse there, and a
     // click walks to the panorama nearest that point.

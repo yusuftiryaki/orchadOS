@@ -153,10 +153,9 @@ def tree_points(
         if e.scale > 0:  # leaves: holes where the renderer shows through
             pts = pts[_leaves(e, pts)]
         chunks.append(pts)
-        if e.fringe > 1:  # loose leaves sticking out of the clump
-            outer = Ellipsoid(e.c, e.r * e.fringe, e.color)
-            fp = _surface_points(outer, n, g)
-            chunks.append(fp[_leaves(e, fp, fringe=True)])
+        # The loose leaves outside the clumps (render.FRINGE) are left out: on a
+        # crop they are thinner than a pixel, and the crown guide must land on
+        # the crown one sees.
     for c, length, a in zip(wood, wood_len, wood_area, strict=True):
         n = max(int(length * WOOD_PER_M), int(a * scale))
         chunks.append(_capsule_points(c, n, g))

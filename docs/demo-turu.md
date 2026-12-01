@@ -639,7 +639,7 @@ A'nın 2026 bulgu türleri: kuruyan dal, gövde yarası ve zamk akıntısı, yap
     - Ağaçlar nesne başına rasterleştirilir: her elipsoidin ve gövdenin sınır kutusu eşdikdörtgen uzaya izdüşürülür ve z-buffer yalnızca o piksellerde güncellenir. Bütün nesneler üzerinde piksel başına döngü yoktur.
     - Kış taramalarının yapraksız ağaçları ağaç başına yüzlerce dal silindiridir. Test profili, çapı panoramada 0,25 pikselden ince kalan dalları çizmez (`Profile.twig_px`): ışın onlara ancak arada bir değer, görüntüde birkaç dağınık pikselden fazlası değildirler, ama çizim süresinin çoğunu alırlar. Full profili her dalı çizer; yayımlanan görüntüleri bu yüzden değişmez.
     - Panoramalar bütün derleme boyunca tek bir işçi havuzunda çizilir; her ziyaret için yeni havuz açmak küçük bir ziyaretin çizimi kadar sürüyordu.
-    - Hedef süreler: test profili CI'da 90 saniyenin altında, full profili 10 dakikanın altında.
+    - Hedef süreler (sürüm 8): test profili CI'da 180 saniyenin altında, full profili dört çekirdekte ~15 dakika (A 2026'nın 253 panoraması ve iki benzetilmiş LiDAR taraması).
 - **Gökyüzü:** Ufuktan zenite renk geçişi. Güneş diski ve haresi, çekim tarihi ve saatine göre. Tohumlu fBm gürültüsüyle bulutlar.
 - **Ufuk (sürüm 8):** Uzakta pusla grileşen kireçtaşı tepeleri, önlerinde yamaçları tarla bantlı çıplak tepeler, ufuk çizgisinde ara ara tarlalarla bölünmüş başka fıstık bahçelerinin sıra sıra tepeleri.
 - **Zemin:**
@@ -797,7 +797,7 @@ Adımlar:
 3. `load` için:
     1. `uv sync --locked`
     2. derleme ya da artefaktın indirilmesi; ikisi de sürüm taşımayan tek klasöre (`BUILD_DIR`, `demo build --out`): boyut sınırı, artefakt ve yükleme aynı klasörü okur (klasör adındaki sürüm sürüm 2'de eskimiş, artefakt saklanmamıştı)
-    3. boyut sınırı (150 MB)
+    3. boyut sınırı (300 MB; sürüm 8'den beri)
     4. artefaktın yüklenmesi (30 gün saklanır; dosya yoksa iş başarısız olur)
     5. `demo load --target remote --verify`; `demo` projesinde ayrıca `--demo-only`
 4. `enable` ve `disable` için yalnızca ilgili komut çalışır; derleme yapılmaz.

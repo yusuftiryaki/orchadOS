@@ -184,13 +184,13 @@ jobs:
         working-directory: services/pipeline
         run: uv run orchados-pipeline demo build --profile full --out "$GITHUB_WORKSPACE/$BUILD_DIR"
 
-      - name: Size limit (150 MB)
+      - name: Size limit (300 MB)
         if: steps.guard.outputs.ready == 'true' && inputs.action == 'load'
         run: |
           bytes=$(du -sb "$BUILD_DIR/files" | cut -f1)
           echo "build: $((bytes / 1000000)) MB in $(find "$BUILD_DIR/files" -maxdepth 1 -type f | wc -l) files"
-          if [ "$bytes" -gt 150000000 ]; then
-            echo "::error::the demo build is over 150 MB"
+          if [ "$bytes" -gt 300000000 ]; then
+            echo "::error::the demo build is over 300 MB"
             exit 1
           fi
 

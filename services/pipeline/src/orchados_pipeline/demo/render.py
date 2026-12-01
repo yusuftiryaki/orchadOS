@@ -56,8 +56,10 @@ class Profile:
 
 
 PROFILES = {
-    "full": Profile("full", (3840, 1920), (1920, 960), 1024, (1600, 1200), 85, 80, 90),
-    "test": Profile("test", (1024, 512), (512, 256), 256, (400, 300), 70, 70, 80, 0.25, 0.9),
+    # Leafy crowns are busy content: crops at JPEG 84 and previews at WebP 78 keep the
+    # build near 200 MB without a visible loss (version 8).
+    "full": Profile("full", (3840, 1920), (1920, 960), 1024, (1600, 1200), 85, 78, 84),
+    "test": Profile("test", (1024, 512), (512, 256), 256, (400, 300), 70, 70, 80, 0.25, 1.4),
 }
 
 
@@ -424,10 +426,12 @@ def tree_shape(
     )
     shape.prims.append(core)
     # Leaf clumps, most of them in the outer shell: a lumpy, ragged outline.
-    n = max(10, int(round(detail * math.pi * env[0] * env[2] * g.uniform(0.9, 1.1))))
+    n = max(16, int(round(detail * math.pi * env[0] * env[2] * g.uniform(0.9, 1.1))))
     clusters = []
     for _ in range(n):
-        u = g.normal(size=3)
+        # Most clumps around the crown's waist: its widest part is mid-height, as
+        # the crown stage's caliper and the portal's crown bracket expect.
+        u = g.normal(size=3) * np.array([1.0, 1.0, 0.65])
         u /= np.linalg.norm(u) + 1e-9
         if u[2] < -0.6:  # flatter beneath, fewer leaves there
             u[2] = -0.6 if g.uniform() < 0.5 else -u[2]
@@ -522,6 +526,74 @@ def visit_shapes(ds: Dataset, visit: Visit, detail: float = 3.2) -> list[TreeSha
     return shapes
 
 
+# The neighbours' orchards around the parcel (panoramas only): this many rows and
+# columns on every side, beyond a field road of NEIGHBOUR_ROAD_M.
+NEIGHBOUR_ROWS = 2
+NEIGHBOUR_ROAD_M = 4.0
+
+
+def neighbour_shapes(visit: Visit, detail: float) -> list[TreeShape]:
+    """Trees of the orchards next door, drawn simply (the plateau is pistachio
+    country: a parcel rarely stands alone). Not part of the dataset: no codes, no
+    measurements, not in the LiDAR world. Leafless in a winter scan."""
+    from .dataset import Slot
+
+    p = visit.parcel
+    k = NEIGHBOUR_ROWS
+    winter = visit.season == "winter"
+    out: list[TreeShape] = []
+    for row in range(1 - k, p.rows + k + 1):
+        for pos in range(1 - k, p.positions + k + 1):
+            inside_rows = 1 <= row <= p.rows
+            inside_pos = 1 <= pos <= p.positions
+            if inside_rows and inside_pos:
+                continue
+            g = rng(f"neighbour:{p.key}:{row}:{pos}")
+            if g.uniform() < 0.08:  # a gap where a tree died
+                continue
+            dy = -NEIGHBOUR_ROAD_M if row < 1 else NEIGHBOUR_ROAD_M if row > p.rows else 0.0
+            dx = -NEIGHBOUR_ROAD_M if pos < 1 else NEIGHBOUR_ROAD_M if pos > p.positions else 0.0
+            tree = Tree(
+                slot=Slot(p, row, pos),
+                sex="female" if g.uniform() < 0.9 else "male",
+                graft="grafted",
+                age_class="productive",
+                cultivar="",
+                stem_form="single",
+                height_m=float(g.uniform(3.4, 4.6)),
+                crown_r_m=float(g.uniform(1.5, 2.1)),
+                lean_deg=float(g.uniform(0, 4)),
+                lean_dir_deg=float(g.uniform(0, 360)),
+                dx=dx + float(g.normal(0, 0.15)),
+                dy=dy + float(g.normal(0, 0.15)),
+            )
+            if winter:
+                out.append(_bare_tree(tree, g))
+            else:
+                values = {"fruit_load_scale": int(g.integers(1, 4))}
+                out.append(tree_shape(tree, "healthy", values, visit.key, detail))
+    return out
+
+
+def _bare_tree(tree: Tree, g: np.random.Generator) -> TreeShape:
+    """A leafless neighbour: trunk, an open vase of limbs and their shoots."""
+    x, y = tree.xy
+    shape = TreeShape("", (x, y))
+    trunk_h = tree.height_m - 1.6 * tree.crown_r_m
+    top = np.array([x, y, trunk_h])
+    shape.prims.append(Capsule(np.array([x, y, 0.0]), top, 0.12, BARK))
+    for i in range(4):
+        a = g.uniform(0, TAU) + i * TAU / 4
+        mid = top + np.array(
+            [math.cos(a) * tree.crown_r_m * 0.5, math.sin(a) * tree.crown_r_m * 0.5, 0.9]
+        )
+        shape.prims.append(Capsule(top, mid, 0.06, BARK))
+        for _ in range(3):
+            tip = mid + np.array([g.normal(0, 0.5), g.normal(0, 0.5), g.uniform(0.6, 1.3)])
+            shape.prims.append(Capsule(mid, tip, 0.025, BARK))
+    return shape
+
+
 def _summer_shapes(ds: Dataset, visit: Visit, detail: float) -> list[TreeShape]:
     p = visit.parcel
     # The parcel's summer scan of the same year (inventories come a month before it).
@@ -545,6 +617,7 @@ def make_scene(ds: Dataset, visit: Visit, profile: Profile) -> Scene:
     sun_az, sun_el = sun_position(mid, lat, lon)
     sun = local_dir(p, sun_az, sun_el)
     shapes = visit_shapes(ds, visit, profile.clumps_m2)
+    shapes += neighbour_shapes(visit, min(profile.clumps_m2, 1.2))
     sky = _far_field(visit, p, W, H, sun_az, sun_el)
     ground, box, res = _ground_texture(
         visit, p, shapes, sun, 0.05 if profile.name == "full" else 0.1
@@ -626,8 +699,8 @@ def _far_field(
     far[:h2] = sky
     layers = (
         # base and amplitude of the ridge (degrees), octaves, colour, haze
-        (1.3, 2.6, 6, (0.58, 0.56, 0.54), 0.6),
-        (0.45, 1.5, 6, (0.62, 0.54, 0.42), 0.32),
+        (1.3, 2.6, 6, (0.52, 0.51, 0.50), 0.45),
+        (0.45, 1.5, 6, (0.60, 0.52, 0.40), 0.22),
     )
     for k, (base, amp, octv, col, haze) in enumerate(layers):
         ridge = np.radians(base + amp * fbm_1d(f"hills:{p.key}:{k}", W, octv))
@@ -643,11 +716,11 @@ def _far_field(
     crowns = fbm_1d(f"orchards:{p.key}", W, 8)
     bumps = 0.5 + 0.5 * np.sin(np.arange(W, dtype=np.float32) * TAU / max(W / 900, 1) + 9 * crowns)
     present = smoothstep(0.38, 0.5, fbm_1d(f"orchard-gaps:{p.key}", W, 4))
-    top = np.radians((0.12 + 0.22 * bumps * (0.6 + 0.4 * crowns)) * present)
+    top = np.radians((0.3 + 0.45 * bumps * (0.6 + 0.4 * crowns)) * present)
     mask = (elu >= 0) & (elu <= top[None, :])
     tex = cv2.resize(fbm_tile(f"orchardtex:{p.key}", 256, 4, 32), (W, h2))
     olive = np.array([0.24, 0.29, 0.17], np.float32) * (0.75 + 0.4 * tex[..., None])
-    olive = olive * 0.62 + HORIZON * 0.38
+    olive = olive * 0.72 + HORIZON * 0.28
     far[:h2][mask] = olive[mask]
     far[: H // 2][np.isnan(far[: H // 2, :, 0])] = HORIZON
     return far
@@ -920,7 +993,9 @@ def _ellipsoid(e: Ellipsoid, cam, dx, dy, dz, sun, scene):
         tf = _ray_ellipsoid(c, rf, cam, dx, dy, dz)
         if np.all(np.isnan(tf)):
             return None, None, None
-        level = _leaf_level(e, cam, scene)
+        # Loose leaves are looked up at the finest level whatever the distance: a
+        # coarse level averages them away, and the LiDAR (demo/lidar.py) sees them.
+        level = 0
         tf0 = np.nan_to_num(tf, nan=0.0)
         fx, fy, fz = cam[0] + tf0 * dx, cam[1] + tf0 * dy, cam[2] + tf0 * dz
         gx, gy, gz = (fx - c[0]) / rf[0] ** 2, (fy - c[1]) / rf[1] ** 2, (fz - c[2]) / rf[2] ** 2
@@ -954,7 +1029,7 @@ def _ellipsoid(e: Ellipsoid, cam, dx, dy, dz, sun, scene):
         if e.holes >= 0:
             # Gaps between leaves, more towards the rim (seen edge on), and the
             # leaves a thin crown has lost; loose fringe leaves are kept.
-            body = cover >= 0.5 + 0.4 * (1 - facing) ** 2
+            body = cover >= 0.5 + 0.2 * (1 - facing) ** 2
             if e.holes > 0:
                 body &= rnd >= e.holes
             if fringe:
