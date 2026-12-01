@@ -15,7 +15,11 @@ import {
   TURN_SPEED,
   turnBetween,
   WALK_SPEED,
+  walkArrows,
   walkStep,
+  MAX_WALK_FOV,
+  MIN_WALK_FOV,
+  zoomFov,
   type WalkState,
 } from "./walk";
 
@@ -134,5 +138,49 @@ describe("viewpoints and directions", () => {
     expect(azimuthOfScene(directionOf(135, 0))).toBeCloseTo(135);
     expect(azimuthOfScene(directionOf(300, 20))).toBeCloseTo(300);
     expect(pitchOfScene(directionOf(10, -25))).toBeCloseTo(-25);
+  });
+});
+
+describe("zooming while walking", () => {
+  it("narrows on a wheel turn up or a spread, widens the other way, within the limits", () => {
+    expect(zoomFov(70, { deltaY: -100 })).toBeLessThan(70);
+    expect(zoomFov(70, { deltaY: 100 })).toBeGreaterThan(70);
+    expect(zoomFov(60, { ratio: 2 })).toBeCloseTo(30);
+    expect(zoomFov(60, { ratio: 0.5 })).toBe(MAX_WALK_FOV);
+    expect(zoomFov(30, { deltaY: -10_000 })).toBe(MIN_WALK_FOV);
+    expect(zoomFov(70, { ratio: 0 })).toBe(70);
+  });
+});
+
+describe("arrows on the ground", () => {
+  const vp = (id: string, e: number, n: number) => ({ id, en: [e, n] as [number, number] });
+
+  it("points to the nearest viewpoint each way, not to the one underfoot or far ones", () => {
+    const arrows = walkArrows(
+      [
+        vp("here", 0.2, 0.1),
+        vp("north", 0, 3.5),
+        vp("north2", 0, 7),
+        vp("east", 6, 0),
+        vp("south", 0, -3.5),
+        vp("almost-north", 0.5, 5),
+        vp("far", 0, -40),
+      ],
+      0,
+      0,
+    );
+    expect(arrows.map((a) => a.viewpoint.id)).toEqual(["north", "south", "east"]);
+    expect(arrows[0].azimuthDeg).toBeCloseTo(0);
+    expect(arrows[1].azimuthDeg).toBeCloseTo(180);
+    expect(arrows[2].azimuthDeg).toBeCloseTo(90);
+    expect(arrows[2].distanceM).toBeCloseTo(6);
+  });
+
+  it("keeps at most `max` arrows", () => {
+    const ring = Array.from({ length: 12 }, (_, i) =>
+      vp(`v${i}`, 4 * Math.sin((i * Math.PI) / 6), 4 * Math.cos((i * Math.PI) / 6)),
+    );
+    expect(walkArrows(ring, 0, 0).length).toBe(8);
+    expect(walkArrows(ring, 0, 0, { max: 3 }).length).toBe(3);
   });
 });

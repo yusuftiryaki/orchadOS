@@ -23,6 +23,8 @@ export const LABEL_H_PX = 26;
 // tree whose middle is this close is taken.
 const HIT_SLACK_PX = 6;
 const FALLBACK_PX = 24;
+// The crown's share of a tree's silhouette, from its top (walking, pickTree).
+export const CROWN_SHARE = 0.6;
 
 // A screen area the world's own controls cover (CSS pixels): a label there
 // could be neither read nor clicked.
@@ -119,24 +121,31 @@ export function chooseLabels(
 // front-most; without one, the tree whose middle is nearest within a few
 // pixels. Out of scope trees (far away while walking or close to a tree) are
 // not picked. Null: nothing there.
+//
+// Walking (`crownOnly`), only the crown counts, the upper CROWN_SHARE of the
+// silhouette, and there is no nearest-tree fallback: below the crowns the
+// ground is under the pointer, and a click there walks (world-scene.ts).
 export function pickTree(
   trees: TreeOnScreen[],
   x: number,
   y: number,
   scope: LabelScope,
+  { crownOnly = false } = {},
 ): { id: string; depth: number } | null {
   const candidates = trees.filter((t) => t.boxInView && inScope(t, scope));
   let best: TreeOnScreen | null = null;
   for (const t of candidates) {
     const b = t.box;
+    const bottom = crownOnly ? b.top + (b.bottom - b.top) * CROWN_SHARE : b.bottom;
     const hit =
       x >= b.left - HIT_SLACK_PX &&
       x <= b.right + HIT_SLACK_PX &&
       y >= b.top - HIT_SLACK_PX &&
-      y <= b.bottom + HIT_SLACK_PX;
+      y <= bottom + (crownOnly ? 0 : HIT_SLACK_PX);
     if (hit && (!best || t.depth < best.depth)) best = t;
   }
   if (best) return { id: best.id, depth: best.depth };
+  if (crownOnly) return null;
   let nearest: TreeOnScreen | null = null;
   let nearestPx = FALLBACK_PX;
   for (const t of candidates) {
