@@ -82,7 +82,8 @@ describe.skipIf(!loaded)("demo dataset", () => {
     expect(codes).not.toContain("crown_base_height");
     for (const session of [SCAN_A_2026, SCAN_A_2025]) {
       const crown = card.crowns[session];
-      expect(crown.cameraHeightM).toBe(2);
+      // The kit's camera height (dataset version 8; 2.0 m before).
+      expect(crown.cameraHeightM).toBe(1.6);
       expect(crown.values.heightM!.value).toBeGreaterThan(3);
       expect(crown.values.baseM!.value).toBeLessThan(crown.values.heightM!.value);
       const guide = crownGuide(crown.values)!;
@@ -103,7 +104,7 @@ describe.skipIf(!loaded)("demo dataset", () => {
     const scans = tour.visits.filter((v) => [SCAN_A_2026, SCAN_A_2025].includes(v.visit.id));
     expect(scans).toHaveLength(2);
     for (const v of scans) {
-      expect(v.cameraHeightM).toBe(2);
+      expect(v.cameraHeightM).toBe(1.6);
       // Every tree but the cut one (2026) has a height; nearly all a full crown.
       const withCrown = Object.values(v.crowns).filter((c) => crownGuide(c));
       expect(withCrown.length).toBeGreaterThan(60);
