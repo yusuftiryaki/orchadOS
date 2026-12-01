@@ -19,14 +19,15 @@ name: weather-data
 # Like demo-data, SQL goes through psql with the project's database password over
 # the session pooler (GitHub runners have no IPv6, so never db.<ref>.supabase.co);
 # the service role key is not used. Each job runs in the GitHub Environment named
-# after its project (`test`, `pilot`; deployment branch rule main only) with that
-# project's secrets: SUPABASE_ACCESS_TOKEN, SUPABASE_PROJECT_REF and
-# SUPABASE_DB_PASSWORD (pilot: PILOT_SUPABASE_PROJECT_REF, PILOT_SUPABASE_DB_PASSWORD,
-# as in deploy-db-pilot) and CDSAPI_KEY. Missing secrets fail the job. Secrets go
-# only to the steps that need them, never to installs or third-party actions.
-# The code is main's; the pilot database gets its migrations from `release`
-# (deploy-db-pilot), so on the pilot this fails with "the weather migration
-# (İP19-A) is not applied" until the weather migration is released there.
+# after its project, from the branch that environment accepts (deployment branch
+# rule): `test` from main, `pilot` from release. Schedules always start on main,
+# so for the pilot the scheduled run starts this workflow on release
+# (workflow_dispatch) and the pilot's rows are written by the released code; by
+# hand: gh workflow run weather-data.yml --ref release -f project=pilot. Secrets:
+# SUPABASE_ACCESS_TOKEN, SUPABASE_PROJECT_REF and SUPABASE_DB_PASSWORD (pilot:
+# PILOT_SUPABASE_PROJECT_REF, PILOT_SUPABASE_DB_PASSWORD, as in deploy-db-pilot) and
+# CDSAPI_KEY. Missing secrets fail the job. Secrets go only to the steps that need
+# them, never to installs or third-party actions.
 
 on:
   schedule:
@@ -57,46 +58,66 @@ permissions:
 
 jobs:
   projects:
-    if: github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/release'
     runs-on: ubuntu-24.04
     outputs:
-      list: ${{ steps.list.outputs.list }}
+      run: ${{ steps.pick.outputs.run }}
+      start_pilot: ${{ steps.pick.outputs.start_pilot }}
     steps:
-      - id: list
+      # run: the project this run writes, empty when none. A project runs only
+      # from its own branch; a dispatch from the other one fails here, before
+      # the environment refuses it.
+      - id: pick
         env:
           EVENT: ${{ github.event_name }}
           PROJECT: ${{ inputs.project }}
           SCHEDULED: ${{ vars.WEATHER_SCHEDULED_PROJECTS || '["test"]' }}
         run: |
+          run="" start_pilot=false
           if [ "$EVENT" = "schedule" ]; then
             if ! jq -e 'type == "array" and length > 0 and all(.[]; . == "test" or . == "pilot")' <<< "$SCHEDULED" > /dev/null; then
               echo "::error::WEATHER_SCHEDULED_PROJECTS must be a JSON list of test and/or pilot"; exit 1
             fi
-            echo "list=$(jq -c . <<< "$SCHEDULED")" >> "$GITHUB_OUTPUT"
+            if jq -e 'index("test") != null' <<< "$SCHEDULED" > /dev/null; then run="test"; fi
+            if jq -e 'index("pilot") != null' <<< "$SCHEDULED" > /dev/null; then start_pilot=true; fi
           else
-            case "$PROJECT" in
-              test | pilot) echo "list=[\"$PROJECT\"]" >> "$GITHUB_OUTPUT" ;;
-              *) echo "::error::unknown project $PROJECT"; exit 1 ;;
+            case "$PROJECT@$GITHUB_REF" in
+              test@refs/heads/main | pilot@refs/heads/release) run=$PROJECT ;;
+              *) echo "::error::test runs from main, pilot from release (gh workflow run weather-data.yml --ref release -f project=pilot)"; exit 1 ;;
             esac
           fi
+          echo "run=$run" >> "$GITHUB_OUTPUT"
+          echo "start_pilot=$start_pilot" >> "$GITHUB_OUTPUT"
+
+  # GITHUB_TOKEN may start a workflow_dispatch run (unlike other events).
+  start-pilot:
+    needs: projects
+    if: github.event_name == 'schedule' && github.ref == 'refs/heads/main' && needs.projects.outputs.start_pilot == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      actions: write
+    steps:
+      - name: Start the pilot's run on release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run weather-data.yml --repo "$GITHUB_REPOSITORY" --ref release -f project=pilot -f action=update
 
   weather:
     needs: projects
-    if: github.ref == 'refs/heads/main'
+    if: >-
+      (needs.projects.outputs.run == 'test' && github.ref == 'refs/heads/main') ||
+      (needs.projects.outputs.run == 'pilot' && github.ref == 'refs/heads/release')
     runs-on: ubuntu-24.04
     # ERA5-Land requests wait in the CDS queue, 4 to 10 minutes each: 30 requests
     # fit. A job that times out may not save its download cache.
     timeout-minutes: 330
-    strategy:
-      fail-fast: false
-      matrix:
-        project: ${{ fromJSON(needs.projects.outputs.list) }}
-    environment: ${{ matrix.project }}
+    environment: ${{ needs.projects.outputs.run }}
     concurrency:
-      group: weather-data-${{ matrix.project }}
+      group: weather-data-${{ needs.projects.outputs.run }}
       cancel-in-progress: false
     env:
-      PROJECT: ${{ matrix.project }}
+      PROJECT: ${{ needs.projects.outputs.run }}
       ACTION: ${{ github.event_name == 'schedule' && 'update' || inputs.action }}
       WEATHER_CACHE_DIR: ${{ github.workspace }}/services/pipeline/.weather-cache
     steps:
@@ -106,8 +127,8 @@ jobs:
         id: guard
         env:
           SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
-          PROJECT_REF: ${{ secrets[matrix.project == 'pilot' && 'PILOT_SUPABASE_PROJECT_REF' || 'SUPABASE_PROJECT_REF'] }}
-          PGPASSWORD: ${{ secrets[matrix.project == 'pilot' && 'PILOT_SUPABASE_DB_PASSWORD' || 'SUPABASE_DB_PASSWORD'] }}
+          PROJECT_REF: ${{ secrets[needs.projects.outputs.run == 'pilot' && 'PILOT_SUPABASE_PROJECT_REF' || 'SUPABASE_PROJECT_REF'] }}
+          PGPASSWORD: ${{ secrets[needs.projects.outputs.run == 'pilot' && 'PILOT_SUPABASE_DB_PASSWORD' || 'SUPABASE_DB_PASSWORD'] }}
           CDSAPI_KEY: ${{ secrets.CDSAPI_KEY }}
         run: |
           missing=""
@@ -140,8 +161,8 @@ jobs:
         if: steps.guard.outputs.ready == 'true'
         env:
           SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
-          PROJECT_REF: ${{ secrets[matrix.project == 'pilot' && 'PILOT_SUPABASE_PROJECT_REF' || 'SUPABASE_PROJECT_REF'] }}
-          PGPASSWORD: ${{ secrets[matrix.project == 'pilot' && 'PILOT_SUPABASE_DB_PASSWORD' || 'SUPABASE_DB_PASSWORD'] }}
+          PROJECT_REF: ${{ secrets[needs.projects.outputs.run == 'pilot' && 'PILOT_SUPABASE_PROJECT_REF' || 'SUPABASE_PROJECT_REF'] }}
+          PGPASSWORD: ${{ secrets[needs.projects.outputs.run == 'pilot' && 'PILOT_SUPABASE_DB_PASSWORD' || 'SUPABASE_DB_PASSWORD'] }}
         run: pnpm exec supabase link --project-ref "$PROJECT_REF" --password "$PGPASSWORD"
 
       - name: Session pooler address
@@ -180,9 +201,9 @@ jobs:
         uses: actions/cache/restore@v4
         with:
           path: services/pipeline/.weather-cache
-          key: weather-era5-land-${{ matrix.project }}-${{ github.run_id }}-${{ github.run_attempt }}
+          key: weather-era5-land-${{ needs.projects.outputs.run }}-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: |
-            weather-era5-land-${{ matrix.project }}-
+            weather-era5-land-${{ needs.projects.outputs.run }}-
             weather-era5-land-
 
       - name: ${{ env.ACTION }}
@@ -191,7 +212,7 @@ jobs:
         env:
           DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run || false }}
           MAX_REQUESTS: ${{ inputs.max_requests || '30' }}
-          PGPASSWORD: ${{ secrets[matrix.project == 'pilot' && 'PILOT_SUPABASE_DB_PASSWORD' || 'SUPABASE_DB_PASSWORD'] }}
+          PGPASSWORD: ${{ secrets[needs.projects.outputs.run == 'pilot' && 'PILOT_SUPABASE_DB_PASSWORD' || 'SUPABASE_DB_PASSWORD'] }}
           CDSAPI_KEY: ${{ secrets.CDSAPI_KEY }}
         run: |
           case "$MAX_REQUESTS" in
@@ -215,7 +236,7 @@ jobs:
         uses: actions/cache/save@v4
         with:
           path: services/pipeline/.weather-cache
-          key: weather-era5-land-${{ matrix.project }}-${{ github.run_id }}-${{ github.run_attempt }}
+          key: weather-era5-land-${{ needs.projects.outputs.run }}-${{ github.run_id }}-${{ github.run_attempt }}
 
       - name: Summary
         if: always() && steps.guard.outputs.ready == 'true'
