@@ -67,4 +67,34 @@ export const satelliteText = {
     larger: "Büyüt",
     exit: "AR'den çık",
   },
+  orchardAr: {
+    enter: "Bahçede AR",
+    enterHint: "Bahçedeyken telefonu ağaçlara tutun: kodlarını ve ölçülerini üzerlerinde görün",
+    region: "Bahçede artırılmış gerçeklik",
+    findGround: "Telefonu yavaşça gezdirip zemini gösterin.",
+    touchFirst:
+      "Kodunu bildiğiniz bir ağacın dibine gidin, halkayı gövdenin dibine getirip dokunun.",
+    touchSecond: "Şimdi en az 4 m ötede ikinci bir ağacın dibine dokunun.",
+    choose: "Dokunduğunuz ağaç hangisi?",
+    tree: "Ağaç",
+    start: "Başlat",
+    again: "Yeniden dokun",
+    intro:
+      "Bu görünüm bahçedeyken kullanılır. İki ağacın dibine dokunup kodlarını seçince çevredeki ağaçların etiketleri belirir.",
+    locate: "Ağaçları konumuma göre sırala",
+    located: "Konumunuza göre sıralandı",
+    locateHint: "Konumunuz yalnız listeyi sıralar ve telefonda kalır",
+    aligned:
+      "Etiketler yaklaşıktır. Yakındaki bir ağacın kodunu karşılaştırın; tutmuyorsa yeniden hizalayın.",
+    drifting: "Hizaladığınız ağaçlardan uzaklaştınız, etiketler kayabilir. Yeniden hizalayın.",
+    restart: "Yeniden hizala",
+    height: (v: string) => `Boy ${v}`,
+    crown: (v: string) => `Taç çapı ${v}`,
+    problem: {
+      need_two: "",
+      too_close: "Bu ağaç ilkine çok yakın. En az 4 m ötede bir ağaca dokunun.",
+      mismatch:
+        "Dokunduğunuz noktaların arası haritadaki ağaçların arasıyla tutmuyor. Yanlış ağaç seçilmiş olabilir; yeniden dokunun.",
+    },
+  },
 };

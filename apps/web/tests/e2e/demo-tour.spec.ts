@@ -1215,6 +1215,7 @@ test.describe("3D world", () => {
 
     // No AR in this browser: no button.
     await expect(page.getByTestId("world-ar")).toHaveCount(0);
+    await expect(page.getByTestId("orchard-ar-enter")).toHaveCount(0);
 
     await page.getByTestId("world-back").click();
     await expect(world).toHaveCount(0);
@@ -1253,6 +1254,38 @@ test.describe("3D world", () => {
     await page.getByTestId("world-ar-exit").click();
     await expect(overlay).toHaveCount(0);
     await expect(world).toHaveAttribute("data-status", "world");
+    expect(errors).toEqual([]);
+  });
+
+  test("AR in the orchard: a refused camera says so, the tour goes on", async ({ page }) => {
+    test.setTimeout(120_000);
+    await page.addInitScript(() => {
+      Object.defineProperty(navigator, "xr", {
+        configurable: true,
+        value: {
+          isSessionSupported: async (mode: string) => mode === "immersive-ar",
+          requestSession: async () => {
+            throw new DOMException("denied", "NotAllowedError");
+          },
+          addEventListener: () => {},
+          removeEventListener: () => {},
+        },
+      });
+    });
+    const errors = collectErrors(page);
+    await openTour(page);
+    const enter = page.getByTestId("orchard-ar-enter");
+    expect((await enter.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+    await enter.click();
+    // The camera is asked for on the visitor's tap only.
+    const overlay = page.getByTestId("orchard-ar-overlay");
+    await expect(overlay).toHaveAttribute("data-phase", "intro");
+    await page.getByTestId("orchard-ar-start").click();
+    await expect(overlay).toHaveAttribute("data-phase", "error");
+    await expect(overlay.getByRole("alert")).toContainText("başlatılamadı");
+    await page.getByTestId("orchard-ar-exit").click();
+    await expect(overlay).toHaveCount(0);
+    await expect(enter).toBeVisible();
     expect(errors).toEqual([]);
   });
 

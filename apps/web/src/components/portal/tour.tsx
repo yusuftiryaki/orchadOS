@@ -48,6 +48,7 @@ import {
   type ImageKind,
   type SignedImages,
 } from "@/lib/portal/tour-view";
+import { arSupported } from "@/lib/world/ar";
 import { PortalMap } from "./portal-map";
 import { placeholderPanorama } from "./tour-placeholder";
 import { TourTreePanel } from "./tour-tree-panel";
@@ -76,6 +77,8 @@ import worldStyles from "./world.module.css";
 const WorldView = dynamic(() => import("./world-view"), { ssr: false });
 // The descent from the map (İP21), loaded when it is asked for.
 const Descent = dynamic(() => import("./descent"), { ssr: false });
+// AR standing in the orchard (İP21), on phones that have it.
+const OrchardArOverlay = dynamic(() => import("./orchard-ar-overlay"), { ssr: false });
 
 // 360° tour of the latest published visit: viewer with chevrons on the
 // ground towards the neighbouring panoramas and tree markers, and a map to
@@ -98,6 +101,7 @@ const tt = t.portal.tour;
 // PortalMap rebuilds the whole map when `findings` changes identity, and its
 // default ([]) is a new array on every render: the tour passes a stable one.
 const NO_FINDINGS: [] = [];
+const NO_CROWNS = {};
 
 export interface TourStart {
   panoramaId: string | null;
@@ -169,6 +173,15 @@ export function Tour({
     start: WorldStartView | null;
   } | null>(null);
   const [descending, setDescending] = useState(false);
+  const [arReady, setArReady] = useState(false);
+  const [orchardAr, setOrchardAr] = useState(false);
+  useEffect(() => {
+    let live = true;
+    void arSupported().then((ok) => live && setArReady(ok));
+    return () => {
+      live = false;
+    };
+  }, []);
   const viewRef = useRef<(() => TourView | null) | null>(null);
 
   const neighbours = useMemo(() => tourNeighbours(panoramas, current), [panoramas, current]);
@@ -592,7 +605,7 @@ export function Tour({
               onViewChange={setViewYaw}
               onEscape={focused ? () => focusTree(null) : undefined}
               label={tt.viewer}
-              interactive={!world && !descending}
+              interactive={!world && !descending && !orchardAr}
               viewRef={viewRef}
             >
               {world ? (
@@ -609,6 +622,13 @@ export function Tour({
                   weed={data.weed}
                   weedInitially={!world.start}
                   onExit={leaveWorld}
+                />
+              ) : orchardAr ? (
+                <OrchardArOverlay
+                  trees={data.trees}
+                  crowns={tourVisit?.crowns ?? NO_CROWNS}
+                  treeHref={treeHref}
+                  onClose={() => setOrchardAr(false)}
                 />
               ) : descending && data.bounds ? (
                 <Descent
@@ -633,6 +653,17 @@ export function Tour({
                     />
                   )}
                   <div className={worldStyles.enterBar}>
+                    {arReady && data.trees.length > 1 && (
+                      <button
+                        type="button"
+                        className={worldStyles.enter}
+                        onClick={() => setOrchardAr(true)}
+                        title={satelliteText.orchardAr.enterHint}
+                        data-testid="orchard-ar-enter"
+                      >
+                        {satelliteText.orchardAr.enter}
+                      </button>
+                    )}
                     {data.bounds && (
                       <button
                         type="button"
