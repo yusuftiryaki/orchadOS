@@ -179,6 +179,16 @@ def add_parser(sub) -> None:
     )
     up.add_argument("--dry-run", action="store_true", help="print the payloads, write nothing")
 
+    adv = lsub.add_parser(
+        "advice",
+        help="pruning advice (research, synthetic so far): learn from before/after winter scans "
+        "which branches are cut, propose branches on a new skeleton",
+    )
+    asub = adv.add_subparsers(dest="advice_command", required=True)
+    from .advice import cli as advice_cli
+
+    advice_cli.add_parsers(asub)
+
     syn = lsub.add_parser(
         "synth",
         help="synthetic registered cloud of a small plot, or (--moving) a raw kit session",
@@ -224,6 +234,10 @@ def add_parser(sub) -> None:
 
 def run(args: argparse.Namespace) -> int:
     cmd = args.lidar_command
+    if cmd == "advice":
+        from .advice import cli as advice_cli
+
+        return advice_cli.run(args)
     if cmd == "synth" and args.moving:
         return _synth_moving(args)
     if cmd == "synth":
