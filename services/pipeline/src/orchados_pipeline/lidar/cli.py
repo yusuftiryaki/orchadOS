@@ -43,6 +43,11 @@ def add_parser(sub) -> None:
 
     measuring("crown", "crown diameter, tree height, crown volume, size class proposal")
     measuring("skeleton", "winter branch skeleton: scaffold branches, wood volume (research)")
+    measuring(
+        "trunk-check",
+        "inventory trunk positions against trunks found in the cloud (trunk_check.json, "
+        "trunk_check.geojson; research)",
+    )
     wd = measuring(
         "world", "coloured, thinned cloud of the portal's 3D world (world.owc + world.json)"
     )
@@ -262,7 +267,7 @@ def run(args: argparse.Namespace) -> int:
             registration=Path(args.registration) if args.registration else None,
             allow_unregistered=args.allow_unregistered,
         )
-    mod = import_module(f".{cmd}", __package__)
+    mod = import_module(f".{cmd.replace('-', '_')}", __package__)
     params = args.params and Path(args.params)
     if cmd == "world":
         session = Path(args.session)

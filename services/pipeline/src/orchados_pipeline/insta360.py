@@ -13,9 +13,11 @@ Status: built against the SDK's documented command line (example/main.cc in
 MediaSDK 3.1.5); NOT yet run on a real `.insv` file. Two things are assumed and
 must be checked on the first real recording (docs/gorevler/insta360-sdk.md):
 - the exported images sort in frame order by the number in their file name;
-- the image's centre column faces the camera front (FlowState and direction
-  lock are left off so the orientation follows the camera, as `heading_deg`
-  assumes).
+- the image's centre column faces the camera front and the horizon is level.
+  FlowState is on and direction lock off (Insta360Params): the view is levelled
+  and follows the camera's yaw, smoothed, as `heading_deg` (the direction of
+  travel) assumes. The Studio export uses the same settings
+  (docs/bulut-isleme.md).
 """
 
 from __future__ import annotations
@@ -91,6 +93,10 @@ def export_frames(
         cmd += ["-disable_cuda"]
     if params.model_root_dir:
         cmd += ["-model_root_dir", params.model_root_dir.rstrip("/") + "/"]
+    if params.flowstate:
+        cmd += ["-enable_flowstate"]
+    if params.direction_lock:
+        cmd += ["-enable_directionlock"]
     try:
         done = subprocess.run(
             cmd, capture_output=True, text=True, timeout=params.timeout_s, check=False

@@ -184,7 +184,7 @@ Sürücü kurulduktan sonra Aygıt Yöneticisi'nde NVIDIA kartı görünmeli; `n
    - Biçim: **360° video, equirectangular (2:1)**; "reframe"/düz video değil.
    - Çözünürlük: kameranın tam çözünürlüğü, ör. **5.7K: 5760 × 2880** (X3/X4); 8K kamerada 7680 × 3840. 4K'ya düşürülmez: kesitler bu çözünürlükten kesilir.
    - Codec: **H.264** (en uyumlu; OpenCV ve ffmpeg okur). H.265 daha küçük dosya verir ama 5.7K H.264 sınırını aşıyorsa kullanılır; ilk denemede ikisi de karşılaştırılır. Bit hızı: en yüksek ("Bitrate: High" ya da ~100–150 Mbps).
-   - Kare hızı: kaynakla aynı (ör. 30 fps). **Stabilizasyon (FlowState) açık, yön kilidi (direction lock) kapalı**: panorama orta sütunu hareket yönünü izlemeli (`camera_yaw_offset_deg`).
+   - Kare hızı: kaynakla aynı (ör. 30 fps). **Stabilizasyon (FlowState) açık, yön kilidi (direction lock) kapalı**: ufuk yatay kalır, panorama orta sütunu kameranın yönünü yumuşatarak izler; hat bu yönü hareket yönünden alır (`heading_deg`, sabit fark `camera_yaw_offset_deg`). `.insv` yolu da aynı ayarla birleştirir (`insta360` parametreleri `flowstate`, `direction_lock`; [services/pipeline/README.md](../services/pipeline/README.md#insta360-insv-kayıtları)).
    - Renk: standart; ses gerekmez (açık kalabilir).
    - "Chromatic calibration" ve "stitching: optical flow / dynamic" açık; birleştirme kalitesi kesit kalitesini belirler.
    - Dosya adı: `VID_0001.mp4`, `VID_0002.mp4` ...; birden çok parça **dosya adı sırasıyla ardışık** kabul edilir.
