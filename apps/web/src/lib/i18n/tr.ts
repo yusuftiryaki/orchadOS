@@ -1741,9 +1741,15 @@ export const tr = {
         overview: "Kuşbakışı",
         overviewHint: "Bahçeye yukarıdan bakmaya dönün",
         walkCaption:
-          "Sürükleyerek etrafa bakın. W/S ya da ↑/↓ ile ileri geri yürüyün, A/D ile yana adım atın, ←/→ ile dönün, Shift ile hızlanın. Zemine tıklayınca bakış yönünüz değişmeden oraya yürürsünüz; pusula kuzeye döndürür.",
+          "Sürükleyerek etrafa bakın, tekerlekle ya da iki parmakla yakınlaştırın. Zemindeki oklara ya da zemine tıklayınca bakış yönünüz değişmeden oraya yürürsünüz. W/S ya da ↑/↓ ile ileri geri yürüyün, A/D ile yana adım atın, ←/→ ile dönün, Shift ile hızlanın; pusula kuzeye döndürür.",
         viewpointHint:
-          "Zemindeki beyaz halkalar panorama noktalarıdır; birine tıklayınca o noktanın panoramasına inersiniz.",
+          "Zemindeki beyaz halkalar panorama noktalarıdır: tıklayınca oraya gidersiniz, çift tıklayınca o noktanın panoramasına inersiniz.",
+        // The tooltip over a ring under the mouse.
+        ringTitle: "Tıklayın: buraya gidin. Çift tıklayın: panoramaya inin",
+        fullscreen: "Tam ekran",
+        exitFullscreen: "Tam ekrandan çık",
+        help: "Nasıl gezilir",
+        helpClose: "Açıklamayı kapat",
         nearestPanorama: "En yakın panoramaya in",
         pad: {
           label: "Yürüme yönü",

@@ -163,6 +163,51 @@ export function rayToGround(
   return null;
 }
 
+// Zooming while walking (the wheel, a pinch): the field of view, degrees.
+export const WALK_FOV = 70;
+export const MIN_WALK_FOV = 25;
+export const MAX_WALK_FOV = 90;
+
+// The field of view after a wheel turn of `deltaY` pixels (down widens) or a
+// pinch to `ratio` times its distance (spreading narrows), within the limits.
+export function zoomFov(fovDeg: number, { deltaY = 0, ratio = 1 } = {}): number {
+  const byWheel = Math.exp(deltaY * 0.0012);
+  const byPinch = ratio > 0 && Number.isFinite(ratio) ? 1 / ratio : 1;
+  return Math.max(MIN_WALK_FOV, Math.min(MAX_WALK_FOV, fovDeg * byWheel * byPinch));
+}
+
+// The arrows on the ground while walking (Street View's chevrons): towards
+// the nearest viewpoints around, at most one per direction. A viewpoint one
+// stands on gets none; ones beyond `maxM` neither.
+export interface WalkArrow<T> {
+  viewpoint: T;
+  azimuthDeg: number;
+  distanceM: number;
+}
+
+export function walkArrows<T extends { en: [number, number] }>(
+  viewpoints: T[],
+  e: number,
+  n: number,
+  { minM = 0.8, maxM = 20, minApartDeg = 30, max = 8 } = {},
+): WalkArrow<T>[] {
+  const near = viewpoints
+    .map((v) => ({
+      viewpoint: v,
+      distanceM: Math.hypot(v.en[0] - e, v.en[1] - n),
+      azimuthDeg: normalize360((Math.atan2(v.en[0] - e, v.en[1] - n) * 180) / Math.PI),
+    }))
+    .filter((a) => a.distanceM >= minM && a.distanceM <= maxM)
+    .sort((a, b) => a.distanceM - b.distanceM);
+  const out: WalkArrow<T>[] = [];
+  for (const a of near) {
+    if (out.length >= max) break;
+    if (out.some((o) => Math.abs(turnBetween(o.azimuthDeg, a.azimuthDeg)) < minApartDeg)) continue;
+    out.push(a);
+  }
+  return out;
+}
+
 // The viewpoint nearest to a spot (east, north); null without viewpoints.
 export function nearestViewpoint<T extends { en: [number, number] }>(
   viewpoints: T[],

@@ -44,9 +44,13 @@ import {
   stepToward,
   turnBetween,
   WALK_EYE_M,
+  WALK_FOV,
+  walkArrows,
   walkStep,
   isMoving,
+  zoomFov,
   type Bounds,
+  type WalkArrow,
   type WalkInput,
   type WalkState,
 } from "@/lib/world/walk";
@@ -72,13 +76,18 @@ import {
 //
 // Street View-like (docs/3d-dunya.md §10.4): while walking a disc follows the
 // mouse on the ground and a click there glides to it, still looking the same
-// way; the ring under the mouse lights up; the compass turns north.
+// way; arrows on the ground point to the nearest viewpoints around; the wheel
+// or a pinch zooms; the ring under the mouse lights up; the compass turns
+// north. A click on a ring walks to it (from the overview: down into the walk
+// there); only a double click, or the "nearest panorama" button, flies down
+// into its panorama, so a stray click never leaves the world.
 //
 // Moving around (docs/3d-dunya.md §10): the overview orbits (OrbitControls);
 // the walk mode puts the camera at eye height on the ground, looks around by
-// dragging and walks with the keys, the direction pad or a double click. The
-// tour's panorama viewpoints stand on the ground as rings; picking one flies
-// the camera down into it and the tour goes on in that panorama.
+// dragging and walks with the keys, the direction pad, the arrows or a click
+// on the ground. The tour's panorama viewpoints stand on the ground as rings;
+// a double click on one flies the camera down into it and the tour goes on in
+// that panorama.
 
 export type ColorMode = "photo" | "height" | "diameter" | "growth" | "sizeClass";
 
@@ -133,8 +142,10 @@ export interface WorldSceneOptions {
   startOverview?: boolean;
   labelText: (tree: SceneTree) => string;
   onSelect: (treeId: string | null) => void;
-  // A viewpoint ring was clicked (the tour flies down into it).
+  // A viewpoint ring was double clicked (the tour flies down into it).
   onViewpoint?: (viewpointId: string) => void;
+  // The tooltip over a ring under the mouse.
+  ringTitle?: string;
   // The scene switched to the walk by itself (a double click in the overview).
   onNavigation?: (nav: Navigation) => void;
   // The compass needle (turned with the view every frame), and the azimuth
@@ -162,16 +173,38 @@ const SWITCH_MS = 1400;
 // Between the overview and the walk; flying down into a panorama.
 const NAV_MS = 900;
 const DESCEND_MS = 1100;
-// Field of view while walking.
-const WALK_FOV = 70;
+// Largest point on screen (drawing-buffer pixels): from above, and walking,
+// where the points next to the camera would otherwise blot out the view.
+const POINT_PX_MAX = 28;
+const WALK_POINT_PX_MAX = 12;
+// The arrows on the ground while walking: how far ahead they lie, their
+// colours (lit: under the mouse), and how far one moves before they are
+// chosen again.
+const ARROW_DISTANCE_M = 3.4;
+const ARROW_COLOR = new THREE.Color(0xffffff);
+const ARROW_LIT = new THREE.Color(0xffcf4d);
+const ARROW_RECHOOSE_M = 0.4;
+// Walking, a click on the ground farther than this picks nothing: a pixel
+// there covers metres.
+const WALK_PICK_MAX_M = 40;
 // Viewpoint rings on the ground (radii, metres) and how near a click must be.
 const RING_INNER_M = 0.32;
 const RING_OUTER_M = 0.5;
 const VIEWPOINT_PICK_PX = 28;
+// A click on a ring acts once a double click (into its panorama) can no
+// longer come.
+const RING_CLICK_WAIT_MS = 300;
+const DOUBLE_CLICK_MS = 800;
 // Crown radius of a tree without a measured one (its pick silhouette).
 const DEFAULT_CROWN_RADIUS_M = 1.5;
 // Double click in the overview: one walks there.
 const WALK_IN_MARGIN_M = 1;
+// Walking from the overview starts within this margin of the trees, on the
+// nearest viewpoint this close.
+const WALK_START_MARGIN_M = 3;
+const WALK_START_SNAP_M = 12;
+// ...facing the trees: the view this far ahead stays among them.
+const WALK_LOOK_AHEAD_M = 8;
 // The disc under the mouse while walking (radius, metres) and the ring
 // colours (lit: under the mouse).
 const CURSOR_M = 0.45;
@@ -207,6 +240,7 @@ const POINT_VERTEX = /* glsl */ `
   uniform float uSize;
   uniform float uScale;
   uniform float uSelected;
+  uniform float uMaxSize;
   varying vec3 vColor;
   varying float vWave;
   varying float vKeep;
@@ -219,7 +253,7 @@ const POINT_VERTEX = /* glsl */ `
     if (uSelected >= 0.0 && abs(aTree - uSelected) < 0.5) {
       vColor = mix(vColor, vec3(1.0, 0.81, 0.30), 0.5);
     }
-    gl_PointSize = clamp(uSize * uScale / max(-mv.z, 0.05), 1.0, 28.0);
+    gl_PointSize = clamp(uSize * uScale / max(-mv.z, 0.05), 1.0, uMaxSize);
     gl_Position = projectionMatrix * mv;
   }
 `;
@@ -314,6 +348,17 @@ export class WorldScene {
   private walkAfter: (() => void) | null = null;
   // Walking to a clicked ground point keeps the view's direction.
   private walkKeepHeading = false;
+  // Zoom while walking (the wheel, a pinch).
+  private walkFov = WALK_FOV;
+  private readonly pointers = new Map<number, { x: number; y: number }>();
+  private pinch: { distance: number; fov: number } | null = null;
+  // The arrows on the ground while walking, where they were chosen, and the
+  // one under the mouse.
+  private readonly arrows = new THREE.Group();
+  private readonly arrowGeometry: THREE.ShapeGeometry;
+  private arrowList: WalkArrow<SceneViewpoint>[] = [];
+  private arrowsFrom: [number, number] | null = null;
+  private litArrow = -1;
   // The disc under the mouse, where the mouse is, and the ring it is over.
   private readonly cursor = new THREE.Group();
   private hover: { x: number; y: number } | null = null;
@@ -368,6 +413,10 @@ export class WorldScene {
       side: THREE.DoubleSide,
     });
     this.buildCursor();
+    this.arrowGeometry = arrowShape();
+    this.arrows.name = "arrows";
+    this.arrows.visible = false;
+    this.scene.add(this.arrows);
     const [eE, eN] = options.eyeEN;
     const groundZ = groundAt(this.ground, eE, eN);
     const eyeEnu: Vec3 = [eE, eN, groundZ + options.cameraHeightM];
@@ -456,6 +505,9 @@ export class WorldScene {
     this.controls.maxPolarAngle = Math.PI * 0.495;
     this.controls.minDistance = 2;
     this.controls.maxDistance = 400;
+    // The wheel zooms towards what is under the mouse, a notch at a time.
+    this.controls.zoomSpeed = 1.6;
+    this.controls.zoomToCursor = true;
     this.controls.target.set(...this.overview.target);
     this.controls.addEventListener("change", () => {
       this.dirty = true;
@@ -467,6 +519,11 @@ export class WorldScene {
     this.renderer.domElement.addEventListener("click", this.onCanvasClick);
     this.renderer.domElement.addEventListener("dblclick", this.onDoubleClick);
     this.renderer.domElement.addEventListener("pointerleave", this.onPointerLeave);
+    this.renderer.domElement.addEventListener("pointercancel", this.onPointerUp);
+    this.renderer.domElement.addEventListener("wheel", this.onWheel, { passive: false });
+    // The tree labels lie over the canvas (from above, over much of it): a
+    // wheel turn on one zooms the world, not the page.
+    options.labels.addEventListener("wheel", this.onLabelWheel, { passive: false });
     this.resize = new ResizeObserver(() => this.onResize());
     this.resize.observe(container);
     this.onResize();
@@ -627,9 +684,10 @@ export class WorldScene {
   }
 
   // Overview <-> walk. Walking starts where the overview looks (the orbit's
-  // target on the ground), facing the same way; the overview comes back
-  // above and behind where one walked.
-  setNavigation(nav: Navigation, done?: () => void) {
+  // target on the ground), facing the same way, from the walk button on the
+  // nearest viewpoint there (`snap`); the overview comes back above and
+  // behind where one walked.
+  setNavigation(nav: Navigation, done?: () => void, snap = true) {
     if (this.phase !== "world" || nav === this.nav || this.flight) return;
     const from = this.poseNow();
     if (nav === "walk") {
@@ -641,12 +699,12 @@ export class WorldScene {
         yawDeg: azimuthOfScene([dir.x, dir.y, dir.z]),
         pitchDeg: 0,
       };
-      [this.walk.e, this.walk.n] = [
-        Math.min(this.bounds.maxE, Math.max(this.bounds.minE, this.walk.e)),
-        Math.min(this.bounds.maxN, Math.max(this.bounds.minN, this.walk.n)),
-      ];
+      [this.walk.e, this.walk.n] = this.walkStart(this.walk.e, this.walk.n, snap);
+      this.walk.yawDeg = this.walkFacing(this.walk.e, this.walk.n, this.walk.yawDeg);
       this.controls.enabled = false;
       this.nav = "walk";
+      this.walkFov = WALK_FOV;
+      this.arrowsFrom = null;
       this.fly(from, this.walkPose(), NAV_MS, () => done?.());
     } else {
       const eye = this.walkEye();
@@ -663,6 +721,60 @@ export class WorldScene {
         done?.();
       });
     }
+  }
+
+  // Where walking starts from a point the overview looks at: inside the
+  // trees (the overview can look past the parcel's edge), and on the nearest
+  // viewpoint within reach, so the arrows lead on from there.
+  private walkStart(e: number, n: number, snap: boolean): [number, number] {
+    let [se, sn] = [e, n];
+    const trees = this.treeBounds();
+    if (trees) {
+      se = Math.min(
+        trees.maxE + WALK_START_MARGIN_M,
+        Math.max(trees.minE - WALK_START_MARGIN_M, se),
+      );
+      sn = Math.min(
+        trees.maxN + WALK_START_MARGIN_M,
+        Math.max(trees.minN - WALK_START_MARGIN_M, sn),
+      );
+    }
+    const vp = snap ? nearestViewpoint(this.viewpoints, se, sn) : null;
+    if (vp && Math.hypot(vp.en[0] - se, vp.en[1] - sn) <= WALK_START_SNAP_M) [se, sn] = vp.en;
+    return [
+      Math.min(this.bounds.maxE, Math.max(this.bounds.minE, se)),
+      Math.min(this.bounds.maxN, Math.max(this.bounds.minN, sn)),
+    ];
+  }
+
+  // The way one faces when the walk starts: the overview's, unless the view
+  // ahead leaves the trees (the edge of the parcel, looking out), then
+  // towards the middle of the trees.
+  private walkFacing(e: number, n: number, yawDeg: number): number {
+    const trees = this.treeBounds();
+    if (!trees) return yawDeg;
+    const a = (yawDeg * Math.PI) / 180;
+    const ae = e + Math.sin(a) * WALK_LOOK_AHEAD_M;
+    const an = n + Math.cos(a) * WALK_LOOK_AHEAD_M;
+    const inside = ae >= trees.minE && ae <= trees.maxE && an >= trees.minN && an <= trees.maxN;
+    if (inside) return yawDeg;
+    const ce = (trees.minE + trees.maxE) / 2;
+    const cn = (trees.minN + trees.maxN) / 2;
+    if (Math.hypot(ce - e, cn - n) < 1) return yawDeg;
+    return azimuthOfScene([ce - e, 0, -(cn - n)]);
+  }
+
+  // The trees' extent on the ground (east, north), null without trees.
+  private treeBounds(): Bounds | null {
+    if (this.anchors.length === 0) return null;
+    const b: Bounds = { minE: Infinity, minN: Infinity, maxE: -Infinity, maxN: -Infinity };
+    for (const a of this.anchors) {
+      b.minE = Math.min(b.minE, a.base.x);
+      b.maxE = Math.max(b.maxE, a.base.x);
+      b.minN = Math.min(b.minN, -a.base.z);
+      b.maxN = Math.max(b.maxN, -a.base.z);
+    }
+    return b;
   }
 
   // Keys and the direction pad while walking.
@@ -813,7 +925,7 @@ export class WorldScene {
   }
 
   private walkPose(): Pose {
-    return panoramaPose(this.walkEye(), this.walk.yawDeg, this.walk.pitchDeg, WALK_FOV);
+    return panoramaPose(this.walkEye(), this.walk.yawDeg, this.walk.pitchDeg, this.walkFov);
   }
 
   private walkTo(target: [number, number], after?: () => void, keepHeading = false) {
@@ -850,6 +962,7 @@ export class WorldScene {
     if (this.disposed) return;
     this.disposed = true;
     cancelAnimationFrame(this.frame);
+    this.cancelRingClick();
     this.resize.disconnect();
     this.renderer.domElement.removeEventListener("pointerdown", this.onPointerDown);
     this.renderer.domElement.removeEventListener("pointermove", this.onPointerMove);
@@ -857,7 +970,11 @@ export class WorldScene {
     this.renderer.domElement.removeEventListener("click", this.onCanvasClick);
     this.renderer.domElement.removeEventListener("dblclick", this.onDoubleClick);
     this.renderer.domElement.removeEventListener("pointerleave", this.onPointerLeave);
+    this.renderer.domElement.removeEventListener("pointercancel", this.onPointerUp);
+    this.renderer.domElement.removeEventListener("wheel", this.onWheel);
+    this.options.labels.removeEventListener("wheel", this.onLabelWheel);
     this.controls.dispose();
+    this.arrowGeometry.dispose();
     this.ringGeometry.dispose();
     this.ringMaterial.dispose();
     this.scene.traverse((object) => {
@@ -892,6 +1009,7 @@ export class WorldScene {
         uSize: { value: pointSize(cloud) },
         uScale: { value: this.scale },
         uSelected: { value: -1 },
+        uMaxSize: { value: this.pointMax() },
         uWaveOn: { value: this.phase === "entering" ? 1 : 0 },
         uDim: { value: 1 },
       },
@@ -1134,6 +1252,7 @@ export class WorldScene {
         if (this.stepSpin(now)) this.dirty = true;
         if (this.controls.update()) this.dirty = true;
       }
+      if (this.dirty) this.updateArrows();
       if (this.hoverDirty || (this.dirty && this.hover)) this.updateHover();
       this.lastTick = now;
       if (!this.dirty) return;
@@ -1146,6 +1265,12 @@ export class WorldScene {
 
   private render() {
     this.dirty = false;
+    const max = this.pointMax();
+    for (const layer of this.layers.values()) {
+      if (layer.material.uniforms.uMaxSize.value !== max) {
+        layer.material.uniforms.uMaxSize.value = max;
+      }
+    }
     this.renderer.render(this.scene, this.camera);
     this.placeLabels();
     this.turnCompass();
@@ -1188,6 +1313,8 @@ export class WorldScene {
       this.camera.fov = pose.fovDeg;
       this.camera.updateProjectionMatrix();
       this.updateScale();
+      // Read by the browser tests (the zoom while walking).
+      this.renderer.domElement.dataset.fov = String(Math.round(pose.fovDeg));
     }
   }
 
@@ -1489,6 +1616,10 @@ export class WorldScene {
   private readonly onPointerDown = (event: PointerEvent) => {
     this.down = { x: event.clientX, y: event.clientY };
     this.dragFrom = { x: event.clientX, y: event.clientY };
+    this.pointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
+    if (this.pointers.size === 2) {
+      this.pinch = { distance: this.pointerSpread(), fov: this.walkFov };
+    }
     if (this.nav === "walk" && this.phase === "world") {
       this.renderer.domElement.setPointerCapture?.(event.pointerId);
     }
@@ -1496,8 +1627,13 @@ export class WorldScene {
 
   private dragFrom: { x: number; y: number } | null = null;
 
-  // Walking: dragging looks around. Hovering (a mouse, no button): the disc
-  // on the ground and the lit ring follow it.
+  private pointerSpread(): number {
+    const [a, b] = [...this.pointers.values()];
+    return a && b ? Math.hypot(a.x - b.x, a.y - b.y) : 0;
+  }
+
+  // Walking: dragging looks around, two fingers zoom. Hovering (a mouse, no
+  // button): the disc on the ground, the lit ring or arrow follow it.
   private readonly onPointerMove = (event: PointerEvent) => {
     if (event.pointerType === "mouse" && event.buttons === 0) {
       const rect = this.renderer.domElement.getBoundingClientRect();
@@ -1507,11 +1643,21 @@ export class WorldScene {
       this.hover = null;
       this.hoverDirty = true;
     }
+    if (this.pointers.has(event.pointerId)) {
+      this.pointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
+    }
     if (this.nav !== "walk" || this.phase !== "world" || this.flight || !this.dragFrom) return;
     if (event.buttons === 0) {
       this.dragFrom = null;
       return;
     }
+    if (this.pinch && this.pointers.size === 2) {
+      const ratio = this.pointerSpread() / Math.max(1, this.pinch.distance);
+      this.setWalkFov(zoomFov(this.pinch.fov, { ratio }));
+      this.dragFrom = null;
+      return;
+    }
+    if (this.pointers.size > 1) return;
     const dx = event.clientX - this.dragFrom.x;
     const dy = event.clientY - this.dragFrom.y;
     this.dragFrom = { x: event.clientX, y: event.clientY };
@@ -1520,7 +1666,9 @@ export class WorldScene {
     this.dirty = true;
   };
 
-  private readonly onPointerUp = () => {
+  private readonly onPointerUp = (event: PointerEvent) => {
+    this.pointers.delete(event.pointerId);
+    if (this.pointers.size < 2) this.pinch = null;
     this.dragFrom = null;
   };
 
@@ -1529,44 +1677,103 @@ export class WorldScene {
     this.hoverDirty = true;
   };
 
-  // A click (not the end of a drag) picks what is in front: the front-most
-  // tree whose silhouette it falls in, or a viewpoint ring nearer to the
-  // camera than that tree. Walking or close to a tree, only what is around
-  // can be picked (lib/world/labels.ts).
+  // Walking, the wheel zooms (the field of view, as in Street View); from
+  // above, OrbitControls does (towards the mouse).
+  private readonly onWheel = (event: WheelEvent) => {
+    if (this.nav !== "walk" || this.phase !== "world") return;
+    event.preventDefault();
+    const deltaY = event.deltaMode === 1 ? event.deltaY * 40 : event.deltaY;
+    this.setWalkFov(zoomFov(this.walkFov, { deltaY }));
+  };
+
+  private readonly onLabelWheel = (event: WheelEvent) => {
+    if (this.phase !== "world") return;
+    event.preventDefault();
+    this.renderer.domElement.dispatchEvent(new WheelEvent("wheel", event));
+  };
+
+  private setWalkFov(fov: number) {
+    if (Math.abs(fov - this.walkFov) < 1e-3) return;
+    this.walkFov = fov;
+    this.dirty = true;
+  }
+
+  // Largest point on screen: smaller at eye level.
+  private pointMax(): number {
+    return this.nav === "walk" ? WALK_POINT_PX_MAX : POINT_PX_MAX;
+  }
+
+  // A click (not the end of a drag): an arrow or a ring walks there (from
+  // above, a ring takes one down into the walk there); a tree is selected;
+  // walking, the ground under the mouse glides there, looking the same way.
+  // Never into a panorama: that takes a double click (onDoubleClick).
   private readonly onCanvasClick = (event: MouseEvent) => {
     if (this.phase !== "world" || this.flight) return;
+    // The second click of a double click: the first one already acted, and
+    // the view may have moved since (onDoubleClick decides).
+    if (event.detail >= 2) return;
     const down = this.down;
     if (down && Math.hypot(event.clientX - down.x, event.clientY - down.y) > 6) return;
     const rect = this.renderer.domElement.getBoundingClientRect();
-    const x = event.clientX - rect.left;
-    const y = event.clientY - rect.top;
+    const [x, y] = this.clickPoint(event, rect);
     const picked = this.pickAt(x, y, rect.width, rect.height);
+    if (picked.arrow) {
+      this.walkTo(picked.arrow.viewpoint.en, undefined, true);
+      this.hoverDirty = true;
+      return;
+    }
     if (picked.ring) {
-      this.options.onViewpoint?.(picked.ring);
+      // Waits out a double click (onDoubleClick: into its panorama) without
+      // moving: walking would slide the view, and a label, under the mouse.
+      const vp = this.ringFor(picked.ring);
+      this.clickedRing = vp ? { id: vp.id, at: performance.now() } : null;
+      this.cancelRingClick();
+      this.ringClick = window.setTimeout(() => {
+        this.ringClick = null;
+        if (!vp || this.phase !== "world" || this.flight) return;
+        if (this.nav === "walk") this.walkTo(vp.en, undefined, true);
+        else this.walkInAt(vp.en, true);
+        this.hoverDirty = true;
+      }, RING_CLICK_WAIT_MS);
       return;
     }
     this.options.onSelect(picked.tree);
-    // Walking, a click on the ground glides there, looking the same way.
-    if (!picked.tree && this.nav === "walk") {
-      const hit = this.groundHit(x, y, rect.width, rect.height);
-      if (hit) {
-        this.walkTo(hit, undefined, true);
-        this.hoverDirty = true;
-      }
+    if (picked.ground) {
+      this.walkTo(picked.ground, undefined, true);
+      this.hoverDirty = true;
     }
   };
 
-  // What a click at (x, y) picks: the ring nearer to the camera than the
-  // front-most tree whose silhouette holds the point, else that tree.
+  // What a click or the mouse at (x, y) is on. Walking: an arrow, else a
+  // ring, else a crown nearer than the ground there, else the ground within
+  // reach. From above: a ring nearer than the front-most tree under the
+  // mouse, else that tree. Hover and click share it, so the disc shows
+  // exactly where a click walks.
   private pickAt(x: number, y: number, w: number, h: number) {
+    const none = { arrow: null, ring: null, tree: null, ground: null };
+    const out: {
+      arrow: WalkArrow<SceneViewpoint> | null;
+      ring: string | null;
+      tree: string | null;
+      ground: [number, number] | null;
+    } = { ...none };
     const scope = this.scope();
-    const tree = pickTree(this.treesOnScreen(w, h), x, y, scope);
-    let ring: string | null = null;
+    const walking = this.nav === "walk";
+    if (walking) {
+      const arrow = this.arrowAt(x, y, w, h);
+      if (arrow) return { ...out, arrow };
+    }
+    const tree = pickTree(this.treesOnScreen(w, h), x, y, scope, { crownOnly: walking });
     if (this.options.onViewpoint && this.viewpoints.length > 0) {
       const hit = pickNearest(this.ringsOnScreen(w, h, scope), x, y, VIEWPOINT_PICK_PX);
-      if (hit && (!tree || hit.depth < tree.depth)) ring = hit.id;
+      if (hit && (!tree || hit.depth < tree.depth)) return { ...out, ring: hit.id };
     }
-    return { tree: ring ? null : (tree?.id ?? null), ring };
+    if (!walking) return { ...out, tree: tree?.id ?? null };
+    const ground = this.groundHit(x, y, w, h);
+    const reach = ground ? Math.hypot(ground[0] - this.walk.e, ground[1] - this.walk.n) : Infinity;
+    if (tree && tree.depth < reach + 1) return { ...out, tree: tree.id };
+    if (ground && reach <= WALK_PICK_MAX_M) return { ...out, ground };
+    return out;
   }
 
   // The viewpoint rings on screen (walking or close, only those around).
@@ -1588,6 +1795,67 @@ export class WorldScene {
     return rings;
   }
 
+  // The arrow under (x, y), if any (they are drawn over everything).
+  private arrowAt(x: number, y: number, w: number, h: number): WalkArrow<SceneViewpoint> | null {
+    if (!this.arrows.visible || this.arrowList.length === 0) return null;
+    this.ndc.set((x / w) * 2 - 1, -(y / h) * 2 + 1);
+    this.raycaster.setFromCamera(this.ndc, this.camera);
+    const hit = this.raycaster.intersectObjects(this.arrows.children, false)[0];
+    const index = hit ? this.arrows.children.indexOf(hit.object) : -1;
+    return index >= 0 ? (this.arrowList[index] ?? null) : null;
+  }
+
+  // Walking: the arrows lie on the ground ARROW_DISTANCE_M ahead towards the
+  // nearest viewpoints around; chosen again once one has moved a little,
+  // moved with the walker every frame; hidden in flight and from above.
+  private updateArrows() {
+    const show = this.nav === "walk" && this.phase === "world" && !this.flight;
+    if (!show) {
+      if (this.arrows.visible) this.arrows.visible = false;
+      return;
+    }
+    const { e, n } = this.walk;
+    const from = this.arrowsFrom;
+    if (!from || Math.hypot(from[0] - e, from[1] - n) > ARROW_RECHOOSE_M) {
+      this.arrowsFrom = [e, n];
+      this.arrowList = walkArrows(this.viewpoints, e, n);
+      while (this.arrows.children.length > this.arrowList.length) {
+        const mesh = this.arrows.children.pop() as THREE.Mesh;
+        (mesh.material as THREE.Material).dispose();
+      }
+      while (this.arrows.children.length < this.arrowList.length) {
+        const mesh = new THREE.Mesh(
+          this.arrowGeometry,
+          new THREE.MeshBasicMaterial({
+            color: ARROW_COLOR,
+            transparent: true,
+            opacity: 0.92,
+            depthTest: false,
+            depthWrite: false,
+            side: THREE.DoubleSide,
+          }),
+        );
+        mesh.renderOrder = 4;
+        mesh.frustumCulled = false;
+        this.arrows.add(mesh);
+      }
+      this.litArrow = -1;
+      this.arrows.children.forEach((m) =>
+        ((m as THREE.Mesh).material as THREE.MeshBasicMaterial).color.copy(ARROW_COLOR),
+      );
+    }
+    this.arrowList.forEach((arrow, i) => {
+      const a = (arrow.azimuthDeg * Math.PI) / 180;
+      const ae = e + Math.sin(a) * ARROW_DISTANCE_M;
+      const an = n + Math.cos(a) * ARROW_DISTANCE_M;
+      const [x, , z] = sceneOf(ae, an, 0);
+      const mesh = this.arrows.children[i];
+      mesh.position.set(x, groundAt(this.ground, ae, an) + 0.04, z);
+      mesh.rotation.set(0, -a, 0);
+    });
+    this.arrows.visible = this.arrowList.length > 0;
+  }
+
   // Where the view ray through (x, y) meets the ground (east, north).
   private groundHit(x: number, y: number, w: number, h: number): [number, number] | null {
     this.ndc.set((x / w) * 2 - 1, -(y / h) * 2 + 1);
@@ -1600,26 +1868,30 @@ export class WorldScene {
   private readonly ndc = new THREE.Vector2();
   private readonly raycaster = new THREE.Raycaster();
 
-  // The disc and the lit ring under the mouse (once per frame at most).
+  // The disc, the lit ring or arrow under the mouse (once per frame at most).
   private updateHover() {
     this.hoverDirty = false;
     const canvas = this.renderer.domElement;
     const hover = this.phase === "world" && !this.flight ? this.hover : null;
     let ring = -1;
+    let arrow = -1;
     let disc: [number, number] | null = null;
     let pointer = false;
+    let title = "";
     if (hover) {
-      const w = canvas.clientWidth;
-      const h = canvas.clientHeight;
-      const picked = this.pickAt(hover.x, hover.y, w, h);
-      if (picked.ring) {
+      const picked = this.pickAt(hover.x, hover.y, canvas.clientWidth, canvas.clientHeight);
+      if (picked.arrow) {
+        arrow = this.arrowList.indexOf(picked.arrow);
+        pointer = true;
+      } else if (picked.ring) {
         ring = this.viewpoints.findIndex((v) => v.id === picked.ring);
         pointer = true;
+        title = this.options.ringTitle ?? "";
       } else if (picked.tree) {
         pointer = true;
-      } else if (this.nav === "walk") {
-        disc = this.groundHit(hover.x, hover.y, w, h);
-        pointer = disc !== null;
+      } else if (picked.ground) {
+        disc = picked.ground;
+        pointer = true;
       }
     }
     if (ring !== this.litRing && this.viewpointMesh) {
@@ -1627,6 +1899,16 @@ export class WorldScene {
       if (ring >= 0) this.viewpointMesh.setColorAt(ring, RING_LIT);
       if (this.viewpointMesh.instanceColor) this.viewpointMesh.instanceColor.needsUpdate = true;
       this.litRing = ring;
+      this.dirty = true;
+    }
+    if (arrow !== this.litArrow) {
+      const color = (i: number, c: THREE.Color) => {
+        const mesh = this.arrows.children[i] as THREE.Mesh | undefined;
+        if (mesh) (mesh.material as THREE.MeshBasicMaterial).color.copy(c);
+      };
+      if (this.litArrow >= 0) color(this.litArrow, ARROW_COLOR);
+      if (arrow >= 0) color(arrow, ARROW_LIT);
+      this.litArrow = arrow;
       this.dirty = true;
     }
     const wasShown = this.cursor.visible;
@@ -1638,8 +1920,17 @@ export class WorldScene {
     } else if (wasShown) {
       this.dirty = true;
     }
-    canvas.dataset.cursor = disc ? "ground" : pointer ? "pick" : "";
+    canvas.dataset.cursor = disc
+      ? "ground"
+      : arrow >= 0
+        ? "arrow"
+        : ring >= 0
+          ? "ring"
+          : pointer
+            ? "pick"
+            : "";
     canvas.style.cursor = pointer ? "pointer" : "";
+    if (canvas.title !== title) canvas.title = title;
   }
 
   // The disc on the ground under the mouse: a soft fill and a ring, drawn
@@ -1674,31 +1965,99 @@ export class WorldScene {
     this.scene.add(this.cursor);
   }
 
-  // A double click on the ground walks there (from the overview: one walks in
-  // at that point).
+  // A double click on a ring flies down into its panorama; on the ground it
+  // walks there (from the overview: one walks in at that point).
   private readonly onDoubleClick = (event: MouseEvent) => {
-    if (this.phase !== "world" || this.flight) return;
+    this.cancelRingClick();
+    if (this.phase !== "world") return;
     const rect = this.renderer.domElement.getBoundingClientRect();
-    const hit = this.groundHit(
-      event.clientX - rect.left,
-      event.clientY - rect.top,
-      rect.width,
-      rect.height,
-    );
+    const [x, y] = this.clickPoint(event, rect);
+    if (this.options.onViewpoint && this.viewpoints.length > 0) {
+      const hit = pickNearest(
+        this.ringsOnScreen(rect.width, rect.height, this.scope()),
+        x,
+        y,
+        VIEWPOINT_PICK_PX,
+      );
+      // The ring the first click of the two was on (a double click's whole
+      // pixels can fall just off it), else one walked to by its arrow.
+      const clicked = this.clickedRing;
+      const recent = clicked && performance.now() - clicked.at < DOUBLE_CLICK_MS ? clicked : null;
+      const vp = this.ringFor(recent?.id ?? hit?.id ?? null) ?? this.arrivingRing();
+      if (vp) {
+        this.flight = null;
+        this.walkTarget = null;
+        this.options.onViewpoint(vp.id);
+        return;
+      }
+    }
+    if (this.flight) return;
+    const hit = this.groundHit(x, y, rect.width, rect.height);
     if (!hit) return;
     if (this.nav === "walk") {
       this.walkTo(hit, undefined, true);
       return;
     }
-    // Into the walk at the clicked point, facing away from the camera.
+    this.walkInAt(hit);
+  };
+
+  // Where a click is, in the canvas: the press's pointer position (a mouse
+  // event's are whole pixels, the hover's are not: the disc and the lit ring
+  // must be what a click gets).
+  private clickPoint(event: MouseEvent, rect: DOMRect): [number, number] {
+    const down = this.down;
+    const p =
+      down && Math.hypot(event.clientX - down.x, event.clientY - down.y) <= 1.5
+        ? down
+        : { x: event.clientX, y: event.clientY };
+    return [p.x - rect.left, p.y - rect.top];
+  }
+
+  private ringClick: number | null = null;
+  private clickedRing: { id: string; at: number } | null = null;
+
+  private cancelRingClick() {
+    if (this.ringClick !== null) window.clearTimeout(this.ringClick);
+    this.ringClick = null;
+  }
+
+  private ringFor(id: string | null): SceneViewpoint | null {
+    return id ? (this.viewpoints.find((v) => v.id === id) ?? null) : null;
+  }
+
+  // The viewpoint one is walking to (after a click on its ring or arrow).
+  private arrivingRing(): SceneViewpoint | null {
+    const t = this.walkTarget;
+    if (!t) return null;
+    return this.viewpoints.find((v) => v.en[0] === t[0] && v.en[1] === t[1]) ?? null;
+  }
+
+  // From the overview down into the walk at a ground point, facing away from
+  // the camera (a ground point: a metre past it; a ring: on it).
+  private walkInAt(point: [number, number], onSpot = false) {
+    if (this.nav === "walk" || this.flight) return;
     const target = this.controls.target;
-    target.set(hit[0], groundAt(this.ground, hit[0], hit[1]), -hit[1]);
+    target.set(point[0], groundAt(this.ground, point[0], point[1]), -point[1]);
     const back = this.camera.position.clone().sub(target);
     const len = Math.hypot(back.x, back.z) || 1;
-    target.x += (-back.x / len) * WALK_IN_MARGIN_M;
-    target.z += (-back.z / len) * WALK_IN_MARGIN_M;
-    this.setNavigation("walk", () => this.options.onNavigation?.("walk"));
-  };
+    const margin = onSpot ? 0 : WALK_IN_MARGIN_M;
+    target.x += (-back.x / len) * margin;
+    target.z += (-back.z / len) * margin;
+    this.setNavigation("walk", () => this.options.onNavigation?.("walk"), false);
+  }
+}
+
+// A chevron lying on the ground, pointing north (scene -z) before it is
+// turned (the tour's arrow, lib/portal/tour-nav.ts CHEVRON, a bit larger).
+function arrowShape(): THREE.ShapeGeometry {
+  const k = 1.15;
+  const shape = new THREE.Shape();
+  shape.moveTo(0, 0.4 * k);
+  shape.lineTo(0.44 * k, -0.2 * k);
+  shape.lineTo(0, -0.04 * k);
+  shape.lineTo(-0.44 * k, -0.2 * k);
+  shape.closePath();
+  return new THREE.ShapeGeometry(shape).rotateX(-Math.PI / 2);
 }
 
 const WOOD = 0xd8c7a6;

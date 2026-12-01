@@ -1016,6 +1016,13 @@ test.describe("3D world", () => {
     await expect(walk).toHaveAttribute("aria-pressed", "true");
     await expect(walk).toHaveText("Kuşbakışı");
     await expect(page.getByTestId("world-caption")).toContainText("W/S");
+    // The how-to caption covers a corner of the world: it closes, and "?"
+    // brings it back.
+    await page.getByTestId("world-help-close").click();
+    await expect(page.getByTestId("world-caption")).toHaveCount(0);
+    await page.getByTestId("world-help").click();
+    await expect(page.getByTestId("world-caption")).toContainText("W/S");
+    await page.getByTestId("world-help-close").click();
     const pad = page.getByTestId("world-pad");
     await expect(pad).toBeVisible();
     for (const button of await pad.getByRole("button").all()) {
@@ -1083,14 +1090,86 @@ test.describe("3D world", () => {
     await expect(world).toHaveAttribute("data-nav", "walk");
     await expect(compass).toHaveAttribute("data-facing", "N");
 
-    // Back up to the overview, then down into the nearest panorama: the tour
-    // goes on there (the address now names it).
+    // The wheel zooms as in Street View: the field of view, within limits.
+    const fov = async () => Number(await canvas.getAttribute("data-fov"));
+    await page.mouse.move(stage.x + stage.width / 2, stage.y + stage.height * 0.45, { steps: 2 });
+    const wide = await fov();
+    expect(wide).toBeGreaterThan(0);
+    await page.mouse.wheel(0, -400);
+    await expect.poll(fov).toBeLessThan(wide);
+    await page.mouse.wheel(0, 3000);
+    await expect.poll(fov).toBe(90);
+    await page.mouse.wheel(0, -250);
+    await expect.poll(fov).toBeLessThan(90);
+    await expect.poll(fov).toBeGreaterThan(60);
+
+    // Where the mouse is: an arrow, a ring, the ground (lib/world/walk.ts).
+    // The whole stage on screen first (it can run past the window's bottom).
+    // The attribute follows the mouse on the next frame, and only over the
+    // canvas itself (not over a label or the controls).
+    const cursorAt = (x: number, y: number) =>
+      page.evaluate(
+        ([px, py]) =>
+          new Promise<string | null>((resolve) =>
+            requestAnimationFrame(() =>
+              requestAnimationFrame(() => {
+                const el = document.elementFromPoint(px, py) as HTMLElement | null;
+                resolve(el?.dataset.testid === "world-canvas" ? (el.dataset.cursor ?? "") : null);
+              }),
+            ),
+          ),
+        [x, y],
+      );
+    const findCursor = async (kind: string) => {
+      await canvas.scrollIntoViewIfNeeded();
+      const at = (await canvas.boundingBox())!;
+      for (let fy = 0.5; fy < 0.99; fy += 0.04) {
+        for (let fx = 0.08; fx < 0.92; fx += 0.04) {
+          const p = { x: at.x + at.width * fx, y: at.y + at.height * fy };
+          await page.mouse.move(p.x, p.y);
+          if ((await cursorAt(p.x, p.y)) === kind) return p;
+        }
+      }
+      return null;
+    };
+
+    // Arrows on the ground lead to the viewpoints around (turning until one
+    // is ahead); a click walks.
+    let arrow = await findCursor("arrow");
+    for (let turn = 0; turn < 3 && !arrow; turn++) {
+      await page.keyboard.down("ArrowRight");
+      await page.waitForTimeout(1000);
+      await page.keyboard.up("ArrowRight");
+      await settle();
+      arrow = await findCursor("arrow");
+    }
+    expect(arrow).not.toBeNull();
+    before = await labelPlaces();
+    await page.mouse.click(arrow!.x, arrow!.y);
+    await settle();
+    expect(await labelPlaces()).not.toBe(before);
+    await expect(world).toHaveAttribute("data-nav", "walk");
+
+    // Back up to the overview: a click on a ring takes one down into the walk
+    // there, never into its panorama (a stray click stays in the world).
     await walk.click();
     await expect(world).toHaveAttribute("data-nav", "orbit");
     await expect(pad).toHaveCount(0);
     await settle();
     await expect(labels).toHaveAttribute("data-scope", "far");
-    await page.getByTestId("world-nearest-panorama").click();
+    const ring = await findCursor("ring");
+    expect(ring).not.toBeNull();
+    await expect(canvas).toHaveAttribute("title", /Çift tıklayın/);
+    await page.mouse.click(ring!.x, ring!.y);
+    await expect(world).toHaveAttribute("data-nav", "walk");
+    await settle();
+    await expect(page.getByTestId("world")).toHaveCount(1);
+
+    // A double click on a ring flies down into its panorama: the tour goes
+    // on there (the address now names it).
+    const near = await findCursor("ring");
+    expect(near).not.toBeNull();
+    await page.mouse.dblclick(near!.x, near!.y);
     await expect(page.getByTestId("world")).toHaveCount(0, { timeout: 10_000 });
     await expect(viewer).toHaveAttribute("data-loaded", "true", { timeout: 30_000 });
     const landed = await viewer.getAttribute("data-panorama");
@@ -1121,6 +1200,18 @@ test.describe("3D world", () => {
       timeout: 60_000,
     });
     await expect(page.getByTestId("world-canvas")).toBeVisible();
+
+    // The world's own fullscreen button: the tour viewer (with the world in
+    // it) fills the screen, and comes back.
+    const full = page.getByTestId("world-fullscreen");
+    await full.click();
+    await expect(full).toHaveAttribute("aria-pressed", "true");
+    expect(await page.evaluate(() => document.fullscreenElement?.getAttribute("data-testid"))).toBe(
+      "tour-viewer",
+    );
+    await full.click();
+    await expect(full).toHaveAttribute("aria-pressed", "false");
+    expect(await page.evaluate(() => document.fullscreenElement)).toBeNull();
 
     // Dragging the world does not turn the panorama under it.
     const box = (await page.getByTestId("world-canvas").boundingBox())!;
@@ -1154,6 +1245,24 @@ test.describe("3D world", () => {
       .locator("button:visible", { hasText: " m" })
       .first();
     await expect(label).toBeVisible();
+
+    // The wheel over a label zooms the world, not the page.
+    const scrollY = await page.evaluate(() => window.scrollY);
+    const placesBefore = await labelPlaces();
+    await label.hover();
+    await page.mouse.wheel(0, -300);
+    await expect.poll(labelPlaces).not.toBe(placesBefore);
+    expect(await page.evaluate(() => window.scrollY)).toBe(scrollY);
+    await expect
+      .poll(
+        async () => {
+          const before = await labelPlaces();
+          await page.waitForTimeout(300);
+          return before === (await labelPlaces());
+        },
+        { timeout: 15_000 },
+      )
+      .toBe(true);
     const code = (await label.textContent())!.split(" · ")[0];
     await label.click();
     const panel = page.getByTestId("world-tree");
@@ -1219,6 +1328,16 @@ test.describe("3D world", () => {
       await expect(page.getByTestId("world")).toHaveCount(0, { timeout: 10_000 });
     }
     expect((await glContexts(page)).live).toBeLessThanOrEqual(before);
+
+    // The nearest panorama button flies down into it; the tour goes on there.
+    await enter.click();
+    await expect(page.getByTestId("world")).toHaveAttribute("data-status", "world", {
+      timeout: 60_000,
+    });
+    await page.getByTestId("world-nearest-panorama").click();
+    await expect(page.getByTestId("world")).toHaveCount(0, { timeout: 10_000 });
+    await expect(viewer).toHaveAttribute("data-loaded", "true", { timeout: 30_000 });
+    await expect.poll(() => page.url()).toContain("panorama=");
     expect(errors).toEqual([]);
   });
 });
