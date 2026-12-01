@@ -673,8 +673,8 @@ A'nın 2026 bulgu türleri: kuruyan dal, gövde yarası ve zamk akıntısı, yap
 
 | Profil | Tam panorama | Önizleme | Kesit | Yakın plan | Toplam |
 | --- | --- | --- | --- | --- | --- |
-| `full` (barındırılan projeler, yerel varsayılan) | 3840×1920 WebP, ~40 adet (A 2026) | 1920×960 WebP, ~200 adet (A yaz taramaları ~80, A kış taramaları 80, A envanteri 16, B envanteri 8, B taraması 14) | 1024² JPEG | 1600×1200 JPEG | ≤ 150 MB (sürüm 6: ~91 MB, 748 dosya) |
-| `test` (CI, e2e) | 1024×512 | 512×256 | 256² | 400×300 | ≤ 10 MB (sürüm 6: ~9,8 MB) |
+| `full` (barındırılan projeler, yerel varsayılan) | 3840×1920 WebP, 44 adet (A 2026, tam koridorlar) | 1920×960 WebP, 411 adet (A 2026 ızgarası 253, A 2025 40, A kış taramaları 80, A envanteri 16, B envanteri 8, B taraması 14) | 1024² JPEG | 1600×1200 JPEG | ≤ 300 MB (sürüm 8: ~242 MB, 965 dosya; kesitler ~92, önizlemeler ~82, 4K ~39, dünya bulutları ~25 MB; 4 çekirdekte ~15 dk) |
+| `test` (CI, e2e) | 1024×512 | 512×256 | 256² | 400×300 | ≤ 25 MB (sürüm 8: ~20,4 MB, 965 dosya) |
 
 Boyutlar işleme hattının yazdığı 4K ve 2K panoramalarla aynıdır. `full` ve `test` farklı hash'ler üretir; bir veritabanına yalnızca biri yüklenebilir (§10.2).
 
@@ -1258,11 +1258,11 @@ Veritabanı ayarları ortam değişkeni değildir; `private.demo_org` satırınd
 
 - **Sentetik görünüm:** Panoramalar özenli çizilse de fotoğraf değildir. Gerçek his ancak bir vitrin bahçesiyle gelir (§10.5).
 - **Egress:** Rakamlar demo projesi içindir; pilot etkilenmez.
-    - Veri: tam veri kümesi ~115 MB'tır. Ayna kovayla birlikte depoda ~230 MB tutar.
+    - Veri: tam veri kümesi ~242 MB'tır (sürüm 8). Ayna kovayla birlikte depoda ~485 MB tutar.
     - Tipik ziyaretçi 5–15 MB indirir: turdaki önizlemeler, birkaç 4K panorama, ağaç karnesi kesitleri ve fotoğrafları, hash kontrolü.
-    - Her panoramayı iki yılda da, 4K dahil açan ve her ağaca bakan ziyaretçi en fazla bütün veri kümesini, ~115 MB, indirir.
+    - Her panoramayı iki yılda da, 4K dahil açan ve her ağaca bakan ziyaretçi en fazla bütün veri kümesini, ~242 MB, indirir.
     - Ayna adresleri herkese açıktır. Bir kazıyıcı oturum açmadan da sınırsız indirebilir. Bayt sınırı demo projesinin kotası ve harcama tavanıdır.
-    - Kotalar yaklaşık şöyledir: ücretsiz katmanda aylık ~5 GB (+5 GB önbellekli), Pro'da ~250 GB (+250 GB önbellekli). Güncel değer fiyat sayfasından doğrulanır. Bu, ücretsiz katmanda ~45–90, Pro'da ~2.000 tam indirme eder.
+    - Kotalar yaklaşık şöyledir: ücretsiz katmanda aylık ~5 GB (+5 GB önbellekli), Pro'da ~250 GB (+250 GB önbellekli). Güncel değer fiyat sayfasından doğrulanır. Bu, ücretsiz katmanda ~20–40, Pro'da ~1.000–2.000 tam indirme eder.
     - Günlük 500 başlatma sınırı tamamen dolarsa tipik ziyaretçiyle günde ~7,5 GB, ayda ~225 GB çıkar. Yani Pro'nun dahil kotasına yakındır.
     - Harcama tavanı açık kalır. Aşılırsa yalnızca demo projesi kısıtlanır. %80 kullanım uyarısı vardır; gerekirse `max_daily_starts` düşürülür.
 - **PDF:** Oturum başı 30 üretim vardır. Next veri önbelleği örnekler arasında paylaşılır, bu yüzden aynı PDF ikinci kez üretilmez. Kalan maliyet sunucu işidir.
