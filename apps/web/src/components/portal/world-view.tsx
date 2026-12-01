@@ -22,6 +22,10 @@ import { loadWorldCloud } from "@/lib/world/stream";
 import { winterSummary, type TreeWinter, type WinterSummary } from "@/lib/world/skeleton";
 import { growthOf, worldVisits, type Growth, type WorldVisit } from "@/lib/world/visits";
 import { compassPoint, type CompassPoint } from "@/lib/portal/tour-view";
+import { satelliteText } from "@/lib/i18n/messages/satellite";
+import type { WeedLayer } from "@/lib/satellite/types";
+import { worldWeedCells } from "@/lib/satellite/weed";
+import { arSupported } from "@/lib/world/ar";
 import { NO_INPUT, type WalkInput } from "@/lib/world/walk";
 import {
   WorldScene,
@@ -31,6 +35,8 @@ import {
   type SceneVisit,
   type SizeFlag,
 } from "./world-scene";
+import { WeedLegend } from "./weed-legend";
+import { WorldArOverlay } from "./world-ar-overlay";
 import styles from "./world.module.css";
 
 // The 3D world over the tour viewer (docs/3d-dunya.md): signs and downloads
@@ -108,6 +114,8 @@ export default function WorldView({
   backLabel = tw.back,
   hint = tw.hint,
   viewpoints,
+  weed = null,
+  weedInitially = false,
   onVisitChange,
   onExit,
 }: {
@@ -134,6 +142,9 @@ export default function WorldView({
   hint?: string;
   // The tour: visit id -> its panorama viewpoints; a ring flies down into one.
   viewpoints?: Record<string, WorldViewpoint[]>;
+  // The satellite weed layer (İP21; demo parcels), and whether it starts on.
+  weed?: WeedLayer | null;
+  weedInitially?: boolean;
   // The visit on screen changed (staff: the LiDAR registration band).
   onVisitChange?: (visitId: string) => void;
   // With a target when a viewpoint was picked (the tour opens that panorama).
@@ -177,6 +188,18 @@ export default function WorldView({
   // Winter scans: their skeleton and cuts (known once the whole cloud is in).
   const [winter, setWinter] = useState<Record<string, WinterSummary>>({});
   const [skeletonOn, setSkeletonOn] = useState(true);
+  const [weedOn, setWeedOn] = useState(weedInitially);
+  // Table-top AR (İP21): offered where the browser has it, with the cloud on screen.
+  const [arReady, setArReady] = useState(false);
+  const [arCloud, setArCloud] = useState<WorldCloud | null>(null);
+  const cloudsRef = useRef(new Map<string, WorldCloud>());
+  useEffect(() => {
+    let live = true;
+    void arSupported().then((ok) => live && setArReady(ok));
+    return () => {
+      live = false;
+    };
+  }, []);
   // The opening view, data and callbacks are read once, when the scene is built.
   const startRef = useRef({
     start,
@@ -234,6 +257,7 @@ export default function WorldView({
   );
 
   const sceneVisit = useCallback((id: string, cloud: WorldCloud): SceneVisit => {
+    cloudsRef.current.set(id, cloud);
     const { trees: list, visits: all, sizeFlags: flags } = startRef.current;
     return { key: id, cloud, trees: sceneTrees(frameRef.current!, list, all, id, flags) };
   }, []);
@@ -487,6 +511,11 @@ export default function WorldView({
     sceneRef.current?.setSkeleton(skeletonOn);
   }, [skeletonOn, status, winter]);
 
+  useEffect(() => {
+    const frame = frameRef.current;
+    if (frame) sceneRef.current?.setWeed(weedOn ? worldWeedCells(weed, frame) : []);
+  }, [weed, weedOn, status]);
+
   // Staff: a suggestion accepted in the panel recolours its tree.
   useEffect(() => {
     startRef.current.sizeFlags = sizeFlags;
@@ -682,6 +711,29 @@ export default function WorldView({
             )}
           </div>
         )}
+        {status === "world" && weed && (
+          <label className={styles.mode}>
+            <input
+              type="checkbox"
+              checked={weedOn}
+              onChange={(e) => setWeedOn(e.target.checked)}
+              data-testid="world-weed"
+            />
+            {satelliteText.layer.toggle}
+          </label>
+        )}
+        {status === "world" && weed && weedOn && <WeedLegend layer={weed} />}
+        {status === "world" && arReady && (
+          <button
+            type="button"
+            className={styles.button}
+            onClick={() => setArCloud(cloudsRef.current.get(shown) ?? null)}
+            title={satelliteText.ar.enterHint}
+            data-testid="world-ar"
+          >
+            {satelliteText.ar.enter}
+          </button>
+        )}
         {status === "world" && legend && (
           <div className={styles.legend} data-testid="world-legend">
             {legend.diverging === null ? (
@@ -699,6 +751,13 @@ export default function WorldView({
           </div>
         )}
       </div>
+      {arCloud && (
+        <WorldArOverlay
+          cloud={arCloud}
+          weed={weedOn ? weed : null}
+          onClose={() => setArCloud(null)}
+        />
+      )}
       {status === "loading" && (
         <p className={styles.status} role="status" data-testid="world-loading">
           {tw.loading}

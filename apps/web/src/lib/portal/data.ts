@@ -29,6 +29,8 @@ import {
   type AssessmentRow,
   type Distribution,
 } from "./classes";
+import { loadWeedLayer } from "@/lib/satellite/data";
+import type { WeedLayer } from "@/lib/satellite/types";
 import { fetchAll, UUID_RE } from "@/lib/supabase/query";
 import { representativePoint, sortFindings, type FindingItem } from "./findings";
 import {
@@ -1089,6 +1091,8 @@ export interface TourData {
   trees: TourTree[];
   boundary: PolygonGeometry | null;
   bounds: Bounds | null;
+  // The satellite weed layer (İP21); only demo parcels have one.
+  weed: WeedLayer | null;
 }
 
 export async function getTour(supabase: Client, parcelId: string): Promise<TourData | null> {
@@ -1148,6 +1152,7 @@ export async function getTour(supabase: Client, parcelId: string): Promise<TourD
     trees,
     boundary: report.boundary?.geometry ?? null,
     bounds: report.bounds,
+    weed: await loadWeedLayer(supabase, parcelId),
   };
 }
 

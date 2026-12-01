@@ -37,12 +37,24 @@ def weeds(parcel: ParcelSpec, x: float, y: float) -> float:
 
 
 def grid(parcel: ParcelSpec) -> list[tuple[float, float]]:
-    """Centres of the 10 m cells that fit in the parcel (local metres), centred."""
-    cols = max(1, int(parcel.length_m // CELL_M))
-    rows = max(1, int(parcel.width_m // CELL_M))
-    x0 = (parcel.length_m - cols * CELL_M) / 2 + CELL_M / 2
-    y0 = (parcel.width_m - rows * CELL_M) / 2 + CELL_M / 2
-    return [(x0 + c * CELL_M, y0 + r * CELL_M) for r in range(rows) for c in range(cols)]
+    """Centres (local metres) of the 10 m cells, aligned east/north like the real
+    source's pixels, whose centre lies 2 m or more inside the parcel's rectangle."""
+    e0, n0 = parcel.to_en(0, 0)
+    e1, n1 = parcel.to_en(1, 0)
+    e2, n2 = parcel.to_en(0, 1)
+    ux, uy = (e1 - e0, n1 - n0), (e2 - e0, n2 - n0)
+    ends = [parcel.to_en(x, y) for x in (0, parcel.length_m) for y in (0, parcel.width_m)]
+    out = []
+    first = [math.floor(min(c[k] for c in ends) / CELL_M) for k in (0, 1)]
+    last = [math.ceil(max(c[k] for c in ends) / CELL_M) for k in (0, 1)]
+    for row in range(first[1], last[1]):
+        for col in range(first[0], last[0]):
+            de = (col + 0.5) * CELL_M - e0
+            dn = (row + 0.5) * CELL_M - n0
+            x, y = de * ux[0] + dn * ux[1], de * uy[0] + dn * uy[1]
+            if 2 <= x <= parcel.length_m - 2 and 2 <= y <= parcel.width_m - 2:
+                out.append((float(x), float(y)))
+    return out
 
 
 def observation(parcel: ParcelSpec, day: date) -> dict:

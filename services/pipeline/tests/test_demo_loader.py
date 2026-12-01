@@ -52,7 +52,7 @@ def test_the_real_build_passes(built):
         7.0,
         True,
         7,
-        9,
+        10,
         None,
     ],
 )

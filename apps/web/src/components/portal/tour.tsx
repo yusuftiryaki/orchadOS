@@ -69,10 +69,13 @@ import type {
   WorldVisit,
 } from "./world-view";
 import styles from "./portal.module.css";
+import { satelliteText } from "@/lib/i18n/messages/satellite";
 import worldStyles from "./world.module.css";
 
 // The 3D world (three.js scene, cloud reader) loads only when opened.
 const WorldView = dynamic(() => import("./world-view"), { ssr: false });
+// The descent from the map (İP21), loaded when it is asked for.
+const Descent = dynamic(() => import("./descent"), { ssr: false });
 
 // 360° tour of the latest published visit: viewer with chevrons on the
 // ground towards the neighbouring panoramas and tree markers, and a map to
@@ -160,7 +163,12 @@ export function Tour({
   // A demo session reached its image cap (docs/demo-turu.md §5.3).
   const [capped, setCapped] = useState(images?.capped ?? false);
   // The open 3D world: the visit's cloud and the view it starts from.
-  const [world, setWorld] = useState<{ visitId: string; start: WorldStartView } | null>(null);
+  const [world, setWorld] = useState<{
+    visitId: string;
+    // Null: from the descent, straight in the overview.
+    start: WorldStartView | null;
+  } | null>(null);
+  const [descending, setDescending] = useState(false);
   const viewRef = useRef<(() => TourView | null) | null>(null);
 
   const neighbours = useMemo(() => tourNeighbours(panoramas, current), [panoramas, current]);
@@ -490,6 +498,13 @@ export function Tour({
     });
   }, [worldAssetId, tourVisit, current, fullUrl, image]);
 
+  // The descent has arrived: the visit's 3D world from above, with the weed
+  // layer when the parcel has one; without a cloud, the panorama.
+  const arrive = useCallback(() => {
+    setDescending(false);
+    if (worldAssetId && tourVisit) setWorld({ visitId: tourVisit.visit.id, start: null });
+  }, [worldAssetId, tourVisit]);
+
   // The viewer acts on a new version only (see TourViewer).
   const viewerFocus: TourFocus = {
     target: focused
@@ -577,7 +592,7 @@ export function Tour({
               onViewChange={setViewYaw}
               onEscape={focused ? () => focusTree(null) : undefined}
               label={tt.viewer}
-              interactive={!world}
+              interactive={!world && !descending}
               viewRef={viewRef}
             >
               {world ? (
@@ -591,7 +606,18 @@ export function Tour({
                   cameraHeightM={cameraHeightM}
                   trees={worldTrees}
                   viewpoints={worldViewpoints}
+                  weed={data.weed}
+                  weedInitially={!world.start}
                   onExit={leaveWorld}
+                />
+              ) : descending && data.bounds ? (
+                <Descent
+                  name={data.parcel.name}
+                  boundary={data.boundary}
+                  bounds={data.bounds}
+                  weed={data.weed}
+                  onDone={arrive}
+                  onCancel={() => setDescending(false)}
                 />
               ) : (
                 <>
@@ -606,17 +632,30 @@ export function Tour({
                       onClose={() => focusTree(null)}
                     />
                   )}
-                  {worldAssetId && (
-                    <button
-                      type="button"
-                      className={worldStyles.enter}
-                      onClick={openWorld}
-                      title={tt.world.enterHint}
-                      data-testid="world-enter"
-                    >
-                      <span aria-hidden="true">◈</span> {tt.world.enter}
-                    </button>
-                  )}
+                  <div className={worldStyles.enterBar}>
+                    {data.bounds && (
+                      <button
+                        type="button"
+                        className={worldStyles.enter}
+                        onClick={() => setDescending(true)}
+                        title={satelliteText.descent.enterHint}
+                        data-testid="descent-enter"
+                      >
+                        <span aria-hidden="true">⤓</span> {satelliteText.descent.enter}
+                      </button>
+                    )}
+                    {worldAssetId && (
+                      <button
+                        type="button"
+                        className={worldStyles.enter}
+                        onClick={openWorld}
+                        title={tt.world.enterHint}
+                        data-testid="world-enter"
+                      >
+                        <span aria-hidden="true">◈</span> {tt.world.enter}
+                      </button>
+                    )}
+                  </div>
                 </>
               )}
             </TourViewer>

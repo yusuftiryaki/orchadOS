@@ -94,6 +94,8 @@ export const opsHref = {
   visit: (id: string, result?: Result) => withResult(`/operasyon/ziyaret/${id}`, result),
   // IP20: the work calendar, and the day strip's data of one parcel.
   workCalendar: () => "/operasyon/hava",
+  // İP21: weed signals from satellite scenes.
+  satellite: () => "/operasyon/uydu",
   workDays: (parcelId: string) => `/operasyon/hava/gunler?parsel=${encodeURIComponent(parcelId)}`,
   // T06: the 8A reconciliation tasks.
   reconciliation: (filters: { durum?: string } = {}, result?: Result) =>
