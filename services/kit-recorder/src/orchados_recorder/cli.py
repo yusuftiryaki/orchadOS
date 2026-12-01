@@ -162,13 +162,17 @@ def cmd_run(args: argparse.Namespace) -> int:
         raise KeyboardInterrupt  # systemctl stop: close the session cleanly
 
     signal.signal(signal.SIGTERM, on_sigterm)
-    threading.Thread(target=pump_loop, name="pump", daemon=True).start()
+    pump = threading.Thread(target=pump_loop, name="pump", daemon=True)
+    pump.start()
     name = device_name(adapter_mac())
     log.info("orchados-recorder %s; SSD %s; BLE name %s", __version__, config.ssd_mount, name)
     try:
         return serve(recorder, lambda: run_server(recorder, name, lock=lock), lock)
     finally:
+        # The pump publishes over ROS and reads the receiver: it ends first, then ROS.
         stop.set()
+        pump.join(timeout=5)
+        lidar.close()
         transport.close()
 
 

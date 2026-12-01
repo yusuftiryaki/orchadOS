@@ -1,5 +1,7 @@
 import json
 import socket
+import threading
+import time
 
 from orchados_recorder import __version__
 from orchados_recorder.ble import device_name
@@ -182,3 +184,51 @@ def test_clean_service_stop_closes_the_session_as_command(tmp_path):
 
     assert serve(rig.recorder, stopped, threading.Lock()) == 0
     assert _stop_reason(rig) == "command"
+
+
+def test_run_stops_the_pump_before_closing_ros_and_the_receiver(tmp_path, monkeypatch):
+    # Both background threads call into C++ (rclpy); they must be gone before
+    # the process exits, and the pump before the things it uses are closed.
+    from orchados_recorder import ble, cli, lidar, receiver
+    from orchados_recorder import recorder as recorder_module
+
+    closed = []
+
+    def note(name):
+        closed.append((name, any(t.name == "pump" for t in threading.enumerate())))
+
+    class Monitor(lidar.NullLidarMonitor):
+        def __init__(self, config):
+            pass
+
+        def close(self):
+            note("lidar")
+
+    class Transport:
+        def __init__(self, inner):
+            pass
+
+        def close(self):
+            note("transport")
+
+    class SlowPump:
+        recording = False
+
+        def __init__(self, deps):
+            pass
+
+        def pump(self):
+            time.sleep(0.1)  # in the middle of a pump when the stop comes
+
+    async def run_server(recorder, name, *, lock):
+        raise KeyboardInterrupt  # as SIGTERM
+
+    monkeypatch.setattr(cli.signal, "signal", lambda *args: None)  # keep pytest's handler
+    monkeypatch.setattr(lidar, "RosLidarMonitor", Monitor)
+    monkeypatch.setattr(receiver, "SerialTransport", lambda port: None)
+    monkeypatch.setattr(receiver, "QueuedTransport", Transport)
+    monkeypatch.setattr(recorder_module, "Recorder", SlowPump)
+    monkeypatch.setattr(ble, "adapter_mac", lambda: "2C:CF:67:12:1A:2B")
+    monkeypatch.setattr(ble, "run_server", run_server)
+    assert cli.main(["run", "--config", str(tmp_path / "none.toml")]) == 0
+    assert closed == [("lidar", False), ("transport", False)]

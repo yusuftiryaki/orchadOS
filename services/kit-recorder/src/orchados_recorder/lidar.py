@@ -32,6 +32,8 @@ BAG_DIR = "bag"
 # bag/ (index 0), then bag.1/, bag.2/, ... after restarts.
 _BAG_DIR_RE = re.compile(rf"^{BAG_DIR}(?:\.([1-9]\d*))?$")
 MODE_EXIT_WRONG = 3
+# How long close() may wait for the spin loop to notice.
+SPIN_TIMEOUT_S = 0.2
 
 
 @dataclass
@@ -63,6 +65,8 @@ class LidarMonitor(Protocol):
     def apply_mode(self) -> LidarMode: ...
 
     def publish_ubx(self, data: bytes) -> None: ...
+
+    def close(self) -> None: ...
 
 
 def run_mode_command(cmd: list[str] | None) -> LidarMode:
@@ -112,7 +116,33 @@ class RosLidarMonitor:
         )
         self._executor = SingleThreadedExecutor()
         self._executor.add_node(self._node)
-        threading.Thread(target=self._executor.spin, name="ros-spin", daemon=True).start()
+        self._try_shutdown = rclpy.try_shutdown
+        self._stop = threading.Event()
+        self._closed = False
+        # Not executor.spin(): shutting the executor down under a running spin
+        # races with it (InvalidHandle), so close() ends this loop first.
+        self._thread = threading.Thread(target=self._spin, name="ros-spin", daemon=True)
+        self._thread.start()
+
+    def _spin(self) -> None:
+        while not self._stop.is_set():
+            self._executor.spin_once(timeout_sec=SPIN_TIMEOUT_S)
+
+    def close(self) -> None:
+        """End the spin thread and ROS. A thread left inside rclpy's C++ when
+        Python exits aborts the process ("terminate called without an active
+        exception", core dump)."""
+        if self._closed:
+            return
+        self._closed = True
+        self._stop.set()
+        self._thread.join(timeout=5)
+        if self._thread.is_alive():
+            log.warning("the ROS thread did not stop; leaving ROS as it is")
+            return
+        self._executor.shutdown(timeout_sec=2)
+        self._node.destroy_node()
+        self._try_shutdown()
 
     def _on_cloud(self, msg) -> None:
         with self._lock:
@@ -154,6 +184,9 @@ class NullLidarMonitor:
         return "unknown"
 
     def publish_ubx(self, data: bytes) -> None:
+        pass
+
+    def close(self) -> None:
         pass
 
 
@@ -201,6 +234,9 @@ class FakeLidarMonitor:
 
     def publish_ubx(self, data: bytes) -> None:
         self.published.append(bytes(data))
+
+    def close(self) -> None:
+        pass
 
 
 def _segment_key(path: Path) -> tuple[int, str]:
