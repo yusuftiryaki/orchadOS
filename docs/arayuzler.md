@@ -943,6 +943,15 @@ Ek diziler (konumlar noktalarla aynı nicemlemeyle; sınır kutusu parçaları v
 - Kaynak: `skeleton.json` (`orchados.lidar_skeleton/1`; düğümler ağaç düzleminde, `center_en` ve `ground_z` ile bulut düzlemine çevrilir) ve varsa bu taramayı "sonra" olarak alan `pruning.json` (`orchados.lidar_pruning/1`; kesimler önceki iskeletin düğüm numaralarını taşır, hizalama `alignment` ile ters çevrilir).
 - Yalnız durumu yeterli ağaçlar yazılır (`one_sided` ve noktası az olanlar yok). 5 mm'den kısa parçalar atılır.
 
+## Budama önerisi
+
+Araştırma (İP22, [budama-onerisi.md](budama-onerisi.md)); yalnız sentetik veri. Üreten: `orchados-pipeline lidar advice`.
+
+- **`pruning-advice.json`** (`orchados.pruning_advice/1`): `session_id`, `parcel_id`, `synthetic`, `model` (`method`, `method_version`, `model_hash`, `synthetic`), `params`, ağaç başına `status`, `expected_cuts` ve `suggestions[]`: `id` (`<tree_id>#<node>`), `rank`, `node` ve `nodes` (`skeleton.json` düğümleri), `cut_xyz` (ağaç düzlemi, m), `diameter_m`, `length_m`, `volume_share`, `probability`, `reasons[]` (`crowded`, `inward`, `upright`, `low`, `similar`).
+- **`advice-web.json`** (`orchados.pruning_advice_web/1`): web denemesinin paketi; `synthetic` her zaman `true`. Ağaç başına `en` (gövde dibi, m), `segments[]` = `[x0, y0, z0, x1, y1, z1, yarıçap, öneri sırası ya da -1]` (mm; doğu, kuzey, yukarı; gövde dibi orijin) ve `suggestions[]` (`cut_mm`, `diameter_mm` ve yukarıdaki alanlar).
+- **`budama-cevaplari.json`** (`orchados.pruning_feedback/1`): `session_id`, `model_hash`, `synthetic`, `items[]` = `{tree_id, suggestion_id, node, decision: cut | kept, reason?}`. Zaman ve kişi taşımaz. Başka bir taramanın ya da modelin cevabı reddedilir.
+- **`dataset.csv`**: `orchard, pruner, session_id, tree_id, node, source (scan | feedback), weight, label` ve özellik sütunları; sütunlar sürümle birebir tutmazsa okunmaz.
+
 ## Kit kimlik çipi
 
 Tarama kiti robota (`yusuftiryaki/maraba`) bir soket üzerinden takılabilir. Kitin fişindeki **DS2431** (1-Wire EEPROM, 128 bayt) kitin manifestini taşır. Robot bu manifesti okur ve kitin frame'lerini (`kit_gnss`, `kit_cam360`, `kit_lidar`) statik TF olarak yayınlar.
