@@ -1178,6 +1178,84 @@ test.describe("3D world", () => {
     expect(errors).toEqual([]);
   });
 
+  test("descends from the map to the 3D world; the weed layer says what it is", async ({
+    page,
+  }) => {
+    test.setTimeout(180_000);
+    const errors = collectErrors(page);
+    await openTour(page);
+
+    // Cancelling goes back to the panorama.
+    const enter = page.getByTestId("descent-enter");
+    expect((await enter.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+    await enter.click();
+    const descent = page.getByTestId("descent");
+    await expect(descent).toBeFocused();
+    await page.keyboard.press("Escape");
+    await expect(descent).toHaveCount(0);
+    await expect(enter).toBeVisible();
+
+    // All the way down: the legend names the level, the day and the source.
+    await enter.click();
+    await expect(descent).toHaveAttribute("data-arrived", "true", { timeout: 30_000 });
+    const legend = page.getByTestId("weed-legend");
+    await expect(legend).toContainText("Sentetik örnek, gerçek uydu verisi değil");
+    await expect(legend).toContainText("13 May 2026");
+    const world = page.getByTestId("world");
+    await expect(world).toHaveAttribute("data-status", "world", { timeout: 60_000 });
+    await expect(descent).toHaveCount(0);
+
+    // In the world the layer is on, and can be switched off.
+    const canvas = page.getByTestId("world-canvas");
+    await expect(canvas).toHaveAttribute("data-weed", /^[1-9]/);
+    await expect(legend).toBeVisible();
+    await page.getByTestId("world-weed").uncheck();
+    await expect(canvas).toHaveAttribute("data-weed", "0");
+    await expect(legend).toHaveCount(0);
+
+    // No AR in this browser: no button.
+    await expect(page.getByTestId("world-ar")).toHaveCount(0);
+
+    await page.getByTestId("world-back").click();
+    await expect(world).toHaveCount(0);
+
+    // Skipping hands over at once.
+    await enter.click();
+    await page.getByTestId("descent-skip").click();
+    await expect(world).toHaveAttribute("data-status", "world", { timeout: 60_000 });
+    expect(errors).toEqual([]);
+  });
+
+  test("table-top AR: a refused camera says so and the world goes on", async ({ page }) => {
+    test.setTimeout(180_000);
+    await page.addInitScript(() => {
+      Object.defineProperty(navigator, "xr", {
+        configurable: true,
+        value: {
+          isSessionSupported: async (mode: string) => mode === "immersive-ar",
+          requestSession: async () => {
+            throw new DOMException("denied", "NotAllowedError");
+          },
+          addEventListener: () => {},
+          removeEventListener: () => {},
+        },
+      });
+    });
+    const errors = collectErrors(page);
+    await openTour(page);
+    await page.getByTestId("world-enter").click();
+    const world = page.getByTestId("world");
+    await expect(world).toHaveAttribute("data-status", "world", { timeout: 60_000 });
+    await page.getByTestId("world-ar").click();
+    const overlay = page.getByTestId("world-ar-overlay");
+    await expect(overlay).toHaveAttribute("data-phase", "error");
+    await expect(overlay.getByRole("alert")).toContainText("başlatılamadı");
+    await page.getByTestId("world-ar-exit").click();
+    await expect(overlay).toHaveCount(0);
+    await expect(world).toHaveAttribute("data-status", "world");
+    expect(errors).toEqual([]);
+  });
+
   test("turns the panorama into the cloud, shows a tree's measurements and comes back", async ({
     page,
   }) => {

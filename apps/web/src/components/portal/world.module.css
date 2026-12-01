@@ -172,10 +172,78 @@
 .enter {
   composes: chromeButton from "./portal.module.css";
   composes: chrome from "../panorama/panorama.module.css";
+}
+
+.enterBar {
   position: absolute;
   z-index: 2;
   top: var(--space-2);
   right: var(--space-2);
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--space-1);
+  max-width: calc(100% - 2 * var(--space-2));
+}
+
+/* The descent from the map (descent.tsx) and the weed layer's legend. */
+.descentMap {
+  position: absolute;
+  inset: 0;
+}
+
+.descentLegend {
+  composes: chrome from "../panorama/panorama.module.css";
+  position: absolute;
+  z-index: 2;
+  left: var(--space-2);
+  bottom: calc(var(--space-2) + 56px);
+  max-width: calc(100% - 2 * var(--space-2));
+  border-radius: var(--radius);
+  font-size: var(--text-sm);
+}
+
+.swatchWeed {
+  display: inline-block;
+  width: 12px;
+  height: 12px;
+  border-radius: 2px;
+}
+
+/* Table-top AR (world-ar-overlay.tsx): over the camera image. */
+.ar {
+  position: absolute;
+  z-index: 130;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: var(--space-3);
+  background: rgb(0 0 0 / 0.75);
+  color: #fff;
+  pointer-events: none;
+}
+
+.ar[data-running="true"] {
+  background: none;
+}
+
+.arNote {
+  composes: chrome from "../panorama/panorama.module.css";
+  align-self: center;
+  margin: 0;
+  padding: var(--space-1) var(--space-2);
+  border-radius: var(--radius);
+  text-align: center;
+}
+
+.arControls {
+  composes: arNote;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--space-1);
+  pointer-events: auto;
 }
 
 /* On a narrow screen the caption would cover the tree panel. */

@@ -493,6 +493,19 @@ Kasım 2026'da bir "Zamansal Canlı Durum Modeli" (Temporal State Model) öneris
 - **Oturumsuz ölçüm:** `measurement.session_id` zorunlu. Ziyaretler arasında üretilen bir tahmin bir oturuma bağlanamaz. Böyle bir model gelirse ya bir model çalıştırma oturumu türü açılır ya da sütun boş bırakılabilir hale gelir; karar o zaman verilir. Hava verisi bu yüzden `Measurement`'a değil kendi tablosuna yazılır.
 - **Müdahale ayrıntısı:** `operation` parsel ya da alan düzeyindedir, ağaç hedefi yoktur. Yapan yalnız `crew` ya da `robot`'tur; sahibin kendi beyan ettiği işlemler (sulama, gübreleme) kaydedilmez. Sahip beyanı model girdisi olacaksa düşük güvenli ayrı bir kaynak olarak eklenir.
 
+## Uydu gözlemi (İP21)
+
+Tasarım, kural ve görünürlük: [uydu-izleme.md](uydu-izleme.md). Gözlem ölçüm değildir, `measurement`'a yazılmaz.
+
+| Tablo / fonksiyon | Ne tutar |
+| --- | --- |
+| `public.satellite_observation` | Bir parselin bir uydu sahnesindeki NDVI'si: `parcel_id`, `org_id`, `source` (`sentinel2_l2a`, `synthetic`), `scene_id`, `observed_at`, `clear_fraction`, `pixel_count`, `ndvi_median`/`p10`/`p90`, `cell_size_m`, `cells` (`[[lon, lat, ndvi]]`), `method`, `method_version`, `fetched_at`. Ekleme-yalnız; tekil (`parcel_id`, `source`, `scene_id`, `method_version`). Org personeli okur; sahip okumaz |
+| `private.record_satellite(payload)` | Tek yazma yolu (psql, API yetkisi yok). Sentetik satır yalnız demo org'una, gerçek satır yalnız diğerlerine. Hata: `invalid_input` (ayrıntı: alan) |
+| `private.satellite_targets()` | Çekilecek parseller: pasif değil, demo değil, sınırı var |
+| `private.parcel_weed_signal(parsel, an)` | `weed-signal-v1` sonucu (durum, düzey, artış, taban), o anda bilinen gözlemlerle |
+| `public.ops_weed_signals()` | Ops'un parselleri, tahmin ve son `weed_height` cevabı. Ops değilse `forbidden` |
+| `public.parcel_weed_layer(parsel)` | Ot katmanı hücreleri `[lon, lat, düzey 0–3]`; yalnız demo parselinin sentetik satırları, diğerlerinde null |
+
 ## Hava verisi (İP19)
 
 Parsel başına günlük hava verisi: karnede ve uzman panelinde "ziyaretler arasında hava nasıldı" bağlamı, İP18 verim modeli için girdi. Ağaç için bir iddiada bulunmaz ve tek başına bulgu doğurmaz. Değerler bahçenin yakınındaki bir grid hücresinindir, bahçede ölçülmüş değildir; bu yüzden hava verisine "ölçüm" denmez ve `Measurement`'a yazılmaz. Eşikler ve gösterim kararları uzman ajandan ([uzman-ajan-onerileri.md](uzman-ajan-onerileri.md) bölüm 8), parametre seti `weather-v1` [metodoloji.md](metodoloji.md) bölüm 9.1'de. Plan: [plan.md](plan.md) İP19; görevler `docs/gorevler/ip19-*.md`.

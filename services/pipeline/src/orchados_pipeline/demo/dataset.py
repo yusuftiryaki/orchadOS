@@ -50,7 +50,7 @@ from ..geo import LocalFrame
 from . import ids
 
 DATASET_NAME = "orchados-demo"
-DATASET_VERSION = 8
+DATASET_VERSION = 9
 # Media and value seeds stay those of version 1, so the rows and files of version
 # 1 come out the same in every later version (cumulative versions, §10.3).
 SEED_VERSION = 1
@@ -78,6 +78,10 @@ WEATHER_VERSION = 7
 # the 3D worlds from a simulated scan of the kit's LiDAR (demo/world.py). A fresh
 # start: a target with an older version is reset before loading it (loader).
 LOOK_VERSION = 8
+# The version that added the demo parcels' synthetic satellite observations (İP21,
+# demo/satellite.py) through private.record_satellite. No derived id, no media; a target
+# at version 8 gains the rows.
+SATELLITE_VERSION = 9
 # Fruit species of the demo parcels (public.fruit_species): pistachio, the
 # species the methodology covers.
 DEMO_SPECIES = "antep_fistigi"

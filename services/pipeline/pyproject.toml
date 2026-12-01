@@ -18,6 +18,10 @@ dependencies = [
     "xarray>=2024.6",
 ]
 
+[project.optional-dependencies]
+# satellite fetch|update: windows of Sentinel-2 files (GDAL wheels).
+satellite = ["rasterio>=1.4"]
+
 [project.scripts]
 orchados-pipeline = "orchados_pipeline.cli:main"
 

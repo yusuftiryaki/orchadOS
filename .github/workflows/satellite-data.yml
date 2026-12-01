@@ -1,0 +1,122 @@
+name: satellite-data
+
+# Satellite observations of the parcels (İP21, docs/uydu-izleme.md):
+# `orchados-pipeline satellite update --target remote` on the hosted test and pilot
+# projects. Sentinel-2 scenes come from a public archive (no account); rows go in
+# through private.record_satellite with psql.
+#
+# Started by hand only: no hosted project has a real parcel yet, and the first one is
+# the decision to start collecting (then a weekly schedule, as in weather-data).
+# `test` runs from main, `pilot` from release. Secrets as in weather-data, without the
+# climate store's key; they go only to the steps that need them.
+
+on:
+  workflow_dispatch:
+    inputs:
+      project:
+        description: "Hosted project"
+        type: choice
+        options: [test, pilot]
+        default: test
+      dry_run:
+        description: "run the SQL and roll it back (nothing written)"
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+jobs:
+  satellite:
+    if: >-
+      (inputs.project == 'test' && github.ref == 'refs/heads/main') ||
+      (inputs.project == 'pilot' && github.ref == 'refs/heads/release')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    environment: ${{ inputs.project }}
+    concurrency:
+      group: satellite-data-${{ inputs.project }}
+      cancel-in-progress: false
+    env:
+      PROJECT: ${{ inputs.project }}
+    steps:
+      # The project's own secrets only: the names are string literals, so a missing
+      # PILOT_ secret is empty and never falls back to the test project's.
+      - name: Check the project's secrets
+        id: guard
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          PROJECT_REF: ${{ secrets[inputs.project == 'pilot' && 'PILOT_SUPABASE_PROJECT_REF' || 'SUPABASE_PROJECT_REF'] }}
+          PGPASSWORD: ${{ secrets[inputs.project == 'pilot' && 'PILOT_SUPABASE_DB_PASSWORD' || 'SUPABASE_DB_PASSWORD'] }}
+        run: |
+          missing=""
+          [ -n "$SUPABASE_ACCESS_TOKEN" ] || missing="$missing SUPABASE_ACCESS_TOKEN"
+          [ -n "$PROJECT_REF" ] || missing="$missing project ref"
+          [ -n "$PGPASSWORD" ] || missing="$missing database password"
+          if [ -n "$missing" ]; then
+            echo "::error::Secrets missing in the $PROJECT environment:$missing (docs/uydu-izleme.md)."
+            exit 1
+          fi
+          echo "ready=true" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/checkout@v4
+        if: steps.guard.outputs.ready == 'true'
+
+      - uses: pnpm/action-setup@v4
+        if: steps.guard.outputs.ready == 'true'
+
+      - uses: actions/setup-node@v4
+        if: steps.guard.outputs.ready == 'true'
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+        if: steps.guard.outputs.ready == 'true'
+
+      - name: Link project
+        if: steps.guard.outputs.ready == 'true'
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          PROJECT_REF: ${{ secrets[inputs.project == 'pilot' && 'PILOT_SUPABASE_PROJECT_REF' || 'SUPABASE_PROJECT_REF'] }}
+          PGPASSWORD: ${{ secrets[inputs.project == 'pilot' && 'PILOT_SUPABASE_DB_PASSWORD' || 'SUPABASE_DB_PASSWORD'] }}
+        run: pnpm exec supabase link --project-ref "$PROJECT_REF" --password "$PGPASSWORD"
+
+      - name: Session pooler address
+        if: steps.guard.outputs.ready == 'true'
+        run: |
+          if [ ! -s supabase/.temp/pooler-url ]; then
+            echo "::error::supabase/.temp/pooler-url is missing after supabase link; cannot reach the database over IPv4."
+            exit 1
+          fi
+          url=$(tr -d '\n' < supabase/.temp/pooler-url)
+          # Transaction mode (6543) -> session mode (5432): the load is one transaction.
+          url=$(printf '%s' "$url" | sed -E 's#:6543/#:5432/#')
+          case "$url" in
+            *:5432/*) ;;
+            *) echo "::error::unexpected pooler address (no port 5432)"; exit 1 ;;
+          esac
+          echo "SATELLITE_DB_URL=$url" >> "$GITHUB_ENV"
+          psql --version
+
+      - uses: astral-sh/setup-uv@v6
+        if: steps.guard.outputs.ready == 'true'
+        with:
+          enable-cache: true
+          cache-dependency-glob: services/pipeline/uv.lock
+
+      - name: Install the pipeline
+        if: steps.guard.outputs.ready == 'true'
+        working-directory: services/pipeline
+        run: uv sync --locked --extra satellite
+
+      - name: Update
+        if: steps.guard.outputs.ready == 'true'
+        working-directory: services/pipeline
+        env:
+          DRY_RUN: ${{ inputs.dry_run }}
+          PGPASSWORD: ${{ secrets[inputs.project == 'pilot' && 'PILOT_SUPABASE_DB_PASSWORD' || 'SUPABASE_DB_PASSWORD'] }}
+        run: |
+          args=(satellite update --target remote)
+          if [ "$DRY_RUN" = "true" ]; then args+=(--dry-run); fi
+          uv run orchados-pipeline "${args[@]}"

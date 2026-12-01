@@ -3396,6 +3396,75 @@ export type Database = {
           },
         ];
       };
+      satellite_observation: {
+        Row: {
+          cell_size_m: number;
+          cells: NonNullable<Json>;
+          clear_fraction: number;
+          created_at: string;
+          fetched_at: string;
+          id: string;
+          method: string;
+          method_version: string;
+          ndvi_median: number;
+          ndvi_p10: number;
+          ndvi_p90: number;
+          observed_at: string;
+          org_id: string;
+          parcel_id: string;
+          pixel_count: number;
+          scene_id: string;
+          source: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          cell_size_m: number;
+          cells?: NonNullable<Json>;
+          clear_fraction: number;
+          created_at?: string;
+          fetched_at: string;
+          id?: string;
+          method: string;
+          method_version: string;
+          ndvi_median: number;
+          ndvi_p10: number;
+          ndvi_p90: number;
+          observed_at: string;
+          org_id: string;
+          parcel_id: string;
+          pixel_count: number;
+          scene_id: string;
+          source: string;
+        };
+        Update: {
+          cell_size_m?: number;
+          cells?: NonNullable<Json>;
+          clear_fraction?: number;
+          created_at?: string;
+          fetched_at?: string;
+          id?: string;
+          method?: string;
+          method_version?: string;
+          ndvi_median?: number;
+          ndvi_p10?: number;
+          ndvi_p90?: number;
+          observed_at?: string;
+          org_id?: string;
+          parcel_id?: string;
+          pixel_count?: number;
+          scene_id?: string;
+          source?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "satellite_observation_parcel_id_org_id_fkey";
+            columns: ["parcel_id", "org_id"];
+            isOneToOne: false;
+            referencedRelation: "parcel";
+            referencedColumns: ["id", "org_id"];
+          },
+        ];
+      };
       sensor: {
         Row: {
           created_at: string;
@@ -6801,6 +6870,17 @@ export type Database = {
         Args: { p_note: string; p_payment_id: string };
         Returns: undefined;
       };
+      ops_weed_signals: {
+        Args: Record<PropertyKey, never>;
+        Returns: {
+          org_id: string;
+          parcel_id: string;
+          parcel_name: string;
+          signal: Json;
+          weed_height: string;
+          weed_height_at: string;
+        }[];
+      };
       ops_withdraw_application_garden: {
         Args: { p_garden_id: string; p_note: string };
         Returns: undefined;
@@ -6861,6 +6941,7 @@ export type Database = {
         Args: { p_as_of?: string; p_from: string; p_parcel_id: string; p_to: string };
         Returns: Json;
       };
+      parcel_weed_layer: { Args: { p_parcel_id: string }; Returns: Json };
       payment_attach_token: {
         Args: {
           p_expires_at: string;

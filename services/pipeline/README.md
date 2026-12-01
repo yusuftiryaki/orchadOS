@@ -437,6 +437,18 @@ uv run orchados-pipeline yield calibrate /tmp/cal/yield/yield.json --truth /tmp/
 
 Raporlar aynı girdi ve parametrelerle bayt bayt aynıdır. Testler: `uv run pytest tests/fruit` (~20 sn).
 
+## Uydu gözlemi
+
+Parsellerin Sentinel-2 NDVI'si (İP21). Kaynak, kural ve gizlilik: [docs/uydu-izleme.md](../../docs/uydu-izleme.md). Dosya okuma GDAL ister: `uv sync --extra satellite`.
+
+```bash
+uv run orchados-pipeline satellite fetch --boundary sinir.json --parcel-id <uuid> --from 2026-06-25 --to 2026-11-30 --out /tmp/uydu.json
+uv run orchados-pipeline satellite load /tmp/uydu.json --target local --dry-run
+uv run orchados-pipeline satellite update --target local
+```
+
+`update`, `private.satellite_targets()`'taki parselleri çeker: ilk kez 500 gün geriye (önceki yaz dahil), sonra son gözlemden 10 gün geriye. `--target remote`: `SATELLITE_DB_URL` (oturum havuzu, 5432) ve `PGPASSWORD`.
+
 ## Hava verisi
 
 Etkin parsellerin grid hücreleri için günlük hava verisi (İP19). Sözleşme: [docs/veri-modeli.md](../../docs/veri-modeli.md) "Hava verisi (İP19)"; eşikler [docs/metodoloji.md](../../docs/metodoloji.md) 9.1 (`weather-v1`). Hat saatlik UTC veriyi çeker, yerel güne (Europe/Istanbul, UTC+3) toplar ve `private.record_weather(p_payload jsonb)` yükünü (`cells[]`, `daily[]`, `normals[]`) yazar. Saatlik ham veri veritabanına girmez.
