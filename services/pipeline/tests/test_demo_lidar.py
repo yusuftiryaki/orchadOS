@@ -13,7 +13,7 @@ import pytest
 
 from orchados_pipeline.demo import build as demo_build
 from orchados_pipeline.demo import dataset, lidar
-from orchados_pipeline.demo.render import Ellipsoid, tree_shape
+from orchados_pipeline.demo.render import PROFILES, Ellipsoid, tree_shape
 from orchados_pipeline.lidar import crown
 
 RAD = math.pi / 180
@@ -60,8 +60,8 @@ def test_report_is_the_crown_stage(built):
 def test_measuring_does_not_depend_on_workers(built):
     root, ds = built
     v = ds.visit("B-SCN26")
-    one = lidar.measure_visit(ds, v, 1).model_dump(mode="json", by_alias=True)
-    two = lidar.measure_visit(ds, v, 2).model_dump(mode="json", by_alias=True)
+    one = lidar.measure_visit(ds, v, 1, "test").model_dump(mode="json", by_alias=True)
+    two = lidar.measure_visit(ds, v, 2, "test").model_dump(mode="json", by_alias=True)
     assert one == two
     assert one["measurements"] == _report(root, v.key)["measurements"]
 
@@ -73,11 +73,13 @@ def test_height_is_the_top_of_the_drawn_crown(built):
         classes = ds.classes(v)
         for t in lidar.present_trees(ds, v):
             cls = classes[t.code]
-            shape = tree_shape(t, cls, dataset.tree_values(v, t, cls), v.key)
+            detail = PROFILES["test"].clumps_m2
+            shape = tree_shape(t, cls, dataset.tree_values(v, t, cls), v.key, detail)
             leaves = [p for p in shape.prims if isinstance(p, Ellipsoid) and p.scale > 0]
             if not leaves:  # dead: bare branches
                 continue
-            top = max(float(e.c[2] + e.r[2]) for e in leaves)
+            # The highest leaf: loose leaves stick out of a clump (render.FRINGE).
+            top = max(float(e.c[2] + e.r[2] * e.fringe) for e in leaves)
             assert top - 0.3 <= values[t.id]["tree_height"] <= top + 0.1, (v.key, t.code)
 
 
@@ -97,7 +99,9 @@ def test_crown_lines_land_on_the_drawn_tree(built):
             img = cv2.imread(str(root / "files" / c["image"]["sha256"])).astype(np.int32)
             n = img.shape[0]
             b, g, r = img[..., 0], img[..., 1], img[..., 2]
-            leaf = (g > r * 1.12) & (g > b * 1.3)
+            # Leaves are green over red and blue; the shaded inner leaves (version 8)
+            # are dark, so the margins are small.
+            leaf = (g > r * 1.06) & (g > b * 1.15)
             h = dataset.CAMERA_HEIGHT_M
             _u, v_top = project_to_crop(c, h, 0.0, val["tree_height"])
             column = leaf[:, int(n * 0.45) : int(n * 0.55)].any(axis=1)
@@ -111,5 +115,9 @@ def test_crown_lines_land_on_the_drawn_tree(built):
                 patch = leaf[y - 2 : y + 3, max(0, int(x0 * n)) : int(x1 * n) + 1]
                 ends.append(bool(patch.any()))
     assert len(tops) > 100
-    assert float(np.median(tops)) < 0.03 and max(tops) < 0.12
+    # The crowns' outline is ragged (loose leaves, gaps; render.FRINGE): the top
+    # leaf in the middle tenth of a crop scatters around the measured height
+    # without a bias, and in a crop along the row the crowns behind can stand
+    # above it now and then.
+    assert float(np.median(tops)) < 0.04 and float(np.percentile(tops, 90)) < 0.15
     assert sum(ends) / len(ends) > 0.9

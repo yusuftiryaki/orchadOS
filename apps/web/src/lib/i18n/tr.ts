@@ -1639,6 +1639,24 @@ export const tr = {
       mapHint: "Haritada bir noktaya dokunun: en yakın panorama açılır.",
       viewer: "Panorama",
       arrow: "Bu yöne ilerle",
+      // Screen-reader hint of the viewer (the tour's keys; ↑ ↓ walk).
+      keyboardHint:
+        "Sürükleyerek ya da sol ve sağ ok tuşlarıyla çevirin; yukarı ve aşağı ok tuşlarıyla ileri ve geri yürüyün, Shift ile birlikte yukarı ya da aşağı bakın; + ve − ile yakınlaştırın. Zemine tıklayınca o noktaya yürürsünüz. Tam ekran düğmesi araç çubuğunda.",
+      walkHint:
+        "Zemindeki oklara ya da gitmek istediğiniz yere tıklayarak yürüyün; klavyede yukarı ve aşağı ok tuşları ileri ve geri götürür.",
+      // The compass over the photo: where the view looks; a click turns north.
+      compassLabel: (facing: string) =>
+        `Pusula: ${facing} bakıyorsunuz. Kuzeye dönmek için tıklayın`,
+      facing: {
+        N: "kuzeye",
+        NE: "kuzeydoğuya",
+        E: "doğuya",
+        SE: "güneydoğuya",
+        S: "güneye",
+        SW: "güneybatıya",
+        W: "batıya",
+        NW: "kuzeybatıya",
+      } as Record<string, string>,
       treeMarker: (code: string) => `${code}: ağaca yakınlaş`,
       // The focused tree's marker: a second tap opens the card.
       treeMarkerCard: (code: string) => `${code}: ağaç karnesini aç`,
@@ -1723,9 +1741,15 @@ export const tr = {
         overview: "Kuşbakışı",
         overviewHint: "Bahçeye yukarıdan bakmaya dönün",
         walkCaption:
-          "Sürükleyerek etrafa bakın. W/S ya da ↑/↓ ile ileri geri yürüyün, A/D ile yana adım atın, ←/→ ile dönün, Shift ile hızlanın. Zemine çift tıklayınca oraya yürürsünüz.",
+          "Sürükleyerek etrafa bakın, tekerlekle ya da iki parmakla yakınlaştırın. Zemindeki oklara ya da zemine tıklayınca bakış yönünüz değişmeden oraya yürürsünüz. W/S ya da ↑/↓ ile ileri geri yürüyün, A/D ile yana adım atın, ←/→ ile dönün, Shift ile hızlanın; pusula kuzeye döndürür.",
         viewpointHint:
-          "Zemindeki beyaz halkalar panorama noktalarıdır; birine tıklayınca o noktanın panoramasına inersiniz.",
+          "Zemindeki beyaz halkalar panorama noktalarıdır: tıklayınca oraya gidersiniz, çift tıklayınca o noktanın panoramasına inersiniz.",
+        // The tooltip over a ring under the mouse.
+        ringTitle: "Tıklayın: buraya gidin. Çift tıklayın: panoramaya inin",
+        fullscreen: "Tam ekran",
+        exitFullscreen: "Tam ekrandan çık",
+        help: "Nasıl gezilir",
+        helpClose: "Açıklamayı kapat",
         nearestPanorama: "En yakın panoramaya in",
         pad: {
           label: "Yürüme yönü",

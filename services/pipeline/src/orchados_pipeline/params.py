@@ -75,6 +75,13 @@ class Insta360Params(_Section):
     # Empty: the SDK's own models directory next to MediaSDKTest.
     model_root_dir: str = ""
     timeout_s: float = 7200.0
+    # FlowState on, direction lock off (MediaSDKTest -enable_flowstate): the horizon
+    # is levelled and the view follows the camera's yaw, smoothed, as heading_deg (the
+    # direction of travel over +-heading_window_s) does. Off, the cart's roll and yaw
+    # wobble stay in the image; on with direction lock, the view stays on one compass
+    # direction and heading_deg no longer applies. docs/bulut-isleme.md, Studio export.
+    flowstate: bool = True
+    direction_lock: bool = False
 
 
 class CropParams(_Section):

@@ -274,7 +274,7 @@ describe("panorama guide markers", () => {
     const width = markers.find((m) => m.id === "crown:label:width")!;
     expect(width).toMatchObject({ anchor: "center left", className: "inert" });
     expect(width.kind).toBeUndefined();
-    if (width.kind !== "polyline") {
+    if (width.kind !== "polyline" && width.kind !== "polygon") {
       expect(width.html).toContain("Taç &#60;çapı&#62;");
       expect(width.yawDeg).toBeCloseTo(drawn.widthEnd.yawDeg);
     }

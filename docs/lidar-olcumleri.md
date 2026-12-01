@@ -23,6 +23,7 @@ Bu doküman yöntemleri, doğruluklarını, veritabanına yazılışlarını ve 
 | Sahibe gösterim | Var (§9): ağaç karnesinde ölçüm tablosu ve kesit fotoğrafları üzerinde çizim, 360° gezide seçilen ağacın değerleri ve çizimi. Sahip kararı (5 Kasım 2026): doğrulama pilotta yapılır, gösterim beklemez |
 | Uzman panelinde, ofis çalışma alanında gösterim | Var (İP17 Faz 3, [3d-dunya.md](3d-dunya.md) §9): uzmanın ağaç incelemesinde LiDAR ölçümleri, ofiste öneri sütunu, ikisinde de 3D dünya ve büyüklük sınıfı önerisinin tek tıkla kabulü |
 | 3D dünya (gezide renkli bulut ve ölçüler) | Var (İP17, `lidar world`; [3d-dunya.md](3d-dunya.md)) |
+| Envanter konumunun buluttan denetimi | Araç var (`lidar trunk-check`, §3.1), araştırma; sentetik bulutta sınandı, ilk gerçek taramada çalıştırılacak |
 | Gerçek ağaçlarda doğrulama | Pilotta, §7 |
 
 **Karar (11 Kasım 2026, sahip):** Kit LiDAR'lı yapılır. Bu yüzden kayıt adımı (MCAP → SLAM + PPK → `cloud.ply`) artık araştırma değil, gerçek verinin önündeki iş. LiDAR alındı (16 Kasım 2026): **Unitree 4D LiDAR L2** ([tarama-kiti.md](tarama-kiti.md#lidar-unitree-4d-lidar-l2), [kit-siparis-listesi.md](kit-siparis-listesi.md)). Saniyede 64.000 nokta üretir; yöntemlerin sentetik testleri daha yoğun bir bulut varsayımıyla yapıldıysa parametreler ilk gerçek taramada yeniden ayarlanır (§7).
@@ -73,6 +74,47 @@ Her aşama `--trees` (varsayılan `<oturum>/trees.json`), `--out` ve `--params` 
 - **Zemin:** Her ağaç için gövdenin 5 m çevresindeki noktalardan bir zemin düzlemi bulunur: 50 cm'lik ızgara hücrelerinin en alçak noktaları alınır, düzlem bunlara en küçük kareler yöntemiyle oturtulur, düzlemin 2,5 MAD üstündeki hücreler (alçak dallar, zemin dönüşü olmayan hücreler) üç turda atılır. Eğimli parselde ağaç böylece eğilmez. Ağacın noktaları bu düzleme göre yüksekliğe çevrilir; yerden 25 cm'nin altı (zemin, kısa ot) atılır.
 - **Yön kapsaması:** Gövdenin çevresi 45°'lik sekiz dilime bölünür; en az 20 noktası olan dilimlerin oranı ağacın `sector_coverage`'ıdır. Grid tarama her ağacı dört koridordan gördüğü için normalde 1'dir; düşükse ağaç tek taraftan görülmüştür.
 - **Envanter hatası:** Gövde konumu envanterden gelir (üçgenleme, ağaçların %95'inde 50 cm altı hata). Ölçümler gövde konumuna değil noktaların kendisine dayanır; konum hatası yalnız ayırma sınırını kaydırır.
+
+### 3.1 Konum denetimi (`lidar trunk-check`)
+
+Araştırma aracı, veritabanına yazmaz. Soru şu ([3d-dunya.md](3d-dunya.md) §9.6): bulut ofisteki gövde üçgenlemesini doğrulayabilir mi, ileride onun yerine geçebilir mi? `orchados-pipeline lidar trunk-check <oturum> [--trees <trees.json>] [--cloud <klasör>] [--params <json>]` (`lidar/trunk_check.py`, yöntem `lidar_trunk_check` 0.1.0) envanterdeki gövde konumlarını, buluttan envanter kullanılmadan bulunan gövdelerle karşılaştırır. Çıktı `trunk_check.json` (`orchados.lidar_trunk_check/1`) ve QGIS ya da bir web haritasında açılan `trunk_check.geojson`: envanter noktaları, bulunan gövdeler ve aralarındaki kayma çizgileri.
+
+**Yöntem:**
+
+1. **Gövde adayları:** Kayıt adımının gövde araması kullanılır (`registration.trunk_candidates`, [tasarım](superpowers/specs/2026-11-18-lidar-kayit-adimi-design.md) §5.11). Bulut aynı biçimde seyreltilir; yerel zeminden belli bir bantta kalan noktalar 0,3 m'lik hücrelere konur. İnce, dikey kümeler gövde sayılır; merkezleri oturtulan çemberin merkezidir. Bant, kayıt adımınınkinden alçaktır: varsayılan 0,25–0,6 m (aşağıda "Neden alçak bant").
+2. **Taramada mı:** Envanter konumunun 2 m çevresinde en az 30 seyreltilmiş nokta yoksa ağaç `not_scanned` olur ve eksik sayılmaz.
+3. **Eşleme:** Bire birdir; en yakın çiftten başlanır, en çok 1,5 m'ye kadar. Eşlenmeyen taranmış ağaç `missing` olur (yanlış envanter konumu, kuruyup sökülmüş ağaç ya da otun örttüğü gövde). Eşlenmeyen aday `extras` listesine girer (envanterde olmayan bir ağaç, direk, kazık ya da komşu bahçenin ağacı); en yakın envanter ağacı ve uzaklığıyla birlikte.
+4. **İstatistikler:**
+   - Eşlenen ağaçlarda uzaklığın ortancası, p95'i ve en büyüğü; 0,5 m içinde kalanların payı (üçgenlemenin hedefi: ağaçların %95'inde 50 cm altı).
+   - Sistematik kayma: envanter eksi bulut, doğu ve kuzey ortancası.
+   - Kayma çıkarıldıktan sonra kalan uzaklıklar.
+
+   Kayma büyük, kalan küçükse ortak bir neden vardır: GNSS çerçevesi, kaldıraç kolu ya da bir geçişin yön hatası. Kalan büyükse sorun tıklamalarda ya da tek tek panoramalardadır.
+
+**Neden alçak bant:** Fıstıkta ana kollar ve yapraklı taç eteği zeminden 0,45–0,9 m'de başlar (sentetik ağaçlarda `crown_base`). 0,5–1,5 m bandı bu yüzden gövdeye değil, tacın eteğine ve ana kollara düşer. LiDAR 0,6 m'de olduğundan 3–4 m'deki gövde yaklaşık 0,2–0,3 m'den yukarı görünür ([tarama-kiti.md](tarama-kiti.md#montaj-ve-yükseklikler)).
+
+**Sentetik doğruluk:** 3 sıra × 4 yer (bir boş yer, 11 ağaç, fidandan yaşlıya), 4 tohum. Uzaklıklar gerçek gövde merkezine göredir.
+
+| Bant | Mevsim | Bulunan aday / ağaç | Ortanca hata | En büyük hata |
+| --- | --- | --- | --- | --- |
+| 0,25–0,6 m (varsayılan) | Yapraklı | 11 / 11 | 1–3 mm | 8–16 cm |
+| 0,25–0,6 m (varsayılan) | Kış | 11 / 11 | 2 mm | 3–9 cm |
+| 0,5–1,5 m (kayıt adımı) | Yapraklı | 0 / 11 | – | – |
+| 0,5–1,5 m (kayıt adımı) | Kış | 10–13 aday, 9–11 eşleşme | 9–23 cm | 57–63 cm |
+
+En büyük hatalar ana kolları alçaktan başlayan fidan ve genç ağaçlardadır.
+
+**Sınırlar:**
+
+- Sentetik bulut statiktir: gövdeyi dibine kadar, zemini her yerde içerir.
+- Gerçek bulutta zemin ancak yaklaşık 5,7 m öteden görülür (§8, "Sentetik doğruluk iyimser"). Zemin, 1 m'lik hücrelerin en alçak noktasıdır. Bir gövdenin hücresinde zemin hiç görülmediyse zemin yerine gövdenin en alçak görünen noktası alınır ve bant o kadar yukarı kayar.
+- Uzun ot alçak bandı doldurabilir. Ot kümeleri genişse gövde sayılmaz, ama ince sürgünler ve kazıklar aday olabilir.
+- Bunlar ilk gerçek taramada `trunk_check.geojson` üzerinde gözle denetlenir; bant ve eşikler `--params` ile değişir.
+
+**Kullanım (Kapı 1):** İlk dış mekân, PPK'lı koridor taramasında aynı ağaçlar ofis aracında üçgenlenir ve envanter kaydedilir. Ardından `lidar trunk-check` çalıştırılır. Bu sayılarla karar verilir:
+
+- p95 ile sistematik kayma, envanterin buluttan nasıl doğrulanacağını gösterir (konum denetiminin uyarı eşiği).
+- Eşleme oranı ve fazla adaylar, gövdelerin buluttan doğrudan alınıp alınamayacağını gösterir. Alınabiliyorsa üçgenleme yalnız şüpheli yerler için kullanılır.
 
 ## 4. Taç ölçümleri ve büyüklük sınıfı
 
@@ -253,6 +295,7 @@ Gerçek ağaçlarda sentetikte olmayan zorluklar beklenir: ince sürgün yoğunl
 ## 8. Açık kararlar
 
 - **Gövde çapının ölçüm yüksekliği.** Metodoloji §3 gövde çapını yerden yaklaşık 50 cm'de tanımlıyor; metrik kaydındaki kod `trunk_diameter_h30` (30 cm). LiDAR (Unitree L2, negatif açı kipinde taban düzleminin 6° altına kadar) 1,2 m'de dururken 4 m'deki gövdeyi ancak yaklaşık 80 cm'den yukarıda görüyordu. Sahip kararıyla (20 Kasım 2026) LiDAR 0,6 m'ye indi: 3 m'deki gövde yaklaşık 30 cm'den, 4 m'deki yaklaşık 20 cm'den yukarı görünür ([tarama-kiti.md](tarama-kiti.md#montaj-ve-yükseklikler)); yani hem 30 hem 50 cm ölçülebilir hale gelir. LiDAR gövde çapı yine de gerçek kayıtta görünürlüğü ve doğruluğu denetlenene kadar (§7) ölçüm olarak yazılmaz; iskelet raporunun ayrıntısında, yüksekliğiyle birlikte durur. Kalan karar hangi yüksekliğin ölçüleceği: metodolojinin 50 cm'si mi, metrik kodunun 30 cm'si mi.
+- **Kayıt adımının gövde bandı.** Kalite kapısındaki gövde tutarlılığı (`trunk_spread`) gövdeleri zeminden 0,5–1,5 m'de arıyor. Sentetik yapraklı fıstık parselinde bu bant hiç gövde bulmuyor; kışın da ana kollar merkezi kaydırıyor (§3.1). Gerçek yaz taramasında "few_trees_checked" yüzünden kayıtlar `review`'a düşebilir. Bandı alçaltmak, gerçek kayıtta ot ve zemin görünürlüğü görülünce karar verilecek bir eşik değişikliğidir; `trunk-check`'in sonuçlarıyla birlikte ele alınır.
 - **Montaj ve taşıyıcı.** Motosiklet seçeneği yok (sahip, 20 Kasım 2026); kit robota, elle çekilen arabaya ya da ATV'ye takılır, LiDAR 0,6 m'de. Denenecekler: robotun direğinin, arabayı çekenin ve ATV sürücüsünün kapattığı sektör, ot ve alçak dalların görüşü kapatması, taşıyıcının titreşiminin SLAM'a etkisi (metodoloji §11, "Yönteme göre ayar").
 - **Sentetik doğruluk iyimser.** Taç, iskelet ve budama yöntemlerinin sentetik bulutu (`lidar/synthetic.py`) gövdeyi dibine kadar ve zemini her yerde yoğun içerir. Gerçek bulutta zemin yalnız ~5,7 m öteden ve sıyırarak görünür, gövdenin en alt ~30 cm'si eksiktir. Kayıt adımının sentetiği (`lidar/synth_moving.py`) bu görüş sınırını taklit eder. Zemin kestirimi ve boy ölçümü ilk gerçek kayıtta ayrıca denetlenir.
 - **Kartta gösterim (karar verildi, 5 Kasım 2026).** Sahip kararıyla taç ölçümleri ve kesim sayısı doğrulama beklenmeden sahibe gösterilir; uzman onayı aranmaz (§9). Pilottaki doğrulama (§7) bir yöntemi yetersiz bulursa metrik `under_evaluation`'a geri alınır ya da yeni yöntem sürümü yazılır; eski değerler sürümleriyle kalır.

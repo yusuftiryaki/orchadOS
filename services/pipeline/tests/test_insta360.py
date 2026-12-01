@@ -93,6 +93,17 @@ def test_export_maps_images_to_frame_indices(fake_sdk, synthetic_session, tmp_pa
     assert "-export_frame_index 5-20-40" in call
     assert "-output_size 3840x1920" in call
     assert "-disable_cuda" in call and "-stitch_type optflow" in call
+    # FlowState on, direction lock off: as heading_deg and the Studio export assume.
+    assert "-enable_flowstate" in call and "-enable_directionlock" not in call
+
+
+def test_flowstate_and_direction_lock_are_parameters(fake_sdk, synthetic_session, tmp_path):
+    session, _ = synthetic_session
+    video = session / "video" / "VID_0001.mp4"
+    params = Insta360Params(cuda=False, flowstate=False, direction_lock=True)
+    export_frames([video], [5], tmp_path / "o", params)
+    call = fake_sdk.read_text()
+    assert "-enable_flowstate" not in call and "-enable_directionlock" in call
 
 
 def test_missing_images_and_sdk_errors_are_reported(fake_sdk, synthetic_session, tmp_path):

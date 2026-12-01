@@ -115,7 +115,8 @@
 .viewerNote {
   composes: chrome from "../panorama/panorama.module.css";
   position: absolute;
-  left: var(--space-2);
+  /* Beside the compass. */
+  left: calc(var(--space-2) * 2 + 44px);
   right: var(--space-2);
   top: var(--space-2);
   font-size: var(--text-sm);
@@ -133,24 +134,80 @@
   overflow: hidden;
 }
 
-.arrowMarker {
-  width: 44px;
-  height: 44px;
-  border-radius: 50%;
-  background: color-mix(in srgb, var(--chrome-text) 85%, transparent);
-  border: 2px solid var(--chrome-solid);
-  display: grid;
-  place-items: center;
+/* Chevrons lying on the ground towards the neighbouring panoramas (PSV
+   polygon markers, drawn in perspective; lib/portal/tour-nav.ts). */
+.chevron {
+  fill: color-mix(in srgb, var(--chrome-text) 88%, transparent);
+  stroke: color-mix(in srgb, var(--chrome-solid) 55%, transparent);
+  stroke-width: 2px;
   cursor: pointer;
-  font-size: 22px;
-  line-height: 1;
-  color: var(--chrome-solid);
+  transition: fill 120ms ease-out;
 }
 
-.arrowMarker:focus-visible {
-  outline: 3px solid var(--chrome-focus);
-  outline-offset: 1px;
-  box-shadow: 0 0 0 5px var(--chrome-focus-edge);
+.chevron:hover {
+  fill: var(--chrome-text);
+  stroke: var(--chrome-solid);
+}
+
+/* The disc on the ground under the mouse; brighter where a click walks.
+   Never takes the pointer (a click goes to the ground under it). */
+.groundDisc:global(.psv-marker) {
+  pointer-events: none;
+  color: var(--chrome-text);
+  fill-opacity: 0.32;
+  stroke-opacity: 0.95;
+  stroke-width: 2px;
+}
+
+.groundDisc[data-go="false"] {
+  fill-opacity: 0.08;
+  stroke-opacity: 0.4;
+  stroke-dasharray: 4 4;
+}
+
+/* Where a click on the ground walks, the cursor says so. */
+.viewer[data-ground="go"] :global(.psv-canvas-container) {
+  cursor: pointer;
+}
+
+/* The still of the old view flying away while walking (tour-viewer.tsx):
+   over the photo, under the markers and the overlays. */
+.walkStill {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+/* The compass over the photo; the needle turns with the view. */
+.compass {
+  composes: chromeButton;
+  composes: chrome from "../panorama/panorama.module.css";
+  position: absolute;
+  z-index: 2;
+  left: var(--space-2);
+  top: var(--space-2);
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border-radius: 50%;
+}
+
+.compassNeedle {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+}
+
+.needleNorth {
+  fill: var(--color-danger);
+}
+
+.needleSouth {
+  fill: var(--chrome-text);
 }
 
 .treeMarker {

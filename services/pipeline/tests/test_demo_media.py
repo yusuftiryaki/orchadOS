@@ -24,21 +24,23 @@ def fresh_build(tmp_path_factory):
     return root, manifest, time.monotonic() - t0
 
 
-def test_test_profile_builds_under_90_s(fresh_build):
+def test_test_profile_builds_under_180_s(fresh_build):
+    """Version 8: ~470 panoramas (A 2026 on the full grid) and two simulated LiDAR
+    scans; under two minutes on four cores."""
     _root, _manifest, seconds = fresh_build
-    assert seconds < 90, f"test profile build took {seconds:.0f} s"
+    assert seconds < 180, f"test profile build took {seconds:.0f} s"
 
 
-def test_test_profile_is_at_most_10_mb(fresh_build):
+def test_test_profile_is_at_most_25_mb(fresh_build):
     _root, manifest, _s = fresh_build
-    assert demo_build.total_bytes(manifest) <= 10_000_000
+    assert demo_build.total_bytes(manifest) <= 25_000_000
 
 
-def test_full_profile_estimate_is_at_most_150_mb(fresh_build):
+def test_full_profile_estimate_is_at_most_300_mb(fresh_build):
     """Scale the test profile's bytes per kind by the pixel ratio of the full profile.
 
-    JPEG and WebP bytes grow slower than the pixel count on smooth synthetic
-    content, so this overestimates (the full build is ~62 MB)."""
+    JPEG and WebP bytes grow slower than the pixel count, so this overestimates (the
+    version 8 full build is ~230 MB; the workflow's limit is 300 MB)."""
     _root, manifest, _s = fresh_build
     test, full = render.PROFILES["test"], render.PROFILES["full"]
     ratio = {
@@ -48,11 +50,20 @@ def test_full_profile_estimate_is_at_most_150_mb(fresh_build):
         "closeup": full.closeup[0] * full.closeup[1] / (test.closeup[0] * test.closeup[1]),
     }
     ratio["service_photo"] = ratio["closeup"]
-    # A world cloud is 11 bytes per point: it grows with the point budget, not 0.75.
-    pts = demo_world.WORLD_PARAMS
-    ratio["world_cloud"] = (pts["full"]["max_points"] / pts["test"]["max_points"]) ** (4 / 3)
-    estimate = sum(f["bytes"] * ratio[f["kind"]] ** 0.75 for f in manifest["files"])
-    assert estimate <= 150_000_000, f"full profile estimate {estimate / 1e6:.0f} MB"
+    # A world cloud is 11 bytes per point: it grows with the point budget, not 0.75;
+    # the summer scans' simulated LiDAR has its own (demo/world.py).
+    ds = dataset.load()
+    scans = {ds.visit(k).id for k in demo_world.WORLD_VISITS}
+
+    def world_ratio(f: dict) -> float:
+        pts = demo_world.SCAN_WORLD_PARAMS if f["session"] in scans else demo_world.WORLD_PARAMS
+        return (pts["full"]["max_points"] / pts["test"]["max_points"]) ** (4 / 3)
+
+    estimate = sum(
+        f["bytes"] * (world_ratio(f) if f["kind"] == "world_cloud" else ratio[f["kind"]]) ** 0.75
+        for f in manifest["files"]
+    )
+    assert estimate <= 300_000_000, f"full profile estimate {estimate / 1e6:.0f} MB"
 
 
 def test_build_is_deterministic(fresh_build, tmp_path):
@@ -215,7 +226,7 @@ def test_world_clouds(fresh_build):
         assert [t["tree_id"] for t in h["trees"]] == [t.id for t in ds.trees["A"]]
         assert not any(k in json_text(h) for k in ("time", "gps", "utc"))
         assert info["seen_points"] > 0.3 * h["point_count"]
-        # The ground at z = 0 (cameras 2 m above it), green crowns, brown soil.
+        # The ground at z = 0 (cameras 1.6 m above it), green crowns, brown soil.
         ground = w.tree == NO_TREE
         assert abs(float(np.median(w.position[ground, 2]))) < 0.05
         crown = (w.tree != NO_TREE) & (w.position[:, 2] > 2.0)
@@ -252,9 +263,11 @@ def test_winter_world_clouds(fresh_build):
         standing = w.segment_kind == 0
         assert set(np.unique(w.segment_tree[standing]).tolist()) == ok
         assert h["segment_count"] == info["segments"] > 10_000
-        # Bare wood: no green, brown-grey bark on the tree points.
+        # Bare wood: no green, brown-grey bark on the tree points. From the kit's
+        # camera height (1.6 m) the thinnest twigs are seen against the sky, so the
+        # average leans grey rather than brown.
         r, g, b = w.color[w.tree != NO_TREE].astype(float).mean(0)
-        assert r >= b and g < r + 20
+        assert r >= b - 6 and g < r + 20
         if key == "A-WIN26":
             assert h["skeleton"]["pruning"] is None and h["cut_count"] == 0
             assert not (w.segment_kind == 1).any()

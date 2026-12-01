@@ -8,8 +8,10 @@ import type { Position } from "@/lib/map/geo";
 const EARTH_RADIUS_M = 6_371_008.8;
 const RAD = Math.PI / 180;
 
-// Camera height above ground on the scan pole and the height tree markers
-// point at (crops look at the trunk/crown point 1.5 m above ground).
+// Camera height above ground on the scan pole when the visit does not say
+// (the visit's own, session camera_height_m, is passed where known) and the
+// height tree markers point at (crops look at the trunk/crown point 1.5 m
+// above ground).
 export const CAMERA_HEIGHT_M = 1.8;
 export const TREE_TARGET_HEIGHT_M = 1.5;
 
@@ -62,8 +64,12 @@ export function yawInPanorama(
 }
 
 // Pitch (degrees, up positive) towards a point `heightM` above ground.
-export function pitchTowards(distance: number, heightM = TREE_TARGET_HEIGHT_M): number {
-  return Math.atan2(heightM - CAMERA_HEIGHT_M, Math.max(distance, 0.5)) / RAD;
+export function pitchTowards(
+  distance: number,
+  heightM = TREE_TARGET_HEIGHT_M,
+  cameraHeightM = CAMERA_HEIGHT_M,
+): number {
+  return Math.atan2(heightM - cameraHeightM, Math.max(distance, 0.5)) / RAD;
 }
 
 export function nearestPanorama<T extends Pick<TourPanorama, "position">>(
@@ -129,7 +135,7 @@ export interface TreeMarker<T> {
 export function treeMarkers<T extends { position: Position }>(
   trees: T[],
   panorama: Pick<TourPanorama, "position" | "headingDeg">,
-  { maxDistanceM = 20, limit = 40 } = {},
+  { maxDistanceM = 20, limit = 40, cameraHeightM = CAMERA_HEIGHT_M } = {},
 ): TreeMarker<T>[] {
   const out: TreeMarker<T>[] = [];
   for (const tree of trees) {
@@ -138,7 +144,7 @@ export function treeMarkers<T extends { position: Position }>(
     out.push({
       tree,
       yawDeg: yawInPanorama(panorama, tree.position),
-      pitchDeg: pitchTowards(d),
+      pitchDeg: pitchTowards(d, TREE_TARGET_HEIGHT_M, cameraHeightM),
       distanceM: d,
     });
   }

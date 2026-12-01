@@ -211,11 +211,16 @@ class _PlyWriter:
 
 
 _CELL_K = 1 << 32
+# Cell index offset. (x + _CELL_OFF) * _CELL_K must stay below 2**63: with 1 << 31 the
+# keys of x >= 0 wrapped to negative int64, which numpy arithmetic hid but Python ints
+# (the neighbour walk in trunk_candidates) did not, so a trunk on the origin's meridian
+# (east 0) split into two candidates.
+_CELL_OFF = 1 << 30
 
 
 def _cell_keys(xy: np.ndarray, cell: float) -> np.ndarray:
     c = np.floor(np.asarray(xy, dtype=np.float64).reshape(-1, 2) / cell).astype(np.int64)
-    return (c[:, 0] + (1 << 31)) * _CELL_K + (c[:, 1] + (1 << 31))
+    return (c[:, 0] + _CELL_OFF) * _CELL_K + (c[:, 1] + _CELL_OFF)
 
 
 def _cell_minima(keys: np.ndarray, z: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
@@ -343,7 +348,7 @@ def trunk_candidates(points_xyz: np.ndarray, params: RegistrationParams) -> np.n
     gk = _cell_keys(pts[:, :2], params.ground_cell_m)
     uq, inv = np.unique(gk, return_inverse=True)
     centres_q = (
-        np.column_stack([(uq // _CELL_K - (1 << 31)) + 0.5, (uq % _CELL_K - (1 << 31)) + 0.5])
+        np.column_stack([(uq // _CELL_K - _CELL_OFF) + 0.5, (uq % _CELL_K - _CELL_OFF) + 0.5])
         * params.ground_cell_m
     )
     g = ground_heights(pts, centres_q, params.ground_cell_m)[inv]

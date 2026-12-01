@@ -178,7 +178,7 @@ Sahibin dünyasıyla aynı bileşendir (`world-view.tsx`, `world-scene.ts`). Far
 
 ### 9.6 Sonraki işler
 
-- **Konum denetimi:** Buluttaki gövde ile envanter konumunun karşılaştırılması (üçgenlemeyi doğrulamak ya da yerine geçmek). Bulutun ağaç ataması bugün envanter konumuna dayandığı için bu ayrı bir yöntem ister; gerçek bulut gelince tasarlanır.
+- **Konum denetimi:** Buluttaki gövde ile envanter konumunun karşılaştırılması (üçgenlemeyi doğrulamak ya da yerine geçmek). Bulutun ağaç ataması bugün envanter konumuna dayandığı için bu ayrı bir yöntem ister. Ölçme aracı var: `lidar trunk-check`, gövdeleri buluttan envantersiz bulur ve envanterle karşılaştırır ([lidar-olcumleri.md](lidar-olcumleri.md) §3.1). Ofis ekranındaki kullanımı (haritada aday katmanı, uyarı eşiği) ilk gerçek taramanın sayılarıyla tasarlanır.
 - **Ofis üçgenleme aracında dünya:** Envanter kaydedilmeden önce ağaç ataması yoktur; bulutun bu aşamada nasıl kullanılacağı gerçek veriyle karar verilir.
 
 ## 10. Bahçede gezinme
@@ -188,21 +188,22 @@ Sahibin dünyasıyla aynı bileşendir (`world-view.tsx`, `world-scene.ts`). Far
 ### 10.1 Panorama noktaları
 
 - Gezide, bakılan denetimin her panorama noktası zeminde beyaz bir halka olarak durur (yarıçap 0,32–0,5 m). Denetim değişince halkalar o denetimin noktalarına geçer.
-- **İniş:** Bir halkaya tıklayınca kamera, o noktada panorama kamerasının yüksekliğine (zemin + ziyaretin `camera_height_m`'i) şu anki bakış yönüyle iner (1,1 sn; az hareket tercihinde anında). Ölçüler ve etiketler bu sırada söner. Sonra dünya kapanır ve gezi o denetimde, o panoramada, aynı yöne bakarak sürer. Adres o panoramayı gösterir.
+- **İniş:** Bir halkaya **çift tıklayınca** kamera, o noktada panorama kamerasının yüksekliğine (zemin + ziyaretin `camera_height_m`'i) şu anki bakış yönüyle iner (1,1 sn; az hareket tercihinde anında). Ölçüler ve etiketler bu sırada söner. Sonra dünya kapanır ve gezi o denetimde, o panoramada, aynı yöne bakarak sürer. Adres o panoramayı gösterir.
+- **Tek tıklama dünyada kalır (1 Aralık 2026, §10.7):** Halkaya tek tıklama yürürken oraya yürütür, kuşbakışında o noktada yürümeye indirir. Panoramaya geçmez; böylece yanlışlıkla tıklayan dünyadan çıkmaz. Tek tıklama, çift tıklama gelebileceği 0,3 sn boyunca bekler; bu sürede kamera kımıldamaz, ikinci tıklama aynı halkaya düşer. Halkanın üstünde ipucu: "Tıklayın: buraya gidin. Çift tıklayın: panoramaya inin".
 - **Seçim:** Tıklamaya en yakın halka 28 px, en yakın ağaç 48 px içinde aranır. İkisi de varsa ekranda tıklamaya daha yakın olan kazanır.
 - **Klavye ve ekran okuyucu:** Üst çubuktaki "En yakın panoramaya in" düğmesi, kuşbakışında bakılan yere, yürürken durulan yere en yakın noktaya iner.
 - Personel dünyasında gezi ve panorama noktası yoktur; düğme ve halkalar çıkmaz.
 
 ### 10.2 Yürüme kipi
 
-- **Geçiş:** Üst çubuktaki "Yürü" düğmesi kamerayı kuşbakışının baktığı yere, göz hizasına (zemin + 1,6 m) indirir; yön korunur, bakış yataya iner (0,9 sn). "Kuşbakışı" aynı yönle yukarıya ve geriye çıkarır. Kuşbakışında zemine çift tıklamak da o noktada yürümeye başlatır.
-- **Bakış:** Sürükleyerek etrafa bakılır. Eğim ±80° ile sınırlıdır; görüş açısı 70°.
+- **Geçiş:** Üst çubuktaki "Yürü" düğmesi kamerayı kuşbakışının baktığı yere, göz hizasına (zemin + 1,6 m) indirir; yön korunur, bakış yataya iner (0,9 sn). Bakılan yer ağaçların dışındaysa (kuşbakışı parselin kenarının ötesine bakabilir) ağaçların 3 m yakınına çekilir ve 12 m içindeki en yakın panorama noktasına oturulur. Önündeki 8 m ağaçların dışına düşüyorsa (kenarda, dışarı bakarken) yüz ağaçların ortasına döner. "Kuşbakışı" aynı yönle yukarıya ve geriye çıkarır. Kuşbakışında zemine çift tıklamak da o noktada yürümeye başlatır.
+- **Bakış:** Sürükleyerek etrafa bakılır. Eğim ±80° ile sınırlıdır; görüş açısı 70°, tekerlekle ya da iki parmakla 25–90° arasında değişir (§10.7).
 - **Yürüme:** W/S ya da ↑/↓ ileri geri, A/D yana adım, ←/→ dönüş (90°/sn), Shift koşma. Hız 3 m/sn, koşarken 7,5 m/sn. Çapraz yürüme tek yönden hızlı değildir. Kamera zemini izler (2 m'lik zemin ızgarası) ve bulutun sınırından çıkmaz. Ağaçların içinden geçilebilir; çarpışma yoktur.
-- **Çift tıklama:** Zemine çift tıklayınca oraya yürünür ve yüz o yöne döner. "Ağaca yaklaş" yürürken ağacın 4 m önüne kadar yürütür.
+- **Tıklama ve çift tıklama:** Zemine tıklamak (ya da çift tıklamak) oraya süzülerek yürütür; bakış yönü değişmez (§10.4). "Ağaca yaklaş" yürürken ağacın 4 m önüne kadar yürütür ve yüzü ağaca döndürür.
 - **Telefon:** Sağ altta dört düğmeli yön takımı vardır: ileri, geri, sola dön, sağa dön. Basılı tutulunca yürür ya da döner. Klavyeyle basılınca kısa bir adım atılır. Düğmeler 44 px'tir.
 - **Odak:** Tuşlar dünya bölgesine odak varken çalışır. Seçim kutularında (denetim, renk) ok tuşları kutuya kalır. Pencere odağı kaybedince yürüme durur. Escape yine önce seçili ağacı, sonra dünyayı kapatır.
 
-**Uyarı:** Bulut fotoğraf değil, nokta kümesidir; göz hizasından ve yakından seyrek görünür. Gerçek LiDAR bulutunda nokta yoğunluğu ve nokta boyutu göz hizası için yeniden ayarlanabilir.
+**Uyarı:** Bulut fotoğraf değil, nokta kümesidir; göz hizasından ve yakından seyrek görünür. Yürürken bir nokta ekranda en çok 12 piksel olur (kuşbakışında 28); yoksa kameranın dibindeki noktalar görüşü kapatan lekelere dönüşür. Gerçek LiDAR bulutunda nokta yoğunluğu ve nokta boyutu göz hizası için yeniden ayarlanabilir.
 
 ### 10.3 Etiketler ve seçim
 
@@ -217,13 +218,46 @@ Sahibin dünyasıyla aynı bileşendir (`world-view.tsx`, `world-scene.ts`). Far
 - **Denetimler altında etiket yok:** Üst çubuk, ağaç paneli ve köşedeki yürüme düğmeleri ile açıklamanın kapladığı yere etiket konmaz; orada okunamaz ve tıklanamaz. Seçili ağacın etiketi de oraya düşünce gizlenir. Bu alanlar `data-world-chrome` ile işaretlidir.
 - Etiket katmanı kipini `data-scope` (`near`, `far`) ile gösterir; tarayıcı testi buna bakar.
 
-### 10.4 Kod
+### 10.4 Street View'a yakın gezinme
+
+**İstek (30 Kasım 2026, sahip):** panoramadaki Street View gezinmesinin ([panorama-gezi.md](panorama-gezi.md) §1.4) benzeri 3D dünyada da olsun.
+
+- **Zemin diski:** Yürürken fare zeminde gezindikçe altında 0,45 m yarıçaplı bir disk çizilir (dolgu ve kenar, noktaların üstünde). Disk ile tıklama aynı kuralı izler (§10.7): fare bir ok, halka ya da ağaç tacı üstündeyken disk çıkmaz; ufkun üstünde ve 40 m'den uzak zeminde de çıkmaz. Tıklanabilecek bir şeyin üstünde imleç el olur. Tuval, imlecin ne üstünde olduğunu `data-cursor` (`ground`, `arrow`, `ring`, `pick`, boş) ile gösterir; tarayıcı testi buna bakar.
+- **Tıklayarak yürüme:** Yürürken zemine tek tıklama oraya süzülerek yürütür (7,5 m/sn, son metrelerde yavaşlayarak durur). Bakış yönü korunur. Seçili ağaç bırakılır. Ağaç tacına tıklama ağacı seçer; halkaya tek tıklama oraya yürütür, çift tıklama panoramaya indirir (§10.1).
+- **Halka vurgusu:** Fare bir panorama halkasının üstündeyken halka sarıya döner (her iki kipte).
+- **Pusula:** Üst çubukta, bakışla birlikte dönen bir pusula iğnesi vardır (kırmızı uç kuzey). Erişilebilir adı yönü söyler; tıklayınca görünüm 0,6 sn'de kuzeye döner: yürürken yerinde, kuşbakışında bakılan noktanın çevresinde. Az hareket tercihinde anında döner. İğne her karede sahnece döndürülür; React yalnızca 8 ana yönden biri değişince yeniden çizer.
+
+### 10.5 Performans
+
+- Etiket yerleşimi her karede ağaç başına yeni nesne üretmez: ağacın tepe, gövde ve orta noktaları ile taç yarıçapı denetim gösterilince bir kez hesaplanır, izdüşüm hazır vektörlerle yapılır.
+- Ekrandaki ağaçlar listesi kameranın konumu, yönü ve boyutuyla önbelleğe alınır; etiketler ve fareyle üstüne gelme aynı kareyi paylaşır.
+- Denetim alanlarının (üst çubuk, panel, köşe) ölçümü en çok 250 ms'de bir yapılır; boyut değişince yenilenir.
+- Etiket öğelerine yalnızca yeri, sırası ya da görünürlüğü değişince yazılır.
+- Seçili ağacın sarı çizimi değişince eskisinin geometrisi ve malzemesi serbest bırakılır (önceden her seçimde birikiyordu).
+
+### 10.6 Kod
 
 | Dosya | Görevi |
 | --- | --- |
-| `apps/web/src/lib/world/labels.ts` | Yakın/uzak kip, gösterilecek etiketler (çakışma elemesi), önden arkaya seçim (saf, birim testli; §10.3) |
-| `apps/web/src/lib/world/walk.ts` | Yürüme adımı, noktaya yürüme, bakış, sınırlar, zemine ışın, en yakın nokta (saf, birim testli) |
-| `apps/web/src/components/portal/world-scene.ts` | Gezinme durumu (`orbit`/`walk`), uçuşlar (kip geçişi, iniş), halkalar (`InstancedMesh`), sürükleyerek bakış, çift tıklama |
-| `apps/web/src/components/portal/world-view.tsx` | "Yürü"/"Kuşbakışı", "En yakın panoramaya in", yön takımı (`PadButton`), tuşlar, inişte `onExit({ visitId, panoramaId, azimuthDeg })` |
+| `apps/web/src/lib/world/labels.ts` | Yakın/uzak kip, gösterilecek etiketler (çakışma elemesi), önden arkaya seçim, yürürken yalnız taç (`crownOnly`) (saf, birim testli; §10.3, §10.7) |
+| `apps/web/src/lib/world/walk.ts` | Yürüme adımı, noktaya yürüme (yönü koruyarak, yavaşlayarak duruş), kısa yoldan dönüş, bakış, sınırlar, zemine ışın, en yakın nokta, yürürken yakınlaşma (`zoomFov`), yön okları (`walkArrows`) (saf, birim testli) |
+| `apps/web/src/components/portal/world-scene.ts` | Gezinme durumu (`orbit`/`walk`), uçuşlar (kip geçişi, iniş), halkalar (`InstancedMesh`, üstündeki sarı), yön okları, zemin diski, tek seçim kuralı (`pickAt`), tıklayarak yürüme, kuzeye dönüş, pusula iğnesi, sürükleyerek bakış, tekerlek ve iki parmakla yakınlaşma, çift tıklama |
+| `apps/web/src/components/portal/world-view.tsx` | "Yürü"/"Kuşbakışı", "En yakın panoramaya in", tam ekran, kapanabilir açıklama, yön takımı (`PadButton`), tuşlar, inişte `onExit({ visitId, panoramaId, azimuthDeg })` |
 | `apps/web/src/components/portal/tour.tsx` | Denetimlerin panorama noktalarını dünyaya verir; inişte o denetime ve panoramaya geçer |
 
+### 10.7 Dünyada gezinme düzeltmeleri
+
+**İstek (1 Aralık 2026, sahip):** Demo canlıda denenince 3D dünyadaki gezinme kötü bulundu: tekerlekle yakınlaşma çalışmıyordu, kullanıcı istemeden bir panorama noktasına tıklayınca panoramaya geçiyordu, tam ekran yoktu, yürürken yön okları yoktu ve zemin diski tutarsızdı. Nedenleri ve çözümler:
+
+- **Tekerlek:**
+    - Yürürken tekerlek bağlı değildi. Artık görüş açısını değiştirir (Street View gibi): yukarı yakınlaştırır, aşağı uzaklaştırır, 25–90°. Dokunmatikte iki parmak aynısını yapar. Yürümeye her geçişte 70°'ye döner.
+    - Kuşbakışında tekerlek ağaç etiketlerinin (DOM düğmeleri) üstünde sahneye ulaşmıyor, sayfayı kaydırıyordu; yukarıdan bakınca etiketler görüşün büyük kısmını kaplar. Etiket katmanı tekerleği tuvale iletir. Yakınlaşma daha güçlüdür (`zoomSpeed` 1,6) ve farenin altına doğrudur (`zoomToCursor`).
+    - Sağ alttaki açıklama kutusu (360 px genişliğe kadar) sahnenin bir köşesini kaplıyor, tekerleği ve tıklamaları yutuyordu. Kutu "×" ile kapanır, "?" düğmesi geri açar. Seçim tarayıcı oturumu boyunca hatırlanır (`sessionStorage`, `orchados.world.help`).
+- **Yanlışlıkla panoramaya geçiş:** Halkaya tek tıklama artık dünyada kalır; panoramaya çift tıklama ya da "En yakın panoramaya in" düğmesiyle inilir (§10.1).
+- **Tam ekran:** Dünya, panoramanın araç çubuğunun (tam ekran düğmesi orada) üstünü örter. Dünyanın kendi üst çubuğunda bir tam ekran düğmesi vardır (`world-fullscreen`). Gezi görüntüleyicisinin öğesini, içindeki dünyayla birlikte tam ekrana alır; panoramaya dönünce tam ekran sürer. Tarayıcı izin vermiyorsa düğme çıkmaz (iPhone Safari).
+- **Yön okları:** Yürürken zeminde, durulan yerin 3,4 m önünde, çevredeki panorama noktalarına doğru oklar yatar (panoramadakilerle aynı biçim, biraz büyük). Seçim: 0,8–20 m içindeki noktalardan en yakını; her yöne en çok bir ok, aralarında en az 30°, en çok 8 ok (`walkArrows`). Fare üstündeyken ok sarıya döner; tıklayınca o noktaya bakış yönü korunarak yürünür. Oklar yürüyenle birlikte kayar; 0,4 m yürüyünce yeniden seçilir. Uçuşta ve kuşbakışında yoktur.
+- **Zemin diski:**
+    - Önceden ağaç seçimi, hiçbir siluete düşmeyen tıklamayı 24 px içindeki ağaca veriyordu. Bahçede hemen her yer bir ağaca yakın olduğundan disk çoğu yerde kayboluyordu.
+    - Yürürken artık yalnız ağacın tacı seçer: silueti tepeden aşağı %60'ı (`CROWN_SHARE`), zeminin oradaki noktasından önde durduğunda. Gövdenin ve tacın altındaki zemin yürümeye aittir; ağaçlar etiketleriyle de seçilir.
+    - Disk ile tıklama aynı seçimi kullanır (`pickAt`), yani disk görünen yere tıklayan oraya yürür.
+    - Tıklama, basıldığı anın işaretçi konumunu kullanır. Fare olaylarının koordinatları tam pikseldir, üstüne gelmeninkiler değil; sınırdaki bir halka yoksa üstüne gelince yanar ama tıklanınca kaçardı.

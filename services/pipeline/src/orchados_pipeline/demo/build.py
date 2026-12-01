@@ -557,7 +557,7 @@ def build_visit(ds: Dataset, visit: Visit, b: Builder, workers: int, renderer: R
     cloud = None
     shown = list(zip(rendered, records, strict=True))
     if visit.key in world.WORLD_VISITS:
-        cloud = build_world(ds, visit, b, shown, run)
+        cloud = build_world(ds, visit, b, shown, run, workers)
     elif visit.key in winter.WINTER_VISITS:
         cloud = build_winter(ds, visit, b, shown, run, workers)
     if visit.kind == "inventory":
@@ -567,7 +567,9 @@ def build_visit(ds: Dataset, visit: Visit, b: Builder, workers: int, renderer: R
     if scan and visit.season == "summer":
         # Version 4: the LiDAR crown stage's report of the scan (demo/lidar.py).
         b.log(f"{visit.key}: measuring the crowns (synthetic LiDAR)")
-        write_model(lidar.measure_visit(ds, visit, workers), run / lidar.REPORT_FILE)
+        write_model(
+            lidar.measure_visit(ds, visit, workers, b.profile.name), run / lidar.REPORT_FILE
+        )
     captures = [
         CaptureEntry(
             capture_id=video_sha,
@@ -618,12 +620,18 @@ def _rgb(path: Path):
 
 
 def build_world(
-    ds: Dataset, visit: Visit, b: Builder, frames: list[tuple[Frame, PanoramaRecord]], run: Path
+    ds: Dataset,
+    visit: Visit,
+    b: Builder,
+    frames: list[tuple[Frame, PanoramaRecord]],
+    run: Path,
+    workers: int = 1,
 ) -> dict:
-    """The 3D world of a visit (dataset version 5): a synthetic LiDAR cloud of the
-    rendered scene, coloured by the real world stage from the encoded panoramas (the
-    full image where the visit has one), so its colours are the photos' own."""
-    vc = world.visit_cloud(ds, visit, ANTENNA_HEIGHT_M)
+    """The 3D world of a visit (dataset version 5; since version 8 a simulated scan
+    of the kit's LiDAR along the route, demo/world.py), coloured by the real world
+    stage from the encoded panoramas (the full image where the visit has one), so
+    its colours are the photos' own."""
+    vc = world.visit_cloud(ds, visit, ANTENNA_HEIGHT_M, b.profile.name, workers)
     views = [
         world.camera_view(
             visit,

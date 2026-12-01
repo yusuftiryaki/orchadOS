@@ -71,30 +71,44 @@ export function walkStep(state: WalkState, input: WalkInput, dtS: number, b: Bou
   return { e, n, yawDeg, pitchDeg: state.pitchDeg };
 }
 
-// One frame of walking towards a ground point (double click); `arrived` once
-// there. The heading turns to face the way one walks.
+// Slows down this far before the point it walks to (m/s per metre left).
+const ARRIVE_EASE = 2.5;
+
+// One frame of walking towards a ground point (a click on the ground, a tree
+// to approach); `arrived` once there. It slows down over the last metres.
+// By default the heading turns to face the way one walks; `keepHeading`
+// keeps looking the same way, as in Street View.
 export function stepToward(
   state: WalkState,
   target: [number, number],
   dtS: number,
-  speed = WALK_SPEED * RUN_FACTOR,
+  { speed = WALK_SPEED * RUN_FACTOR, keepHeading = false } = {},
 ): { state: WalkState; arrived: boolean } {
   const dt = Math.max(0, Math.min(dtS, 0.1));
   const de = target[0] - state.e;
   const dn = target[1] - state.n;
   const d = Math.hypot(de, dn);
   if (d <= ARRIVE_M) return { state: { ...state, e: target[0], n: target[1] }, arrived: true };
-  const step = Math.min(d, speed * dt);
-  const yawDeg = normalize360((Math.atan2(de, dn) * 180) / Math.PI);
+  const v = Math.min(speed, WALK_SPEED * 0.5 + ARRIVE_EASE * d);
+  const step = Math.min(d, v * dt);
+  const yawDeg = keepHeading ? state.yawDeg : normalize360((Math.atan2(de, dn) * 180) / Math.PI);
+  // Within reach: end exactly on the point.
+  const arrived = step >= d - ARRIVE_M;
   return {
     state: {
-      e: state.e + (de / d) * step,
-      n: state.n + (dn / d) * step,
+      e: arrived ? target[0] : state.e + (de / d) * step,
+      n: arrived ? target[1] : state.n + (dn / d) * step,
       yawDeg,
       pitchDeg: state.pitchDeg,
     },
-    arrived: step >= d - ARRIVE_M,
+    arrived,
   };
+}
+
+// The shortest turn from one azimuth to another, degrees in (-180, 180].
+export function turnBetween(fromDeg: number, toDeg: number): number {
+  const d = normalize360(toDeg - fromDeg);
+  return d > 180 ? d - 360 : d;
 }
 
 // Dragging to look around: pixels to degrees (a full screen height turns the
@@ -147,6 +161,51 @@ export function rayToGround(
     prev = t;
   }
   return null;
+}
+
+// Zooming while walking (the wheel, a pinch): the field of view, degrees.
+export const WALK_FOV = 70;
+export const MIN_WALK_FOV = 25;
+export const MAX_WALK_FOV = 90;
+
+// The field of view after a wheel turn of `deltaY` pixels (down widens) or a
+// pinch to `ratio` times its distance (spreading narrows), within the limits.
+export function zoomFov(fovDeg: number, { deltaY = 0, ratio = 1 } = {}): number {
+  const byWheel = Math.exp(deltaY * 0.0012);
+  const byPinch = ratio > 0 && Number.isFinite(ratio) ? 1 / ratio : 1;
+  return Math.max(MIN_WALK_FOV, Math.min(MAX_WALK_FOV, fovDeg * byWheel * byPinch));
+}
+
+// The arrows on the ground while walking (Street View's chevrons): towards
+// the nearest viewpoints around, at most one per direction. A viewpoint one
+// stands on gets none; ones beyond `maxM` neither.
+export interface WalkArrow<T> {
+  viewpoint: T;
+  azimuthDeg: number;
+  distanceM: number;
+}
+
+export function walkArrows<T extends { en: [number, number] }>(
+  viewpoints: T[],
+  e: number,
+  n: number,
+  { minM = 0.8, maxM = 20, minApartDeg = 30, max = 8 } = {},
+): WalkArrow<T>[] {
+  const near = viewpoints
+    .map((v) => ({
+      viewpoint: v,
+      distanceM: Math.hypot(v.en[0] - e, v.en[1] - n),
+      azimuthDeg: normalize360((Math.atan2(v.en[0] - e, v.en[1] - n) * 180) / Math.PI),
+    }))
+    .filter((a) => a.distanceM >= minM && a.distanceM <= maxM)
+    .sort((a, b) => a.distanceM - b.distanceM);
+  const out: WalkArrow<T>[] = [];
+  for (const a of near) {
+    if (out.length >= max) break;
+    if (out.some((o) => Math.abs(turnBetween(o.azimuthDeg, a.azimuthDeg)) < minApartDeg)) continue;
+    out.push(a);
+  }
+  return out;
 }
 
 // The viewpoint nearest to a spot (east, north); null without viewpoints.

@@ -52,7 +52,12 @@ CACHE_CONTROL = "max-age=31536000"
 # demo/winter.py), version 7 the demo parcels' synthetic weather through
 # private.record_weather (sqlgen.weather, demo/weather.py; not org rows: a reload
 # relies on record_weather's no-repeat rule). Only DATASET_VERSION is built and loaded.
-VERSIONS = (7,)
+VERSIONS = (8,)
+# Version 8 re-renders every image and moves the 2026 scan of parcel A to the full
+# grid: rows of earlier versions (append-only media among them) cannot become its
+# rows. A target loaded at an older version is reset first (docs/demo-turu.md
+# §10.6): locally --reset-local, a hosted project `demo reset --target remote`.
+FRESH_START_VERSION = 8
 assert VERSIONS == (DATASET_VERSION,), "the loader applies the latest (cumulative) version"
 SHA256 = re.compile(r"^[0-9a-f]{64}$")
 UUID = r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}"
@@ -401,6 +406,57 @@ def reset_local(env: dict[str, str], log: Callable[[str], None]) -> None:
     log(f"reset-local: removed the demo org ({deleted} rows); personas kept")
 
 
+# The cleanup functions of the local test database (supabase/testing/purge.sql)
+# that remove an org with everything it holds. The testing schema never goes to
+# a hosted project; reset_remote runs session-local copies of them (pg_temp).
+PURGE_SQL = REPO / "supabase" / "testing" / "purge.sql"
+PURGE_FUNCTIONS = (
+    "_delete_by",
+    "_delete_orphan_objects",
+    "_delete_children",
+    "purge_sessions",
+    "purge_parcels",
+    "purge_org",
+)
+
+
+def purge_org_sql(org_id: str) -> str:
+    """One transaction that removes the org through pg_temp copies of the local
+    cleanup functions (triggers off for the transaction, as there)."""
+    text = PURGE_SQL.read_text(encoding="utf-8")
+    parts = []
+    for name in PURGE_FUNCTIONS:
+        m = re.search(
+            rf"create or replace function testing\.{name}\(.*?\n\$\$;\n", text, flags=re.S
+        )
+        if not m:
+            raise LoadError(f"{PURGE_SQL}: function testing.{name} not found")
+        parts.append(m.group(0).replace("testing.", "pg_temp."))
+    return (
+        "\n".join(parts)
+        + f"select table_name, deleted from pg_temp.purge_org({lit(org_id)}) where deleted > 0;\n"
+    )
+
+
+def reset_remote(db: Psql, log: Callable[[str], None] = print) -> None:
+    """Remove the demo org from a hosted project (once, before version 8; §10.6).
+
+    Only the demo org: it must be registered in private.demo_org with the fixed
+    demo id. Personas (auth users) stay. The storage objects' rows go with it;
+    their files are removed first in the dashboard (the runbook).
+    """
+    if db.target != "remote":
+        raise LoadError("demo reset is for a hosted project; locally use load --reset-local")
+    found = db.query(f"select count(*) from private.demo_org where org_id = {lit(ids.ORG_ID)};")
+    if not found or found[0].strip() != "1":
+        raise LoadError("the demo org is not registered on the target: nothing to reset")
+    out = db.run(purge_org_sql(ids.ORG_ID))
+    rows = [line for line in out.splitlines() if "|" in line]
+    log(f"reset: removed the demo org ({len(rows)} tables); personas kept")
+    for line in rows:
+        log(f"  {line.strip()}")
+
+
 def relock_ops(db: Psql) -> None:
     """Take the ops persona's password away again; idempotent, run on every load.
 
@@ -664,6 +720,17 @@ def load_demo(
             raise LoadError(
                 f"the target has dataset version {row['dataset_version']}, newer than this code "
                 f"({DATASET_VERSION})"
+            )
+        if row["dataset_version"] < FRESH_START_VERSION:
+            raise LoadError(
+                f"the target has dataset version {row['dataset_version']}; version "
+                f"{FRESH_START_VERSION} replaces the demo media and cannot be added on top: "
+                + (
+                    "reset first (load --reset-local)"
+                    if target == "local"
+                    else "reset the demo org first (demo reset --target remote, "
+                    "docs/demo-turu.md §10.6)"
+                )
             )
     if row and row.get("dataset_version") == DATASET_VERSION:
         if row.get("loaded_at"):

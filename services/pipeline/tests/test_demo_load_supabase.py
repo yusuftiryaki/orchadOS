@@ -291,6 +291,10 @@ def _other_build(tmp: Path, key: str) -> tuple[Path, str, str]:
     return out, old, new
 
 
+@pytest.mark.skipif(
+    dataset.DATASET_VERSION - 1 < loader.FRESH_START_VERSION,
+    reason="version 8 is a fresh start: no upgrade from an older version (§10.3, §10.6)",
+)
 def test_hosted_upgrade_keeps_the_bytes_of_the_loaded_build(loaded, tmp_path, monkeypatch):
     """docs/demo-turu.md §10.3: a hosted project loaded at an older dataset version by a
     build with other bytes is upgraded; its rows keep their stored media, this build's
@@ -352,6 +356,10 @@ def _lidar_rows(db: loader.Psql) -> int:
     )
 
 
+@pytest.mark.skipif(
+    dataset.DATASET_VERSION - 1 < loader.FRESH_START_VERSION,
+    reason="version 8 is a fresh start: no upgrade from an older version (§10.3, §10.6)",
+)
 def test_upgrade_from_version_3_adds_the_lidar_rows(loaded, monkeypatch):
     """docs/demo-turu.md §10.3: a target loaded at version 3 (no LiDAR rows) gains the
     crown measurements of version 4 without a reset, as a hosted project does; then a
@@ -434,6 +442,10 @@ def test_weather_boxes_tell_the_demo_story(loaded):
     assert _owner_summary(db, "B-SCN26")["heat"]["hot_days"] > 0
 
 
+@pytest.mark.skipif(
+    dataset.DATASET_VERSION - 1 < loader.FRESH_START_VERSION,
+    reason="version 8 is a fresh start: no upgrade from an older version (§10.3, §10.6)",
+)
 def test_upgrade_from_version_6_records_only_the_weather(loaded):
     """docs/demo-turu.md §10.3: a target at version 6 (no weather) gains the weather
     through record_weather and nothing else; a reload records none of it again. The
@@ -462,3 +474,27 @@ def test_upgrade_from_version_6_records_only_the_weather(loaded):
     assert {t: again.inserted.get(t) for t in sqlgen.WEATHER_COUNTS} == dict.fromkeys(
         sqlgen.WEATHER_COUNTS, 0
     )
+
+
+def test_an_older_version_is_reset_first(loaded, monkeypatch):
+    """docs/demo-turu.md §10.3, §10.6: version 8 cannot be added on top of an older
+    one; the load says how to reset (locally --reset-local, hosted demo reset) and
+    writes nothing; after a reset it loads."""
+    db = loader.Psql("local")
+    if not loader.state(db).registry:
+        pytest.skip("private.demo_org does not exist yet (stream A)")
+    older = loader.FRESH_START_VERSION - 1
+    db.run(f"update private.demo_org set dataset_version = {older} where org_id = '{ORG}';")
+    with pytest.raises(loader.LoadError, match=r"reset first \(load --reset-local\)"):
+        loader.load_demo("local", profile="test", log=_quiet)
+    if shutil.which("psql") is not None:
+        status = loader.local_status()
+        monkeypatch.setenv("DEMO_DB_URL", status["DB_URL"])
+        monkeypatch.setenv("SUPABASE_URL", status["API_URL"])
+        monkeypatch.setenv("SUPABASE_ANON_KEY", status["ANON_KEY"])
+        with pytest.raises(loader.LoadError, match="demo reset --target remote"):
+            loader.load_demo("remote", profile="test", log=_quiet)
+    assert loader.state(db).row["dataset_version"] == older
+    report = loader.load_demo("local", profile="test", reset=True, do_verify=True, log=_quiet)
+    assert report.uploaded > 0
+    assert loader.state(db).row["dataset_version"] == dataset.DATASET_VERSION

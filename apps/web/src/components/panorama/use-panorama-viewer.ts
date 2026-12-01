@@ -21,6 +21,7 @@ export type {
   PanoramaLineMarker,
   PanoramaMarker,
   PanoramaPointMarker,
+  PanoramaPolygonMarker,
 } from "@/lib/panorama/markers";
 
 // One Photo Sphere Viewer for a sequence of panoramas (office tool, portal
@@ -63,6 +64,10 @@ export interface PanoramaViewerOptions {
   onCreate?: (viewer: Viewer, markers: MarkersPlugin) => void;
   // The image (kind "full" for the zoom switch) could not be loaded.
   onLoadError?: (panoramaId: string, kind: string, url: string) => void;
+  // Another panorama is about to replace the one on screen (the old one is
+  // still drawn): the caller may start a transition and return a function,
+  // called once the new panorama is shown (true) or the swap was dropped.
+  onSwapStart?: (viewer: Viewer) => ((shown: boolean) => void) | void;
 }
 
 interface Displayed {
@@ -238,6 +243,11 @@ export function usePanoramaViewer(options: PanoramaViewerOptions) {
     if (loading.current === image) return;
     loading.current = image;
     const loadKind = kind;
+    // Walking from one panorama to another (not the first image, not a
+    // re-signed or sharper copy of the same one).
+    const swapDone =
+      now && now.panoramaId !== panoramaId ? callbacks.current.onSwapStart?.(v) : undefined;
+    let swapShown = false;
     fetchPanorama(image, cache)
       .then(() => {
         if (want.current.image !== image) return false;
@@ -254,6 +264,7 @@ export function usePanoramaViewer(options: PanoramaViewerOptions) {
         displayed.current = { panoramaId, url: image, kind: loadKind };
         v.rotate(look());
         setShown({ id: panoramaId, kind: loadKind });
+        swapShown = true;
         maybeLoadFullRef.current();
       })
       .catch((error) => {
@@ -262,6 +273,7 @@ export function usePanoramaViewer(options: PanoramaViewerOptions) {
       })
       .finally(() => {
         if (loading.current === image) loading.current = null;
+        swapDone?.(swapShown);
       });
     // lookVersion re-runs this when the caller asks for a direction again.
   }, [viewer, image, kind, panoramaId, lookYawDeg, lookPitchDeg, lookZoom, lookVersion]);
@@ -277,6 +289,12 @@ export function usePanoramaViewer(options: PanoramaViewerOptions) {
       return;
     }
     plugin.setMarkers(markers.map(psvMarkerConfig));
+    // Attributes on drawn shapes (PSV only takes a class and SVG styles).
+    for (const m of markers) {
+      if (m.kind !== "polygon" || !m.attributes) continue;
+      const element = plugin.getMarker(m.id).domElement;
+      for (const [name, value] of Object.entries(m.attributes)) element.setAttribute(name, value);
+    }
   }, [viewer, markers, loaded, shown]);
 
   // Download the likely next images once the current one is on screen.

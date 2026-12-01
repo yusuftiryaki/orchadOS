@@ -21,6 +21,7 @@ import { changeSpan, localFrame, overviewStart, toEN, type LocalFrame } from "@/
 import { loadWorldCloud } from "@/lib/world/stream";
 import { winterSummary, type TreeWinter, type WinterSummary } from "@/lib/world/skeleton";
 import { growthOf, worldVisits, type Growth, type WorldVisit } from "@/lib/world/visits";
+import { compassPoint, type CompassPoint } from "@/lib/portal/tour-view";
 import { NO_INPUT, type WalkInput } from "@/lib/world/walk";
 import {
   WorldScene,
@@ -147,6 +148,29 @@ export default function WorldView({
   const [status, setStatus] = useState<Status>("loading");
   const [mode, setMode] = useState<ColorMode>("photo");
   const [selected, setSelected] = useState<string | null>(null);
+  // Fullscreen of the tour viewer's element (the world lies in it, over the
+  // panorama and its toolbar): the world's own button, as the panorama's.
+  // Client only (the tour loads this component without SSR); a fullscreen
+  // already on is the tour viewer's (the panorama's button).
+  const [fullscreen, setFullscreen] = useState(
+    () => typeof document !== "undefined" && !!document.fullscreenElement,
+  );
+  // The how-to caption covers a corner of the world: it can be closed (a
+  // "?" brings it back), remembered for the browser session.
+  const [helpOpen, setHelpOpen] = useState(() => readHelpOpen());
+  const showHelp = useCallback((open: boolean) => {
+    setHelpOpen(open);
+    // The close button goes away with the caption: the keys must still walk.
+    if (!open) rootRef.current?.focus({ preventScroll: true });
+    try {
+      sessionStorage.setItem(HELP_KEY, open ? "open" : "closed");
+    } catch {
+      // Storage blocked: the choice lasts while the world is open.
+    }
+  }, []);
+  const [canFullscreen] = useState(
+    () => typeof document !== "undefined" && !!document.fullscreenEnabled,
+  );
   // The visit on screen and the one whose cloud is on its way.
   const [shown, setShown] = useState(visitId);
   const [pending, setPending] = useState<string | null>(null);
@@ -175,6 +199,10 @@ export default function WorldView({
   const focusRef = useRef(focusTreeId);
   // Overview or walk, and what the keys and the direction pad ask for.
   const [nav, setNav] = useState<Navigation>("orbit");
+  // Where the view looks (8 points, for the compass's name); the needle
+  // itself is turned by the scene every frame.
+  const [facing, setFacing] = useState<CompassPoint>("N");
+  const needleRef = useRef<HTMLSpanElement>(null);
   const keysRef = useRef(new Set<string>());
   const padRef = useRef<Partial<WalkInput>>({});
   const shownRef = useRef(visitId);
@@ -244,7 +272,10 @@ export default function WorldView({
         labelText,
         onSelect: setSelected,
         onViewpoint: (id) => descendRef.current(id),
+        ringTitle: tw.ringTitle,
         onNavigation: setNav,
+        compass: () => needleRef.current,
+        onHeading: (azimuth) => setFacing(compassPoint(azimuth)),
         onEntered: () => {
           setStatus("world");
           const focus = focusRef.current;
@@ -299,6 +330,12 @@ export default function WorldView({
   useEffect(() => {
     sceneRef.current?.select(selected);
   }, [selected, status]);
+
+  // After every render of the overlay (bar, panel, pad, compass): the scene
+  // measures the areas its labels avoid again and turns the compass needle.
+  useEffect(() => {
+    sceneRef.current?.refresh();
+  });
 
   // Flies down into a panorama viewpoint; the tour goes on there.
   const descend = useCallback((viewpointId: string) => {
@@ -369,6 +406,32 @@ export default function WorldView({
     },
     [pushWalkInput],
   );
+
+  const fullscreenTarget = useCallback(
+    () =>
+      (rootRef.current?.closest('[data-testid="tour-viewer"]') as HTMLElement | null) ??
+      rootRef.current?.parentElement ??
+      null,
+    [],
+  );
+  useEffect(() => {
+    const sync = () => {
+      const el = document.fullscreenElement;
+      setFullscreen(!!el && !!rootRef.current && el.contains(rootRef.current));
+    };
+    document.addEventListener("fullscreenchange", sync);
+    return () => document.removeEventListener("fullscreenchange", sync);
+  }, []);
+  const toggleFullscreen = useCallback(() => {
+    if (document.fullscreenElement) {
+      void document.exitFullscreen().catch(() => {});
+      return;
+    }
+    void fullscreenTarget()
+      ?.requestFullscreen()
+      .catch(() => {});
+    rootRef.current?.focus({ preventScroll: true });
+  }, [fullscreenTarget]);
 
   const exit = useCallback(() => {
     const scene = sceneRef.current;
@@ -513,6 +576,24 @@ export default function WorldView({
             {nav === "walk" ? tw.overview : tw.walk}
           </button>
         )}
+        {status === "world" && (
+          <button
+            type="button"
+            className={styles.compass}
+            onClick={() => sceneRef.current?.faceNorth()}
+            aria-label={t.portal.tour.compassLabel(t.portal.tour.facing[facing])}
+            title={t.portal.tour.compassLabel(t.portal.tour.facing[facing])}
+            data-testid="world-compass"
+            data-facing={facing}
+          >
+            <span ref={needleRef} aria-hidden="true" className={styles.needle}>
+              <svg viewBox="0 0 24 24" width="30" height="30">
+                <path d="M12 2 16 12H8z" className={styles.needleNorth} />
+                <path d="M12 22 16 12H8z" className={styles.needleSouth} />
+              </svg>
+            </span>
+          </button>
+        )}
         {status === "world" && hasViewpoints && (
           <button
             type="button"
@@ -524,6 +605,19 @@ export default function WorldView({
             data-testid="world-nearest-panorama"
           >
             {tw.nearestPanorama}
+          </button>
+        )}
+        {canFullscreen && (
+          <button
+            type="button"
+            className={styles.button}
+            onClick={toggleFullscreen}
+            aria-pressed={fullscreen}
+            title={fullscreen ? tw.exitFullscreen : tw.fullscreen}
+            aria-label={fullscreen ? tw.exitFullscreen : tw.fullscreen}
+            data-testid="world-fullscreen"
+          >
+            <span aria-hidden="true">{fullscreen ? "⤡" : "⤢"}</span>
           </button>
         )}
         {status === "world" && choices.length > 1 && (
@@ -704,16 +798,50 @@ export default function WorldView({
               />
             </div>
           )}
-          {!tree && (
-            <p className={styles.caption} data-testid="world-caption">
-              {nav === "walk" ? tw.walkCaption : hint} {hasViewpoints && tw.viewpointHint}{" "}
-              {tw.caption}
-            </p>
+          {!tree && helpOpen && (
+            <div className={styles.caption} data-testid="world-caption">
+              <button
+                type="button"
+                className={styles.captionClose}
+                onClick={() => showHelp(false)}
+                aria-label={tw.helpClose}
+                title={tw.helpClose}
+                data-testid="world-help-close"
+              >
+                <span aria-hidden="true">×</span>
+              </button>
+              <p>
+                {nav === "walk" ? tw.walkCaption : hint} {hasViewpoints && tw.viewpointHint}{" "}
+                {tw.caption}
+              </p>
+            </div>
+          )}
+          {!tree && !helpOpen && (
+            <button
+              type="button"
+              className={styles.help}
+              onClick={() => showHelp(true)}
+              aria-label={tw.help}
+              title={tw.help}
+              data-testid="world-help"
+            >
+              <span aria-hidden="true">?</span>
+            </button>
           )}
         </div>
       )}
     </div>
   );
+}
+
+const HELP_KEY = "orchados.world.help";
+
+function readHelpOpen(): boolean {
+  try {
+    return typeof sessionStorage === "undefined" || sessionStorage.getItem(HELP_KEY) !== "closed";
+  } catch {
+    return true;
+  }
 }
 
 class SignError extends Error {

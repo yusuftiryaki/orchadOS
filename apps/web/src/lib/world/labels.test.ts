@@ -8,6 +8,7 @@ import {
   NEAR_MAX_LABELS,
   NEAR_ORBIT_DISTANCE_M,
   NEAR_WALK_RADIUS_M,
+  CROWN_SHARE,
   pickTree,
   type TreeOnScreen,
 } from "./labels";
@@ -120,5 +121,16 @@ describe("pickTree", () => {
     expect(pickTree([tree("hidden", { boxInView: false })], 100, 140, FAR)).toBeNull();
     // The top off screen, the trunk on it: still picked.
     expect(pickTree([tree("tall", { inView: false })], 100, 140, FAR)?.id).toBe("tall");
+  });
+
+  it("walking: only the crown picks, and nothing falls back", () => {
+    const t = tree("t", { box: { left: 90, right: 110, top: 100, bottom: 200 } });
+    const crownOnly = { crownOnly: true };
+    expect(pickTree([t], 100, 110, NEAR, crownOnly)?.id).toBe("t");
+    expect(pickTree([t], 100, 100 + 100 * CROWN_SHARE - 1, NEAR, crownOnly)?.id).toBe("t");
+    // The trunk and the ground under it: the ground's (a click there walks).
+    expect(pickTree([t], 100, 190, NEAR, crownOnly)).toBeNull();
+    expect(pickTree([t], 122, 110, NEAR, crownOnly)).toBeNull();
+    expect(pickTree([t], 100, 190, NEAR)?.id).toBe("t");
   });
 });

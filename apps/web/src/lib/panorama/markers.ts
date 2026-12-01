@@ -37,10 +37,41 @@ export interface PanoramaLineMarker {
   zIndex?: number;
 }
 
-export type PanoramaMarker = PanoramaPointMarker | PanoramaLineMarker;
+// A filled shape through points on the sphere (an SVG path drawn by PSV),
+// e.g. a chevron lying on the ground: its straight edges stay straight on
+// screen, so a flat shape keeps its perspective.
+export interface PanoramaPolygonMarker {
+  kind: "polygon";
+  id: string;
+  points: { yawDeg: number; pitchDeg: number }[];
+  fill: string;
+  stroke?: string;
+  strokeWidth?: number;
+  tooltip?: string;
+  className?: string;
+  zIndex?: number;
+  // Attributes set on the drawn element (e.g. data-arrow for tests and CSS).
+  attributes?: Record<string, string>;
+}
+
+export type PanoramaMarker = PanoramaPointMarker | PanoramaLineMarker | PanoramaPolygonMarker;
 
 // The PSV markers-plugin configuration of a marker.
 export function psvMarkerConfig(m: PanoramaMarker) {
+  if (m.kind === "polygon") {
+    return {
+      id: m.id,
+      polygon: m.points.map((p) => [p.yawDeg * RAD, p.pitchDeg * RAD] as [number, number]),
+      svgStyle: {
+        fill: m.fill,
+        strokeLinejoin: "round",
+        ...(m.stroke ? { stroke: m.stroke, strokeWidth: String(m.strokeWidth ?? 1) } : {}),
+      },
+      ...(m.tooltip ? { tooltip: { content: m.tooltip, position: "top center" } } : {}),
+      ...(m.className ? { className: m.className } : {}),
+      ...(m.zIndex !== undefined ? { zIndex: m.zIndex } : {}),
+    };
+  }
   if (m.kind === "polyline") {
     return {
       id: m.id,

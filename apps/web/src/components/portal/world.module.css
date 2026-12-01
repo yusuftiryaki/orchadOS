@@ -249,6 +249,44 @@
   max-width: none;
 }
 
+.caption p {
+  margin: 0;
+}
+
+/* Closes the caption (world-view.tsx); "?" brings it back. */
+.captionClose {
+  float: right;
+  min-width: 28px;
+  min-height: 28px;
+  margin: calc(-1 * var(--space-1)) calc(-1 * var(--space-1)) 0 var(--space-1);
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius);
+  background: transparent;
+  color: inherit;
+  font-size: var(--text-lg);
+  line-height: 1;
+  cursor: pointer;
+}
+
+.captionClose:hover {
+  background: rgb(255 255 255 / 0.12);
+}
+
+.captionClose:focus-visible,
+.help:focus-visible {
+  outline: 3px solid var(--color-focus);
+  outline-offset: 2px;
+}
+
+.help {
+  composes: chromeButton from "./portal.module.css";
+  min-width: 44px;
+  min-height: 44px;
+  border-radius: 50%;
+  font-weight: 700;
+}
+
 /* Hold to walk or turn. */
 .pad {
   display: grid;
@@ -290,4 +328,30 @@
   composes: padButton;
   grid-column: 3;
   grid-row: 2;
+}
+
+/* The compass in the bar: the needle turns with the view; a click turns
+   north. */
+.compass {
+  composes: chromeButton from "./portal.module.css";
+  position: relative;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border-radius: 50%;
+}
+
+.needle {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+}
+
+.needleNorth {
+  fill: var(--color-danger);
+}
+
+.needleSouth {
+  fill: var(--chrome-text);
 }
