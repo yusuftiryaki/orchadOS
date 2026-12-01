@@ -1,0 +1,74 @@
+# Uydu izleme ve sunum (İP21)
+
+1 Aralık 2026 · Yusuf
+
+Üç parça: uydudan ot tahmini (yalnız personel), haritadan bahçeye iniş ve ot katmanı (demo), bahçenin masada artırılmış gerçeklikle gösterimi.
+
+| Parça | Durum |
+| --- | --- |
+| Uydu gözlemi ve ot tahmini (`weed-signal-v1`) | Yazılım var. Toplama gerçek bahçe bağlanınca elle başlatılır. Eşikler kalibre edilmedi, yerde doğrulanmadı |
+| Haritadan iniş, 3D dünyada ot katmanı | Var. İniş bütün parsellerde; ot katmanı yalnız demo parsellerinde, sentetik veriyle |
+| Masada AR | Var (Android Chrome). Gerçek telefonda denenmedi; iPhone Safari'de düğme çıkmaz |
+
+## 1. Ne iddia ediyoruz, ne etmiyoruz
+
+- Uydu **ölçmez, işaret eder**: "bahçede yeşillik kendi yazına göre arttı". Ot boyu, ağaç bazında değer ve su stresi bu veriden çıkmaz: 20 dönüm ~200 pikseldir, piksel başına ~1,5 ağaç düşer.
+- Gözlem bir ölçüm değildir: `public.measurement`'a, karneye ve hizmet önerisine girmez. Hizmet önerisi yayımlanmış ziyaretin `weed_height` cevabına dayanmaya devam eder.
+- Otun kuruması, sürüm ve biçme birbirinden ayrılamaz. Ekim–kasımda ve nisan–mayısta ağaç yaprağı da sinyale karışır.
+
+## 2. Görünürlük
+
+- **Sessiz toplama:** Gerçek parsellerin tahminini yalnız personel görür; liste ops ekranındadır. Sahip ve hissedar ne gözlemi ne tahmini okur (`satellite_observation` satır yetkisi, `ops_weed_signals`).
+- **Sahip katmanı:** `parcel_weed_layer` yalnız demo org'unun sentetik satırlarını döndürür, diğer bütün parsellerde boştur. Gerçek parsele açmak yeni bir migration ister; şartı, en az bir sezonluk gözlemin `weed_height` cevaplarıyla karşılaştırılmasıdır.
+- Gerçek satır demo org'una, sentetik satır gerçek org'a yazılamaz (`record_satellite`).
+
+## 3. Kural: `weed-signal-v1`
+
+Parametreler `private.weed_signal_params`'tadır; `calibrated: false` taşır.
+
+- **Açık gözlem:** Parselin piksellerinin en az %85'i açık. Gün başına bir gözlem.
+- **Taban:** Gözlemden önce biten son yazın (1 Temmuz–31 Ağustos) NDVI ortancası; en az 3 açık gün. Yazın ot kurudur, kalan yeşil büyük ölçüde ağaçtır.
+- **Sezon:** 1 Ekim–31 Mayıs.
+- **Düzey:** Son iki açık gözlemin **ikisi de** tabanın üstünde olmalı (aralarında en çok 40 gün); düzeyi küçüğü belirler: ≥ 0,06 az, ≥ 0,10 orta, ≥ 0,15 çok.
+- **Durumlar:** `ok`, `unconfirmed` (tek gözlem), `no_base`, `out_of_season`, `stale` (30 günden eski), `no_data`. Düzey yalnız `ok`'ta vardır.
+
+**Deneme (1 Aralık 2026).** Şanlıurfa'nın kuzeyinde OpenStreetMap'te fıstık etiketli 16 parsel, 2019–2026. İşaretlenen parsel sayısı sezonla değişti: 2020'de 5, 2021'de 6, 2022'de 0, 2023'te 11, 2024'te 7, 2025'te 1, 2026'da 15. En kurak sezonda (2025) 1, en yağışlılarından birinde (2026) 15. Etiketler ve ot yerde doğrulanmadı. Yapraksız dönemde (15 Kasım–31 Mart) 112 parsel-sezonun yalnız 13'ü işaretlendi.
+
+**Kalibrasyon planı:** Bağlanan her bahçede ilkbahar ve yaz ziyaretinin `weed_height` cevabı, aynı günlerin tahminiyle ops ekranında yan yana durur. Sonra eşik ve parsel düzeyinde düzeltme yeni bir sürümle (`weed-signal-v2`) gelir.
+
+## 4. Veri ve hat
+
+- **Kaynak:** Sentinel-2 L2A, Earth Search açık kataloğu (hesapsız). Atıf: "Sentinel-2 verisi (Copernicus) içerir, işlenmiştir". Servis garantisi yoktur.
+- **İki koleksiyon:** Gün önce `sentinel-2-c1-l2a`'dan, yoksa `sentinel-2-l2a`'dan alınır; birincisinde 2022 neredeyse yoktur.
+- **Işık düzeltmesi:** İşleme sürümü 04.00'ten beri dosyalara 1000 eklenir. Eski koleksiyonda düzeltmenin yapıldığı işaretlenmemiş 04.00+ dosyalar **atlanır**: 2022 yazında bunlar zaten düzeltilmişti, ikinci kez çıkarmak NDVI'yi 0,09 kaydırdı. Kural `satellite/scenes.py` `offset_of`.
+- **Parsel pikselleri:** Merkezi sınırın en az 8 m içinde olanlar; en az 30 piksel. Daha küçük parselde gözlem yoktur.
+- **Gizlilik:** Arama kutusu parselin içinde bulunduğu 0,25°'lik hücredir, parselin kendisi gönderilmez. Dosyalardan yalnız ilgili bloklar okunur (bir blok ~10 km).
+- **Tablo:** `public.satellite_observation`, ekleme-yalnız; aynı sahne ve yöntem sürümü bir kez yazılır, yeni sürüm yeni satırdır.
+- **Komutlar:** `uv sync --extra satellite` (rasterio), sonra `orchados-pipeline satellite fetch|load|update`. Barındırılan projeler: `satellite-data` iş akışı, yalnız elle ve varsayılan `dry_run`. İlk gerçek bahçede haftalık zamanlama açılır.
+- **Ekran:** `/operasyon/uydu` (ops menüsünde "Uydu: ot").
+
+## 5. Haritadan bahçeye iniş
+
+Gezideki "Uzaydan in" düğmesi: ülke haritasından parselin sınırına uçuş (7 sn), varsa ot katmanı ve göstergesi, sonra o ziyaretin 3D dünyası kuşbakışı. Bulutu olmayan ziyarette panoramaya dönülür.
+
+- "Geç" hemen 3D dünyaya geçer; "Vazgeç" ve Escape panoramaya döner. Az hareket tercihinde uçuş yoktur. WebGL yoksa doğrudan devredilir.
+- **Altlık** bugünkü haritadır (OpenStreetMap); keskin uydu fotoğrafı lisanslı görüntü ister.
+- **Ot katmanı** zemine serilen 10 m'lik karelerdir. Kuşkuya yer bırakmamak için göstergesi her zaman görüntünün gününü ve "uydu tahmini, ölçüm değil" ya da "sentetik örnek, gerçek uydu verisi değil" yazısını taşır. Bulutun renklerine karışmaz; 3D dünyada kutuyla açılıp kapanır.
+- **Demo verisi (sürüm 9):** Parsel başına 2025 yazından üç, 2026 ilkbaharından iki sentetik gözlem (`demo/satellite.py`). Demo konumu temsilîdir; gerçek uydu verisi oraya serilmez.
+
+## 6. Masada artırılmış gerçeklik
+
+3D dünyada "Masada göster (AR)": WebXR `immersive-ar` oturumu açılır, yüzey bulununca halka belirir, dokununca nokta bulutu oraya yerleşir (uzun kenarı ~80 cm). Çevirme ve boyutlandırma düğmelerle.
+
+- Gösterilen yine **ölçülmüş bulutun kendisidir**, model değildir (en çok 300 bin nokta, seyreltilmiş ön kısım; [3d-dunya.md](3d-dunya.md) §2).
+- Düğme yalnız tarayıcı desteklediğinde çıkar: Android Chrome. iPhone Safari WebXR AR'yi desteklemez; Quick Look model istediği için kapsam dışıdır.
+- Kamera görüntüsü tarayıcıda kalır, hiçbir yere gönderilmez.
+- **Denenmeyen:** gerçek telefon. Birim testleri ölçek ve merkezlemeyi, tarayıcı testi reddedilen kamerayı denetler.
+
+## 7. Yapılmayanlar
+
+Ağaç bazında uydu değeri, 20 dönümde uydu termali, meyve boyu, santimetreyle ot boyu, bahçede ağaca tutulan AR (telefon konumu 8 m aralıkta yetmez), sahibe bildirim.
+
+## 8. Testler
+
+`supabase/tests/85_satellite.test.sql`; `services/pipeline/tests/test_satellite.py`, `test_demo_satellite.py`; web birim `lib/satellite/satellite.test.ts`, `lib/world/descent-ar.test.ts`; entegrasyon `satellite.test.ts`; tarayıcı `satellite-ops.spec.ts`, `demo-tour.spec.ts` (iniş, ot katmanı, AR reddi).
