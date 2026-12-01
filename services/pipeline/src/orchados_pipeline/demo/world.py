@@ -18,8 +18,8 @@ Frame: the cloud is in the parcel's local east/north/up frame with the parcel
 origin (ParcelSpec.origin_lat/lon) as origin; origin_height_m is the antenna
 height of the panorama poses minus CAMERA_HEIGHT_M, so the ground is at z = 0
 and a panorama's camera stands at z = CAMERA_HEIGHT_M above its point, exactly
-where render.render() put it (and pose.height_m - origin_height_m = 2.0 m up to
-the poses' 5 cm noise).
+where render.render() put it (and pose.height_m - origin_height_m =
+CAMERA_HEIGHT_M, 1.6 m since version 8, up to the poses' 5 cm noise).
 
 Deterministic: every random choice is seeded from (SEED_VERSION, key).
 """
