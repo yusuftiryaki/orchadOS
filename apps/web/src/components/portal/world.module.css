@@ -228,8 +228,7 @@
   background: none;
 }
 
-.ar p,
-.arControls {
+.arNote {
   composes: chrome from "../panorama/panorama.module.css";
   align-self: center;
   margin: 0;
@@ -239,6 +238,7 @@
 }
 
 .arControls {
+  composes: arNote;
   display: flex;
   flex-wrap: wrap;
   justify-content: center;

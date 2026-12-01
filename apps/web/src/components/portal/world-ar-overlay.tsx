@@ -90,7 +90,7 @@ export function WorldArOverlay({
       data-phase={phase}
       data-running={running}
     >
-      <p role={phase === "error" ? "alert" : "status"}>
+      <p className={styles.arNote} role={phase === "error" ? "alert" : "status"}>
         {message}
         {running && scale !== null && ` (${scaleText(scale)})`}
       </p>
