@@ -21,6 +21,7 @@ from supabase_util import SKIP_REASON, local_env, service_role_key
 from orchados_pipeline.demo import build as demo_build
 from orchados_pipeline.demo import dataset, ids, loader, sqlgen
 from orchados_pipeline.demo import lidar as demo_lidar
+from orchados_pipeline.demo import satellite as demo_satellite
 from orchados_pipeline.demo import weather as demo_weather
 from orchados_pipeline.hashing import sha256_bytes
 from orchados_pipeline.media import media_key
@@ -357,7 +358,7 @@ def _lidar_rows(db: loader.Psql) -> int:
 
 
 @pytest.mark.skipif(
-    dataset.DATASET_VERSION - 1 < loader.FRESH_START_VERSION,
+    3 < loader.FRESH_START_VERSION,
     reason="version 8 is a fresh start: no upgrade from an older version (§10.3, §10.6)",
 )
 def test_upgrade_from_version_3_adds_the_lidar_rows(loaded, monkeypatch):
@@ -443,7 +444,7 @@ def test_weather_boxes_tell_the_demo_story(loaded):
 
 
 @pytest.mark.skipif(
-    dataset.DATASET_VERSION - 1 < loader.FRESH_START_VERSION,
+    6 < loader.FRESH_START_VERSION,
     reason="version 8 is a fresh start: no upgrade from an older version (§10.3, §10.6)",
 )
 def test_upgrade_from_version_6_records_only_the_weather(loaded):
@@ -474,6 +475,28 @@ def test_upgrade_from_version_6_records_only_the_weather(loaded):
     assert {t: again.inserted.get(t) for t in sqlgen.WEATHER_COUNTS} == dict.fromkeys(
         sqlgen.WEATHER_COUNTS, 0
     )
+
+
+def test_upgrade_from_version_8_records_only_the_satellite_rows(loaded):
+    """docs/demo-turu.md §10.3: a target at version 8 gains the synthetic satellite
+    observations and nothing else; the weed layers are readable; a reload adds none."""
+    db = loader.Psql("local")
+    if not loader.state(db).registry:
+        pytest.skip("private.demo_org does not exist yet (stream A)")
+    db.run(
+        "begin; set local session_replication_role = replica; "
+        f"delete from public.satellite_observation where org_id = '{ORG}'; commit;"
+    )
+    db.run(f"update private.demo_org set dataset_version = 8 where org_id = '{ORG}';")
+    logs: list[str] = []
+    upgrade = loader.load_demo("local", profile="test", do_verify=True, log=logs.append)
+    inserted = {t: n for t, n in upgrade.inserted.items() if n}
+    assert inserted == {
+        "public.satellite_observation": len(demo_satellite.payload()["observations"])
+    }, inserted
+    assert upgrade.uploaded == 0
+    assert loader.state(db).row["dataset_version"] == dataset.DATASET_VERSION
+    assert any(line.startswith("verify: ok") for line in logs)
 
 
 def test_an_older_version_is_reset_first(loaded, monkeypatch):

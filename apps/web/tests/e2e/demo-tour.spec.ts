@@ -1178,7 +1178,9 @@ test.describe("3D world", () => {
     expect(errors).toEqual([]);
   });
 
-  test("descends from the map to the 3D world; the weed layer says what it is", async ({ page }) => {
+  test("descends from the map to the 3D world; the weed layer says what it is", async ({
+    page,
+  }) => {
     test.setTimeout(180_000);
     const errors = collectErrors(page);
     await openTour(page);
