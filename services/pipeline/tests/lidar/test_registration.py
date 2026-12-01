@@ -97,6 +97,21 @@ def test_cloud_trunks_match_the_true_trees(good_registration):
     assert np.sum(d < 0.05) >= len(want) - 2, np.round(d, 3)
 
 
+@pytest.mark.parametrize("east", [0.0, -0.05, 0.05, 123.4])
+def test_trunk_on_the_origin_meridian_is_one_candidate(east):
+    # Cell keys of east >= 0 once overflowed int64; the neighbour walk then split a trunk
+    # standing on east 0 (the cloud origin's meridian) into two candidates.
+    rng = np.random.default_rng(0)
+    ang = rng.uniform(0, 2 * np.pi, 4000)
+    z = rng.uniform(0.0, 2.0, 4000)
+    trunk = np.column_stack([east + 0.12 * np.cos(ang), 5.0 + 0.12 * np.sin(ang), z])
+    ge, gn = rng.uniform(east - 4, east + 4, 6000), rng.uniform(1, 9, 6000)
+    ground = np.column_stack([ge, gn, rng.normal(0, 0.01, 6000)])
+    cands = trunk_candidates(np.vstack([trunk, ground]), PARAMS)
+    assert cands.shape == (1, 2)
+    assert cands[0] == pytest.approx([east, 5.0], abs=0.02)
+
+
 def test_cloud_json_contract(good_registration):
     session, truth, folder, report = good_registration
     meta = CloudMeta.model_validate(json.loads((folder / "cloud.json").read_text()))

@@ -178,7 +178,7 @@ Sahibin dünyasıyla aynı bileşendir (`world-view.tsx`, `world-scene.ts`). Far
 
 ### 9.6 Sonraki işler
 
-- **Konum denetimi:** Buluttaki gövde ile envanter konumunun karşılaştırılması (üçgenlemeyi doğrulamak ya da yerine geçmek). Bulutun ağaç ataması bugün envanter konumuna dayandığı için bu ayrı bir yöntem ister; gerçek bulut gelince tasarlanır.
+- **Konum denetimi:** Buluttaki gövde ile envanter konumunun karşılaştırılması (üçgenlemeyi doğrulamak ya da yerine geçmek). Bulutun ağaç ataması bugün envanter konumuna dayandığı için bu ayrı bir yöntem ister. Ölçme aracı var: `lidar trunk-check`, gövdeleri buluttan envantersiz bulur ve envanterle karşılaştırır ([lidar-olcumleri.md](lidar-olcumleri.md) §3.1). Ofis ekranındaki kullanımı (haritada aday katmanı, uyarı eşiği) ilk gerçek taramanın sayılarıyla tasarlanır.
 - **Ofis üçgenleme aracında dünya:** Envanter kaydedilmeden önce ağaç ataması yoktur; bulutun bu aşamada nasıl kullanılacağı gerçek veriyle karar verilir.
 
 ## 10. Bahçede gezinme
