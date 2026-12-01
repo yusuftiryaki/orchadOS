@@ -213,16 +213,16 @@ export function Tour({
     kind = "preview";
   }
 
+  const tourVisit = visits[visitIndex] ?? null;
+  const cameraHeightM = tourVisit?.cameraHeightM ?? DEFAULT_CAMERA_HEIGHT_M;
   // Trees around the current panorama, nearest first.
   const trees = useMemo(
-    () => treeMarkers(data.trees, current, { maxDistanceM: 14, limit: 24 }),
-    [data.trees, current],
+    () => treeMarkers(data.trees, current, { maxDistanceM: 14, limit: 24, cameraHeightM }),
+    [data.trees, current, cameraHeightM],
   );
   const focused = trees.find((m) => m.tree.id === focus.treeId) ?? null;
   // The focused tree's crown values in the visit on screen (time travel
   // switches to that visit's values, or none).
-  const tourVisit = visits[visitIndex] ?? null;
-  const cameraHeightM = tourVisit?.cameraHeightM ?? DEFAULT_CAMERA_HEIGHT_M;
   const crown = (focused && tourVisit?.crowns[focused.tree.id]) || null;
   const worldAssetId = tourVisit?.worldAssetId ?? null;
   const worldTrees = useMemo<WorldTree[]>(

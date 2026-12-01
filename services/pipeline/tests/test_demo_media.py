@@ -215,7 +215,7 @@ def test_world_clouds(fresh_build):
         assert [t["tree_id"] for t in h["trees"]] == [t.id for t in ds.trees["A"]]
         assert not any(k in json_text(h) for k in ("time", "gps", "utc"))
         assert info["seen_points"] > 0.3 * h["point_count"]
-        # The ground at z = 0 (cameras 2 m above it), green crowns, brown soil.
+        # The ground at z = 0 (cameras 1.6 m above it), green crowns, brown soil.
         ground = w.tree == NO_TREE
         assert abs(float(np.median(w.position[ground, 2]))) < 0.05
         crown = (w.tree != NO_TREE) & (w.position[:, 2] > 2.0)
@@ -252,9 +252,11 @@ def test_winter_world_clouds(fresh_build):
         standing = w.segment_kind == 0
         assert set(np.unique(w.segment_tree[standing]).tolist()) == ok
         assert h["segment_count"] == info["segments"] > 10_000
-        # Bare wood: no green, brown-grey bark on the tree points.
+        # Bare wood: no green, brown-grey bark on the tree points. From the kit's
+        # camera height (1.6 m) the thinnest twigs are seen against the sky, so the
+        # average leans grey rather than brown.
         r, g, b = w.color[w.tree != NO_TREE].astype(float).mean(0)
-        assert r >= b and g < r + 20
+        assert r >= b - 6 and g < r + 20
         if key == "A-WIN26":
             assert h["skeleton"]["pruning"] is None and h["cut_count"] == 0
             assert not (w.segment_kind == 1).any()

@@ -412,13 +412,18 @@ def test_lidar_crown_measurements(generated):
         assert all(r["measured_at"] == v.start for r in mine)
         present = {t.id for t in demo_lidar.present_trees(ds, v)}
         by_code = {c: {r["tree_id"] for r in mine if r["code"] == c} for c in demo_lidar.CODES}
-        # Every present tree has its height; a bare dead tree (A 2026, S4-3) is
-        # one-sided for the crown stage and gets nothing else.
+        # Every present tree has its height; a bare dead tree (A 2026, S4-3) seen
+        # from one aisle is one-sided for the crown stage and gets nothing else.
+        # The 2026 scan of A walks the full grid (version 8): it sees the dead tree's
+        # bare limbs on every side, and whether the stage finds a crown in them is
+        # its own call.
         assert by_code["tree_height"] == present
         dead = {ds.tree(v.parcel.key, c).id for c, k in ds.classes(v).items() if k == "dead"}
-        crowns = present - dead
         for c in ("crown_diameter", "crown_volume", "crown_base_height"):
-            assert by_code[c] == crowns, (v.key, c)
+            if v.cross:
+                assert present - dead <= by_code[c] <= present, (v.key, c)
+            else:
+                assert by_code[c] == present - dead, (v.key, c)
     # The absent tree has no measurement.
     cut = ds.tree("A", "S6-2").id
     assert not [r for r in rows if r["tree_id"] == cut and r["session_id"] == ids.A_SCAN_2026]

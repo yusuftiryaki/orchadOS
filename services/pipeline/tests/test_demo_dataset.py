@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import math
 import re
 import uuid
 from collections import Counter
@@ -10,7 +11,7 @@ from collections import Counter
 import numpy as np
 import pytest
 
-from orchados_pipeline.demo import dataset, ids, sqlgen
+from orchados_pipeline.demo import dataset, ids, loader, sqlgen
 from orchados_pipeline.demo.dataset import CLASSES_BY_SCAN, TODAY
 
 UUID = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
@@ -166,8 +167,9 @@ def test_versions_are_cumulative():
     """Version 2 adds the service layer, version 3 the robot, version 4 the LiDAR crown
     measurements, version 5 the 3D world, version 6 the winter scans, version 7 the
     synthetic weather (no org row, no derived id); earlier rows keep their ids and
-    seeds."""
-    assert dataset.DATASET_VERSION == 7 and dataset.SEED_VERSION == 1
+    seeds. Version 8 re-renders the media and is a fresh start (loader)."""
+    assert dataset.DATASET_VERSION == 8 and dataset.SEED_VERSION == 1
+    assert dataset.LOOK_VERSION == 8 and loader.FRESH_START_VERSION == 8
     assert dataset.SERVICES_VERSION == 2 and dataset.ROBOT_VERSION == 3
     assert dataset.LIDAR_VERSION == 4 and dataset.WORLD_VERSION == 5
     assert dataset.WINTER_VERSION == 6 and dataset.WEATHER_VERSION == 7
@@ -236,8 +238,8 @@ def test_winter_scans_lie_between_the_summers(ds):
     assert [v.key for v in ds.winter_scans()] == ["A-WIN26", "A-PRN26"]
     assert max(v.start for v in ds.visits if v.parcel.key == "A") == a26.start
     assert ds.tour()["session_id"] == a26.id and ds.tour()["previous_session_id"] == a25.id
-    # The same path as the summer scans (time travel keeps the spot); previews only.
-    assert w1.aisles == a26.aisles and not w1.full_variants and not w2.full_variants
+    # The aisles of the 2025 summer scan (time travel keeps the spot); previews only.
+    assert w1.aisles == a25.aisles and not w1.full_variants and not w2.full_variants
     # The portal's year-before window still finds A 2025 for A 2026 (300-430 days),
     # and a winter visit is not in it.
     assert not 300 <= (a26.start - w2.start).days <= 430
@@ -261,3 +263,32 @@ def test_pruning_plan(ds):
         assert after["pruning_status"] == dataset.pruning_status(cuts[t.code])
     assert ds.classes(w1)["S3-6"] == "healthy" and ds.classes(w1)["S4-3"] == "problem"
     assert all(c != "absent" for c in ds.classes(w2).values())
+
+
+def test_the_2026_scan_of_a_walks_the_full_grid(ds):
+    """Version 8 (docs/MVP.md, Modül 3): every aisle along the rows, then every cross
+    corridor between the tree columns, a frame every ~3.5 m, ends included; crossings
+    already photographed from an aisle are not taken twice; 4K on four aisles."""
+    v = ds.visit("A-SCN26")
+    p = v.parcel
+    assert len(v.aisles) == p.rows + 1 and len(v.cross) == p.positions + 1
+    frames = v.frames
+    assert 240 <= len(frames) <= 270
+    # Both directions: headings along the rows and across them.
+    rel = [(f.heading_deg - p.row_azimuth_deg) % 180 for f in frames]
+    assert sum(min(r, 180 - r) < 10 for r in rel) > 120
+    assert sum(abs(r - 90) < 10 for r in rel) > 80
+    steps = [
+        math.hypot(a.x - b.x, a.y - b.y)
+        for a, b in zip(frames, frames[1:], strict=False)
+        if abs(a.y - b.y) < 1.5
+    ]
+    assert 2.5 < float(np.median(steps)) < 4.5
+    # No two frames at the same spot.
+    pts = np.array([(f.x, f.y) for f in frames])
+    d = np.hypot(*(pts[:, None, :] - pts[None, :, :]).transpose(2, 0, 1))
+    d[np.diag_indices(len(pts))] = np.inf
+    assert d.min() > 0.5
+    full = [f for f in frames if "full" in f.variants]
+    assert 40 <= len(full) <= 48 and all("preview" in f.variants for f in frames)
+    assert dataset.CAMERA_HEIGHT_M == 1.6
