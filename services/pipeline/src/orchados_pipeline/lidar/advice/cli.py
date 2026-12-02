@@ -56,6 +56,12 @@ def add_parsers(sub) -> None:
     )
     w.add_argument("--out", required=True)
 
+    u = sub.add_parser(
+        "upload", help="link bundle -> media bucket and a pruning_advice asset (ops user)"
+    )
+    u.add_argument("bundle", help="link bundle written by `web --link`")
+    u.add_argument("--session-id", required=True)
+
     f = sub.add_parser("feedback", help="answers from the web viewer -> dataset.csv")
     f.add_argument("feedback")
     f.add_argument("skeleton")
@@ -76,6 +82,11 @@ def run(args: argparse.Namespace) -> int:
 
         print(write_orchard(Path(args.dest), args.index, args.trees, args.seed))
         return 0
+
+    if cmd == "upload":
+        from .upload import run as upload_run
+
+        return upload_run(Path(args.bundle), args.session_id)
 
     from ...models import write_model
     from . import dataset

@@ -377,3 +377,186 @@ def test_stages_one_by_one_give_the_same_dataset(chain, tmp_path):
     assert [(r.tree_id, r.node, r.label) for r in parts] == [
         (r.tree_id, r.node, r.label) for r in whole
     ]
+
+
+# --- link bundle upload (advice/upload.py) ----------------------------------------------
+
+ADV_SESSION = "11111111-1111-4111-8111-111111111111"
+ADV_PARCEL = "22222222-2222-4222-8222-222222222222"
+
+
+def link_body(session=ADV_SESSION, parcel=ADV_PARCEL) -> dict:
+    from orchados_pipeline.lidar.advice.web import LINK_SCHEMA
+
+    return {
+        "schema": LINK_SCHEMA,
+        "synthetic": True,
+        "parcel_id": parcel,
+        "session_id": session,
+        "method": {"method": "m", "method_version": "0.1.0", "model_sha256": "ab" * 32},
+        "origin": {"lat": 37.0662, "lon": 37.3833},
+        "trees": [
+            {"tree_id": "t1", "code": "S1-1", "foot_en": [1.0, 2.0], "segments": [], "cuts": []}
+        ],
+    }
+
+
+class FakeAdviceCatalog:
+    def __init__(self, session=ADV_SESSION, parcel=ADV_PARCEL):
+        from orchados_pipeline.upload import SessionRow
+
+        self.row = SessionRow(id=session, org_id="o", parcel_id=parcel, status="processed")
+        self.rows: list[dict] = []
+
+    def session(self, session_id):
+        assert session_id == self.row.id
+        return self.row
+
+    def pruning_advices(self, session_id):
+        return {r["content_hash"] for r in self.rows if r["session_id"] == session_id}
+
+    def insert_asset(self, row):
+        self.rows.append(row)
+        return str(len(self.rows))
+
+
+def write_body(tmp_path, body) -> tuple[object, str]:
+    from orchados_pipeline.lidar.advice.web import write_link_bundle
+
+    path = tmp_path / "link.json"
+    return path, write_link_bundle(body, path)
+
+
+def test_advice_upload_object_then_row(tmp_path):
+    from orchados_pipeline.lidar.advice.upload import upload_advice
+    from orchados_pipeline.media import LocalMediaStore
+
+    path, sha = write_body(tmp_path, link_body())
+    cat, store = FakeAdviceCatalog(), LocalMediaStore(tmp_path / "bucket")
+    assert upload_advice(path, ADV_SESSION, cat, store, log=lambda _m: None) is True
+    key = f"org/o/parcel/{ADV_PARCEL}/{sha}"
+    assert (tmp_path / "bucket" / key).read_bytes() == path.read_bytes()
+    (row,) = cat.rows
+    assert row["uri"] == f"storage://media/{key}" and row["content_hash"] == sha
+    assert row["byte_size"] == path.stat().st_size and row["session_id"] == ADV_SESSION
+
+
+def test_advice_upload_is_idempotent(tmp_path):
+    from orchados_pipeline.lidar.advice.upload import upload_advice
+    from orchados_pipeline.media import LocalMediaStore
+
+    path, _ = write_body(tmp_path, link_body())
+    cat, store = FakeAdviceCatalog(), LocalMediaStore(tmp_path / "bucket")
+    assert upload_advice(path, ADV_SESSION, cat, store, log=lambda _m: None) is True
+    assert upload_advice(path, ADV_SESSION, cat, store, log=lambda _m: None) is False
+    assert len(cat.rows) == 1
+
+
+def test_advice_upload_refuses_other_session(tmp_path):
+    from orchados_pipeline.lidar.advice.upload import upload_advice
+    from orchados_pipeline.lidar.upload import LidarUploadError
+    from orchados_pipeline.media import LocalMediaStore
+
+    path, _ = write_body(tmp_path, link_body())
+    cat, store = FakeAdviceCatalog(session=ADV_PARCEL), LocalMediaStore(tmp_path / "bucket")
+    with pytest.raises(LidarUploadError, match="is for session"):
+        upload_advice(path, ADV_PARCEL, cat, store, log=lambda _m: None)
+    assert cat.rows == [] and not (tmp_path / "bucket").exists()
+
+
+def test_advice_upload_refuses_other_parcel(tmp_path):
+    from orchados_pipeline.lidar.advice.upload import upload_advice
+    from orchados_pipeline.lidar.upload import LidarUploadError
+    from orchados_pipeline.media import LocalMediaStore
+
+    path, _ = write_body(tmp_path, link_body(parcel=ADV_SESSION))
+    cat, store = FakeAdviceCatalog(), LocalMediaStore(tmp_path / "bucket")
+    with pytest.raises(LidarUploadError, match="parcel"):
+        upload_advice(path, ADV_SESSION, cat, store, log=lambda _m: None)
+    assert cat.rows == [] and not (tmp_path / "bucket").exists()
+
+
+def test_advice_upload_refuses_wrong_schema_or_real(tmp_path):
+    from orchados_pipeline.lidar.advice.upload import upload_advice
+    from orchados_pipeline.lidar.upload import LidarUploadError
+    from orchados_pipeline.media import LocalMediaStore
+
+    store = LocalMediaStore(tmp_path / "bucket")
+    for change, match in (
+        ({"schema": "orchados.pruning_advice_web/1"}, "schema"),
+        ({"synthetic": False}, "synthetic"),
+    ):
+        path, _ = write_body(tmp_path, link_body() | change)
+        with pytest.raises(LidarUploadError, match=match):
+            upload_advice(path, ADV_SESSION, FakeAdviceCatalog(), store, log=lambda _m: None)
+
+
+def test_advice_asset_row_fields():
+    from orchados_pipeline.lidar.advice import METHOD_VERSION
+    from orchados_pipeline.lidar.advice.upload import advice_asset_row
+
+    row = advice_asset_row(
+        link_body(), "cd" * 32, 123, "o", ADV_PARCEL, ADV_SESSION, origin_sigma_m=0.02
+    )
+    assert row["kind"] == "pruning_advice" and row["tree_id"] is None
+    assert row["mime_type"] == "application/json"
+    assert row["uri"] == f"storage://media/org/o/parcel/{ADV_PARCEL}/{'cd' * 32}"
+    assert row["pose"] == {
+        "schema": "orchados.pruning_advice_link/1",
+        "tree_count": 1,
+        "crs": "local_enu",
+    }
+    assert row["position"] == "SRID=4326;POINT(37.3833 37.0662)"
+    assert row["position_uncertainty_m"] == 0.02
+    # asset_check: no position without its uncertainty, which the bundle does not carry.
+    bare = advice_asset_row(link_body(), "cd" * 32, 123, "o", ADV_PARCEL, ADV_SESSION)
+    assert bare["position"] is None and bare["position_uncertainty_m"] is None
+    assert row["pipeline"] == "lidar_pruning_advice"
+    assert row["pipeline_version"] == METHOD_VERSION
+    assert row["params_hash"] == "ab" * 32
+    assert row["content_hash"] == "cd" * 32 and row["byte_size"] == 123
+    assert "time" not in json.dumps(row)
+
+
+@pytest.mark.supabase
+def test_advice_upload_against_local_supabase(supabase_env, test_sessions, tmp_path, capsys):
+    import uuid
+
+    from supabase_util import ORG, PARCEL, client, creds
+
+    from orchados_pipeline.lidar.advice.upload import run as upload_run
+
+    ops = client(supabase_env, "ops")
+    session_id = str(uuid.uuid4())
+    test_sessions.append(session_id)
+    ops.insert(
+        "session",
+        [
+            {
+                "id": session_id,
+                "org_id": ORG,
+                "parcel_id": PARCEL,
+                "kind": "periodic_scan",
+                "status": "captured",
+                "started_at": "2026-11-20T08:00:00Z",
+            }
+        ],
+    )
+    path, sha = write_body(tmp_path, link_body(session=session_id, parcel=PARCEL))
+    assert upload_run(path, session_id, env=creds(supabase_env)) == 0
+    assert "pruning advice: recorded" in capsys.readouterr().out
+    assert upload_run(path, session_id, env=creds(supabase_env)) == 0
+    assert "pruning advice: already recorded" in capsys.readouterr().out
+    (row,) = ops.select(
+        "asset",
+        {
+            "session_id": f"eq.{session_id}",
+            "kind": "eq.pruning_advice",
+            "select": "content_hash,mime_type,pose,uri,pipeline,params_hash",
+        },
+    )
+    assert row["content_hash"] == sha and row["mime_type"] == "application/json"
+    assert row["pose"]["schema"] == "orchados.pruning_advice_link/1"
+    data = ops.storage_download("media", row["uri"].removeprefix("storage://media/"))
+    assert data == path.read_bytes()
+    ops.close()
