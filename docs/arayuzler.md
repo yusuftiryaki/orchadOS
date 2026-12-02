@@ -984,6 +984,60 @@ Robot şimdilik çipi her takılışta okuyor; ileride frame'leri `(serial, cali
 2. `orchados-kit from-calibration <kayıt id> --hw-rev … --gnss-link …` kaydı okur (saha ya da ops kullanıcısıyla, satır bazlı yetki geçerli), manifesti üretir, çipe yazar, geri okuyup doğrular. Süresi dolmuş (`valid_to` geçmiş) ya da pozu olmayan kayıt reddedilir.
 3. Robot kayıtlarına çipteki `calib_id`'yi yazar; `chip_id` üzerinden hangi kalibrasyonla yapıldığı izlenir.
 
+## Robot görev protokolü
+
+orchadOS ile robot (`yusuftiryaki/maraba`) arasındaki mesajlar taşıyıcıdan bağımsızdır. Şema adı `orchados.robot/1`. Her mesaj JSON'dur ve `schema`, `robot_id` ve `ts` (UTC, ISO 8601) taşır. Tasarım: `docs/superpowers/specs/2026-12-02-robot-koprusu-design.md` §5.3–5.4.
+
+- **Test vektörleri:** `docs/robot-protocol/v1/` (kaynak burasıdır). Maraba'ya `maraba/ros2/src/robot_fleet_agent/protocol/v1/` altına değiştirilmeden kopyalanır; `SHA256SUMS` kopyanın aynı olduğunu denetler. Protokol ya da vektörler değişirse iki repo birlikte değişir.
+- **Şema numarası** sadece artar.
+
+### Mesajlar
+
+| Mesaj | Yön | İçerik |
+| --- | --- | --- |
+| `order` | merkez → robot | `order_id` (görev kimliği), `order_update` (artan tamsayı; v1'de hep 0, iptal ayrı komut), `site` (GeoJSON FeatureCollection, maraba saha dosyası kuralları), `mission` (maraba görev JSON'u, ör. `{"type":"coverage","area":"P-12","params":{...}}`), `issued_at` |
+| `order_ack` | robot → merkez | `order_id`, `accepted` (bool), `reason` (ret gerekçesi: saha geçersiz, robot meşgul, alan bilinmiyor…), `work_width_m`, `agent_version` |
+| `state` | robot → merkez | `order_id` (yoksa `null`), `seq`, `mission_state`, `progress` (`index`, `total`, `lap`), `work` (bool, biçme açık mı), `position` (`lat`, `lon`, `fix`: `none`/`gps`/`dgps`/`rtk_float`/`rtk_fixed`, varsa `sigma_m`; konum yoksa `null`), `heading_deg`, `battery` (varsa `soc` 0–1, `supervisor` durumu; yoksa `null`), `skipped` (sayı), `errors` (kısa kodlar) |
+| `instant_action` | merkez → robot | `action_id` (uuid), `order_id`, `action`: `pause`, `resume`, `abort` |
+| `action_result` | robot → merkez | `action_id`, `ok`, `message` |
+| `track_chunk` | robot → merkez | `order_id`, `chunk_seq` (0'dan artan), `points`: `[t, lat, lon, work]` dizisi (yaklaşık saniyede bir) |
+| `order_result` | robot → merkez | `order_id`, `outcome`: `done`, `failed`, `aborted`; `last_chunk_seq` (izin tamam olduğunu denetlemek için), `message` |
+
+### `mission_state`
+
+Protokolün durumları: `received`, `starting`, `running`, `paused`, `charging`, `done`, `failed`, `aborted`, `idle`.
+
+Maraba'nın durumları (`runner_policy.State`) ajanın eşlemesiyle bunlara çevrilir:
+
+| maraba | Protokol |
+| --- | --- |
+| `PLANNING` | `starting` (yeniden açılıştan sonra `resume` da buradan geçer) |
+| `RUNNING` | `running` |
+| `WAITING_DOCK` | `charging` (supervisor'ın eve dönüşü ve şarj) |
+| `PAUSED` | `paused` |
+| `DONE` | `done` |
+| `FAILED` | `failed` |
+| `IDLE` | Siparişten önce `idle`. Görev sırasında `IDLE`'a dönüş maraba'da yalnız `~/abort` ile olur ve ilerleme silinir: ajan bunu kendi gönderdiği `abort` komutuyla eşleştirirse `aborted`, eşleştiremezse (Pi'ın yerel arayüzünden iptal) `aborted` ve gerekçe `local_abort` |
+
+Eşleme tablosu `docs/robot-protocol/v1/state-map.json`'dadır (görev sırasında `IDLE` için anahtar `IDLE_during_order`).
+
+### Kurallar
+
+- **Sürüm:** Bilinmeyen alan yok sayılır. Bilinmeyen `action` ya da `mission_state` reddedilir.
+- **İdempotentlik:** Tekrar gönderimler zararsızdır.
+  - `seq` robot başına kesin artandır ve robotun yeniden başlatılmasında da korunur.
+  - `chunk_seq` görev başına 0'dan başlar; aynı `chunk_seq` ikinci kez gelirse yok sayılır.
+  - `action_id` bir uuid'dir; aynı `action_id` ikinci kez uygulanmaz.
+
+### Kanal ve olaylar
+
+Canlı yol Realtime'dır: robot başına bir özel kanal, `robot:<robot_id>`. Olaylar:
+- `state` (robottan; görev sürerken saniyede bir),
+- `instant_action` (merkezden),
+- `order_available` (merkezden; yalnız bir uyarı, sipariş RPC ile çekilir).
+
+Kalıcı yol `robot_*` RPC'leridir (tasarım §5.4). Canlı yol en iyi gayrettir; her komut önce veritabanına yazılır, sonra yayınlanır.
+
 ## Açık noktalar
 
 - Kamera jiroskop verisi (ince zaman eşleme) henüz sözleşmede yok.
