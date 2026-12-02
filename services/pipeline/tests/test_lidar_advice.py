@@ -307,6 +307,9 @@ def test_link_bundle_refuses_real_advice(chain):
         link_bundle(skel, report.model_copy(update={"synthetic": False}))
     with pytest.raises(ValueError, match="different scans"):
         link_bundle(skel, report.model_copy(update={"session_id": "other"}))
+    real_cloud = skel.cloud.model_copy(update={"registration_method": "point_lio+gtsam_ppk"})
+    with pytest.raises(ValueError, match="synthetic scans only"):
+        link_bundle(skel.model_copy(update={"cloud": real_cloud}), report)
 
 
 def test_cli_web_link(chain, tmp_path):

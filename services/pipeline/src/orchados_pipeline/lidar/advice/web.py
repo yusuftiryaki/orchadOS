@@ -116,6 +116,9 @@ def bundle(report: SkeletonReport, advice: AdviceReport, metrics: list[dict]) ->
 
 def link_bundle(report: SkeletonReport, advice: AdviceReport) -> dict:
     """The worker's bundle: trunk feet, wood and cut points; nothing about why."""
+    if report.cloud.registration_method != "synthetic":
+        # The worker link is for synthetic scans only until the real-tree check (spec §1).
+        raise ValueError("the link bundle is for synthetic scans only")
     trees = [
         {
             "tree_id": t.skeleton.tree_id,
