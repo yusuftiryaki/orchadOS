@@ -9,6 +9,7 @@ import { visitsText } from "@/lib/i18n/messages/visits";
 import { pruningText } from "@/lib/i18n/messages/pruning";
 import { satelliteText } from "@/lib/i18n/messages/satellite";
 import { workabilityText } from "@/lib/i18n/messages/workability";
+import { opsRobotsText } from "@/lib/i18n/messages/ops-robots";
 import { opsServicesText } from "@/lib/i18n/messages/ops-services";
 import { notificationsHref } from "@/lib/notifications/urls";
 import { serviceHref } from "@/lib/operations/services";
@@ -35,6 +36,8 @@ const groups: { label: string; items: Item[] }[] = [
       { href: opsHref.visits(), label: T.visits },
       // IP15: weed mowing requests and the service catalogue.
       { href: serviceHref.queue(), label: opsServicesText.nav },
+      // Robot bridge: registered robots and their state.
+      { href: opsHref.robots(), label: opsRobotsText.nav },
       // IP20: planned work with its weather.
       { href: opsHref.workCalendar(), label: workabilityText.nav },
       // İP21: satellite weed signals (staff only).

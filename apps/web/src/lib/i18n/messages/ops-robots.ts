@@ -1,0 +1,55 @@
+// Ops robots page (robot bridge): registering robots and their last state.
+// Reachable as opsRobotsText.
+
+export const opsRobotsText = {
+  nav: "Robotlar",
+  title: "Robotlar",
+  lead: "Kayıtlı robotlar, son görülmeleri ve görev durumları. Robotun hesabı önceden oluşturulmuş olmalıdır; burada robot olarak kaydedilir.",
+  count: (n: string) => `${n} robot`,
+  empty: "Henüz kayıtlı robot yok.",
+  columns: {
+    name: "Ad",
+    model: "Model",
+    active: "Durum",
+    lastSeen: "Son görülme",
+    state: "Son durum",
+    actions: "İşlem",
+  },
+  active: "Etkin",
+  passive: "Pasif",
+  noConnection: "Bağlantı yok",
+  neverSeen: "Hiç görülmedi",
+  missionState: {
+    received: "Görev alındı",
+    starting: "Başlıyor",
+    running: "Çalışıyor",
+    paused: "Duraklatıldı",
+    charging: "Şarj oluyor",
+    done: "Bitti",
+    failed: "Başarısız",
+    aborted: "İptal edildi",
+    idle: "Boşta",
+  } as Record<string, string>,
+  disable: "Pasifleştir",
+  enable: "Etkinleştir",
+  notices: {
+    registered: "Robot kaydedildi.",
+    active_changed: "Robotun durumu güncellendi.",
+  } as Record<string, string>,
+  register: {
+    title: "Robot kaydet",
+    lead: "Robotun e-posta ile oluşturulmuş hesabını robot olarak kaydeder. Hesap başka bir rolde ya da başka bir robotta kullanılamaz.",
+    email: "Robot hesabının e-postası",
+    name: "Ad",
+    model: "Robot modeli",
+    manufacturer: "Üretici",
+    serialNumber: "Seri numarası",
+    submit: "Robotu kaydet",
+  },
+  errors: {
+    email: "Bu e-postayla bir hesap bulunamadı.",
+    email_in_use: "Bu hesap zaten bir robot ya da başka bir rolde kullanılıyor.",
+    robot_model: "Robot modeli geçerli değil.",
+    generic: "Kaydedilemedi. Alanları kontrol edip yeniden deneyin.",
+  } as Record<"email" | "email_in_use" | "robot_model" | "generic", string>,
+};

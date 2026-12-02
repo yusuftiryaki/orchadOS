@@ -75,6 +75,7 @@ function withResult(path: string, result: Result = {}): string {
 export const opsHref = {
   dashboard: (result?: Result) => withResult("/operasyon", result),
   owners: () => "/operasyon/sahip",
+  robots: () => "/operasyon/robotlar",
   newOwner: () => "/operasyon/sahip/yeni",
   owner: (id: string, { saved }: { saved?: boolean } = {}) =>
     withResult(`/operasyon/sahip/${id}`, saved ? { notice: "saved" } : {}),
