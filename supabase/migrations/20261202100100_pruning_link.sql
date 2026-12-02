@@ -9,10 +9,11 @@
 -- 1. private.pruning_link: one row per link (several per parcel: one per
 --    worker). No API privileges; the functions below are the only way in.
 -- 2. Helpers: the feature clock, the pruning season (1 Nov - 31 Mar,
---    Istanbul), the expiry, the advice asset a link serves, link validity.
---    A link dies with its revocation, its expiry, the parcel's read-only
---    window, and its creator's owner access (an ops link: the parcel's last
---    owner). Demo orgs: no season limit, no owner clauses.
+--    Istanbul), the expiry, the advice asset a link serves (demo orgs only
+--    until budama-onerisi.md §7), link validity. A link dies with its
+--    revocation, its expiry, the parcel's read-only window or a later
+--    completed removal, and its creator's owner access (an ops link: the
+--    parcel's last owner). Demo orgs: no season limit, no owner clauses.
 -- 3. Owner and ops RPCs: create, revoke, list, available. Ops calls are
 --    audited.
 -- 4. The worker's anonymous read: the link from the request header
@@ -101,12 +102,13 @@ comment on function private.pruning_link_expiry(uuid, timestamptz) is
   'IP22: a link''s expiry: the season end (1 Apr 00:00 Istanbul); a demo org outside the season: 30 days; else null.';
 revoke all on function private.pruning_link_expiry(uuid, timestamptz) from public;
 
--- The advice a link of the parcel serves on p_day: the newest pruning_advice
+-- The advice candidate of the parcel on p_day: the newest pruning_advice
 -- asset of a published visit whose LiDAR registration gate passes (as
 -- authz.parcel_reader_media_object, 20261118100000), not hidden (as
 -- asset_not_hidden, 20261104100300), of this season's scans (a demo org: any).
--- Last winter's advice is not served: those trees were pruned.
-create function private.pruning_advice_asset(p_parcel_id uuid, p_day date)
+-- Last winter's advice is not served: those trees were pruned. Only
+-- private.pruning_advice_asset below decides what a link serves.
+create function private.pruning_advice_candidate(p_parcel_id uuid, p_day date)
 returns uuid
 language sql
 stable
@@ -129,15 +131,39 @@ as $$
            s.started_at desc nulls last, a.created_at desc, a.id desc
   limit 1;
 $$;
+comment on function private.pruning_advice_candidate(uuid, date) is
+  'IP22: the newest pruning_advice asset of a published, registration-accepted, unhidden visit of the parcel in the season of the day (demo orgs: any season), else null. Not gated: see pruning_advice_asset.';
+revoke all on function private.pruning_advice_candidate(uuid, date) from public;
+
+-- The advice a link of the parcel serves on p_day: the candidate, on demo
+-- orgs only. The first release runs on demo data only; real gardens open when
+-- docs/budama-onerisi.md §7 (validation on real gardens) is done
+-- (docs/superpowers/specs/2026-12-02-budama-usta-baglantisi-design.md §1
+-- "Koruma aynen kalır"). Until then a real org has no available link, cannot
+-- create one (no_pruning_advice), and a link's view carries no advice.
+create function private.pruning_advice_asset(p_parcel_id uuid, p_day date)
+returns uuid
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select private.pruning_advice_candidate(p.id, p_day)
+  from public.parcel p
+  where p.id = p_parcel_id and private.is_demo_org(p.org_id);
+$$;
 comment on function private.pruning_advice_asset(uuid, date) is
-  'IP22: the newest pruning_advice asset of a published, registration-accepted, unhidden visit of the parcel in the season of the day (demo orgs: any season), else null.';
+  'IP22: the advice a pruning link serves: pruning_advice_candidate on demo-org parcels only (real gardens wait for budama-onerisi.md §7), else null.';
 revoke all on function private.pruning_advice_asset(uuid, date) from public;
 
 -- A link is valid while not revoked, not expired, the parcel not read-only,
--- and its creator still owns the parcel (an ops link: the parcel has an
--- owner). Demo orgs skip the owner clauses: their owners are short-lived
--- visitor accounts. private.parcel_served_on is not used: it would close
--- pilot parcels without an order and the demo parcel.
+-- no garden removal of the parcel completed after the link was made (re-adding
+-- a removed garden restores owner access but not its old links), and its
+-- creator still owns the parcel (an ops link: the parcel has an owner, even if
+-- its creator has left ops: the org issued it). Demo orgs skip the owner
+-- clauses: their owners are short-lived visitor accounts.
+-- private.parcel_served_on is not used: it would close pilot parcels without
+-- an order and the demo parcel.
 create function private.pruning_link_valid(l private.pruning_link)
 returns boolean
 language sql
@@ -149,6 +175,9 @@ as $$
     and l.revoked_at is null
     and l.expires_at > private.pruning_now()
     and not private.parcel_read_only(l.parcel_id)
+    and not exists (
+      select 1 from public.garden_removal r
+      where r.parcel_id = l.parcel_id and r.status = 'completed' and r.completed_at >= l.created_at)
     and (private.is_demo_org(l.org_id)
          or exists (
            select 1 from public.parcel_access pa
@@ -156,7 +185,7 @@ as $$
              and (l.created_role = 'ops' or pa.user_id = l.created_by)));
 $$;
 comment on function private.pruning_link_valid(private.pruning_link) is
-  'IP22: the link is not revoked or expired, its parcel not read-only, and its creator still owns the parcel (ops link: an owner exists); demo orgs skip the owner clauses.';
+  'IP22: the link is not revoked or expired, its parcel not read-only nor removed since it was made, and its creator still owns the parcel (ops link: an owner exists); demo orgs skip the owner clauses.';
 revoke all on function private.pruning_link_valid(private.pruning_link) from public;
 
 -- The caller's role for the parcel's links: 'owner' (parcel_access owner) or
