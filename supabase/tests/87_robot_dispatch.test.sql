@@ -466,7 +466,7 @@ select is(
     jsonb_build_object('kind', 'area', 'name', 'A'),
     jsonb_build_object('kind', 'obstacle', 'name', 'Z-e8700000', 'radius_m', 1.0),
     jsonb_build_object('kind', 'keepout', 'name', 'Depo'),
-    jsonb_build_object('kind', 'keepout', 'name', 'Depo (2)'),
+    jsonb_build_object('kind', 'keepout', 'name', 'Depo (Z-e8700000)'),
     jsonb_build_object('kind', 'poi', 'name', 'Z-e8700000', 'label', 'gate')),
   'robot_site: a point well is an obstacle (1 m), keepout names are unique, fences are left out');
 select is(

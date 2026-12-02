@@ -3634,6 +3634,91 @@ export type Database = {
           },
         ];
       };
+      robot_state: {
+        Row: {
+          mission_id: string | null;
+          mission_state: string;
+          org_id: string;
+          received_at: string;
+          reported_at: string;
+          robot_id: string;
+          seq: number;
+          state: NonNullable<Json>;
+        };
+        ComputedFields: never;
+        Insert: {
+          mission_id?: string | null;
+          mission_state: string;
+          org_id: string;
+          received_at?: string;
+          reported_at: string;
+          robot_id: string;
+          seq: number;
+          state: NonNullable<Json>;
+        };
+        Update: {
+          mission_id?: string | null;
+          mission_state?: string;
+          org_id?: string;
+          received_at?: string;
+          reported_at?: string;
+          robot_id?: string;
+          seq?: number;
+          state?: NonNullable<Json>;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "robot_state_mission_id_robot_id_org_id_fkey";
+            columns: ["mission_id", "robot_id", "org_id"];
+            isOneToOne: false;
+            referencedRelation: "robot_mission";
+            referencedColumns: ["id", "robot_id", "org_id"];
+          },
+          {
+            foreignKeyName: "robot_state_robot_id_org_id_fkey";
+            columns: ["robot_id", "org_id"];
+            isOneToOne: false;
+            referencedRelation: "robot";
+            referencedColumns: ["id", "org_id"];
+          },
+        ];
+      };
+      robot_track_chunk: {
+        Row: {
+          chunk_seq: number;
+          created_at: string;
+          mission_id: string;
+          org_id: string;
+          points: NonNullable<Json>;
+          robot_id: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          chunk_seq: number;
+          created_at?: string;
+          mission_id: string;
+          org_id: string;
+          points: NonNullable<Json>;
+          robot_id: string;
+        };
+        Update: {
+          chunk_seq?: number;
+          created_at?: string;
+          mission_id?: string;
+          org_id?: string;
+          points?: NonNullable<Json>;
+          robot_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "robot_track_chunk_mission_id_robot_id_org_id_fkey";
+            columns: ["mission_id", "robot_id", "org_id"];
+            isOneToOne: false;
+            referencedRelation: "robot_mission";
+            referencedColumns: ["id", "robot_id", "org_id"];
+          },
+        ];
+      };
       satellite_observation: {
         Row: {
           cell_size_m: number;
@@ -7484,6 +7569,12 @@ export type Database = {
         };
         Returns: string;
       };
+      robot_ack_action: { Args: { p_result: Json }; Returns: undefined };
+      robot_ack_order: { Args: { p_ack: Json }; Returns: undefined };
+      robot_append_track: { Args: { p_chunk: Json }; Returns: undefined };
+      robot_fetch_order: { Args: Record<PropertyKey, never>; Returns: Json };
+      robot_finish_order: { Args: { p_result: Json }; Returns: undefined };
+      robot_report_state: { Args: { p_state: Json }; Returns: undefined };
       save_ai_assessment: {
         Args: {
           p_confidence: number;

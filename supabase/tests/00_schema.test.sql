@@ -37,8 +37,9 @@ select tables_are(
     'weather_cell', 'weather_daily', 'weather_normal',
     -- Satellite observations (IP21).
     'satellite_observation',
-    -- Robot bridge: the robot unit and its Auth user; missions, their events and commands.
-    'robot', 'robot_mission', 'robot_mission_event', 'robot_mission_command'
+    -- Robot bridge: the robot unit and its Auth user; missions, their events and commands;
+    -- track chunks and the robot's last state.
+    'robot', 'robot_mission', 'robot_mission_event', 'robot_mission_command', 'robot_track_chunk', 'robot_state'
   ],
   'public has exactly the MVP tables'
 );
