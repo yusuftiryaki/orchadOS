@@ -58,7 +58,8 @@ export function parseLinkAdvice(body: unknown): LinkAdvice {
     if (!Array.isArray(t.cuts) || !Array.isArray(t.segments)) throw new Error("bad tree");
     const cuts = (t.cuts as Record<string, unknown>[]).map((c) => {
       if (!isNumbers(c?.cut_mm, 3)) throw new Error("bad cut point");
-      return { id: String(c.id), cutMm: c.cut_mm as [number, number, number] };
+      if (typeof c.id !== "string") throw new Error("bad cut id");
+      return { id: c.id, cutMm: c.cut_mm as [number, number, number] };
     });
     const segments = t.segments as Segment[];
     for (const s of segments) {
@@ -66,9 +67,10 @@ export function parseLinkAdvice(body: unknown): LinkAdvice {
         throw new Error("bad segment");
       }
     }
+    if (typeof t.tree_id !== "string" || typeof t.code !== "string") throw new Error("bad tree id");
     return {
-      treeId: String(t.tree_id),
-      code: String(t.code),
+      treeId: t.tree_id,
+      code: t.code,
       footEn: t.foot_en as [number, number],
       segments,
       cuts,
@@ -82,12 +84,19 @@ export function parseLinkAdvice(body: unknown): LinkAdvice {
   };
 }
 
-// The token from the address: `#<token>`, or `?t=<token>` when a messenger
-// moved it. Pasted junk (spaces, case, one trailing `.`, `,` or `)`) is
-// dropped; anything else that is not 64 hex characters is no token.
+// The token from the address: `#<token>`, or `?t=<token>` (or a bare
+// `?<token>`) when a messenger moved it. Pasted junk (spaces, also as `%20`,
+// case, one trailing `.`, `,` or `)`) is dropped; anything else that is not
+// 64 hex characters is no token.
 export function tokenFromLocation(hash: string, search?: string): string | null {
   const clean = (raw: string) => {
-    const t = raw
+    let decoded = raw;
+    try {
+      decoded = decodeURIComponent(raw);
+    } catch {
+      return null;
+    }
+    const t = decoded
       .trim()
       .toLowerCase()
       .replace(/[.,)]$/, "");
@@ -96,8 +105,9 @@ export function tokenFromLocation(hash: string, search?: string): string | null 
   const fromHash = clean(hash.replace(/^#/, ""));
   if (fromHash) return fromHash;
   if (!search) return null;
-  const t = new URLSearchParams(search.replace(/^\?/, "")).get("t");
-  return t ? clean(t) : null;
+  const query = search.replace(/^\?/, "");
+  const t = new URLSearchParams(query).get("t");
+  return (t ? clean(t) : null) ?? clean(query);
 }
 
 // Adapter for TreeWood and TreeScene: a cut is a suggestion without the

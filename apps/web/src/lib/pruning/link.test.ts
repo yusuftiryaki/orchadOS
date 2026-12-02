@@ -49,6 +49,8 @@ describe("tokenFromLocation", () => {
     expect(tokenFromLocation("#" + T + ".")).toBe(T);
     expect(tokenFromLocation("#" + T + ")")).toBe(T);
     expect(tokenFromLocation("", "?t=" + T)).toBe(T);
+    expect(tokenFromLocation("#" + T + "%20")).toBe(T);
+    expect(tokenFromLocation("", "?" + T)).toBe(T);
   });
 
   it("rejects anything that is not 64 hex characters", () => {
@@ -56,6 +58,7 @@ describe("tokenFromLocation", () => {
     expect(tokenFromLocation("#" + T + "x")).toBeNull();
     expect(tokenFromLocation("")).toBeNull();
     expect(tokenFromLocation("", "?t=abc")).toBeNull();
+    expect(tokenFromLocation("#%E0%A4%A")).toBeNull();
   });
 });
 
