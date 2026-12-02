@@ -10,7 +10,7 @@ import { Button } from "@/components/ui/button";
 import { Facts } from "@/components/ui/facts";
 import { statusTone } from "@/components/ui/status";
 import { formatDateTime, formatNumber } from "@/lib/i18n";
-import { opsRobotsText } from "@/lib/i18n/messages/ops-robots";
+import { opsRobotsText, robotCodeText } from "@/lib/i18n/messages/ops-robots";
 import type { LatLon } from "@/lib/office/local-frame";
 import {
   OPEN_MISSION_STATUSES,
@@ -60,13 +60,16 @@ export function unreachedCommand(
 // The newer of the live state (Realtime) and the server's (the page's last
 // read), by the robot's seq: Realtime may stop while the robot keeps reporting
 // over RPC, and a refresh then brings a newer server state. With it, when the
-// robot was last heard from: the live message's ts or the server's receipt.
+// robot was last heard from: when this browser received the live message, or
+// when the server received its state. Never the message's ts: that is the
+// robot's clock, which may be off.
 export function newerState(
   live: RobotState | null,
   server: RobotState | null,
   serverSeenAt: string | null,
+  liveSeenAt: string | null = null,
 ): { state: RobotState | null; seenAt: string | null } {
-  if (live && (!server || live.seq > server.seq)) return { state: live, seenAt: live.ts };
+  if (live && (!server || live.seq > server.seq)) return { state: live, seenAt: liveSeenAt };
   return { state: server, seenAt: server ? serverSeenAt : null };
 }
 
@@ -125,7 +128,7 @@ export function RobotLiveCard({
   // This mission's state, and the robot's latest whatever its order (where it
   // is, when it was heard from).
   const current = newerState(live, initialState, lastSeenAt).state;
-  const heard = newerState(channel.state, initialState, lastSeenAt);
+  const heard = newerState(channel.state, initialState, lastSeenAt, channel.receivedAt);
 
   // Positions heard live since the page loaded, after the stored track.
   const [trail, setTrail] = useState<{ seq: number | null; points: LatLon[] }>({
@@ -214,7 +217,9 @@ export function RobotLiveCard({
           ...(mission.finishedAt
             ? ([[M.finishedAt, formatDateTime(mission.finishedAt)]] as [string, string][])
             : []),
-          ...(mission.reason ? ([[M.reason, mission.reason]] as [string, string][]) : []),
+          ...(mission.reason
+            ? ([[M.reason, robotCodeText("mission", mission.reason)]] as [string, string][])
+            : []),
         ]}
       />
       <RobotMissionMap
@@ -226,7 +231,9 @@ export function RobotLiveCard({
       {last && (
         <p className={styles.hint} data-testid="robot-last-command">
           {M.lastCommand(M.command[last.action] ?? last.action, M.commandStatus[last.status])}
-          {last.status === "failed" && last.message ? ` ${last.message}` : ""}
+          {last.status === "failed" && last.message
+            ? ` ${robotCodeText("command", last.message)}`
+            : ""}
         </p>
       )}
       {unreached && (

@@ -279,9 +279,23 @@ export default async function Page({
               [
                 S.coverageRatio,
                 <span key="ratio" data-testid="service-coverage-ratio">
-                  {coveragePct != null ? S.coverageRatioValue(coveragePct) : S.coverageUnknown}
+                  {coveragePct != null
+                    ? S.coverageRatioValue(coveragePct)
+                    : coverage.coverageFailed
+                      ? S.coverageFailed
+                      : S.coverageUnknown}
                 </span>,
               ],
+              ...(r.status === "done"
+                ? [
+                    [
+                      S.coverageOwner,
+                      <span key="owner" data-testid="service-coverage-owner">
+                        {coverage.shownToOwner ? S.coverageShown : S.coverageNotShown}
+                      </span>,
+                    ] as [string, ReactNode],
+                  ]
+                : []),
               ...((coverage.ratio != null
                 ? [
                     [S.coverageCovered, S.coverageArea(formatNumber(coverage.coveredAreaM2 ?? 0))],

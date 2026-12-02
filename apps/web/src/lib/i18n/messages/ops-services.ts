@@ -186,6 +186,11 @@ export const opsServicesText = {
   coverageRatio: "Biçilen oran",
   coverageRatioValue: (pct: string) => `%${pct}`,
   coverageUnknown: "Bilinmiyor: robotun izi eksik ya da kapsama henüz hesaplanmadı.",
+  coverageFailed:
+    "Kapsama hesaplanamadı. Robotun izi tam geldi ama hesap hata verdi; geliştiriciye bildirin.",
+  coverageOwner: "Sahip",
+  coverageShown: "Sahibe gösterildi",
+  coverageNotShown: "Sahibe gösterilmedi",
   coverageMowable: "Biçilebilir alan",
   coverageCovered: "Biçilen alan",
   coverageArea: (m2: string) => `${m2} m²`,

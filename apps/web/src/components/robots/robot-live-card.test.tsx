@@ -1,8 +1,9 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import type { RobotState } from "@/lib/robots/protocol";
-import type { MissionCommand, RequestMission } from "@/lib/robots/data";
+import { isStale, type MissionCommand, type RequestMission } from "@/lib/robots/data";
 import { RobotLiveCard, awaitsServer, newerState, unreachedCommand } from "./robot-live-card";
+import { nextHeard } from "./use-robot-channel";
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: () => {} }) }));
 // The server actions module is "use server"; the card only passes them on.
@@ -115,6 +116,43 @@ describe("robot live card", () => {
   });
 });
 
+describe("robot codes in Turkish", () => {
+  it("the mission's reason and a failed command's message are shown in Turkish", () => {
+    const html = renderToStaticMarkup(
+      <RobotLiveCard
+        mission={{ ...MISSION, status: "rejected", reason: "site_invalid" }}
+        initialState={null}
+        initialTrack={[]}
+        commands={[
+          {
+            id: "c1",
+            action: "pause",
+            status: "failed",
+            requestedAt: "2026-12-02T08:00:00Z",
+            message: "order_closed",
+          },
+        ]}
+      />,
+    );
+    expect(html).toContain("Robot saha dosyasını geçersiz buldu");
+    expect(html).not.toContain("site_invalid");
+    expect(html).toContain("Görev kapandığı için komut robota gitmedi.");
+    expect(html).not.toContain("order_closed");
+  });
+
+  it("an unknown code or the robot's free text stays as it is", () => {
+    const html = renderToStaticMarkup(
+      <RobotLiveCard
+        mission={{ ...MISSION, status: "failed", reason: "mission_runner is not running" }}
+        initialState={null}
+        initialTrack={[]}
+        commands={[]}
+      />,
+    );
+    expect(html).toContain("mission_runner is not running");
+  });
+});
+
 describe("unreached command", () => {
   const cmd = (status: MissionCommand["status"], requestedAt: string): MissionCommand => ({
     id: "c1",
@@ -137,12 +175,21 @@ describe("newer state", () => {
   const at = (seq: number, ts: string): RobotState => ({ ...state("running"), seq, ts });
   const SERVER_SEEN = "2026-12-02T08:10:01Z";
 
-  it("the live state wins when its seq is higher, with its own ts", () => {
+  it("the live state wins when its seq is higher, seen when the browser received it", () => {
     const live = at(50, "2026-12-02T08:10:05Z");
-    expect(newerState(live, at(42, "2026-12-02T08:10:00Z"), SERVER_SEEN)).toEqual({
-      state: live,
-      seenAt: "2026-12-02T08:10:05Z",
-    });
+    expect(
+      newerState(live, at(42, "2026-12-02T08:10:00Z"), SERVER_SEEN, "2026-12-02T08:10:06Z"),
+    ).toEqual({ state: live, seenAt: "2026-12-02T08:10:06Z" });
+  });
+
+  it("a robot clock far behind does not make a fresh live state stale", () => {
+    // The robot's ts is 10 minutes old; the browser got the message just now.
+    const live = at(50, "2026-12-02T08:00:00Z");
+    const now = new Date("2026-12-02T08:10:10Z");
+    const { seenAt } = newerState(live, null, null, "2026-12-02T08:10:06Z");
+    expect(seenAt).toBe("2026-12-02T08:10:06Z");
+    expect(isStale(seenAt, now)).toBe(false);
+    expect(isStale(live.ts, now)).toBe(true);
   });
 
   it("the server's state wins when newer (Realtime stopped, the refresh brought it)", () => {
@@ -161,7 +208,10 @@ describe("newer state", () => {
     const server = at(42, "2026-12-02T08:10:00Z");
     expect(newerState(null, server, SERVER_SEEN)).toEqual({ state: server, seenAt: SERVER_SEEN });
     const live = at(1, "2026-12-02T08:10:05Z");
-    expect(newerState(live, null, null)).toEqual({ state: live, seenAt: live.ts });
+    expect(newerState(live, null, null, "2026-12-02T08:10:07Z")).toEqual({
+      state: live,
+      seenAt: "2026-12-02T08:10:07Z",
+    });
     expect(newerState(null, null, null)).toEqual({ state: null, seenAt: null });
   });
 });
@@ -176,5 +226,37 @@ describe("awaits server", () => {
     expect(awaitsServer("running", state("running"))).toBe(false);
     expect(awaitsServer("running", null)).toBe(false);
     expect(awaitsServer("done", state("done"))).toBe(false);
+  });
+});
+
+describe("live state receipt", () => {
+  const at = (seq: number, ts: string): RobotState => ({ ...state("running"), seq, ts });
+  const ROBOT = MISSION.robotId;
+
+  it("keeps the browser's receipt time with a newer state", () => {
+    const first = nextHeard(null, ROBOT, at(1, "2026-12-02T07:00:00Z"), "2026-12-02T08:00:01Z");
+    expect(first).toEqual({
+      robotId: ROBOT,
+      state: at(1, "2026-12-02T07:00:00Z"),
+      receivedAt: "2026-12-02T08:00:01Z",
+    });
+    const second = nextHeard(first, ROBOT, at(2, "2026-12-02T07:00:01Z"), "2026-12-02T08:00:02Z");
+    expect(second?.receivedAt).toBe("2026-12-02T08:00:02Z");
+  });
+
+  it("an older or repeated seq keeps the earlier state and its receipt", () => {
+    const kept = nextHeard(null, ROBOT, at(5, "2026-12-02T07:00:00Z"), "2026-12-02T08:00:01Z");
+    expect(nextHeard(kept, ROBOT, at(5, "2026-12-02T07:00:09Z"), "2026-12-02T08:00:09Z")).toBe(
+      kept,
+    );
+    expect(nextHeard(kept, ROBOT, at(4, "2026-12-02T07:00:09Z"), "2026-12-02T08:00:09Z")).toBe(
+      kept,
+    );
+  });
+
+  it("another robot's state starts over", () => {
+    const kept = nextHeard(null, ROBOT, at(5, "2026-12-02T07:00:00Z"), "2026-12-02T08:00:01Z");
+    const other = nextHeard(kept, "other", at(1, "2026-12-02T07:00:00Z"), "2026-12-02T08:00:02Z");
+    expect(other).toMatchObject({ robotId: "other", receivedAt: "2026-12-02T08:00:02Z" });
   });
 });

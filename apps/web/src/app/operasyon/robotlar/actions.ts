@@ -23,7 +23,12 @@ function done(notice: string): never {
 
 function failure(error: { message?: string; details?: string | null } | null): BoFormState {
   const detail = error?.details ?? "";
-  if (detail === "email" || detail === "email_in_use" || detail === "robot_model") {
+  if (
+    detail === "email" ||
+    detail === "email_in_use" ||
+    detail === "robot_model" ||
+    detail === "robot_busy"
+  ) {
     return { error: E[detail] };
   }
   return { error: E.generic };

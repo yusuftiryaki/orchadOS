@@ -51,8 +51,11 @@ export const opsRobotsText = {
     email: "Bu e-postayla bir hesap bulunamadı.",
     email_in_use: "Bu hesap zaten bir robot ya da başka bir rolde kullanılıyor.",
     robot_model: "Robot modeli geçerli değil.",
+    // ops_set_robot_active: invalid_status / robot_busy.
+    robot_busy:
+      "Robotun açık bir görevi var; pasifleştirilirse görevi kapatamaz. Önce görevi iptal edin ya da bitmesini bekleyin.",
     generic: "Kaydedilemedi. Alanları kontrol edip yeniden deneyin.",
-  } as Record<"email" | "email_in_use" | "robot_model" | "generic", string>,
+  } as Record<"email" | "email_in_use" | "robot_model" | "robot_busy" | "generic", string>,
 
   // Service request: dispatch form (aside).
   dispatch: {
@@ -128,9 +131,40 @@ export const opsRobotsText = {
     service_type: "Robota yalnız biçme işi gönderilebilir.",
     invalid_status: "Robota yalnız planlanmış bir talep gönderilebilir. Sayfayı yenileyin.",
   } as Record<string, string>,
+  // The robot's short codes (docs/arayuzler.md "Robot görev protokolü"; maraba
+  // robot_fleet_agent): a mission's reason (order_ack reason, order_result
+  // message) and a command's message (action_result, or the server's
+  // order_closed). Shown through robotCodeText; an unknown code as it is.
+  codes: {
+    mission: {
+      busy: "Robot başka bir görevle meşguldü.",
+      robot_busy: "Robot başka bir görevle meşguldü.",
+      docked: "Robot istasyonda; görev ancak istasyondan çıkmışken başlar.",
+      site_invalid: "Robot saha dosyasını geçersiz buldu (sınır, ağaçlar ya da geçilmez bölgeler).",
+      reload_failed: "Robot saha haritasını yükleyemedi.",
+      map_timeout: "Robotun saha haritası zamanında hazır olmadı.",
+      start_refused: "Robot görevi başlatmadı.",
+      invalid_order: "Robot görev iletisini okuyamadı.",
+      agent_restarted: "Robot yeniden başladı; görevi yeniden gönderin.",
+      cancelled: "Görev, robot başlamadan iptal edildi.",
+      local_abort: "Görev robotun kendi arayüzünden iptal edildi.",
+    } as Record<string, string>,
+    command: {
+      not_current_order: "Komut robotun o anki görevine ait değildi; uygulanmadı.",
+      order_closed: "Görev kapandığı için komut robota gitmedi.",
+      agent_restarted: "Robot yeniden başladı; komutu yeniden gönderin.",
+    } as Record<string, string>,
+  },
   // ops_robot_command.
   commandErrors: {
     action: "Komut geçerli değil.",
     invalid_status: "Görev artık açık değil; komut gönderilemez. Sayfayı yenileyin.",
   } as Record<string, string>,
 };
+
+// A robot code in Turkish (opsRobotsText.codes); an unknown code, or free
+// text from the robot, as it is.
+export function robotCodeText(kind: "mission" | "command", code: string): string {
+  const texts = opsRobotsText.codes[kind];
+  return Object.hasOwn(texts, code) ? texts[code] : code;
+}

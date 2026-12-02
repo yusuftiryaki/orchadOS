@@ -213,14 +213,19 @@ export async function getRequestMission(
 
 // The coverage of a request's last done mission, as ops sees it before
 // closing the job (ops_service_coverage): ratio and areas, or null while
-// unknown (track incomplete, not computed); the site file of that mission for
-// the map. Null without a done mission.
+// unknown (track incomplete, not computed, or the computation failed:
+// coverageFailed); whether ops showed it to the owner; the site file of that
+// mission for the map. Null without a done mission.
 export interface ServiceCoverage {
   missionId: string;
   coverageId: string | null;
   ratio: number | null;
   mowableAreaM2: number | null;
   coveredAreaM2: number | null;
+  // No coverage because its computation failed (a coverage_failed event).
+  coverageFailed: boolean;
+  // Ops chose a coverage for the owner when completing the job.
+  shownToOwner: boolean;
   covered: AreaGeometry | null;
   site: GeoJSON.FeatureCollection;
 }
@@ -247,6 +252,8 @@ export async function getServiceCoverage(
     ratio: row.ratio ?? null,
     mowableAreaM2: row.mowable_area_m2 ?? null,
     coveredAreaM2: row.covered_area_m2 ?? null,
+    coverageFailed: row.coverage_failed === true,
+    shownToOwner: row.shown_to_owner === true,
     covered: areaGeometry(row.covered_geojson),
     site: asSite(mission.data?.site),
   };

@@ -141,4 +141,30 @@ describe("ops robots", () => {
     const again = await data.listRobots(ops.client);
     expect(again.find((r) => r.id === SEED_ROBOT)!.active).toBe(true);
   });
+
+  it("refuses to switch off a robot with an open mission", async () => {
+    // Inactive, the robot could call no RPC and its mission could never close.
+    // The testing schema is not in the generated types (public only).
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const testing = (admin as any).schema("testing");
+    const seeded = await testing.rpc("seed_robot_sim");
+    expect(seeded.error).toBeNull();
+    const fx = seeded.data as { request_id: string; robot_id: string };
+    try {
+      const sent = await ops.client.rpc("ops_dispatch_robot_mission", {
+        p_request_id: fx.request_id,
+        p_robot_id: fx.robot_id,
+      });
+      expect(sent.error).toBeNull();
+      const out = await run(actions.setRobotActiveAction, {
+        robot_id: fx.robot_id,
+        active: "false",
+      });
+      expect(out).toBe(`error ${R.errors.robot_busy}`);
+      const rows = await data.listRobots(ops.client);
+      expect(rows.find((r) => r.id === fx.robot_id)!.active).toBe(true);
+    } finally {
+      await testing.rpc("purge_robot_sim");
+    }
+  });
 });
