@@ -143,7 +143,7 @@ Eşleme tablosu test vektörlerindedir.
 
 **Canlı yol, Realtime:** Robot başına bir özel kanal (`robot:<robot_id>`), Realtime Authorization ile:
 - Robot yalnız kendi kanalına bağlanır.
-- Operasyon kendi org'undaki robotların kanallarına bağlanır.
+- Operasyon kendi org'undaki robotların kanallarına bağlanır, ama yalnız dinler: kanala yayını yalnız robotun kendisi yapar (Uygulama notları 8).
 - Kanalda yayınlananlar:
   - **Robottan:** `state` (görev sürerken saniyede bir).
   - **Merkezden:** `instant_action` ve `order_available` (yalnız bir uyarı; sipariş RPC ile çekilir).
@@ -211,7 +211,8 @@ Not: Oran robotun kendi konum tahminine dayanır, gerçek konuma değil. GPS hat
 - **Sipariş gelince:**
   1. Robot uygun değilse reddeder:
      - `mission_runner` `IDLE` değil (yerelde bir görev sürüyor),
-     - ya da supervisor `NORMAL` ya da `DOCKED_IDLE` değil (supervisor eve dönerken ya da yanaşırken site yenilemeyi reddeder).
+     - ya da supervisor `NORMAL` değil (supervisor eve dönerken ya da yanaşırken site yenilemeyi reddeder; `mission_runner` yalnız `NORMAL`'den başlar).
+     - Supervisor `DOCKED_IDLE` ise (robot istasyonda) gerekçe `docked` ile reddeder. Göreve başlamadan önce istasyondan çıkma sonraki bir adımdır (ilk gerçek robotla).
   2. Saha dosyasını maraba'nın doğrulayıcısıyla (`site.py`) denetler, geçersizse reddeder.
   3. Yedekler ve atomik yazar. Ardından maraba'nın yerel arayüzünün yaptığı gibi iki yenilemeyi çağırır: `site_map_server ~/reload` ve `battery_supervisor/reload_site`. Biri reddederse yedeği geri koyar ve reddeder.
   4. Haritanın hazır olmasını bekler (`/diagnostics` OK; zaman aşımında ret).
@@ -336,3 +337,9 @@ Uygulamada bu tasarımdan ayrılan kararlar; geri kalanı tasarımdaki gibidir. 
 3. **Harita hazır (§5.7, 4. adım):** `/diagnostics` `OK` beklenmez. Ajan `site_map_server`'ın kendi yenilemesi "evet" dedikten sonra damgalanmış ve `published` değeri doğru olan ilk durumu bekler. Bu durumun seviyesi `WARN` olabilir, ama yalnız harita gerçekten çizildiğinde: `docks.yaml`'da istasyon var, sahada yok uyarısı (orchadOS sahaları v1'de istasyon taşımaz). "navsat bekleniyor" gibi haritanın çizilmediği bir `WARN` hiçbir zaman sayılmaz.
 4. **Uçtan uca koşunun kesme genişliği (§3, §7):** `cut_width` (ve ajanın `work_width_m`'i) 0,30 m değil 0,5 m; koşuyu kısaltmak için. Yine de bir koşu ~1,5–2 saat sürüyor.
 5. **Yerel iptal (§5.3, §5.7):** Sipariş sırasında robotun yerel arayüzünden yapılan iptal `order_result` ile `outcome` `aborted`, `message` = `local_abort` olarak gider ve `robot_mission.reason`'a yazılır.
+6. **İstasyondaki robot (§5.7, 1. adım):** Tasarım `DOCKED_IDLE`'ı da uygun sayıyordu. `mission_runner` yalnız `NORMAL`'den başladığı için ajan supervisor `NORMAL` değilse siparişi reddeder; `DOCKED_IDLE`'da gerekçe `docked`. İstasyondan çıkıp başlama ilk gerçek robota bırakıldı.
+7. **Yeniden açılıştan sonra `resume` (§5.7):** Ajan yeniden başladıktan sonraki ilk `robot_fetch_order`'da gelen bekleyen bir `resume`'u uygulamaz; `action_result` `ok=false`, `message` `agent_restarted` ile cevaplar. Böylece açılmadan önce verilmiş eski bir `resume` robotu açılışta yürütmez; operasyon komutu yeniden gönderir.
+8. **Canlı kanalda yayın (§5.4):** Kanalı robot, ops ve saha ekibi dinler; yayını yalnız robotun kendisi yapar (yalnız `state`). `order_available` ve `instant_action` yalnız sunucudan (`private.robot_broadcast`) gider; personel kanala bir `instant_action` yayınlayıp `ops_robot_command`'ı, komut satırını ve denetim kaydını atlayamaz. Realtime yayın yetkisini katılırken olaysız bir deneme satırıyla denetlediği için olay sınırı veritabanı tarafında yalnız olay adı taşıyan satırlarda işler; Realtime'ın uyguladığı, gönderenin robot olmasıdır.
+9. **Görevli robot pasifleştirilmez (§5.2):** `ops_set_robot_active(robot, false)` açık görevi olan robotta `invalid_status` / `robot_busy` ile reddedilir; pasif robot RPC çağıramaz, komut alamaz ve görevi yeniden etkinleştirilene kadar kapatamazdı (ajanı iletileri kutusunda tutar, bkz. 11).
+11. **Ajanın kutusu ve hatalar (§5.4):** Ajan yalnız `22023` (`invalid_input`), `P0001` (`invalid_status`) ve `P0002` (`not_found`) cevaplarını kesin sayar: ileti geçersiz ya da yanlış durumda, kutudan atılır. Diğer her hata, `42501` (robot pasif ya da yetkisiz) ve şema yeniden yüklenirken PostgREST'in "fonksiyon bulunamadı"sı dahil, iletiyi kutuda tutar ve 60 saniyeye kadar artan aralıklarla yeniden dener. Pasifleştirilen robot birikmiş iletilerini kaybetmez, yeniden etkinleştirilince gönderir.
+10. **Kapsama hatası (§5.6):** Hesap hata verirse göreve `coverage_failed` olayı (yalnız SQLSTATE) yazılır; ops talep sayfasında "Kapsama hesaplanamadı" görür, `done` talepte de kapsamanın sahibe gösterilip gösterilmediğini (`ops_service_coverage.shown_to_owner`).
