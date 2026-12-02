@@ -3,6 +3,8 @@ import {
   DEFAULT_TILE_UPSTREAM,
   parseTile,
   RateLimiter,
+  SATELLITE_MAX_ZOOM,
+  SATELLITE_TILE_UPSTREAM,
   tileUpstream,
   tileUrl,
   tileContact,
@@ -29,6 +31,14 @@ describe("parseTile", () => {
   ])("refuses %s/%s/%s", (z, x, y) => {
     expect(parseTile(z, x, y)).toBeNull();
   });
+
+  it("takes the satellite tiles' extension and zoom limit", () => {
+    const sat = { ext: "jpg", maxZoom: SATELLITE_MAX_ZOOM } as const;
+    expect(parseTile("15", "19786", "12745.jpg", sat)).toEqual({ z: 15, x: 19786, y: 12745 });
+    expect(parseTile("16", "0", "0.jpg", sat)).toBeNull();
+    expect(parseTile("1", "0", "0.png", sat)).toBeNull();
+    expect(parseTile("1", "0", ".jpg", sat)).toBeNull();
+  });
 });
 
 describe("upstream", () => {
@@ -41,6 +51,12 @@ describe("upstream", () => {
     );
     expect(tileUrl(DEFAULT_TILE_UPSTREAM, { z: 3, x: 4, y: 5 })).toBe(
       "https://tile.openstreetmap.org/3/4/5.png",
+    );
+  });
+
+  it("asks EOX for the 2017 mosaic, row before column", () => {
+    expect(tileUrl(SATELLITE_TILE_UPSTREAM, { z: 15, x: 19786, y: 12745 })).toBe(
+      "https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless-2017_3857/default/g/15/12745/19786.jpg",
     );
   });
 
