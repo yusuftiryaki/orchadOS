@@ -156,6 +156,7 @@ test("ops dispatches to robot, watches it, completes with coverage; owner sees c
   await expect(box).toBeChecked();
   await ops.getByRole("button", { name: "İşi tamamlandı olarak kapat" }).click();
   await expect(ops.getByText("İş kapatıldı; sahibe bildirildi.")).toBeVisible();
+  await expect(ops.getByTestId("service-coverage-owner")).toHaveText("Sahibe gösterildi");
 
   // The owner: the mowed area and its ratio, never the robot.
   const { context: ownerContext, page: owner } = await signedIn(
@@ -205,6 +206,7 @@ test("owner sees no coverage when ops unchecks it", async ({ browser }) => {
   await box.uncheck();
   await ops.getByRole("button", { name: "İşi tamamlandı olarak kapat" }).click();
   await expect(ops.getByText("İş kapatıldı; sahibe bildirildi.")).toBeVisible();
+  await expect(ops.getByTestId("service-coverage-owner")).toHaveText("Sahibe gösterilmedi");
 
   const { context: ownerContext, page: owner } = await signedIn(
     browser,
