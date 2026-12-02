@@ -7081,12 +7081,14 @@ export type Database = {
         Args: { p_request_id: string };
         Returns: {
           can_show_owner: boolean;
+          coverage_failed: boolean;
           coverage_id: string;
           covered_area_m2: number;
           covered_geojson: Json;
           mission_id: string;
           mowable_area_m2: number;
           ratio: number;
+          shown_to_owner: boolean;
         }[];
       };
       ops_service_demand: {

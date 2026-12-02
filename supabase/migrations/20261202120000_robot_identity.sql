@@ -14,9 +14,12 @@
 --    existing Auth user as a robot (device + robot rows) and turns it off or on.
 --    Creating the Auth user itself is a script or an Edge path (service role).
 -- 4. The live channel robot:<robot_id> (Realtime Authorization): the robot
---    joins its own channel, ops and field staff the channels of their org's
---    robots (private.can_use_robot_channel). private.robot_broadcast sends on
---    it, best effort: the durable path is always the database.
+--    and ops and field staff of its org listen on it
+--    (private.can_use_robot_channel); only the active robot itself sends on
+--    it (private.can_send_robot_channel), and only its state. Orders and
+--    commands reach it from the server alone: private.robot_broadcast
+--    (realtime.send as the function owner, past row level security), best
+--    effort: the durable path is always the database.
 -- 5. Policies on realtime.messages, when the Realtime schema has the table.
 --
 -- Error codes as 20261106100100_service_layer.sql: forbidden 42501,
@@ -222,7 +225,27 @@ as $$
   );
 $$;
 comment on function private.can_use_robot_channel(text) is
-  'Robot bridge: the caller may join the Realtime channel p_topic = robot:<robot_id>: the active robot itself, or ops and field staff of its org.';
+  'Robot bridge: the caller may listen on the Realtime channel p_topic = robot:<robot_id>: the active robot itself, or ops and field staff of its org.';
+
+-- Sending is the robot's alone: a staff member who could broadcast on the
+-- channel could send the robot an instant_action (abort, pause) past
+-- ops_robot_command, its command row and the audit.
+create function private.can_send_robot_channel(p_topic text)
+returns boolean
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select exists (
+    select 1 from public.robot r
+    where 'robot:' || r.id = p_topic
+      and r.auth_user_id = (select auth.uid())
+      and r.active
+  );
+$$;
+comment on function private.can_send_robot_channel(text) is
+  'Robot bridge: the caller may broadcast on the Realtime channel p_topic = robot:<robot_id>: the active robot itself only.';
 
 -- Policies run as authenticated, which has no usage on private.
 create function authz.can_use_robot_channel(p_topic text)
@@ -237,8 +260,22 @@ $$;
 comment on function authz.can_use_robot_channel(text) is
   'Robot bridge: private.can_use_robot_channel for the policies on realtime.messages.';
 
+create function authz.can_send_robot_channel(p_topic text)
+returns boolean
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select private.can_send_robot_channel(p_topic);
+$$;
+comment on function authz.can_send_robot_channel(text) is
+  'Robot bridge: private.can_send_robot_channel for the insert policy on realtime.messages.';
+
 -- Best effort: the durable path is the database (a command row, robot_fetch_order);
 -- a lost broadcast only delays. Without Realtime (no realtime.send) nothing happens.
+-- realtime.send is security invoker: it inserts as this function's owner
+-- (postgres, bypassrls), so the channel's insert policy does not apply.
 create function private.robot_broadcast(p_robot_id uuid, p_event text, p_payload jsonb)
 returns void
 language plpgsql
@@ -262,6 +299,12 @@ comment on function private.robot_broadcast(uuid, text, jsonb) is
 -- 5. Realtime Authorization (private channels): broadcast on robot:<id> only
 -- ---------------------------------------------------------------------------
 
+-- Insert: the robot itself, event state. Realtime (2.143) authorizes a
+-- client's sends once, at join, with a probe row that has no event
+-- (realtime.authorize); client broadcasts are not written to the table. So a
+-- null event is admitted (the probe) and the event check holds for rows that
+-- name one; what Realtime enforces on the wire is the sender: the robot.
+
 do $$
 begin
   if to_regclass('realtime.messages') is null then
@@ -278,7 +321,8 @@ begin
   create policy robot_channel_insert on realtime.messages for insert to authenticated
   with check (
     realtime.messages.extension = 'broadcast'
-    and authz.can_use_robot_channel((select realtime.topic()))
+    and (realtime.messages.event is null or realtime.messages.event = 'state')
+    and authz.can_send_robot_channel((select realtime.topic()))
   );
 end;
 $$;
@@ -289,9 +333,12 @@ $$;
 
 revoke all on function private.robot_for_caller() from public;
 revoke all on function private.can_use_robot_channel(text) from public;
+revoke all on function private.can_send_robot_channel(text) from public;
 revoke all on function private.robot_broadcast(uuid, text, jsonb) from public;
 revoke all on function authz.can_use_robot_channel(text) from public, anon;
+revoke all on function authz.can_send_robot_channel(text) from public, anon;
 grant execute on function authz.can_use_robot_channel(text) to authenticated, service_role;
+grant execute on function authz.can_send_robot_channel(text) to authenticated, service_role;
 
 do $$
 declare

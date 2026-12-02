@@ -1,14 +1,14 @@
 -- Robot identity (robot bridge, docs/veri-modeli.md "Robot köprüsü";
 -- docs/superpowers/specs/2026-12-02-robot-koprusu-design.md §5.2, §5.4):
 -- public.robot, ops_register_robot, ops_set_robot_active,
--- private.robot_for_caller, the channel rule (private.can_use_robot_channel)
--- and the Realtime policies on realtime.messages.
+-- private.robot_for_caller, the channel rules (private.can_use_robot_channel,
+-- private.can_send_robot_channel) and the Realtime policies on realtime.messages.
 -- Seed: org b0..01, owner a0..01, field_staff a0..03, ops a0..05, robot user
 -- a0..07 (robot@example.com, no membership), robot 92..01 on device d0..02,
 -- MARABA-I 91600000-..01. One transaction.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(53);
+select plan(64);
 
 select testing.reset_to_seed();
 
@@ -199,19 +199,32 @@ select ok(private.can_use_robot_channel('robot:92000000-0000-4000-8000-000000000
 select pg_temp.as_user('a0000000-0000-4000-8000-000000000001');
 select ok(not private.can_use_robot_channel('robot:92000000-0000-4000-8000-000000000001'),
   'channel: an owner does not');
+-- Sending: the robot itself only.
+select pg_temp.as_user('a0000000-0000-4000-8000-000000000007');
+select ok(private.can_send_robot_channel('robot:92000000-0000-4000-8000-000000000001')
+  and not private.can_send_robot_channel('robot:' || pg_temp.id('robot2')),
+  'channel send: the robot on its own channel, not on another''s');
+select pg_temp.as_user('a0000000-0000-4000-8000-000000000005');
+select ok(not private.can_send_robot_channel('robot:92000000-0000-4000-8000-000000000001'),
+  'channel send: not ops');
+select pg_temp.as_user('a0000000-0000-4000-8000-000000000003');
+select ok(not private.can_send_robot_channel('robot:92000000-0000-4000-8000-000000000001'),
+  'channel send: not field staff');
 
 -- Realtime Authorization: on joining, Realtime sets realtime.topic and, as the
 -- user, inserts and reads a broadcast row of realtime.messages (supabase/config.toml
 -- enables Realtime; the table is Realtime's own).
 
-create function pg_temp.channel_write(p_topic text) returns text language sql
+-- p_event null: Realtime's own probe at join (realtime.authorize), which
+-- names no event.
+create function pg_temp.channel_write(p_topic text, p_event text default 'state') returns text language sql
 as $$
   select set_config('realtime.topic', p_topic, true);
-  select pg_temp.error_of(
+  select pg_temp.error_of(format(
     $q$insert into realtime.messages (topic, extension, private, event, payload)
-       values (realtime.topic(), 'broadcast', true, 'state', '{"pgtap": 86}')$q$);
+       values (realtime.topic(), 'broadcast', true, %L, '{"pgtap": 86}')$q$, p_event));
 $$;
-grant execute on function pg_temp.channel_write(text) to authenticated;
+grant execute on function pg_temp.channel_write(text, text) to authenticated;
 select ok(
   (select count(*) from pg_policies where schemaname = 'realtime' and tablename = 'messages'
      and policyname in ('robot_channel_select', 'robot_channel_insert') and roles = '{authenticated}') = 2,
@@ -226,12 +239,36 @@ select is((select count(*)::int from realtime.messages
 select is(pg_temp.channel_write('robot:' || pg_temp.id('robot2')),
   '42501 new row violates row-level security policy for table "messages"',
   'realtime: not on another robot''s channel');
+select is(pg_temp.channel_write('robot:92000000-0000-4000-8000-000000000001', null), null,
+  'realtime: the robot passes Realtime''s join probe (no event)');
+select is(pg_temp.channel_write('robot:92000000-0000-4000-8000-000000000001', 'instant_action'),
+  '42501 new row violates row-level security policy for table "messages"',
+  'realtime: the robot sends state only, no instant_action');
+select pg_temp.as_user('e8600000-0000-4000-8000-000000000001');
+select is(pg_temp.channel_write('robot:92000000-0000-4000-8000-000000000001'),
+  '42501 new row violates row-level security policy for table "messages"',
+  'realtime: another robot may not write on this robot''s channel');
 select pg_temp.as_user('a0000000-0000-4000-8000-000000000001');
 select is(pg_temp.channel_write('robot:92000000-0000-4000-8000-000000000001'),
   '42501 new row violates row-level security policy for table "messages"', 'realtime: an owner may not');
+-- Staff listen but never send: an instant_action from them would bypass
+-- ops_robot_command, its command row and the audit.
+select pg_temp.as_user('a0000000-0000-4000-8000-000000000003');
+select is(pg_temp.channel_write('robot:92000000-0000-4000-8000-000000000001', 'instant_action'),
+  '42501 new row violates row-level security policy for table "messages"',
+  'realtime: field staff may not broadcast an instant_action');
+select is(pg_temp.channel_write('robot:92000000-0000-4000-8000-000000000001', null),
+  '42501 new row violates row-level security policy for table "messages"',
+  'realtime: field staff fail Realtime''s write probe too');
 select pg_temp.as_user('a0000000-0000-4000-8000-000000000005');
+select is(pg_temp.channel_write('robot:92000000-0000-4000-8000-000000000001', 'instant_action'),
+  '42501 new row violates row-level security policy for table "messages"',
+  'realtime: ops may not broadcast an instant_action (ops_robot_command does)');
+select is(pg_temp.channel_write('robot:92000000-0000-4000-8000-000000000001', null),
+  '42501 new row violates row-level security policy for table "messages"',
+  'realtime: ops fail Realtime''s write probe too');
 select set_config('realtime.topic', 'robot:92000000-0000-4000-8000-000000000001', true);
-select is((select count(*)::int from realtime.messages where payload ->> 'pgtap' = '86'), 1,
+select is((select count(*)::int from realtime.messages where payload ->> 'pgtap' = '86' and event = 'state'), 1,
   'realtime: ops reads the robot''s channel');
 reset role;
 select set_config('realtime.topic', '', true);
@@ -272,6 +309,15 @@ select is(
    where topic = 'robot:92000000-0000-4000-8000-000000000001' and event = 'order_available' and payload ->> 'pgtap' = '86'),
   row('order_available', true, '86')::text, 'robot_broadcast: a private broadcast on robot:<id>');
 select lives_ok($$select private.robot_broadcast(null, null, null)$$, 'robot_broadcast: never raises');
+-- The server's own instant_action: robot_broadcast runs as its owner, past
+-- the insert policy that refuses everyone but the robot.
+select pg_temp.as_user('a0000000-0000-4000-8000-000000000005');
+select private.robot_broadcast('92000000-0000-4000-8000-000000000001', 'instant_action', '{"pgtap": 862}');
+select is(
+  (select count(*)::int from realtime.messages
+   where topic = 'robot:92000000-0000-4000-8000-000000000001' and event = 'instant_action'
+     and payload ->> 'pgtap' = '862'),
+  1, 'robot_broadcast: the server sends instant_action past the channel''s insert policy');
 
 select * from finish();
 rollback;

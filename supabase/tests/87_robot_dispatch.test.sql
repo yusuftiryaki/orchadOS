@@ -3,13 +3,14 @@
 -- robot_mission, robot_mission_event, robot_mission_command, the site file
 -- (private.robot_site), ops_dispatch_robot_mission, ops_robot_command, the
 -- order message, the abort on a cancelled request; the channel policies'
--- topic check and ops_set_robot_active's uniform not_found.
+-- topic check, ops_set_robot_active's uniform not_found and its refusal
+-- while the robot has an open mission.
 -- Seed: org b0..01, owner a0..01, field_staff a0..03, ops a0..05, robot user
 -- a0..07 (robot 92..01, MARABA-I sim), weed_mowing 91500000-..01, MARABA-I
 -- 91600000-..01. The file builds its own parcels (as postgres). One transaction.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(77);
+select plan(81);
 
 select testing.reset_to_seed();
 
@@ -496,6 +497,28 @@ set local role authenticated;
 select is(pg_temp.error_of(format('select public.ops_set_robot_active(%L, false)', pg_temp.id('robot2'))),
   'P0002 not_found', 'set active: field staff find no robot (no existence leak)');
 reset role;
+
+-- ops_set_robot_active: not off while the robot has an open mission (m1:
+-- cancelled, its abort still pending). Inactive, the robot could not close it.
+select pg_temp.as_user('a0000000-0000-4000-8000-000000000005');
+set local role authenticated;
+select is(pg_temp.error_of(format('select public.ops_set_robot_active(%L, false)', pg_temp.id('robot1'))),
+  'P0001 invalid_status / robot_busy', 'set_active_refuses_robot_with_open_mission');
+reset role;
+select ok(
+  (select active from public.robot where id = pg_temp.id('robot1'))
+  and not exists (select 1 from public.audit_event where action = 'robot.set_active' and entity_id = pg_temp.id('robot1')),
+  'set active refused: the robot stays active, nothing audited');
+select pg_temp.as_user('a0000000-0000-4000-8000-000000000007');
+set local role authenticated;
+select public.robot_finish_order(jsonb_build_object('schema', 'orchados.robot/1', 'robot_id', pg_temp.id('robot1'),
+  'ts', '2026-12-02T08:00:00Z', 'order_id', pg_temp.id('m1'), 'outcome', 'aborted', 'last_chunk_seq', -1,
+  'message', ''));
+select pg_temp.as_user('a0000000-0000-4000-8000-000000000005');
+select lives_ok(format('select public.ops_set_robot_active(%L, false)', pg_temp.id('robot1')),
+  'set active: off once the mission is closed');
+reset role;
+select is((select active from public.robot where id = pg_temp.id('robot1')), false, 'set active: the robot is off');
 
 select * from finish();
 rollback;

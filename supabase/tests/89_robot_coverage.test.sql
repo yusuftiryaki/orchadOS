@@ -12,7 +12,7 @@
 -- One transaction.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(53);
+select plan(60);
 
 select testing.reset_to_seed();
 
@@ -114,6 +114,8 @@ begin
   perform public.robot_finish_order(pg_temp.result(p_order, p_last));
 end;
 $$;
+create function pg_temp.mission_status(p_k text) returns public.robot_mission_status language sql stable
+as $$ select status from public.robot_mission where id = pg_temp.id(p_k) $$;
 -- The mission's coverage with the default params (max_gap_s 5).
 create function pg_temp.cov(p_k text) returns public.robot_mission_coverage language sql stable
 as $$ select * from public.robot_mission_coverage where mission_id = pg_temp.id(p_k) and params ->> 'max_gap_s' = '5' $$;
@@ -290,9 +292,10 @@ select is(private.compute_mission_coverage(pg_temp.id('m_open')), null::uuid, 'n
 -- The request's last done mission has no coverage: a row, nothing to show.
 select pg_temp.as_user('a0000000-0000-4000-8000-000000000005');
 select is(
-  (select row(mission_id, coverage_id, ratio, can_show_owner)::text from public.ops_service_coverage(pg_temp.id('r3'))),
-  row(pg_temp.id('m_open'), null::uuid, null::double precision, false)::text,
-  'no track: ops_service_coverage has the mission, no coverage and can_show_owner false');
+  (select row(mission_id, coverage_id, ratio, can_show_owner, coverage_failed, shown_to_owner)::text
+   from public.ops_service_coverage(pg_temp.id('r3'))),
+  row(pg_temp.id('m_open'), null::uuid, null::double precision, false, false, false)::text,
+  'no track: ops_service_coverage has the mission, no coverage, can_show_owner false, not a failure');
 
 -- ---------------------------------------------------------------------------
 -- Trees (P2) and the site snapshot (P3)
@@ -319,15 +322,50 @@ reset role;
 select ok(abs((pg_temp.cov('m_snap')).mowable_area_m2 - 200) < 0.5, 'coverage_uses_site_snapshot_not_live_boundary');
 
 -- ---------------------------------------------------------------------------
+-- A failed computation (P3): an event, the robot's result still taken
+-- ---------------------------------------------------------------------------
+
+insert into ids values ('m_fail', pg_temp.start(pg_temp.id('r3')));
+reset role;
+-- Forced: every coverage insert raises while this trigger exists.
+create function public.pgtap89_fail_coverage() returns trigger language plpgsql
+as $$ begin raise exception 'forced coverage failure' using errcode = 'XX000'; end; $$;
+create trigger pgtap89_fail_coverage before insert on public.robot_mission_coverage
+for each row execute function public.pgtap89_fail_coverage();
+select lives_ok(format('select pg_temp.mow(%L, array[%L]::jsonb[], 0)', pg_temp.id('m_fail'),
+  pg_temp.pts(356200, array[0.5, 1.5, 2.5], true, false)),
+  'coverage failure: the robot''s chunk and result still succeed');
+reset role;
+drop trigger pgtap89_fail_coverage on public.robot_mission_coverage;
+select is((pg_temp.mission_status('m_fail')), 'done'::public.robot_mission_status,
+  'coverage failure: the mission is closed as done');
+select is((select count(*)::int from public.robot_mission_coverage where mission_id = pg_temp.id('m_fail')), 0,
+  'coverage failure: no coverage row');
+select is(
+  (select jsonb_agg(payload) from public.robot_mission_event
+   where mission_id = pg_temp.id('m_fail') and kind = 'coverage_failed'),
+  '[{"sqlstate": "XX000", "method_version": "coverage-v1"}]'::jsonb,
+  'coverage_failure_records_event: the SQLSTATE and the method, no message');
+select pg_temp.as_user('a0000000-0000-4000-8000-000000000005');
+set local role authenticated;
+select is(
+  (select row(mission_id, coverage_id, can_show_owner, coverage_failed, shown_to_owner)::text
+   from public.ops_service_coverage(pg_temp.id('r3'))),
+  row(pg_temp.id('m_fail'), null::uuid, false, true, false)::text,
+  'ops_service_coverage: coverage_failed for the last done mission');
+reset role;
+
+-- ---------------------------------------------------------------------------
 -- Ops: the coverage of the request; completing with or without it
 -- ---------------------------------------------------------------------------
 
 select pg_temp.as_user('a0000000-0000-4000-8000-000000000005');
 set local role authenticated;
 select is(
-  (select row(mission_id, coverage_id, can_show_owner)::text from public.ops_service_coverage(pg_temp.id('r1'))),
-  row(pg_temp.id('m_inc'), (pg_temp.cov('m_inc')).id, true)::text,
-  'ops_service_coverage: the last done mission and its newest coverage');
+  (select row(mission_id, coverage_id, can_show_owner, coverage_failed, shown_to_owner)::text
+   from public.ops_service_coverage(pg_temp.id('r1'))),
+  row(pg_temp.id('m_inc'), (pg_temp.cov('m_inc')).id, true, false, false)::text,
+  'ops_service_coverage: the last done mission and its newest coverage, not shown yet');
 select is(
   (select covered_geojson ->> 'type' from public.ops_service_coverage(pg_temp.id('r1'))), 'MultiPolygon',
   'ops_service_coverage: the covered area as GeoJSON');
@@ -366,6 +404,13 @@ select is(
   (select details -> 'owner_coverage_id' from public.audit_event
    where entity_id = pg_temp.id('r2') and action = 'service_request.complete'),
   'null'::jsonb, 'complete: no coverage shown is audited too');
+select pg_temp.as_user('a0000000-0000-4000-8000-000000000005');
+set local role authenticated;
+select is((select shown_to_owner from public.ops_service_coverage(pg_temp.id('r1'))), true,
+  'ops_service_coverage: shown_to_owner once ops chose to show it');
+select is((select shown_to_owner from public.ops_service_coverage(pg_temp.id('r2'))), false,
+  'ops_service_coverage: shown_to_owner false when completed without it');
+reset role;
 
 -- ---------------------------------------------------------------------------
 -- Owner

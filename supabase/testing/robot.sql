@@ -113,9 +113,23 @@ begin
 end;
 $$;
 
+-- The server's own broadcast on robot:<id> (private.robot_broadcast:
+-- realtime.send as the owner), for a test that replays a message only the
+-- server may send, such as an instant_action.
+create or replace function testing.robot_broadcast(p_robot_id uuid, p_event text, p_payload jsonb)
+returns void
+language sql
+security definer
+set search_path = ''
+as $$
+  select private.robot_broadcast(p_robot_id, p_event, p_payload);
+$$;
+
 revoke all on function testing._robot_sim_point(double precision, double precision) from public;
 revoke all on function testing._robot_sim_box(double precision, double precision, double precision, double precision) from public;
 revoke all on function testing.purge_robot_sim() from public;
 revoke all on function testing.seed_robot_sim() from public;
 grant execute on function testing.seed_robot_sim() to service_role;
 grant execute on function testing.purge_robot_sim() to service_role;
+revoke all on function testing.robot_broadcast(uuid, text, jsonb) from public;
+grant execute on function testing.robot_broadcast(uuid, text, jsonb) to service_role;

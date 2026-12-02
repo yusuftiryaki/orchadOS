@@ -7,7 +7,7 @@
 --    snapshot: what the robot received stays. At most one open mission per
 --    robot and per request (partial unique indexes).
 -- 2. public.robot_mission_event: append-only history (dispatched, ack,
---    rejected, state, command, command_result, finished).
+--    rejected, state, command, command_result, finished, coverage_failed).
 -- 3. public.robot_mission_command: pause / resume / abort, written before it
 --    is broadcast; the robot also gets pending commands with robot_fetch_order.
 -- 4. private.robot_site: the site file from PostGIS (approved boundary, active
@@ -17,13 +17,15 @@
 -- 7. A cancelled request aborts its open mission (trigger on service_request).
 -- 8. Controller rulings on 20261202120000_robot_identity.sql: the channel
 --    policies also require the row's topic to be the joined channel's;
---    ops_set_robot_active authorizes before locking and answers not_found to
---    everyone but the robot org's ops.
+--    ops_set_robot_active authorizes before locking, answers not_found to
+--    everyone but the robot org's ops and refuses to turn off a robot with an
+--    open mission (invalid_status / robot_busy).
 --
 -- Error codes as 20261106100100_service_layer.sql: forbidden 42501,
 -- not_found P0002, invalid_status P0001, invalid_input 22023 with the field
 -- as detail (service_type, robot, tree_radius, angle_deg, boundary,
--- tree_positions, robot_busy, request_busy, action, immutable).
+-- tree_positions, robot_busy, request_busy, action, immutable); invalid_status
+-- with detail robot_busy from ops_set_robot_active.
 
 -- ---------------------------------------------------------------------------
 -- 1. Missions
@@ -123,7 +125,10 @@ create table public.robot_mission_event (
   org_id uuid not null,
   mission_id uuid not null,
   robot_id uuid not null,
-  kind text not null check (kind in ('dispatched', 'ack', 'rejected', 'state', 'command', 'command_result', 'finished')),
+  -- coverage_failed: the coverage computation raised (payload: sqlstate and
+  -- method_version only).
+  kind text not null check (kind in ('dispatched', 'ack', 'rejected', 'state', 'command', 'command_result', 'finished',
+    'coverage_failed')),
   -- The protocol's mission_state for kind state.
   mission_state text,
   payload jsonb not null default '{}',
@@ -536,7 +541,8 @@ execute function private.service_request_abort_robot_mission();
 -- 8. Rulings on the robot identity migration
 -- ---------------------------------------------------------------------------
 
--- Defence in depth: a row's own topic must be the joined channel's.
+-- Defence in depth: a row's own topic must be the joined channel's. Sending
+-- stays the active robot's alone, event state (see the identity migration).
 do $$
 begin
   if to_regclass('realtime.messages') is null then
@@ -555,13 +561,19 @@ begin
   with check (
     realtime.messages.extension = 'broadcast'
     and realtime.messages.topic = (select realtime.topic())
-    and authz.can_use_robot_channel((select realtime.topic()))
+    and (realtime.messages.event is null or realtime.messages.event = 'state')
+    and authz.can_send_robot_channel((select realtime.topic()))
   );
 end;
 $$;
 
 -- Authorize before the row lock; not_found for anyone but the robot org's ops,
--- whether or not the robot exists.
+-- whether or not the robot exists. A robot with an open mission is not turned
+-- off: inactive, it could call no robot RPC (forbidden), so it could neither
+-- take a command nor close the mission; its agent keeps the messages and
+-- retries, and the mission stays open until the robot is reactivated
+-- (invalid_status / robot_busy; abort the mission first). The robot row lock (FOR UPDATE) serialises this with
+-- ops_dispatch_robot_mission (FOR SHARE, then the active check).
 create or replace function public.ops_set_robot_active(p_robot_id uuid, p_active boolean)
 returns void
 language plpgsql
@@ -583,13 +595,19 @@ begin
   if r.active = p_active then
     return;
   end if;
+  if not p_active and exists (
+    select 1 from public.robot_mission m
+    where m.robot_id = r.id and m.status in ('dispatched', 'accepted', 'running', 'paused')
+  ) then
+    raise exception 'invalid_status' using errcode = 'P0001', detail = 'robot_busy';
+  end if;
   update public.robot set active = p_active where id = r.id;
   perform private.audit(r.org_id, (select auth.uid()), 'ops', 'robot.set_active', 'robot', r.id,
     jsonb_build_object('active', p_active));
 end;
 $$;
 comment on function public.ops_set_robot_active(uuid, boolean) is
-  'Robot bridge: ops turns a robot of the org off or on (not_found to anyone else). An inactive robot calls no robot RPC at once and joins no channel from its next join or token refresh.';
+  'Robot bridge: ops turns a robot of the org off or on (not_found to anyone else); not off while it has an open mission (invalid_status / robot_busy). An inactive robot calls no robot RPC at once and joins no channel from its next join or token refresh.';
 
 -- ---------------------------------------------------------------------------
 -- Grants

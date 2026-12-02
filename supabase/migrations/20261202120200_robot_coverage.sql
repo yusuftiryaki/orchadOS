@@ -8,7 +8,8 @@
 -- 2. private.utm_srid, private.compute_mission_coverage: the mowed area (work
 --    segments buffered by half the reported work width, in UTM) within the
 --    mowable area (the site snapshot's area minus obstacle discs and keepouts).
--- 3. private.robot_try_coverage replaces the stub of 20261202120150_robot_rpc.sql.
+-- 3. private.robot_try_coverage replaces the stub of 20261202120150_robot_rpc.sql;
+--    a failed computation is a coverage_failed event of the mission.
 -- 4. service_request.owner_coverage_id; ops_complete_service_request takes
 --    p_owner_coverage_id (seçenek A of the owner, 2 December 2026).
 -- 5. public.ops_service_coverage, public.owner_service_coverage.
@@ -214,8 +215,11 @@ comment on function private.compute_mission_coverage(uuid, real) is
 
 -- A closed mission's coverage once its track is complete. A failure of the
 -- computation (e.g. a geometry GEOS cannot handle) must not fail the robot's
--- chunk or result: it is logged and the coverage stays unknown; ops can
--- recompute it later.
+-- chunk or result: the computation is rolled back, a coverage_failed event
+-- records its SQLSTATE (no message: it may quote the data) and the coverage
+-- stays unknown. Nothing retries it on its own: a later chunk of the mission
+-- tries again, otherwise a developer runs private.compute_mission_coverage
+-- after a fix. Ops see "Kapsama hesaplanamadı" (ops_service_coverage).
 create or replace function private.robot_try_coverage(p_mission_id uuid)
 returns uuid
 language plpgsql
@@ -223,10 +227,10 @@ security definer
 set search_path = ''
 as $$
 declare
-  v_status public.robot_mission_status;
+  m public.robot_mission;
 begin
-  select x.status into v_status from public.robot_mission x where x.id = p_mission_id;
-  if v_status is null or private.robot_mission_open(v_status) then
+  select * into m from public.robot_mission x where x.id = p_mission_id;
+  if not found or private.robot_mission_open(m.status) then
     return null;
   end if;
   begin
@@ -234,12 +238,15 @@ begin
   exception
     when others then
       raise warning 'robot coverage of mission % failed: % (%)', p_mission_id, sqlerrm, sqlstate;
+      insert into public.robot_mission_event (org_id, mission_id, robot_id, kind, payload)
+      values (m.org_id, m.id, m.robot_id, 'coverage_failed',
+        jsonb_build_object('sqlstate', sqlstate, 'method_version', 'coverage-v1'));
       return null;
   end;
 end;
 $$;
 comment on function private.robot_try_coverage(uuid) is
-  'Robot bridge: computes the coverage (coverage-v1, default params) of a closed mission once its track is complete; returns its id or null. A failed computation is a warning, not an error.';
+  'Robot bridge: computes the coverage (coverage-v1, default params) of a closed mission once its track is complete; returns its id or null. A failed computation is a coverage_failed event (SQLSTATE only), not an error.';
 
 -- ---------------------------------------------------------------------------
 -- 4. The coverage shown to the owner
@@ -352,6 +359,11 @@ comment on function public.ops_complete_service_request(uuid, date, text, public
 
 -- Ops: the request's last done mission and its newest coverage (coverage
 -- columns null while unknown); no row without a done mission.
+-- coverage_failed: no coverage, and its computation failed (a coverage_failed
+-- event of the mission), not merely an incomplete track.
+-- shown_to_owner: the request names a coverage for the owner (set only when
+-- completing, and only a coverage of this mission: after done no mission can
+-- follow).
 create function public.ops_service_coverage(p_request_id uuid)
 returns table (
   mission_id uuid,
@@ -360,7 +372,9 @@ returns table (
   mowable_area_m2 double precision,
   covered_area_m2 double precision,
   covered_geojson jsonb,
-  can_show_owner boolean
+  can_show_owner boolean,
+  coverage_failed boolean,
+  shown_to_owner boolean
 )
 language plpgsql
 stable
@@ -378,7 +392,10 @@ begin
   end if;
   return query
   select v_mission, c.id, c.ratio, c.mowable_area_m2, c.covered_area_m2,
-    extensions.st_asgeojson(c.covered_geom, 8)::jsonb, c.id is not null
+    extensions.st_asgeojson(c.covered_geom, 8)::jsonb, c.id is not null,
+    c.id is null and exists (
+      select 1 from public.robot_mission_event e where e.mission_id = v_mission and e.kind = 'coverage_failed'),
+    r.owner_coverage_id is not null
   from (select 1) one
   left join lateral (
     select x.* from public.robot_mission_coverage x
@@ -389,7 +406,7 @@ begin
 end;
 $$;
 comment on function public.ops_service_coverage(uuid) is
-  'Robot bridge (ops): the request''s last done mission and its newest coverage (ratio, areas, covered area GeoJSON); can_show_owner when a coverage exists. No row without a done mission.';
+  'Robot bridge (ops): the request''s last done mission and its newest coverage (ratio, areas, covered area GeoJSON); can_show_owner when a coverage exists; coverage_failed when none exists because its computation failed; shown_to_owner when ops chose a coverage for the owner. No row without a done mission.';
 
 -- Owner: the coverage ops chose to show for a done request of a parcel the
 -- caller owns (demo owners too: read-only); else no row. The ratio, the
