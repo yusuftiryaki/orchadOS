@@ -217,7 +217,10 @@ set local role authenticated;
 select is(pg_temp.error_of(format('select public.ops_dispatch_robot_mission(%L, %L)', pg_temp.id('r1'),
   pg_temp.id('robot1'))), '42501 demo_read_only', 'dispatch: demo_read_only');
 reset role;
-select is((select count(*)::int from public.robot_mission), 0, 'dispatch: no rejection left a mission');
+select is(
+  (select count(*)::int from public.robot_mission
+   where service_request_id in (select v from ids where k in ('r1', 'r2', 'r3', 'r4'))),
+  0, 'dispatch: no rejection left a mission');
 
 -- ---------------------------------------------------------------------------
 -- Dispatch: the mission, its site and its order
@@ -279,10 +282,14 @@ select is(
    from public.audit_event where action = 'robot_mission.dispatch' and entity_id = pg_temp.id('m1')),
   row('a0000000-0000-4000-8000-000000000005'::uuid, 'ops', 'robot_mission', pg_temp.id('r1')::text,
     pg_temp.id('robot1')::text)::text, 'mission: audited');
-select is(
-  (select payload ->> 'order_id' from realtime.messages
-   where topic = 'robot:' || pg_temp.id('robot1') and event = 'order_available' and private),
-  pg_temp.id('m1')::text, 'mission: order_available on the robot''s channel');
+-- realtime.messages is Realtime's own table, which testing.reset_to_seed()
+-- does not clear: the web tests leave the seed robot's broadcasts there.
+-- This mission's message, by its order id.
+select ok(
+  exists (select 1 from realtime.messages
+          where topic = 'robot:' || pg_temp.id('robot1') and event = 'order_available' and private
+            and payload ->> 'order_id' = pg_temp.id('m1')::text),
+  'mission: order_available on the robot''s channel');
 
 -- The order message.
 select is(

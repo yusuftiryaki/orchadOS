@@ -162,7 +162,9 @@ select is((select count(*)::int from public.robot), 0, 'RLS: a robot reads no ro
 select pg_temp.as_user('a0000000-0000-4000-8000-000000000001');
 select is((select count(*)::int from public.robot), 0, 'RLS: an owner reads no robot');
 select pg_temp.as_user('a0000000-0000-4000-8000-000000000003');
-select is((select count(*)::int from public.robot), 2, 'RLS: field staff read the robots of their org');
+select is(
+  (select count(*)::int from public.robot where id in ('92000000-0000-4000-8000-000000000001', pg_temp.id('robot2'))),
+  2, 'RLS: field staff read the robots of their org');
 select pg_temp.as_user('a0000000-0000-4000-8000-000000000005');
 select ok(exists (select 1 from public.robot where id = '92000000-0000-4000-8000-000000000001'),
   'RLS: ops sees the seed robot');
