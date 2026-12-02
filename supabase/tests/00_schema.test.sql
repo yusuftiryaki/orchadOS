@@ -55,7 +55,9 @@ select tables_are('private', array['owner_profile', 'parcel_detail', 'message_ou
   'visit_notice', 'visit_postponement', 'missed_visit', 'visit_reconciliation', 'contract_end',
   'contract_sweep_ticket',
   -- Forecast for the work calendar (IP20): staff planning data, no personal data.
-  'weather_forecast', 'weather_forecast_fetch'], 'private has the personal data tables');
+  'weather_forecast', 'weather_forecast_fetch',
+  -- Worker pruning links (IP22): token hashes, API access through functions only.
+  'pruning_link'], 'private has the personal data tables');
 
 select is(
   (select count(*) from pg_class c join pg_namespace n on n.oid = c.relnamespace
