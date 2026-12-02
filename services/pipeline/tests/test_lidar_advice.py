@@ -243,6 +243,84 @@ def test_web_bundle(chain):
         assert {s[7] for s in t["segments"]} - {-1} == set(range(n))
 
 
+def _keys(value):
+    if isinstance(value, dict):
+        for k, v in value.items():
+            yield k
+            yield from _keys(v)
+    elif isinstance(value, list):
+        for v in value:
+            yield from _keys(v)
+
+
+def test_link_bundle_carries_only_what_the_worker_sees(chain):
+    from orchados_pipeline.lidar.advice.web import LINK_SCHEMA, link_bundle
+
+    dest, _, report, _ = chain
+    skel = dataset.read_skeleton(skeleton_path(dest))
+    body = link_bundle(skel, report)
+    assert body["schema"] == LINK_SCHEMA == "orchados.pruning_advice_link/1"
+    assert set(body) == {
+        "schema",
+        "synthetic",
+        "parcel_id",
+        "session_id",
+        "method",
+        "origin",
+        "trees",
+    }
+    assert body["synthetic"] is True and body["session_id"] == report.session_id
+    assert body["method"]["model_sha256"] == report.model.model_hash
+    assert body["origin"] == {"lat": skel.cloud.origin_lat, "lon": skel.cloud.origin_lon}
+    keys = set(_keys(body))
+    assert not keys & {"probability", "reasons", "diameter_mm", "length_m", "volume_share"}
+    ok = [t for t in report.trees if t.status == "ok"]
+    assert len(body["trees"]) == len(ok)
+    trial = {t["tree_id"]: t for t in json.loads((dest / "advice-web.json").read_text())["trees"]}
+    for t in body["trees"]:
+        w = trial[t["tree_id"]]
+        assert t["code"] == w["code"]
+        assert t["segments"] == w["segments"]
+        assert t["foot_en"] == w["en"]
+        assert [c["cut_mm"] for c in t["cuts"]] == [x["cut_mm"] for x in w["suggestions"]]
+        assert [c["id"] for c in t["cuts"]] == [x["id"] for x in w["suggestions"]]
+
+
+def test_link_bundle_bytes_are_repeatable(chain, tmp_path):
+    import hashlib
+
+    from orchados_pipeline.lidar.advice.web import link_bundle, write_link_bundle
+
+    dest, _, report, _ = chain
+    skel = dataset.read_skeleton(skeleton_path(dest))
+    a = write_link_bundle(link_bundle(skel, report), tmp_path / "a.json")
+    b = write_link_bundle(link_bundle(skel, report), tmp_path / "b.json")
+    assert a == b == hashlib.sha256((tmp_path / "a.json").read_bytes()).hexdigest()
+
+
+def test_link_bundle_refuses_real_advice(chain):
+    from orchados_pipeline.lidar.advice.web import link_bundle
+
+    dest, _, report, _ = chain
+    skel = dataset.read_skeleton(skeleton_path(dest))
+    with pytest.raises(ValueError, match="synthetic"):
+        link_bundle(skel, report.model_copy(update={"synthetic": False}))
+    with pytest.raises(ValueError, match="different scans"):
+        link_bundle(skel, report.model_copy(update={"session_id": "other"}))
+
+
+def test_cli_web_link(chain, tmp_path):
+    from orchados_pipeline.lidar.advice.web import LINK_SCHEMA
+
+    dest, *_ = chain
+    folder = skeleton_path(dest).parent
+    out = tmp_path / "link.json"
+    cmd = ["lidar", "advice", "web", str(folder / "skeleton.json")]
+    cmd += [str(folder / "pruning-advice.json"), "--link", "--out", str(out)]
+    assert cli.main(cmd) == 0
+    assert json.loads(out.read_text(encoding="utf-8"))["schema"] == LINK_SCHEMA
+
+
 def test_feedback_becomes_training_rows(chain, tmp_path, capsys):
     dest, model, report, _ = chain
     items = [
