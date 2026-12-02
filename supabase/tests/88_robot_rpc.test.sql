@@ -10,7 +10,7 @@
 -- 91600000-..01. The file builds its own parcels (as postgres). One transaction.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(111);
+select plan(114);
 
 select testing.reset_to_seed();
 
@@ -230,9 +230,11 @@ select is(pg_temp.error_of(format('select public.robot_ack_order(%L)',
 reset role;
 select is(pg_temp.events('m1', 'ack'), 1, 'ack: a repeated ack adds no event');
 
--- Rejection, then the robot can be sent again.
-select pg_temp.as_user('e8800000-0000-4000-8000-000000000201');
+-- Rejection, then the robot can be sent again. A pause waits unanswered.
+select pg_temp.as_user('a0000000-0000-4000-8000-000000000005');
 set local role authenticated;
+insert into ids values ('cb', public.ops_robot_command(pg_temp.id('mb'), 'pause'));
+select pg_temp.as_user('e8800000-0000-4000-8000-000000000201');
 select lives_ok(format('select public.robot_ack_order(%L)',
   pg_temp.ack(pg_temp.id('mb'), false, 1.2, 'site_invalid')), 'ack: rejected');
 reset role;
@@ -244,6 +246,13 @@ select is(
 select is(
   (select payload from public.robot_mission_event where mission_id = pg_temp.id('mb') and kind = 'rejected'),
   '{"reason": "site_invalid", "agent_version": "0.1.0"}'::jsonb, 'ack: a rejected event with the reason');
+select is(
+  (select row(c.status, c.message, c.resolved_at is not null, (select e.payload from public.robot_mission_event e
+     where e.mission_id = c.mission_id and e.kind = 'command_result'))::text
+   from public.robot_mission_command c where c.id = pg_temp.id('cb')),
+  row('failed', 'order_closed', true, jsonb_build_object('action_id', pg_temp.id('cb'), 'action', 'pause', 'ok', false,
+    'message', 'order_closed'))::text,
+  'pending_commands_closed_on_reject');
 select pg_temp.as_user('e8800000-0000-4000-8000-000000000201');
 set local role authenticated;
 select lives_ok(format('select public.robot_ack_order(%L)',
@@ -463,6 +472,12 @@ select is(
 select is(
   (select payload from public.robot_mission_event where mission_id = pg_temp.id('m1') and kind = 'finished'),
   '{"outcome": "done", "last_chunk_seq": 1}'::jsonb, 'finish: a finished event');
+select is(
+  (select row(c.status, c.message, c.resolved_at is not null, (select count(*) from public.robot_mission_event e
+     where e.mission_id = c.mission_id and e.kind = 'command_result' and e.payload ->> 'action_id' = c.id::text
+       and e.payload ->> 'message' = 'order_closed'))::text
+   from public.robot_mission_command c where c.id = pg_temp.id('c2')),
+  row('failed', 'order_closed', true, 1::bigint)::text, 'pending_commands_closed_on_finish');
 set local role authenticated;
 select lives_ok(format('select public.robot_finish_order(%L)', pg_temp.result(pg_temp.id('m1'), 'done', 1)),
   'finish: the same result again');
@@ -474,6 +489,8 @@ select lives_ok(format('select public.robot_append_track(%L)', pg_temp.chunk(pg_
 select lives_ok(format('select public.robot_report_state(%L)', pg_temp.state(pg_temp.id('m1'), 7, 'paused')),
   'state: a state naming a closed order');
 select is(public.robot_fetch_order() -> 'order', 'null'::jsonb, 'fetch: no open order');
+select is(public.robot_fetch_order() -> 'commands', '[]'::jsonb,
+  'fetch: the closed order''s unanswered resume is not sent again');
 reset role;
 select is(
   (select row((pg_temp.mission('m1')).status, pg_temp.events('m1', 'finished'),

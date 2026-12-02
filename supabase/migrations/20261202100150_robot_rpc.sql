@@ -216,6 +216,34 @@ as $$
   end;
 $$;
 
+-- A mission that closes takes its unanswered commands with it: each pending
+-- command becomes failed (order_closed) with a command_result event, so no
+-- stale pause, resume or abort reaches the robot during a later order. The
+-- caller holds the mission row lock (FOR UPDATE) and closes the mission.
+create function private.robot_close_pending_commands(m public.robot_mission)
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  c public.robot_mission_command;
+begin
+  for c in
+    update public.robot_mission_command x
+    set status = 'failed', message = 'order_closed', resolved_at = now()
+    where x.mission_id = m.id and x.status = 'pending'
+    returning *
+  loop
+    insert into public.robot_mission_event (org_id, mission_id, robot_id, kind, payload)
+    values (c.org_id, c.mission_id, c.robot_id, 'command_result',
+      jsonb_build_object('action_id', c.id, 'action', c.action, 'ok', false, 'message', 'order_closed'));
+  end loop;
+end;
+$$;
+comment on function private.robot_close_pending_commands(public.robot_mission) is
+  'Robot bridge: a closing mission''s pending commands become failed (order_closed), each with a command_result event.';
+
 -- ---------------------------------------------------------------------------
 -- 5. The robot's RPCs
 -- ---------------------------------------------------------------------------
@@ -316,6 +344,7 @@ begin
     values (m.org_id, m.id, m.robot_id, 'rejected', jsonb_strip_nulls(jsonb_build_object(
       'reason', private.robot_json_text(p_ack -> 'reason'),
       'agent_version', private.robot_json_text(p_ack -> 'agent_version'))));
+    perform private.robot_close_pending_commands(m);
   end if;
 end;
 $$;
@@ -416,7 +445,10 @@ begin
      or not private.robot_track_points_ok(p_chunk -> 'points') then
     raise exception 'invalid_input' using errcode = '22023', detail = 'track';
   end if;
-  select * into m from public.robot_mission x where x.id = v_order and x.robot_id = rb.id;
+  -- FOR SHARE conflicts with robot_finish_order's FOR UPDATE: a last chunk
+  -- and the finish run one after the other, so one of the two coverage tries
+  -- sees both.
+  select * into m from public.robot_mission x where x.id = v_order and x.robot_id = rb.id for share;
   if not found then
     raise exception 'not_found' using errcode = 'P0002';
   end if;
@@ -425,6 +457,9 @@ begin
   on conflict (mission_id, chunk_seq) do nothing
   returning true into v_inserted;
   if v_inserted then
+    -- Locking contract: callers hold a lock on the mission row (here FOR
+    -- SHARE, in robot_finish_order FOR UPDATE); the coverage migration must
+    -- re-read the chunks in a new statement.
     perform private.robot_try_coverage(m.id);
   end if;
 end;
@@ -514,6 +549,10 @@ begin
   insert into public.robot_mission_event (org_id, mission_id, robot_id, kind, payload)
   values (m.org_id, m.id, m.robot_id, 'finished', jsonb_strip_nulls(jsonb_build_object(
     'outcome', v_outcome, 'last_chunk_seq', v_last, 'message', private.robot_json_text(p_result -> 'message'))));
+  perform private.robot_close_pending_commands(m);
+  -- Locking contract: callers hold a lock on the mission row (here FOR
+  -- UPDATE, taken above; robot_append_track FOR SHARE); the coverage
+  -- migration must re-read the chunks in a new statement.
   perform private.robot_try_coverage(m.id);
 end;
 $$;
@@ -733,6 +772,7 @@ comment on function public.ops_dispatch_robot_mission(uuid, uuid, real, real) is
 -- ---------------------------------------------------------------------------
 
 revoke all on function private.robot_try_coverage(uuid) from public;
+revoke all on function private.robot_close_pending_commands(public.robot_mission) from public;
 revoke all on function private.robot_json_message(jsonb) from public;
 revoke all on function private.robot_json_uuid(jsonb) from public;
 revoke all on function private.robot_json_int(jsonb) from public;
