@@ -1,0 +1,654 @@
+import { createClient, type RealtimeChannel, type SupabaseClient } from "@supabase/supabase-js";
+import {
+  parseInstantAction,
+  type MissionState,
+  type RobotAction,
+} from "../../src/lib/robots/protocol";
+import { resolveSupabaseEnv } from "../local-supabase";
+
+// A fake robot agent speaking orchados.robot/1 (docs/arayuzler.md "Robot görev
+// protokolü"; spec 2026-12-02-robot-koprusu-design.md §5.3–5.4, §5.7) over the
+// robot RPCs and its private Realtime channel robot:<robot_id>. It mows the
+// order's area in a serpentine of lanes along y; its track has synthetic
+// timestamps (t + 1 s per point) and it does not sleep while driving, so a
+// mission takes a second or two. Used by the web integration tests and the
+// Playwright e2e. Relative imports only: Playwright loads it too.
+
+const SCHEMA = "orchados.robot/1";
+const AGENT_VERSION = "fake-robot/0.1.0";
+/** The seed's simulated MARABA-I (supabase/seed.sql), robot@example.com. */
+export const SEED_ROBOT_ID = "92000000-0000-4000-8000-000000000001";
+
+const STATE_EVERY = 20; // points between live states
+const CHUNK_POINTS = 60; // points per track chunk
+const POINT_STEP_M = 0.5;
+const M_PER_DEG = 111_320;
+
+export type RobotPhase = "stopped" | "idle" | "waiting_order" | "running" | "holding" | "paused";
+export type Via = "live" | "poll";
+
+export interface CommandLogEntry {
+  actionId: string;
+  orderId: string;
+  action: RobotAction;
+  via: Via;
+  /** Date.now() when the robot had it. */
+  at: number;
+}
+
+export interface FakeRobotOptions {
+  email: string;
+  password: string;
+  /** Reported in order_ack; the lanes are 0.8 × this apart. */
+  workWidthM?: number;
+  /** Join robot:<id> (instant_action, order_available; state out). */
+  live?: boolean;
+  /** The robot's id, from its configuration as the agent's robot.env. */
+  robotId?: string;
+  /**
+   * robot_fetch_order while waiting for an order, holding or paused (the
+   * agent's quiet-channel poll, 15 s). The robot also fetches after each chunk.
+   */
+  pollIntervalMs?: number;
+  /** Defaults: the local stack (tests/local-supabase.ts). */
+  url?: string;
+  anonKey?: string;
+}
+
+export interface RunOptions {
+  /** Share of the path driven, 0..1 (default 1). */
+  coverFraction?: number;
+  /**
+   * After this many points the robot stops driving and holds until a command
+   * arrives (phase "holding"), so a test can command it mid-mission.
+   */
+  pauseAfterPoints?: number;
+  /** Longest wait for an order, a command while holding, or resume while paused. */
+  timeoutMs?: number;
+}
+
+type Point = [t: number, lat: number, lon: number, work: boolean];
+type XY = [number, number];
+type Ring = XY[];
+type Poly = Ring[]; // outer ring, then holes
+
+interface Order {
+  order_id: string;
+  site: {
+    features: {
+      geometry: { type: string; coordinates: unknown };
+      properties: Record<string, unknown>;
+    }[];
+  };
+}
+
+interface Instant {
+  action_id: string;
+  order_id: string;
+  action: RobotAction;
+}
+
+// seq is strictly increasing per robot, across restarts and across fake
+// robot instances (the seed robot is shared): microseconds of the clock.
+let lastSeq = 0;
+function nextSeq(): number {
+  lastSeq = Math.max(lastSeq + 1, Date.now() * 1000);
+  return lastSeq;
+}
+
+const now = () => new Date().toISOString();
+
+export interface AnswerEntry {
+  actionId: string;
+  orderId: string;
+  ok: boolean;
+  message: string;
+}
+
+export class FakeRobot {
+  liveStatesSent = 0;
+  /** Commands of the current order (first arrival), in order. */
+  commandsReceived: RobotAction[] = [];
+  commandLog: CommandLogEntry[] = [];
+  /** Every action_result the server took, applied or not_current_order. */
+  answers: AnswerEntry[] = [];
+  /** Failures off the main path (answers sent from a Realtime callback). */
+  errors: string[] = [];
+  /** robot_fetch_order calls so far. */
+  fetches = 0;
+  /** Points driven of the current order, and the order's total. */
+  progress = { index: 0, total: 0 };
+  /** How each order arrived: the first fetch, a poll, or after the live nudge. */
+  orderLog: { orderId: string; via: Via | "fetch"; at: number }[] = [];
+  phase: RobotPhase = "stopped";
+
+  private readonly opts: Required<Omit<FakeRobotOptions, "url" | "anonKey">>;
+  private readonly client: SupabaseClient;
+  private channel: RealtimeChannel | null = null;
+  // Applied or answered action ids; queued ones wait to be applied; checking:
+  // live ones of an unknown order while the robot asks the server.
+  private seen = new Set<string>();
+  private queued = new Set<string>();
+  private checking = new Set<string>();
+  private queue: Instant[] = [];
+  private nudged = false;
+  private wake: (() => void) | null = null;
+  private currentOrder: string | null = null;
+
+  constructor(opts: FakeRobotOptions) {
+    this.opts = {
+      email: opts.email,
+      password: opts.password,
+      workWidthM: opts.workWidthM ?? 1.0,
+      live: opts.live ?? true,
+      robotId: opts.robotId ?? SEED_ROBOT_ID,
+      pollIntervalMs: opts.pollIntervalMs ?? 15_000,
+    };
+    const env =
+      opts.url && opts.anonKey ? { url: opts.url, anonKey: opts.anonKey } : resolveSupabaseEnv();
+    this.client = createClient(env.url, env.anonKey, {
+      auth: { persistSession: false, autoRefreshToken: false },
+    });
+  }
+
+  private get stopped(): boolean {
+    return this.phase === "stopped";
+  }
+
+  get robotId(): string {
+    return this.opts.robotId;
+  }
+
+  /** The live channel's state, or null without one. */
+  get channelStatus(): string | null {
+    return this.channel?.state ?? null;
+  }
+
+  async start(): Promise<void> {
+    const { data, error } = await this.client.auth.signInWithPassword({
+      email: this.opts.email,
+      password: this.opts.password,
+    });
+    if (error) throw error;
+    if (this.opts.live) {
+      await this.client.realtime.setAuth(data.session.access_token);
+      const joined = await joinRobotChannel(this.client, this.opts.robotId, {
+        instant_action: (payload) => this.onLiveAction(payload),
+        order_available: () => {
+          this.nudged = true;
+          this.signal();
+        },
+      });
+      if (joined.status !== "SUBSCRIBED") {
+        await this.client.removeChannel(joined.channel);
+        throw new Error(`robot channel: ${joined.status} ${joined.error ?? ""}`);
+      }
+      this.channel = joined.channel;
+    }
+    this.phase = "idle";
+  }
+
+  async stop(): Promise<void> {
+    if (this.stopped) return;
+    if (this.channel) await this.client.removeChannel(this.channel);
+    this.channel = null;
+    // Local only: a global sign-out would revoke the other instances' sessions.
+    await this.client.auth.signOut({ scope: "local" });
+    this.phase = "stopped";
+    this.signal();
+  }
+
+  async runNextOrder(
+    opts: RunOptions = {},
+  ): Promise<{ orderId: string; outcome: "done" | "aborted" }> {
+    const coverFraction = opts.coverFraction ?? 1;
+    const timeoutMs = opts.timeoutMs ?? 30_000;
+    const order = await this.awaitOrder(timeoutMs);
+    const orderId = order.order_id;
+    try {
+      const plan = planPath(order, this.opts.workWidthM);
+      if (!plan) {
+        await this.rpc("robot_ack_order", {
+          p_ack: this.msg({
+            order_id: orderId,
+            accepted: false,
+            reason: "site_invalid",
+            agent_version: AGENT_VERSION,
+          }),
+        });
+        throw new Error("fake robot: the order's site has no area");
+      }
+      await this.rpc("robot_ack_order", {
+        p_ack: this.msg({
+          order_id: orderId,
+          accepted: true,
+          reason: null,
+          work_width_m: this.opts.workWidthM,
+          agent_version: AGENT_VERSION,
+        }),
+      });
+      return {
+        orderId,
+        outcome: await this.drive(orderId, plan, coverFraction, opts.pauseAfterPoints, timeoutMs),
+      };
+    } finally {
+      this.currentOrder = null;
+      this.progress = { index: 0, total: 0 };
+      if (!this.stopped) this.phase = "idle";
+    }
+  }
+
+  // --- driving ------------------------------------------------------------
+
+  private async drive(
+    orderId: string,
+    plan: Plan,
+    coverFraction: number,
+    holdAfter: number | undefined,
+    timeoutMs: number,
+  ): Promise<"done" | "aborted"> {
+    const total = Math.max(
+      1,
+      Math.round(plan.points.length * Math.min(1, Math.max(0, coverFraction))),
+    );
+    let t = Math.floor(Date.now() / 1000);
+    let chunkSeq = 0;
+    let pending: Point[] = [];
+    let last: Point | null = null;
+    let heading: number | null = null;
+    this.progress = { index: 0, total };
+    const state = (mission_state: MissionState, index: number) =>
+      this.msg({
+        order_id: orderId,
+        seq: nextSeq(),
+        mission_state,
+        progress: { index, total, lap: 1 },
+        work: last?.[3] ?? false,
+        position: last ? { lat: last[1], lon: last[2], fix: "rtk_fixed", sigma_m: 0.02 } : null,
+        heading_deg: heading,
+        battery: { soc: 0.8, supervisor: "ok" },
+        skipped: 0,
+        errors: [],
+      });
+    const flush = async () => {
+      if (pending.length === 0) return;
+      await this.rpc("robot_append_track", {
+        p_chunk: this.msg({ order_id: orderId, chunk_seq: chunkSeq, points: pending }),
+      });
+      chunkSeq += 1;
+      pending = [];
+    };
+    // A change of state goes to the server and, like the agent's 1 Hz state,
+    // on the channel too (the starting state only to the server).
+    const report = async (s: Record<string, unknown>) => {
+      await this.rpc("robot_report_state", { p_state: s });
+      await this.sendLive(s);
+    };
+    const finish = async (outcome: "done" | "aborted", index: number) => {
+      await flush();
+      await report(state(outcome, index));
+      await this.rpc("robot_finish_order", {
+        p_result: this.msg({
+          order_id: orderId,
+          outcome,
+          last_chunk_seq: chunkSeq - 1,
+          message: "",
+        }),
+      });
+      return outcome;
+    };
+
+    this.phase = "running";
+    await this.rpc("robot_report_state", { p_state: state("starting", 0) });
+    await this.rpc("robot_report_state", { p_state: state("running", 0) });
+
+    for (let i = 0; i < total; i++) {
+      const [x, y, work] = plan.points[i];
+      const [lat, lon] = plan.toLatLon(x, y);
+      if (last) heading = headingDeg(last, lat, lon);
+      last = [t, lat, lon, work];
+      t += 1;
+      pending.push(last);
+      const index = i + 1;
+      this.progress = { index, total };
+      if (index % STATE_EVERY === 0) await this.sendLive(state("running", index));
+      if (index % CHUNK_POINTS === 0) {
+        await flush();
+        await this.poll();
+      }
+      if (holdAfter !== undefined && index === holdAfter) {
+        await flush();
+        this.phase = "holding";
+        await this.waitUntil(() => this.queue.length > 0, timeoutMs, "a command while holding");
+        this.phase = "running";
+      }
+      // Commands, live or polled, apply between points.
+      while (this.queue.length > 0) {
+        const c = this.queue.shift()!;
+        if (c.action === "abort") {
+          await this.ackAction(c, true);
+          return finish("aborted", index);
+        }
+        if (c.action === "resume") {
+          await this.ackAction(c, false, "not_paused");
+          continue;
+        }
+        // pause: until resume (or abort).
+        await this.ackAction(c, true);
+        this.phase = "paused";
+        await report(state("paused", index));
+        for (;;) {
+          await this.waitUntil(() => this.queue.length > 0, timeoutMs, "resume while paused");
+          const next = this.queue.shift()!;
+          if (next.action === "pause") {
+            await this.ackAction(next, true);
+            continue;
+          }
+          await this.ackAction(next, true);
+          if (next.action === "abort") return finish("aborted", index);
+          this.phase = "running";
+          await report(state("running", index));
+          break;
+        }
+      }
+    }
+    return finish("done", total);
+  }
+
+  // --- orders and commands -------------------------------------------------
+
+  private async awaitOrder(timeoutMs: number): Promise<Order> {
+    this.nudged = false;
+    let via: Via | "fetch" = "fetch";
+    const until = Date.now() + timeoutMs;
+    for (;;) {
+      const order = await this.fetch(via === "fetch" ? "poll" : via);
+      if (order) {
+        this.orderLog.push({ orderId: order.order_id, via, at: Date.now() });
+        return order;
+      }
+      this.phase = "waiting_order";
+      const left = until - Date.now();
+      if (left <= 0) throw new Error("fake robot: no order");
+      await this.sleep(Math.min(left, this.opts.pollIntervalMs), () => this.nudged);
+      via = this.nudged ? "live" : "poll";
+      this.nudged = false;
+      if (this.stopped) throw new Error("fake robot: stopped");
+    }
+  }
+
+  /** robot_fetch_order; queues its pending commands. Returns the open order. */
+  private async fetch(via: Via): Promise<Order | null> {
+    this.fetches += 1;
+    const data = (await this.rpc("robot_fetch_order", {})) as {
+      order: Order | null;
+      commands: unknown[];
+    };
+    // The open order is the one the robot takes: its commands are current.
+    if (data.order && this.currentOrder === null) {
+      this.currentOrder = data.order.order_id;
+      // Found by another fetch than awaitOrder's (a live command's check).
+      this.nudged = true;
+      this.signal();
+    }
+    for (const c of data.commands) this.receive(c, via);
+    return data.order;
+  }
+
+  private async poll(): Promise<void> {
+    await this.fetch("poll");
+  }
+
+  private onLiveAction(payload: unknown) {
+    const c = parseInstantAction(payload);
+    if (!c || this.known(c.action_id)) return;
+    if (c.order_id === this.currentOrder) {
+      this.accept(c, "live");
+      return;
+    }
+    // An order the robot does not know as current may be one just
+    // dispatched: ask the server first (docs/arayuzler.md, "Güncel olmayan
+    // siparişe komut"), and reject only if it is still not the current order.
+    this.checking.add(c.action_id);
+    const at = Date.now();
+    void this.fetch("poll")
+      .then(async () => {
+        this.checking.delete(c.action_id);
+        if (this.seen.has(c.action_id) || this.queued.has(c.action_id)) return;
+        if (c.order_id === this.currentOrder) this.accept(c, "live", at);
+        else await this.reject(c);
+      })
+      .catch((e: unknown) => {
+        this.checking.delete(c.action_id);
+        this.fail(`live instant_action ${c.action_id}: ${String(e)}`);
+      });
+  }
+
+  private known(actionId: string): boolean {
+    return this.seen.has(actionId) || this.queued.has(actionId) || this.checking.has(actionId);
+  }
+
+  private receive(raw: unknown, via: Via) {
+    const c = parseInstantAction(raw);
+    // A live copy under check is the check's to decide (and to log as live).
+    if (!c || this.known(c.action_id)) return;
+    if (c.order_id === this.currentOrder) this.accept(c, via);
+    else
+      void this.reject(c).catch((e: unknown) => this.fail(`answer ${c.action_id}: ${String(e)}`));
+  }
+
+  /** A command of the current order: logged and queued until applied. */
+  private accept(c: Instant, via: Via, at = Date.now()) {
+    this.queued.add(c.action_id);
+    this.commandsReceived.push(c.action);
+    this.commandLog.push({ actionId: c.action_id, orderId: c.order_id, action: c.action, via, at });
+    this.queue.push(c);
+    this.signal();
+  }
+
+  /** Never applied (docs/arayuzler.md "Güncel olmayan siparişe komut"). */
+  private async reject(c: Instant) {
+    await this.ackAction(c, false, "not_current_order");
+  }
+
+  private fail(message: string) {
+    this.errors.push(message);
+    console.error(`[fake-robot] ${message}`);
+  }
+
+  private async ackAction(c: Instant, ok: boolean, message = "") {
+    await this.rpc("robot_ack_action", {
+      p_result: this.msg({ action_id: c.action_id, ok, message }),
+    });
+    this.seen.add(c.action_id);
+    this.queued.delete(c.action_id);
+    this.answers.push({ actionId: c.action_id, orderId: c.order_id, ok, message });
+  }
+
+  /** Waits for cond, polling robot_fetch_order every pollIntervalMs meanwhile. */
+  private async waitUntil(cond: () => boolean, timeoutMs: number, what: string) {
+    const until = Date.now() + timeoutMs;
+    while (!cond()) {
+      const left = until - Date.now();
+      if (left <= 0 || this.stopped) throw new Error(`fake robot: no ${what}`);
+      const woke = await this.sleep(Math.min(left, this.opts.pollIntervalMs), cond);
+      if (!woke && !cond()) await this.poll();
+    }
+  }
+
+  /**
+   * Sleeps up to ms; resolves true at once when cond already holds (a signal
+   * during the caller's last RPC is not lost), or early when signalled and
+   * cond holds.
+   */
+  private sleep(ms: number, cond: () => boolean): Promise<boolean> {
+    if (cond() || this.stopped) return Promise.resolve(true);
+    return new Promise((resolve) => {
+      const timer = setTimeout(() => {
+        this.wake = null;
+        resolve(false);
+      }, ms);
+      this.wake = () => {
+        if (!cond() && !this.stopped) return;
+        clearTimeout(timer);
+        this.wake = null;
+        resolve(true);
+      };
+    });
+  }
+
+  private signal() {
+    this.wake?.();
+  }
+
+  // --- transport -----------------------------------------------------------
+
+  private async sendLive(state: Record<string, unknown>) {
+    if (!this.channel) return;
+    const res = await this.channel.send({ type: "broadcast", event: "state", payload: state });
+    if (res === "ok") this.liveStatesSent += 1;
+  }
+
+  private msg(body: Record<string, unknown>): Record<string, unknown> {
+    return { schema: SCHEMA, robot_id: this.opts.robotId, ts: now(), ...body };
+  }
+
+  private async rpc(fn: string, args: Record<string, unknown>): Promise<unknown> {
+    const { data, error } = await this.client.rpc(fn, args);
+    if (error) throw new Error(`fake robot: ${fn}: ${error.message} ${error.details ?? ""}`.trim());
+    return data;
+  }
+}
+
+/**
+ * Joins the private channel robot:<robotId> with the client's session and
+ * listens to the given broadcast events. Resolves at SUBSCRIBED, or with the
+ * failure status (CHANNEL_ERROR, TIMED_OUT, CLOSED); `status` follows later
+ * changes too.
+ */
+export async function joinRobotChannel(
+  client: SupabaseClient,
+  robotId: string,
+  handlers: Record<string, (payload: unknown) => void>,
+  timeoutMs = 5000,
+): Promise<{ channel: RealtimeChannel; status: string; error?: string }> {
+  const { data } = await client.auth.getSession();
+  await client.realtime.setAuth(data.session?.access_token ?? null);
+  const channel = client.channel(`robot:${robotId}`, {
+    config: { private: true, broadcast: { self: false } },
+  });
+  for (const [event, handle] of Object.entries(handlers)) {
+    channel.on("broadcast", { event }, (msg) => handle(msg.payload));
+  }
+  const result: { channel: RealtimeChannel; status: string; error?: string } = {
+    channel,
+    status: "JOINING",
+  };
+  await new Promise<void>((resolve) => {
+    const timer = setTimeout(resolve, timeoutMs);
+    channel.subscribe((status, err) => {
+      result.status = status;
+      if (err) result.error = err.message;
+      clearTimeout(timer);
+      resolve();
+    }, timeoutMs);
+  });
+  return result;
+}
+
+// --- the path ---------------------------------------------------------------
+
+interface Plan {
+  /** Local metres east (x) and north (y), and whether the mower is on. */
+  points: [number, number, boolean][];
+  toLatLon(x: number, y: number): [number, number];
+}
+
+function polygons(geometry: { type: string; coordinates: unknown }): number[][][][] {
+  if (geometry.type === "Polygon") return [geometry.coordinates as number[][][]];
+  if (geometry.type === "MultiPolygon") return geometry.coordinates as number[][][][];
+  return [];
+}
+
+function inRing(ring: Ring, x: number, y: number): boolean {
+  let inside = false;
+  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+    const [xi, yi] = ring[i];
+    const [xj, yj] = ring[j];
+    if (yi > y !== yj > y && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) inside = !inside;
+  }
+  return inside;
+}
+
+const inPoly = (poly: Poly, x: number, y: number) =>
+  inRing(poly[0], x, y) && !poly.slice(1).some((hole) => inRing(hole, x, y));
+
+/**
+ * A serpentine over the area's bounding box: lanes along y, at most
+ * 0.8 × work width apart, points every 0.5 m (turns included). A point is
+ * mowed unless it is outside the area, within a tree's radius or in a keepout.
+ */
+function planPath(order: Order, workWidthM: number): Plan | null {
+  const features = order.site?.features ?? [];
+  const area = features.filter((f) => f.properties?.kind === "area");
+  if (area.length === 0) return null;
+  const first = polygons(area[0].geometry)[0]?.[0]?.[0];
+  if (!first) return null;
+  const [lon0, lat0] = first;
+  const kx = M_PER_DEG * Math.cos((lat0 * Math.PI) / 180);
+  const toXY = ([lon, lat]: number[]): XY => [(lon - lon0) * kx, (lat - lat0) * M_PER_DEG];
+  const toPolys = (fs: typeof features): Poly[] =>
+    fs.flatMap((f) => polygons(f.geometry).map((p) => p.map((ring) => ring.map(toXY))));
+
+  const areaPolys = toPolys(area);
+  const keepouts = toPolys(features.filter((f) => f.properties?.kind === "keepout"));
+  const obstacles = features
+    .filter((f) => f.properties?.kind === "obstacle" && f.geometry.type === "Point")
+    .map((f) => ({
+      c: toXY(f.geometry.coordinates as number[]),
+      r: Number(f.properties.radius_m ?? 0),
+    }));
+
+  const xs = areaPolys.flatMap((p) => p[0].map(([x]) => x));
+  const ys = areaPolys.flatMap((p) => p[0].map(([, y]) => y));
+  const [minX, maxX, minY, maxY] = [
+    Math.min(...xs),
+    Math.max(...xs),
+    Math.min(...ys),
+    Math.max(...ys),
+  ];
+  const spacing = workWidthM * 0.8;
+  const lanes = Math.max(1, Math.ceil((maxX - minX) / spacing));
+  const laneGap = (maxX - minX) / lanes;
+  const inset = Math.min(spacing / 2, (maxY - minY) / 2);
+
+  // Lane ends, then resampled every 0.5 m.
+  const corners: XY[] = [];
+  for (let k = 0; k < lanes; k++) {
+    const x = minX + (k + 0.5) * laneGap;
+    const [y0, y1] = k % 2 === 0 ? [minY + inset, maxY - inset] : [maxY - inset, minY + inset];
+    corners.push([x, y0], [x, y1]);
+  }
+  const path: XY[] = [corners[0]];
+  for (let i = 1; i < corners.length; i++) {
+    const [ax, ay] = corners[i - 1];
+    const [bx, by] = corners[i];
+    const n = Math.max(1, Math.ceil(Math.hypot(bx - ax, by - ay) / POINT_STEP_M));
+    for (let s = 1; s <= n; s++) path.push([ax + ((bx - ax) * s) / n, ay + ((by - ay) * s) / n]);
+  }
+
+  const mowed = (x: number, y: number) =>
+    areaPolys.some((p) => inPoly(p, x, y)) &&
+    !keepouts.some((p) => inPoly(p, x, y)) &&
+    !obstacles.some(({ c, r }) => Math.hypot(x - c[0], y - c[1]) <= r);
+  return {
+    points: path.map(([x, y]) => [x, y, mowed(x, y)]),
+    toLatLon: (x, y) => [lat0 + y / M_PER_DEG, lon0 + x / kx],
+  };
+}
+
+function headingDeg(from: Point, lat: number, lon: number): number {
+  const dn = lat - from[1];
+  const de = (lon - from[2]) * Math.cos((lat * Math.PI) / 180);
+  return ((Math.atan2(de, dn) * 180) / Math.PI + 360) % 360;
+}

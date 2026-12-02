@@ -12,6 +12,7 @@
 - `docs/musteri-yonetimi.md`: müşteri edinme ve yönetimi (İP12): self-servis kayıt, başvuru, teklif, ödeme, back office; faturalama tablolarının, fonksiyonlarının ve hata kodlarının sözleşmesi.
 - `docs/fiyatlandirma.md`: lansman fiyat listesi (Temel, Standart, Kapsamlı) ve gerekçesi: pazar, bahçe ekonomisi, maliyet modeli, revizyon takvimi. Formül `docs/musteri-yonetimi.md` §6.6'da.
 - `docs/bahce-yonetimi.md`: üyelik boyunca bahçe ekleme ve çıkarma (İP14): tek üyelik dönemi, ek sipariş ve orantılı fiyat (`pricing-v2`), bahçe bazında çıkarma, iade (`removal-v1`), salt okunur erişim süresi, `garden_changes_enabled` anahtarı.
+- `docs/robot-filo-platformu.md`: robot filo platformu (konsept, İP yok): sağlayıcıların robotları platforma katılır, bahçe sahibi yalnız hizmeti görür; model ve birim kabulü, protokol ya da beyin kutusu, bizim ve ortak küme istasyonları (güneş, akü, RTK baz), üç kademeli insan ve istisna yönetimi, planlayıcı, aşamalar, açık sorular.
 - `docs/demo-turu.md`: demo turu (İP13): ayrı demo projesi, geçici demo hesabı, yazma ve hesap kilitleri, sentetik demo verisi ve yükleyicisi, `demo-data` iş akışı.
 - `docs/hukuk/kararlar.md`: hukuki kararlar (H01–H34), yayın şartları ve takip işleri (T01–T26). Hukuk metinleri `docs/hukuk/`'tadır; sitedeki kopyaları `apps/web/src/lib/i18n/messages/legal.ts` (taslakla eşitliği testle denetlenir).
 - `docs/3d-dunya.md`: 3D dünya (İP17): gezide panoramadan LiDAR bulutuna geçiş, sahibe açık zamansız web bulutu (`world_cloud`, `lidar world`), geçiş efekti, renk kipleri, Faz 2–3.
@@ -39,7 +40,7 @@
 - **Ölçümler sürümlüdür:** Her ölçüm ve ürün, onu üreten yöntem ya da hat sürümünü taşır. Yeniden işleme eski sonuçları silmez.
 - **Veriler saklama süresi içinde silinmez:** Medya, ölçüm ve raporlar sözleşme, erişim ve saklama süresi içinde silinmez; süre dolunca silinir ya da anonim hale getirilir (KVKK md. 4/2-d, md. 7; süreler `docs/hukuk/kvkk-aydinlatma-metni.md` §7 ve `docs/hukuk/saklama-imha-politikasi.md`, karar `docs/hukuk/kararlar.md` H25).
 - Gizli bilgiler (`.env`, API anahtarları) repoya girmez.
-- **Migration'lar:** Yeni tablo ekleyen migration `select private.attach_demo_guard('<tablo>')` çağırır; kullanıcıya erişim ya da kimlik veren tablo ayrıca `private.attach_demo_account_guard(...)` çağırır (docs/demo-turu.md §6.1–6.2). Servis rolüyle yazan yeni Edge yolları demo claim'ini reddeder. Yeni migration'ın zaman damgası `supabase/migrations/`'taki en yenisinden (şu an `20261201100000`) **sonra** gelir: `supabase migration new` bugünün tarihini verir ve gelecek tarihli mevcut migration'lardan önce sıralanabilir; o zaman dosya adı elle ileri alınır. CI (`scripts/check-migration-order.sh`) daha eski damgalı yeni migration'ı reddeder.
+- **Migration'lar:** Yeni tablo ekleyen migration `select private.attach_demo_guard('<tablo>')` çağırır; kullanıcıya erişim ya da kimlik veren tablo ayrıca `private.attach_demo_account_guard(...)` çağırır (docs/demo-turu.md §6.1–6.2). Servis rolüyle yazan yeni Edge yolları demo claim'ini reddeder. Yeni migration'ın zaman damgası `supabase/migrations/`'taki en yenisinden (şu an `20261202120200`) **sonra** gelir: `supabase migration new` bugünün tarihini verir ve gelecek tarihli mevcut migration'lardan önce sıralanabilir; o zaman dosya adı elle ileri alınır. CI (`scripts/check-migration-order.sh`) daha eski damgalı yeni migration'ı reddeder.
 
 ## Komutlar
 İş paketleri ilerledikçe buraya eklenecek (her bileşenin build ve test komutu).
@@ -49,17 +50,18 @@ Kökte bir kez `pnpm install` (Supabase komut satırı aracı; sürümü `packag
 
 | Komut | Ne yapar |
 | --- | --- |
-| `pnpm db:start` | Yerel Supabase'i başlatır: Postgres + PostGIS, Auth, PostgREST, Storage. Studio, Realtime, e-posta, edge ve analitik kapalı (`supabase/config.toml`) |
+| `pnpm db:start` | Yerel Supabase'i başlatır: Postgres + PostGIS, Auth, PostgREST, Storage, Realtime (robot kanalı). Studio, e-posta, edge ve analitik kapalı (`supabase/config.toml`) |
 | `pnpm db:stop` | Durdurur |
 | `pnpm db:reset` | Veritabanını sıfırdan kurar: `supabase/migrations/` + `supabase/seed.sql` |
 | `pnpm db:test` | pgTAP testleri (`supabase/tests/`) |
 | `pnpm db:demo` | `db:reset`'ten sonra iki örnek tarama ziyareti yükler (`supabase/demo/scans.sql`): biri yayımlanmış, biri uzman incelemesinde. Görüntü dosyaları yok. Testler buna dayanmaz |
 | `pnpm db:demo-tour` | Demo turu veri kümesini (ayrı demo org'u, iki parsel, sentetik panoramalar, kesitler ve yakın planlar) derler, yükler, doğrular ve açar (`demo load --target local --verify --enable`). `--profile test --reset-local`: küçük görüntüler, önce demo org'unu temizler (CI, e2e). Ayrıntı: `supabase/demo/tour/README.md` |
+| `pnpm db:robot-sim` | Robot köprüsü simülasyonu için örnek veri: önceki "Robot sim" parselini ve görevlerini temizler (`testing.purge_robot_sim()`), sonra yeniden kurar (`testing.seed_robot_sim()`): 20 x 15 m onaylı sınır, altı ağaç, bir geçilmez bölge (`no_go`), giriş noktası, planlı ot biçme talebi ve oturumu. `ops_dispatch_robot_mission` ile seed robotuna gönderilmeye hazırdır; maraba'nın uçtan uca koşusu (`scripts/fleet_e2e.sh`) kullanır |
 | `pnpm db:status` | Yerel adresler ve anahtarlar |
 
 Test temizliği `testing` şemasındaki fonksiyonlarla yapılır (`supabase/testing/`; seed'den sonra yüklenir, test ve pilot projelerine gitmez). Bu şemadan önceki eski bir yerel veritabanında `pnpm db:start` PostgREST hatasıyla takılırsa: `pnpm exec supabase stop --no-backup && pnpm db:start`.
 
-Örnek kullanıcılar (sadece yerel): `owner@`, `viewer@`, `field@`, `expert@`, `ops@example.com`, ayrıca self-servis müşteri `customer@example.com` (İP12; başvurusu incelemede), parola `orchados-dev`. Yerelde kayıt açık ve sahte ödemeye izin var (`org_billing_setting`).
+Örnek kullanıcılar (sadece yerel): `owner@`, `viewer@`, `field@`, `expert@`, `ops@example.com`, ayrıca self-servis müşteri `customer@example.com` (İP12; başvurusu incelemede) ve robot hesabı `robot@example.com` (robot köprüsü; kullanıcı `a0000000-0000-4000-8000-000000000007`, robot `92000000-0000-4000-8000-000000000001` "MARABA-I sim"; hiçbir org'un üyesi değil, yalnız robot RPC'lerini çağırır), parola `orchados-dev`. Yerelde kayıt açık ve sahte ödemeye izin var (`org_billing_setting`).
 
 ### GNSS kaydedici (`firmware/gnss-logger/`)
 | Komut | Ne yapar |

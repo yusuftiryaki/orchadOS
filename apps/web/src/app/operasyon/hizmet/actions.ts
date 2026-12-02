@@ -11,6 +11,7 @@ import {
   earliestServiceDate,
   parseCancel,
   parseComplete,
+  parseDispatch,
   parsePayment,
   parsePhase,
   parseRobotNote,
@@ -19,6 +20,7 @@ import {
   parseSpeciesSeason,
   proofPhotoIssue,
   proofPhotoPath,
+  robotErrorText,
   serviceErrorText,
   serviceFailureOf,
   serviceHref,
@@ -27,6 +29,7 @@ import {
 } from "@/lib/operations/services";
 import { opsHref } from "@/lib/operations/urls";
 import { todayIn } from "@/lib/operations/visits";
+import { ROBOT_ACTIONS, type RobotAction } from "@/lib/robots/protocol";
 import { isUuid } from "@/lib/supabase/query";
 import { createClient } from "@/lib/supabase/server";
 
@@ -201,6 +204,8 @@ export async function completeServiceAction(
     p_done_on: parsed.value.doneOn,
     p_note: parsed.value.note as string,
     p_performer: parsed.value.performer,
+    // The robot coverage shown to the owner; left out (null) when not.
+    ...(parsed.value.ownerCoverageId ? { p_owner_coverage_id: parsed.value.ownerCoverageId } : {}),
   });
   return settle(id, error, "completed");
 }
@@ -322,4 +327,80 @@ export async function saveRobotNoteAction(
   );
   if (error) return fail(serviceFailureOf(error));
   done(`${opsHref.parcel(parcel.id)}?bilgi=robot_note_saved#robot`);
+}
+
+// Robot bridge (spec §5.8): sends a scheduled mowing request to a robot.
+// ops_dispatch_robot_mission checks the request, the robot, the site and that
+// neither has an open mission.
+export async function dispatchRobotAction(
+  _prev: BoFormState,
+  form: FormData,
+): Promise<BoFormState> {
+  const supabase = await context();
+  const id = requestId(form);
+  if (!id) return notFound;
+  const parsed = parseDispatch(formReader(form));
+  if (!parsed.ok) return { error: robotErrorText(parsed, "dispatch", formatDate) };
+  const v = parsed.value;
+  const { error } = await supabase.rpc("ops_dispatch_robot_mission", {
+    p_request_id: id,
+    p_robot_id: v.robotId,
+    p_tree_radius_m: v.treeRadiusM,
+    // Left out: maraba's own stripe angle.
+    ...(v.angleDeg === null ? {} : { p_angle_deg: v.angleDeg }),
+  });
+  if (error) return { error: robotErrorText(serviceFailureOf(error), "dispatch", formatDate) };
+  done(serviceHref.request(id, "robot_dispatched"));
+}
+
+// Pause, resume or abort an open mission; back to its request. The command is
+// a pending row until the robot answers (the live card shows it).
+export async function robotCommandAction(_prev: BoFormState, form: FormData): Promise<BoFormState> {
+  const supabase = await context();
+  const read = formReader(form);
+  const missionId = read("mission_id");
+  if (!isUuid(missionId)) return notFound;
+  const action = read("action");
+  if (!(ROBOT_ACTIONS as readonly string[]).includes(action)) {
+    return {
+      error: robotErrorText({ error: "invalid_input", field: "action" }, "command", formatDate),
+    };
+  }
+  const { data: mission } = await supabase
+    .from("robot_mission")
+    .select("id, service_request_id")
+    .eq("id", missionId)
+    .maybeSingle();
+  if (!mission) return notFound;
+  const { error } = await supabase.rpc("ops_robot_command", {
+    p_mission_id: mission.id,
+    p_action: action as RobotAction,
+  });
+  if (error) return { error: robotErrorText(serviceFailureOf(error), "command", formatDate) };
+  done(serviceHref.request(mission.service_request_id, "robot_command_sent"));
+}
+
+// Ops' last resort when the robot does not answer: closes the mission record
+// without the robot (ops_close_robot_mission). The robot is not stopped.
+export async function robotCloseMissionAction(
+  _prev: BoFormState,
+  form: FormData,
+): Promise<BoFormState> {
+  const supabase = await context();
+  const read = formReader(form);
+  const missionId = read("mission_id");
+  if (!isUuid(missionId)) return notFound;
+  const { data: mission } = await supabase
+    .from("robot_mission")
+    .select("id, service_request_id")
+    .eq("id", missionId)
+    .maybeSingle();
+  if (!mission) return notFound;
+  const note = read("note").trim();
+  const { error } = await supabase.rpc("ops_close_robot_mission", {
+    p_mission_id: mission.id,
+    ...(note ? { p_reason: note } : {}),
+  });
+  if (error) return { error: robotErrorText(serviceFailureOf(error), "close", formatDate) };
+  done(serviceHref.request(mission.service_request_id, "robot_mission_closed"));
 }

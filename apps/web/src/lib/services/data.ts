@@ -2,6 +2,7 @@ import type { Database } from "@/lib/database.types";
 import type { MediaSigner } from "@/lib/media/signer";
 import { fetchAll, isUuid } from "@/lib/supabase/query";
 import type { Client } from "@/lib/supabase/types";
+import { areaGeometry, type AreaGeometry } from "./coverage";
 import { ownWorkDays, ownWorkQueryRange, OWN_WORK_KINDS } from "./independence";
 import type { ServiceOffer } from "./offers";
 import {
@@ -301,4 +302,32 @@ export async function loadOwnWork(
     .order("started_at");
   if (error) throw error;
   return ownWorkDays(data ?? [], visitTime);
+}
+
+// The robot coverage ops chose to show the owner for a done request
+// (owner_service_coverage; spec 2026-12-02 §5.8): the ratio, the mowed area
+// and the boundary it was measured against. Null when there is none (not
+// done, not shown, not the caller's parcel); never the robot or its track.
+export interface OwnerCoverage {
+  ratio: number;
+  covered: AreaGeometry;
+  boundary: AreaGeometry;
+}
+
+export async function getOwnerCoverage(
+  supabase: Client,
+  requestId: string,
+): Promise<OwnerCoverage | null> {
+  if (!isUuid(requestId)) return null;
+  const { data, error } = await supabase.rpc("owner_service_coverage", {
+    p_request_id: requestId,
+  });
+  if (error) throw error;
+  const row = data?.[0];
+  if (!row) return null;
+  const covered = areaGeometry(row.covered_geojson);
+  const boundary = areaGeometry(row.boundary_geojson);
+  return covered && boundary && typeof row.ratio === "number"
+    ? { ratio: row.ratio, covered, boundary }
+    : null;
 }

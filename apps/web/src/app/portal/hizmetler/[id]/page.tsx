@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { DemoNotice } from "@/components/demo/demo-notice";
+import { InventoryMap } from "@/components/office/inventory-map";
 import { HashCheck } from "@/components/portal/hash-check";
 import {
   DetailHeader,
@@ -27,7 +28,8 @@ import { formatDateTime } from "@/lib/i18n";
 import { servicesText as S } from "@/lib/i18n/messages/services";
 import { createMediaSigner } from "@/lib/media/signer";
 import { istanbulToday } from "@/lib/portal-billing/gardens";
-import { getServiceRequest, type ProofPhoto } from "@/lib/services/data";
+import { coveragePercent, outerRing } from "@/lib/services/coverage";
+import { getOwnerCoverage, getServiceRequest, type ProofPhoto } from "@/lib/services/data";
 import { formatTl, longDate, vatPercent } from "@/lib/services/format";
 import {
   REASON_MAX,
@@ -74,6 +76,9 @@ export default async function ServiceRequestPage({
   const cancellable = canCancel(r, today);
   const done = r.status === "done";
   const estimate = requestEstimate(r);
+  // The robot's mowed area, only when ops chose to show it (never the robot,
+  // its track or its events).
+  const coverage = done ? await getOwnerCoverage(supabase, r.id) : null;
   const before = photos.filter((p) => p.phase === "before");
   const after = photos.filter((p) => p.phase === "after");
 
@@ -273,6 +278,30 @@ export default async function ServiceRequestPage({
                 </div>
               )}
               {done && <p className={styles.hint}>{D.complaint}</p>}
+            </div>
+          </Section>
+        )}
+
+        {coverage && (
+          <Section
+            title={D.coverageTitle}
+            description={D.coverageLead}
+            id="service-request-coverage-section"
+            testId="service-request-coverage"
+          >
+            <div className={w.surface}>
+              <p>
+                <strong data-testid="service-request-coverage-ratio">
+                  {D.coverageRatio(coveragePercent(coverage.ratio))}
+                </strong>
+              </p>
+              <InventoryMap
+                label={D.coverageMapLabel}
+                boundary={outerRing(coverage.boundary)}
+                coverage={coverage.covered}
+                height={260}
+                testId="robot-coverage-map"
+              />
             </div>
           </Section>
         )}
