@@ -3400,6 +3400,189 @@ export type Database = {
           },
         ];
       };
+      robot_mission: {
+        Row: {
+          accepted_at: string | null;
+          boundary_id: string;
+          dispatched_at: string;
+          dispatched_by: string | null;
+          finished_at: string | null;
+          id: string;
+          last_chunk_seq: number | null;
+          mission: NonNullable<Json>;
+          order_update: number;
+          org_id: string;
+          parcel_id: string;
+          reason: string | null;
+          robot_id: string;
+          service_request_id: string;
+          session_id: string;
+          site: NonNullable<Json>;
+          status: Database["public"]["Enums"]["robot_mission_status"];
+          work_width_m: number | null;
+        };
+        ComputedFields: never;
+        Insert: {
+          accepted_at?: string | null;
+          boundary_id: string;
+          dispatched_at?: string;
+          dispatched_by?: string | null;
+          finished_at?: string | null;
+          id?: string;
+          last_chunk_seq?: number | null;
+          mission: NonNullable<Json>;
+          order_update?: number;
+          org_id: string;
+          parcel_id: string;
+          reason?: string | null;
+          robot_id: string;
+          service_request_id: string;
+          session_id: string;
+          site: NonNullable<Json>;
+          status?: Database["public"]["Enums"]["robot_mission_status"];
+          work_width_m?: number | null;
+        };
+        Update: {
+          accepted_at?: string | null;
+          boundary_id?: string;
+          dispatched_at?: string;
+          dispatched_by?: string | null;
+          finished_at?: string | null;
+          id?: string;
+          last_chunk_seq?: number | null;
+          mission?: NonNullable<Json>;
+          order_update?: number;
+          org_id?: string;
+          parcel_id?: string;
+          reason?: string | null;
+          robot_id?: string;
+          service_request_id?: string;
+          session_id?: string;
+          site?: NonNullable<Json>;
+          status?: Database["public"]["Enums"]["robot_mission_status"];
+          work_width_m?: number | null;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "robot_mission_boundary_id_fkey";
+            columns: ["boundary_id"];
+            isOneToOne: false;
+            referencedRelation: "boundary";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "robot_mission_robot_id_org_id_fkey";
+            columns: ["robot_id", "org_id"];
+            isOneToOne: false;
+            referencedRelation: "robot";
+            referencedColumns: ["id", "org_id"];
+          },
+          {
+            foreignKeyName: "robot_mission_service_request_id_parcel_id_org_id_fkey";
+            columns: ["service_request_id", "parcel_id", "org_id"];
+            isOneToOne: false;
+            referencedRelation: "service_request";
+            referencedColumns: ["id", "parcel_id", "org_id"];
+          },
+          {
+            foreignKeyName: "robot_mission_session_id_parcel_id_org_id_fkey";
+            columns: ["session_id", "parcel_id", "org_id"];
+            isOneToOne: false;
+            referencedRelation: "session";
+            referencedColumns: ["id", "parcel_id", "org_id"];
+          },
+        ];
+      };
+      robot_mission_command: {
+        Row: {
+          action: Database["public"]["Enums"]["robot_action"];
+          id: string;
+          message: string | null;
+          mission_id: string;
+          org_id: string;
+          requested_at: string;
+          requested_by: string | null;
+          resolved_at: string | null;
+          robot_id: string;
+          status: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          action: Database["public"]["Enums"]["robot_action"];
+          id?: string;
+          message?: string | null;
+          mission_id: string;
+          org_id: string;
+          requested_at?: string;
+          requested_by?: string | null;
+          resolved_at?: string | null;
+          robot_id: string;
+          status?: string;
+        };
+        Update: {
+          action?: Database["public"]["Enums"]["robot_action"];
+          id?: string;
+          message?: string | null;
+          mission_id?: string;
+          org_id?: string;
+          requested_at?: string;
+          requested_by?: string | null;
+          resolved_at?: string | null;
+          robot_id?: string;
+          status?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "robot_mission_command_mission_id_robot_id_org_id_fkey";
+            columns: ["mission_id", "robot_id", "org_id"];
+            isOneToOne: false;
+            referencedRelation: "robot_mission";
+            referencedColumns: ["id", "robot_id", "org_id"];
+          },
+        ];
+      };
+      robot_mission_event: {
+        Row: {
+          created_at: string;
+          id: number;
+          kind: string;
+          mission_id: string;
+          mission_state: string | null;
+          org_id: string;
+          payload: NonNullable<Json>;
+          robot_id: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          created_at?: string;
+          id?: never;
+          kind: string;
+          mission_id: string;
+          mission_state?: string | null;
+          org_id: string;
+          payload?: NonNullable<Json>;
+          robot_id: string;
+        };
+        Update: {
+          created_at?: string;
+          id?: never;
+          kind?: string;
+          mission_id?: string;
+          mission_state?: string | null;
+          org_id?: string;
+          payload?: NonNullable<Json>;
+          robot_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "robot_mission_event_mission_id_robot_id_org_id_fkey";
+            columns: ["mission_id", "robot_id", "org_id"];
+            isOneToOne: false;
+            referencedRelation: "robot_mission";
+            referencedColumns: ["id", "robot_id", "org_id"];
+          },
+        ];
+      };
       robot_model: {
         Row: {
           active: boolean;
@@ -6052,6 +6235,15 @@ export type Database = {
         }[];
       };
       ops_delete_price_list_draft: { Args: { p_price_list_id: string }; Returns: undefined };
+      ops_dispatch_robot_mission: {
+        Args: {
+          p_angle_deg?: number;
+          p_request_id: string;
+          p_robot_id: string;
+          p_tree_radius_m?: number;
+        };
+        Returns: string;
+      };
       ops_extend_payment_due: {
         Args: { p_due_on: string; p_order_id: string };
         Returns: undefined;
@@ -6651,6 +6843,10 @@ export type Database = {
         Returns: undefined;
       };
       ops_retry_notification: { Args: { p_id: string }; Returns: undefined };
+      ops_robot_command: {
+        Args: { p_action: Database["public"]["Enums"]["robot_action"]; p_mission_id: string };
+        Returns: string;
+      };
       ops_save_billing_setting: {
         Args: { p_org_id: string; p_settings: Json };
         Returns: undefined;
@@ -7629,6 +7825,16 @@ export type Database = {
         | "goodwill"
         | "other";
       refund_status: "requested" | "processing" | "succeeded" | "failed" | "cancelled";
+      robot_action: "pause" | "resume" | "abort";
+      robot_mission_status:
+        | "dispatched"
+        | "accepted"
+        | "rejected"
+        | "running"
+        | "paused"
+        | "done"
+        | "failed"
+        | "aborted";
       season: "winter" | "spring" | "summer" | "harvest";
       sensor_kind: "camera_360" | "lidar" | "gnss" | "thermal" | "phone_camera" | "imu" | "other";
       service_request_status: "pre_request" | "requested" | "scheduled" | "done" | "cancelled";
@@ -7912,6 +8118,17 @@ export const Constants = {
         "other",
       ],
       refund_status: ["requested", "processing", "succeeded", "failed", "cancelled"],
+      robot_action: ["pause", "resume", "abort"],
+      robot_mission_status: [
+        "dispatched",
+        "accepted",
+        "rejected",
+        "running",
+        "paused",
+        "done",
+        "failed",
+        "aborted",
+      ],
       season: ["winter", "spring", "summer", "harvest"],
       sensor_kind: ["camera_360", "lidar", "gnss", "thermal", "phone_camera", "imu", "other"],
       service_request_status: ["pre_request", "requested", "scheduled", "done", "cancelled"],

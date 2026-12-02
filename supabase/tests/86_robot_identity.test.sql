@@ -135,7 +135,7 @@ select throws_ok($$select public.ops_register_robot('b0000000-0000-4000-8000-000
   'robot-87@example.com', 'X', '91600000-0000-4000-8000-000000000001', 'orchadOS', 'SIM-0087')$$,
   '42501', null, 'register: field staff may not');
 select throws_ok(format('select public.ops_set_robot_active(%L, false)', pg_temp.id('robot2')),
-  '42501', null, 'set active: field staff may not');
+  'P0002', null, 'set active: field staff may not (not_found: no existence leak)');
 select pg_temp.as_user('a0000000-0000-4000-8000-000000000005');
 select is(pg_temp.error_of($$select public.ops_set_robot_active('92000000-0000-4000-8000-0000000000ff', false)$$),
   'P0002 not_found', 'set active: an unknown robot');

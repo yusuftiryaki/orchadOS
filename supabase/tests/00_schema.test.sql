@@ -37,8 +37,8 @@ select tables_are(
     'weather_cell', 'weather_daily', 'weather_normal',
     -- Satellite observations (IP21).
     'satellite_observation',
-    -- Robot bridge: the robot unit and its Auth user.
-    'robot'
+    -- Robot bridge: the robot unit and its Auth user; missions, their events and commands.
+    'robot', 'robot_mission', 'robot_mission_event', 'robot_mission_command'
   ],
   'public has exactly the MVP tables'
 );
@@ -74,9 +74,11 @@ select is(
 
 select is(
   (select count(*) from information_schema.columns c
-   where c.table_schema = 'public' and c.column_name = 'id' and c.data_type <> 'uuid'),
+   where c.table_schema = 'public' and c.column_name = 'id' and c.data_type <> 'uuid'
+     -- Append-only robot mission history: an identity orders events within a transaction.
+     and c.table_name <> 'robot_mission_event'),
   0::bigint,
-  'every id column is a uuid'
+  'every id column is a uuid (except the robot mission event log)'
 );
 
 select is(
