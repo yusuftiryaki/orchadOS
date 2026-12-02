@@ -55,6 +55,19 @@ export function unreachedCommand(
   return null;
 }
 
+// The newer of the live state (Realtime) and the server's (the page's last
+// read), by the robot's seq: Realtime may stop while the robot keeps reporting
+// over RPC, and a refresh then brings a newer server state. With it, when the
+// robot was last heard from: the live message's ts or the server's receipt.
+export function newerState(
+  live: RobotState | null,
+  server: RobotState | null,
+  serverSeenAt: string | null,
+): { state: RobotState | null; seenAt: string | null } {
+  if (live && (!server || live.seq > server.seq)) return { state: live, seenAt: live.ts };
+  return { state: server, seenAt: server ? serverSeenAt : null };
+}
+
 // Which commands the mission takes now: pause while it runs (or charges),
 // resume while paused, abort while it is open.
 export function allowedCommands(
@@ -96,7 +109,10 @@ export function RobotLiveCard({
   const missionOpen = OPEN_MISSION_STATUSES.includes(mission.status);
   const channel = useRobotChannel(missionOpen ? mission.robotId : null);
   const live = channel.state?.order_id === mission.id ? channel.state : null;
-  const current = live ?? initialState;
+  // This mission's state, and the robot's latest whatever its order (where it
+  // is, when it was heard from).
+  const current = newerState(live, initialState, lastSeenAt).state;
+  const heard = newerState(channel.state, initialState, lastSeenAt);
 
   // Positions heard live since the page loaded, after the stored track.
   const [trail, setTrail] = useState<{ seq: number | null; points: LatLon[] }>({
@@ -131,9 +147,9 @@ export function RobotLiveCard({
     return () => clearInterval(timer);
   }, [pending, router]);
 
-  const position = (channel.state ?? initialState)?.position ?? null;
+  const position = heard.state?.position ?? null;
   const robot = position ? { lat: position.lat, lon: position.lon } : null;
-  const seenAt = live?.ts ?? lastSeenAt;
+  const seenAt = heard.seenAt;
   const stale = now != null && isStale(seenAt, new Date(now));
   const percent = current ? progressPercent(current) : null;
   const soc = current?.battery?.soc;

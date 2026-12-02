@@ -2,7 +2,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import type { RobotState } from "@/lib/robots/protocol";
 import type { MissionCommand, RequestMission } from "@/lib/robots/data";
-import { RobotLiveCard, unreachedCommand } from "./robot-live-card";
+import { RobotLiveCard, newerState, unreachedCommand } from "./robot-live-card";
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: () => {} }) }));
 // The server actions module is "use server"; the card only passes them on.
@@ -130,5 +130,38 @@ describe("unreached command", () => {
     expect(unreachedCommand([cmd("pending", "2026-12-02T08:00:10Z")], now)).toBeNull();
     expect(unreachedCommand([cmd("ok", "2026-12-02T08:00:00Z")], now)).toBeNull();
     expect(unreachedCommand([cmd("pending", "2026-12-02T08:00:00Z")], null)).toBeNull();
+  });
+});
+
+describe("newer state", () => {
+  const at = (seq: number, ts: string): RobotState => ({ ...state("running"), seq, ts });
+  const SERVER_SEEN = "2026-12-02T08:10:01Z";
+
+  it("the live state wins when its seq is higher, with its own ts", () => {
+    const live = at(50, "2026-12-02T08:10:05Z");
+    expect(newerState(live, at(42, "2026-12-02T08:10:00Z"), SERVER_SEEN)).toEqual({
+      state: live,
+      seenAt: "2026-12-02T08:10:05Z",
+    });
+  });
+
+  it("the server's state wins when newer (Realtime stopped, the refresh brought it)", () => {
+    const server = at(60, "2026-12-02T08:10:00Z");
+    expect(newerState(at(50, "2026-12-02T08:09:00Z"), server, SERVER_SEEN)).toEqual({
+      state: server,
+      seenAt: SERVER_SEEN,
+    });
+    // Equal seq: the same message; the server's receipt is kept.
+    expect(newerState(at(60, "2026-12-02T08:10:00Z"), server, SERVER_SEEN).seenAt).toBe(
+      SERVER_SEEN,
+    );
+  });
+
+  it("without a live state, the server's; without a server state, the live one", () => {
+    const server = at(42, "2026-12-02T08:10:00Z");
+    expect(newerState(null, server, SERVER_SEEN)).toEqual({ state: server, seenAt: SERVER_SEEN });
+    const live = at(1, "2026-12-02T08:10:05Z");
+    expect(newerState(live, null, null)).toEqual({ state: live, seenAt: live.ts });
+    expect(newerState(null, null, null)).toEqual({ state: null, seenAt: null });
   });
 });

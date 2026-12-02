@@ -10,12 +10,13 @@ import { createClient } from "@/lib/supabase/browser";
 // the signed-in ops user's session (the channel policy admits the org's ops).
 // Read only: commands go through ops_robot_command. A message that does not
 // parse, or that is older than the one shown (lower seq), is ignored. Without
-// a robot, or until the channel is joined, `connected` is false.
+// a robot, or until the channel is joined, `connected` is false. A state is
+// kept with the robot it came from, so a new robot id starts empty.
 export function useRobotChannel(robotId: string | null): {
   state: RobotState | null;
   connected: boolean;
 } {
-  const [state, setState] = useState<RobotState | null>(null);
+  const [heard, setHeard] = useState<{ robotId: string; state: RobotState } | null>(null);
   const [connected, setConnected] = useState(false);
 
   useEffect(() => {
@@ -32,7 +33,11 @@ export function useRobotChannel(robotId: string | null): {
       channel.on("broadcast", { event: "state" }, (msg) => {
         const next = parseRobotState(msg.payload);
         if (!next) return;
-        setState((prev) => (prev && next.seq <= prev.seq ? prev : next));
+        setHeard((prev) =>
+          prev && prev.robotId === robotId && next.seq <= prev.state.seq
+            ? prev
+            : { robotId, state: next },
+        );
       });
       channel.subscribe((status) => {
         if (!cancelled) setConnected(status === "SUBSCRIBED");
@@ -48,5 +53,5 @@ export function useRobotChannel(robotId: string | null): {
     };
   }, [robotId]);
 
-  return { state, connected };
+  return { state: heard && heard.robotId === robotId ? heard.state : null, connected };
 }

@@ -254,6 +254,7 @@ export default async function Page({
       {robotView && mission && (
         <Panel title={R.mission.title} testId="service-robot-mission">
           <RobotLiveCard
+            key={mission.id}
             mission={mission}
             initialState={robotView.lastState}
             initialTrack={robotView.track}
