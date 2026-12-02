@@ -67,7 +67,8 @@ jobs:
           enable-cache: true
 
       - name: Install dependencies
-        run: uv sync --locked
+        # advice: the pruning model's tests (tests/test_lidar_advice.py).
+        run: uv sync --locked --extra advice
 
       - name: Lint and format
         run: |

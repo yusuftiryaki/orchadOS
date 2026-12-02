@@ -96,6 +96,8 @@ export const opsHref = {
   workCalendar: () => "/operasyon/hava",
   // İP21: weed signals from satellite scenes.
   satellite: () => "/operasyon/uydu",
+  // İP22: pruning advice trial (synthetic).
+  pruning: () => "/operasyon/budama",
   workDays: (parcelId: string) => `/operasyon/hava/gunler?parsel=${encodeURIComponent(parcelId)}`,
   // T06: the 8A reconciliation tasks.
   reconciliation: (filters: { durum?: string } = {}, result?: Result) =>

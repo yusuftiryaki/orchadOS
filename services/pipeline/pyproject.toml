@@ -21,6 +21,8 @@ dependencies = [
 [project.optional-dependencies]
 # satellite fetch|update: windows of Sentinel-2 files (GDAL wheels).
 satellite = ["rasterio>=1.4"]
+# lidar advice: the pruning model (CPU wheel with its own OpenMP).
+advice = ["xgboost-cpu>=3"]
 
 [project.scripts]
 orchados-pipeline = "orchados_pipeline.cli:main"

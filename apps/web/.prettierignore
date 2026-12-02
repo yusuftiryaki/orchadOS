@@ -6,3 +6,5 @@ next-env.d.ts
 src/lib/database.types.ts
 pnpm-lock.yaml
 .dev-data/
+# Written by the pipeline (lidar advice web).
+public/deneme/
