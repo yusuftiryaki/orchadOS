@@ -465,6 +465,27 @@ orchadOS bütün meyve bahçelerine hizmet verir; Antep fıstığı pilottur. T�
 - **Görünürlük:** Sahip kendi taleplerini ve tarihçesini görür; bağlı fotoğrafların `asset` satırlarını `asset` üzerindeki ek bir okuma politikasıyla okur (biçme oturumu yayımlanmasa da). `ops_note` sahibe gösterilmez. `parcel_robot_note`'u org üyeleri okur, `field_staff` ve `ops` yazar; sahibe gösterilmez.
 - **Medya değiştirilemez:** Kanıt fotoğrafı güncellenmez; yanlış fotoğraf yerine yenisi bağlanır.
 
+### Robot köprüsü
+
+Tasarım: [superpowers/specs/2026-12-02-robot-koprusu-design.md](superpowers/specs/2026-12-02-robot-koprusu-design.md) §5.2, §5.4. Mesaj biçimi: [arayuzler.md](arayuzler.md) "Robot görev protokolü". Migration `20261202100000_robot_identity.sql`.
+
+| Tablo / sütun | Ne tutar |
+| --- | --- |
+| `robot` | Bir robot birimi: `org_id` (robotu işleten org), `device_id` (tekil; `device` satırı, tür `robot`, aynı org: bileşik yabancı anahtar), `robot_model_id` (→ `robot_model`), `auth_user_id` (robotun kendi Supabase Auth kullanıcısı, tekil, silinirse reddedilir), `name` (1–80 karakter), `active`, `created_by`, `created_at`, `updated_at`. Okuma: org'un `ops` ve `field_staff` üyeleri. Doğrudan yazma yok, yalnız RPC. `attach_demo_guard` ve `attach_demo_account_guard(auth_user_id)` bağlı. Yerelde seed'de bir örnek: `92000000-0000-4000-8000-000000000001` "MARABA-I sim", cihaz `d0000000-0000-4000-8000-000000000002` (`orchadOS`, `maraba_i`, `SIM-0001`), kullanıcı `robot@example.com` |
+| `audit_event.entity_type` | `robot` (`robot.register`, `robot.set_active`; ayrıntıda e-posta yok) |
+
+**Fonksiyonlar:**
+- `ops_register_robot(org, e-posta, ad, robot_model_id, üretici, seri no)` → robot kimliği. `require_ops`; demo reddedilir. Auth kullanıcısı önceden açılmış olmalı (betik ya da servis rolüyle bir Edge yolu); e-posta büyük-küçük harf duyarsız aranır, demo hesabı bulunmaz (`invalid_input`, ayrıntı `email`). Kullanıcı zaten robotsa, bir org'un üyesiyse, bir parsele erişimi varsa ya da self-servis müşteriyse `email_in_use`. Model yoksa ya da pasifse `robot_model`; boş ad `name`, boş üretici `manufacturer`; boş ya da org'da aynı üretici ve model için var olan seri no `serial_number`. Bir `device` (tür `robot`, `model` = modelin `code`'u, ad = robotun adı) ve bir `robot` satırı yazar.
+- `ops_set_robot_active(robot, etkin)`: robotun org'unun ops'u; bilinmeyen robot `not_found`, boş değer `invalid_input` (`active`). Değer aynıysa bir şey yapmaz.
+- `private.robot_for_caller()`: çağıranın (`auth.uid()`) etkin robot satırı; yoksa `forbidden` (42501). Robotun çağırdığı bütün `robot_*` RPC'leri çağıranı bununla bulur.
+- `private.can_use_robot_channel(topic)`: `robot:<robot_id>` kanalına katılabilir mi. Etkin robotun kendisi ya da robotun org'unun `ops`/`field_staff` üyesi. Politikalar `authenticated` olarak çalıştığı ve bu rolün `private` şemasında yetkisi olmadığı için `realtime.messages` politikaları aynı kuralı `authz.can_use_robot_channel(topic)` sarmalayıcısıyla çağırır.
+- `private.robot_broadcast(robot, olay, yük)`: `robot:<robot_id>` özel kanalına yayın (`realtime.send`, özel). En iyi gayret: Realtime yoksa hiçbir şey yapmaz, hata yutulur (uyarı yazılır). Kalıcı yol her zaman veritabanıdır.
+
+**Kurallar:**
+- **Robot org üyesi değildir:** `org_role`'e değer eklenmez. Robot kullanıcısının `membership`'i, `parcel_access`'i yoktur ve hiçbir tabloyu doğrudan okumaz (kendi `robot` satırını da). Yetkisi yalnız kendi robot satırı üzerinden, `security definer` RPC'lerle gelir. Pasif robot RPC çağıramaz ve kanala katılamaz.
+- **Kanal (`robot:<robot_id>`):** Realtime Authorization ile özel kanal. `realtime.messages` üzerinde iki politika: `robot_channel_select` ve `robot_channel_insert`, `to authenticated`, yalnız `extension = 'broadcast'` ve `can_use_robot_channel(realtime.topic())`. Tablo Realtime'ın kendisinindir; migration politikaları yalnız tablo varsa yazar. Realtime yerelde açıktır (`supabase/config.toml`).
+- **Kimlik bilgileri** robottaki ortam dosyasındadır (`~/robot.env`), repoya girmez.
+
 ## Zamansal durum: kavram eşlemesi
 
 Kasım 2026'da bir "Zamansal Canlı Durum Modeli" (Temporal State Model) önerisi geldi: ağacın biyolojik durumunu çevresel veri, gözlem ve müdahalelerden zaman içinde tahmin eden bir katman. Önerinin kavramlarının çoğu bu modelde zaten var. Bu bölüm eşlemeyi, benimsenen kuralları ve bilinen boşlukları kayda geçirir. Paralel bir şema (ayrı `StateSnapshot` / `StateEstimate` tabloları) kurulmaz.

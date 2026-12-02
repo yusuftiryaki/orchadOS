@@ -36,7 +36,9 @@ select tables_are(
     -- Weather data (IP19): global reference data per grid cell.
     'weather_cell', 'weather_daily', 'weather_normal',
     -- Satellite observations (IP21).
-    'satellite_observation'
+    'satellite_observation',
+    -- Robot bridge: the robot unit and its Auth user.
+    'robot'
   ],
   'public has exactly the MVP tables'
 );

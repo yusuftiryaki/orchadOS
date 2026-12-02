@@ -132,7 +132,7 @@ select is(
         'private.billing_profile', 'private.consent_record', 'private.consent_record', 'private.contract_document',
         'private.customer_signup', 'private.kvkk_request',
         'private.owner_profile', 'private.staff_profile', 'private.viewer_invitation',
-        'private.visit_reconciliation', 'quote', 'quote_item', 'refund',
+        'private.visit_reconciliation', 'quote', 'quote_item', 'refund', 'robot',
         'service_application', 'service_order', 'service_order_item'],
   'the tables with an account scope guard');
 

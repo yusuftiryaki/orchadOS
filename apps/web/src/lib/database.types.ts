@@ -3345,6 +3345,61 @@ export type Database = {
           },
         ];
       };
+      robot: {
+        Row: {
+          active: boolean;
+          auth_user_id: string;
+          created_at: string;
+          created_by: string | null;
+          device_id: string;
+          id: string;
+          name: string;
+          org_id: string;
+          robot_model_id: string;
+          updated_at: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          active?: boolean;
+          auth_user_id: string;
+          created_at?: string;
+          created_by?: string | null;
+          device_id: string;
+          id?: string;
+          name: string;
+          org_id: string;
+          robot_model_id: string;
+          updated_at?: string;
+        };
+        Update: {
+          active?: boolean;
+          auth_user_id?: string;
+          created_at?: string;
+          created_by?: string | null;
+          device_id?: string;
+          id?: string;
+          name?: string;
+          org_id?: string;
+          robot_model_id?: string;
+          updated_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "robot_device_id_org_id_fkey";
+            columns: ["device_id", "org_id"];
+            isOneToOne: false;
+            referencedRelation: "device";
+            referencedColumns: ["id", "org_id"];
+          },
+          {
+            foreignKeyName: "robot_robot_model_id_fkey";
+            columns: ["robot_model_id"];
+            isOneToOne: false;
+            referencedRelation: "robot_model";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
       robot_model: {
         Row: {
           active: boolean;
@@ -6532,6 +6587,17 @@ export type Database = {
           uncertain: boolean;
         }[];
       };
+      ops_register_robot: {
+        Args: {
+          p_email: string;
+          p_manufacturer: string;
+          p_name: string;
+          p_org_id: string;
+          p_robot_model_id: string;
+          p_serial_number: string;
+        };
+        Returns: string;
+      };
       ops_reject_application: {
         Args: { p_application_id: string; p_note?: string; p_reason: string };
         Returns: undefined;
@@ -6734,6 +6800,7 @@ export type Database = {
         Args: { p_parcel_id: string; p_passive: boolean };
         Returns: Database["public"]["Enums"]["parcel_status"];
       };
+      ops_set_robot_active: { Args: { p_active: boolean; p_robot_id: string }; Returns: undefined };
       ops_staff: {
         Args: { p_org_id: string };
         Returns: {
