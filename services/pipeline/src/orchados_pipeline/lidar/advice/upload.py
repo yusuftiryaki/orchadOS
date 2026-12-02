@@ -90,6 +90,15 @@ def read_bundle(path: Path, session_id: str) -> dict:
         raise LidarUploadError(f"{path}: only synthetic link bundles are uploaded")
     if body.get("session_id") != session_id:
         raise LidarUploadError(f"{path} is for session {body.get('session_id')}, not {session_id}")
+    origin, method = body.get("origin"), body.get("method")
+    if (
+        not isinstance(body.get("trees"), list)
+        or not isinstance(origin, dict)
+        or not all(isinstance(origin.get(k), (int, float)) for k in ("lat", "lon"))
+        or not isinstance(method, dict)
+        or not isinstance(method.get("model_sha256"), str)
+    ):
+        raise LidarUploadError(f"{path}: trees, origin or method.model_sha256 missing")
     return body
 
 

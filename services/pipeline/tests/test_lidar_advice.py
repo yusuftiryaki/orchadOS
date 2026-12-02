@@ -488,6 +488,9 @@ def test_advice_upload_refuses_wrong_schema_or_real(tmp_path):
     for change, match in (
         ({"schema": "orchados.pruning_advice_web/1"}, "schema"),
         ({"synthetic": False}, "synthetic"),
+        ({"trees": None}, "missing"),
+        ({"origin": {"lat": 1}}, "missing"),
+        ({"method": {}}, "missing"),
     ):
         path, _ = write_body(tmp_path, link_body() | change)
         with pytest.raises(LidarUploadError, match=match):
