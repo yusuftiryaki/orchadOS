@@ -283,7 +283,10 @@ security definer
 set search_path = ''
 as $$
 begin
-  if to_regprocedure('realtime.send(jsonb,text,text,boolean)') is null then
+  -- No robot or no event: no topic to send on (realtime.send would build
+  -- SET realtime.topic TO NULL and only warn).
+  if p_robot_id is null or p_event is null
+     or to_regprocedure('realtime.send(jsonb,text,text,boolean)') is null then
     return;
   end if;
   perform realtime.send(p_payload, p_event, 'robot:' || p_robot_id, true);
@@ -293,7 +296,7 @@ exception
 end;
 $$;
 comment on function private.robot_broadcast(uuid, text, jsonb) is
-  'Robot bridge: broadcasts p_event with p_payload on the private channel robot:<p_robot_id>; best effort, never raises.';
+  'Robot bridge: broadcasts p_event with p_payload on the private channel robot:<p_robot_id>; best effort, never raises; nothing without a robot or an event.';
 
 -- ---------------------------------------------------------------------------
 -- 5. Realtime Authorization (private channels): broadcast on robot:<id> only

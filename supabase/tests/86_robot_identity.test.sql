@@ -8,7 +8,7 @@
 -- MARABA-I 91600000-..01. One transaction.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(64);
+select plan(66);
 
 select testing.reset_to_seed();
 
@@ -310,7 +310,12 @@ select is(
   (select row(event, private, payload ->> 'pgtap')::text from realtime.messages
    where topic = 'robot:92000000-0000-4000-8000-000000000001' and event = 'order_available' and payload ->> 'pgtap' = '86'),
   row('order_available', true, '86')::text, 'robot_broadcast: a private broadcast on robot:<id>');
+create temporary table messages_before on commit drop as select count(*)::int as n from realtime.messages;
 select lives_ok($$select private.robot_broadcast(null, null, null)$$, 'robot_broadcast: never raises');
+select lives_ok($$select private.robot_broadcast('92000000-0000-4000-8000-000000000001', null, '{}')$$,
+  'robot_broadcast: no event, no error');
+select is((select count(*)::int from realtime.messages), (select n from messages_before),
+  'robot_broadcast: nothing sent without a robot or an event');
 -- The server's own instant_action: robot_broadcast runs as its owner, past
 -- the insert policy that refuses everyone but the robot.
 select pg_temp.as_user('a0000000-0000-4000-8000-000000000005');
