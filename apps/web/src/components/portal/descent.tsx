@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useMapLibre } from "@/components/map/use-maplibre";
-import { formatDate } from "@/lib/i18n";
+import { formatDate, t } from "@/lib/i18n";
 import { satelliteText } from "@/lib/i18n/messages/satellite";
 import type { Bounds, PolygonGeometry } from "@/lib/map/geo";
 import { prefersReducedMotion } from "@/lib/map/motion";
@@ -26,8 +26,8 @@ import { WeedLegend } from "./weed-legend";
 
 // From the country's map down to the orchard (İP21, docs/uydu-izleme.md §5):
 // flies to the boundary, shows the weed layer when the parcel has one, then
-// hands over (the tour opens the 3D world). "Geç" hands over at once, Escape
-// and "Vazgeç" go back to the panorama. With reduced motion there is no
+// hands over to the 3D world, which loads under it meanwhile. "Geç" hands over
+// at once, Escape and "Vazgeç" go back to the panorama. With reduced motion there is no
 // flight; without a map it hands over directly.
 
 const T = satelliteText.descent;
@@ -37,6 +37,8 @@ export default function Descent({
   boundary,
   bounds,
   weed,
+  ready,
+  onArrive,
   onDone,
   onCancel,
 }: {
@@ -44,16 +46,22 @@ export default function Descent({
   boundary: PolygonGeometry | null;
   bounds: Bounds;
   weed: WeedLayer | null;
+  // What comes next (the 3D world, opening underneath since onArrive) is there.
+  ready: boolean;
+  onArrive: () => void;
   onDone: () => void;
   onCancel: () => void;
 }) {
   const rootRef = useRef<HTMLDivElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
   const [arrived, setArrived] = useState(false);
+  const [dwelt, setDwelt] = useState(false);
   const features = useMemo(() => weedFeatures(weed), [weed]);
+  const arrive = useRef(onArrive);
   const done = useRef(onDone);
   const cancel = useRef(onCancel);
   useEffect(() => {
+    arrive.current = onArrive;
     done.current = onDone;
     cancel.current = onCancel;
   });
@@ -142,12 +150,17 @@ export default function Descent({
     if (state.unsupported) done.current();
   }, [state.unsupported]);
 
-  // The orchard stays on screen for a moment (longer with a layer to read).
+  // The orchard stays on screen for a moment (longer with a layer to read), and
+  // until the 3D world under it has loaded: no dark wait in between.
   useEffect(() => {
     if (!arrived) return;
-    const id = setTimeout(() => done.current(), weed ? DWELL_LAYER_MS : DWELL_MS);
+    arrive.current();
+    const id = setTimeout(() => setDwelt(true), weed ? DWELL_LAYER_MS : DWELL_MS);
     return () => clearTimeout(id);
   }, [arrived, weed]);
+  useEffect(() => {
+    if (dwelt && ready) done.current();
+  }, [dwelt, ready]);
 
   useEffect(() => {
     rootRef.current?.focus({ preventScroll: true });
@@ -194,11 +207,13 @@ export default function Descent({
         </div>
       )}
       <p className={styles.note} role="status">
-        {arrived
-          ? weed
-            ? satelliteText.layer.day(formatDate(weed.day))
-            : T.arrived
-          : T.status(name)}
+        {!arrived
+          ? T.status(name)
+          : dwelt && !ready
+            ? t.portal.tour.world.loading
+            : weed
+              ? satelliteText.layer.day(formatDate(weed.day))
+              : T.arrived}
       </p>
     </div>
   );

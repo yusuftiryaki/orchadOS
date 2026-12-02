@@ -215,6 +215,14 @@
   font-size: var(--text-sm);
 }
 
+/* One line where it fits: the bar it sits in must not cover the orchard. */
+.weedLegend {
+  composes: legend;
+  flex-flow: row wrap;
+  align-items: center;
+  column-gap: var(--space-2);
+}
+
 .swatchWeed {
   display: inline-block;
   width: 12px;

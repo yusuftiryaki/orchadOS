@@ -10,7 +10,7 @@ const T = satelliteText.layer;
 // (and synthetic, in the demo). Never shown without the last two.
 export function WeedLegend({ layer }: { layer: WeedLayer }) {
   return (
-    <div className={styles.legend} data-testid="weed-legend" data-source={layer.source}>
+    <div className={styles.weedLegend} data-testid="weed-legend" data-source={layer.source}>
       <strong>{T.legendTitle}</strong>
       {([1, 2, 3] as const).map((level) => (
         <span key={level}>

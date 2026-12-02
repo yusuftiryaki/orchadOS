@@ -116,6 +116,9 @@ export default function WorldView({
   viewpoints,
   weed = null,
   weedInitially = false,
+  enterAbove = false,
+  covered = false,
+  onReady,
   onVisitChange,
   onExit,
 }: {
@@ -145,6 +148,12 @@ export default function WorldView({
   // The satellite weed layer (İP21; demo parcels), and whether it starts on.
   weed?: WeedLayer | null;
   weedInitially?: boolean;
+  // Opens in the overview (the descent from the map ended above the orchard).
+  enterAbove?: boolean;
+  // Something lies over it (the descent): no focus, no keys until it goes.
+  covered?: boolean;
+  // The world is open, or cannot be opened (the note says why).
+  onReady?: () => void;
   // The visit on screen changed (staff: the LiDAR registration band).
   onVisitChange?: (visitId: string) => void;
   // With a target when a viewpoint was picked (the tour opens that panorama).
@@ -209,6 +218,7 @@ export default function WorldView({
     onExit,
     sign,
     sizeFlags,
+    enterAbove,
     onVisitChange,
   });
   useEffect(() => {
@@ -219,6 +229,13 @@ export default function WorldView({
   useEffect(() => {
     startRef.current.onVisitChange?.(shown);
   }, [shown]);
+  const readyRef = useRef(onReady);
+  useEffect(() => {
+    readyRef.current = onReady;
+  });
+  useEffect(() => {
+    if (status === "world" || status === "error" || status === "capped") readyRef.current?.();
+  }, [status]);
   const focusRef = useRef(focusTreeId);
   // Overview or walk, and what the keys and the direction pad ask for.
   const [nav, setNav] = useState<Navigation>("orbit");
@@ -231,8 +248,8 @@ export default function WorldView({
   const shownRef = useRef(visitId);
 
   useEffect(() => {
-    rootRef.current?.focus({ preventScroll: true });
-  }, []);
+    if (!covered) rootRef.current?.focus({ preventScroll: true });
+  }, [covered]);
 
   // A visit's cloud: signed, downloaded coarse then whole, given to the scene.
   const loadVisit = useCallback(
@@ -293,6 +310,7 @@ export default function WorldView({
         cameraHeightM: height,
         reducedMotion: prefersReducedMotion(),
         startOverview: !view,
+        enterAbove: startRef.current.enterAbove,
         labelText,
         onSelect: setSelected,
         onViewpoint: (id) => descendRef.current(id),
@@ -478,11 +496,11 @@ export default function WorldView({
   // drops the focus to the page; Escape must still reach the world.
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape" && event.target === document.body) escape();
+      if (event.key === "Escape" && event.target === document.body && !covered) escape();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [escape]);
+  }, [escape, covered]);
 
   const shownVisit = visits.find((v) => v.id === shown) ?? null;
   const shownWinter = winter[shown] ?? null;
@@ -554,6 +572,7 @@ export default function WorldView({
       aria-label={tw.region}
       aria-busy={busy || pending !== null}
       tabIndex={-1}
+      inert={covered}
       data-testid="world"
       data-status={status}
       data-visit={shown}

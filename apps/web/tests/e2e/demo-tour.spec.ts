@@ -477,6 +477,13 @@ async function walkStep(page: Page, seen: Set<string>) {
   return target;
 }
 
+// The 3D world from its button: down from the map, skipped here.
+async function enterWorld(page: Page) {
+  await page.getByTestId("world-enter").click();
+  await page.getByTestId("descent-skip").click();
+  await expect(page.getByTestId("descent")).toHaveCount(0);
+}
+
 test.describe("360° tour viewer", () => {
   test("loads cleanly; markers, steps, keyboard, zoom, fullscreen and the address", async ({
     page,
@@ -964,7 +971,7 @@ test.describe("3D world", () => {
     const errors = collectErrors(page);
     const viewer = await openTour(page);
     expect(page.url()).not.toContain("panorama=");
-    await page.getByTestId("world-enter").click();
+    await enterWorld(page);
     const world = page.getByTestId("world");
     await expect(world).toHaveAttribute("data-status", "world", { timeout: 60_000 });
     await expect(world).toHaveAttribute("data-nav", "orbit");
@@ -1185,8 +1192,10 @@ test.describe("3D world", () => {
     const errors = collectErrors(page);
     await openTour(page);
 
-    // Cancelling goes back to the panorama.
-    const enter = page.getByTestId("descent-enter");
+    // One button: the 3D world comes down from the map. Cancelling goes back
+    // to the panorama.
+    await expect(page.getByTestId("descent-enter")).toHaveCount(0);
+    const enter = page.getByTestId("world-enter");
     expect((await enter.boundingBox())!.height).toBeGreaterThanOrEqual(44);
     await enter.click();
     const descent = page.getByTestId("descent");
@@ -1216,20 +1225,23 @@ test.describe("3D world", () => {
     expect(shown.zoom).toBeGreaterThan(15);
     expect(shown.cells).toBeGreaterThan(5);
     expect(shown.boundary).toBeGreaterThan(0);
-    const legend = page.getByTestId("weed-legend");
+    const legend = descent.getByTestId("weed-legend");
     await expect(legend).toContainText("Sentetik örnek, gerçek uydu verisi değil");
     await expect(legend).toContainText("13 May 2026");
+    // The map stays until the world under it is open: no dark wait.
     const world = page.getByTestId("world");
-    await expect(world).toHaveAttribute("data-status", "world", { timeout: 60_000 });
-    await expect(descent).toHaveCount(0);
+    await expect(descent).toHaveCount(0, { timeout: 60_000 });
+    await expect(world).toHaveAttribute("data-status", "world");
+    await expect(world).toBeFocused();
 
     // In the world the layer is on, and can be switched off.
     const canvas = page.getByTestId("world-canvas");
     await expect(canvas).toHaveAttribute("data-weed", /^[1-9]/);
-    await expect(legend).toBeVisible();
+    const worldLegend = world.getByTestId("weed-legend");
+    await expect(worldLegend).toBeVisible();
     await page.getByTestId("world-weed").uncheck();
     await expect(canvas).toHaveAttribute("data-weed", "0");
-    await expect(legend).toHaveCount(0);
+    await expect(worldLegend).toHaveCount(0);
 
     // No AR in this browser: no button.
     await expect(page.getByTestId("world-ar")).toHaveCount(0);
@@ -1262,7 +1274,7 @@ test.describe("3D world", () => {
     });
     const errors = collectErrors(page);
     await openTour(page);
-    await page.getByTestId("world-enter").click();
+    await enterWorld(page);
     const world = page.getByTestId("world");
     await expect(world).toHaveAttribute("data-status", "world", { timeout: 60_000 });
     await page.getByTestId("world-ar").click();
@@ -1320,7 +1332,7 @@ test.describe("3D world", () => {
     const enter = page.getByTestId("world-enter");
     await expect(enter).toBeVisible();
     expect((await enter.boundingBox())!.height).toBeGreaterThanOrEqual(44);
-    await enter.click();
+    await enterWorld(page);
 
     const world = page.getByRole("region", { name: "3D dünya" });
     await expect(world).toBeVisible();
