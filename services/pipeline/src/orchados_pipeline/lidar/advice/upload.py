@@ -3,7 +3,9 @@
 The bytes written by ``write_link_bundle`` go to the media bucket (content addressed,
 as ``lidar upload`` does for world clouds), then one public.asset row records them,
 signed in as the ops user of the environment. Only synthetic bundles of the session
-given are accepted (docs/budama-onerisi.md).
+given, on the demo org, are accepted: real gardens wait for the validation of
+docs/budama-onerisi.md §7 (the database serves no real org's advice either,
+private.pruning_advice_asset). `demo load` records the demo's own advice through its SQL.
 """
 
 from __future__ import annotations
@@ -14,6 +16,7 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
+from ...demo.ids import ORG_ID as DEMO_ORG_ID
 from ...hashing import sha256_file
 from ...media import MediaStore, media_key, media_uri
 from ...upload import SupabaseCatalog, UploadError
@@ -116,6 +119,11 @@ def upload_advice(
     path = Path(path)
     body = read_bundle(path, session_id)
     session = catalog.session(session_id)
+    if session.org_id != DEMO_ORG_ID:
+        raise LidarUploadError(
+            f"session {session.id} is not in the demo org: pruning advice is demo only "
+            "until real gardens are validated (docs/budama-onerisi.md §7)"
+        )
     if body.get("parcel_id") != session.parcel_id:
         raise LidarUploadError(
             f"{path.name} parcel {body.get('parcel_id')} differs from the session's "

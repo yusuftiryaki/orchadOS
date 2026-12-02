@@ -152,6 +152,21 @@ describe("readLink", () => {
     });
   });
 
+  it("serves no advice on a real org's link and does not download it", async () => {
+    const real = { ...rawView(ADVICE_REF), demo: false };
+    const f = fakeFetch({
+      rpc: { status: 200, body: real },
+      object: { status: 200, body: BUNDLE },
+    });
+    const r = await readLink(T, { fetch: f.fn, env: ENV });
+    expect(r).toEqual({
+      ok: true,
+      view: { ...parseLinkView(real), advice: null },
+      advice: null,
+    });
+    expect(f.calls.some((c) => c.url.includes("/storage/v1/object/"))).toBe(false);
+  });
+
   it("is unavailable when the bundle is not synthetic", async () => {
     const f = fakeFetch({
       rpc: { status: 200, body: rawView(ADVICE_REF) },

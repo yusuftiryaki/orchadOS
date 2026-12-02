@@ -97,7 +97,14 @@ export async function readLink(
         ? { ok: false, reason: "invalid" }
         : unavailable;
     }
-    const view = parseLinkView(data);
+    const parsed = parseLinkView(data);
+    // Demo data only until real gardens are validated (docs/budama-onerisi.md
+    // §7): the database serves no advice on a real org's link
+    // (private.pruning_advice_asset); should it ever, the page still gets none
+    // and the object is not downloaded.
+    if (!parsed.demo) return { ok: true, view: { ...parsed, advice: null }, advice: null };
+    const view = parsed;
+    // The object path comes only from this link's view, never from the client.
     const ref = (data as { advice?: { object_path?: unknown } | null }).advice;
     if (!view.advice || !ref) return { ok: true, view, advice: null };
     if (typeof ref.object_path !== "string" || !ref.object_path) return unavailable;

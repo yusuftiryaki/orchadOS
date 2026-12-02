@@ -386,6 +386,7 @@ def test_stages_one_by_one_give_the_same_dataset(chain, tmp_path):
 
 ADV_SESSION = "11111111-1111-4111-8111-111111111111"
 ADV_PARCEL = "22222222-2222-4222-8222-222222222222"
+DEMO_ORG = "de000000-0000-4000-8000-000000000001"
 
 
 def link_body(session=ADV_SESSION, parcel=ADV_PARCEL) -> dict:
@@ -405,10 +406,10 @@ def link_body(session=ADV_SESSION, parcel=ADV_PARCEL) -> dict:
 
 
 class FakeAdviceCatalog:
-    def __init__(self, session=ADV_SESSION, parcel=ADV_PARCEL):
+    def __init__(self, session=ADV_SESSION, parcel=ADV_PARCEL, org=DEMO_ORG):
         from orchados_pipeline.upload import SessionRow
 
-        self.row = SessionRow(id=session, org_id="o", parcel_id=parcel, status="processed")
+        self.row = SessionRow(id=session, org_id=org, parcel_id=parcel, status="processed")
         self.rows: list[dict] = []
 
     def session(self, session_id):
@@ -437,7 +438,7 @@ def test_advice_upload_object_then_row(tmp_path):
     path, sha = write_body(tmp_path, link_body())
     cat, store = FakeAdviceCatalog(), LocalMediaStore(tmp_path / "bucket")
     assert upload_advice(path, ADV_SESSION, cat, store, log=lambda _m: None) is True
-    key = f"org/o/parcel/{ADV_PARCEL}/{sha}"
+    key = f"org/{DEMO_ORG}/parcel/{ADV_PARCEL}/{sha}"
     assert (tmp_path / "bucket" / key).read_bytes() == path.read_bytes()
     (row,) = cat.rows
     assert row["uri"] == f"storage://media/{key}" and row["content_hash"] == sha
@@ -475,6 +476,18 @@ def test_advice_upload_refuses_other_parcel(tmp_path):
     path, _ = write_body(tmp_path, link_body(parcel=ADV_SESSION))
     cat, store = FakeAdviceCatalog(), LocalMediaStore(tmp_path / "bucket")
     with pytest.raises(LidarUploadError, match="parcel"):
+        upload_advice(path, ADV_SESSION, cat, store, log=lambda _m: None)
+    assert cat.rows == [] and not (tmp_path / "bucket").exists()
+
+
+def test_advice_upload_refuses_a_real_org(tmp_path):
+    from orchados_pipeline.lidar.advice.upload import upload_advice
+    from orchados_pipeline.lidar.upload import LidarUploadError
+    from orchados_pipeline.media import LocalMediaStore
+
+    path, _ = write_body(tmp_path, link_body())
+    cat, store = FakeAdviceCatalog(org="o"), LocalMediaStore(tmp_path / "bucket")
+    with pytest.raises(LidarUploadError, match="demo only"):
         upload_advice(path, ADV_SESSION, cat, store, log=lambda _m: None)
     assert cat.rows == [] and not (tmp_path / "bucket").exists()
 
@@ -525,7 +538,12 @@ def test_advice_asset_row_fields():
 
 
 @pytest.mark.supabase
-def test_advice_upload_against_local_supabase(supabase_env, test_sessions, tmp_path, capsys):
+def test_advice_upload_against_local_supabase_refuses_a_real_org(
+    supabase_env, test_sessions, tmp_path, capsys
+):
+    # The seed org is a real org: until real gardens are validated
+    # (docs/budama-onerisi.md §7) nothing is uploaded or recorded. The demo
+    # org's advice is loaded by `demo load` (tests/test_demo_advice.py).
     import uuid
 
     from supabase_util import ORG, PARCEL, client, creds
@@ -548,21 +566,12 @@ def test_advice_upload_against_local_supabase(supabase_env, test_sessions, tmp_p
             }
         ],
     )
-    path, sha = write_body(tmp_path, link_body(session=session_id, parcel=PARCEL))
-    assert upload_run(path, session_id, env=creds(supabase_env)) == 0
-    assert "pruning advice: recorded" in capsys.readouterr().out
-    assert upload_run(path, session_id, env=creds(supabase_env)) == 0
-    assert "pruning advice: already recorded" in capsys.readouterr().out
-    (row,) = ops.select(
+    path, _ = write_body(tmp_path, link_body(session=session_id, parcel=PARCEL))
+    assert upload_run(path, session_id, env=creds(supabase_env)) == 1
+    assert "demo only" in capsys.readouterr().err
+    rows = ops.select(
         "asset",
-        {
-            "session_id": f"eq.{session_id}",
-            "kind": "eq.pruning_advice",
-            "select": "content_hash,mime_type,pose,uri,pipeline,params_hash",
-        },
+        {"session_id": f"eq.{session_id}", "kind": "eq.pruning_advice", "select": "id"},
     )
-    assert row["content_hash"] == sha and row["mime_type"] == "application/json"
-    assert row["pose"]["schema"] == "orchados.pruning_advice_link/1"
-    data = ops.storage_download("media", row["uri"].removeprefix("storage://media/"))
-    assert data == path.read_bytes()
+    assert rows == []
     ops.close()
