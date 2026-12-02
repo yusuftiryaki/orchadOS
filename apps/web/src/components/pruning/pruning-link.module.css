@@ -1,0 +1,83 @@
+/* The worker's pruning link (İP22): one column, made for a phone. */
+
+.page {
+  display: grid;
+  gap: var(--space-3);
+  max-width: 40rem;
+  margin: 0 auto;
+  padding: var(--space-3);
+}
+
+.header {
+  display: grid;
+  gap: var(--space-1);
+}
+
+.header h1,
+.header p {
+  margin: 0;
+}
+
+.kicker {
+  color: var(--color-muted);
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+
+.ar {
+  display: grid;
+}
+
+.ar:empty {
+  display: none;
+}
+
+.listTitle {
+  margin: 0 0 var(--space-2);
+  font-size: var(--text-lg);
+}
+
+.trees {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(9rem, 1fr));
+  gap: var(--space-1);
+}
+
+.tree {
+  min-height: 44px;
+  padding: var(--space-1) var(--space-2);
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius);
+  background: var(--color-surface);
+  color: var(--color-text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.tree[aria-pressed="true"] {
+  border-color: var(--color-accent);
+  background: var(--color-accent-soft);
+  font-weight: 600;
+}
+
+.tree:disabled {
+  border-style: dashed;
+  background: var(--color-surface-2);
+  color: var(--color-muted);
+  cursor: default;
+}
+
+.viewer {
+  position: relative;
+  height: min(60vh, 520px);
+  min-height: 300px;
+  overflow: hidden;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+  background: linear-gradient(#e8eef2, #f5f5f0 60%);
+}
+
+.viewer canvas {
+  display: block;
+}

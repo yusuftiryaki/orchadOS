@@ -168,8 +168,9 @@ def test_versions_are_cumulative():
     measurements, version 5 the 3D world, version 6 the winter scans, version 7 the
     synthetic weather (no org row, no derived id); earlier rows keep their ids and
     seeds. Version 8 re-renders the media and is a fresh start (loader); version 9 adds the
-    synthetic satellite observations on top of it."""
-    assert dataset.DATASET_VERSION == dataset.SATELLITE_VERSION == 9 and dataset.SEED_VERSION == 1
+    synthetic satellite observations on top of it, version 10 parcel A's pruning advice."""
+    assert dataset.DATASET_VERSION == dataset.ADVICE_VERSION == 10 and dataset.SEED_VERSION == 1
+    assert dataset.SATELLITE_VERSION == 9
     assert dataset.LOOK_VERSION == 8 and loader.FRESH_START_VERSION == 8
     assert dataset.SERVICES_VERSION == 2 and dataset.ROBOT_VERSION == 3
     assert dataset.LIDAR_VERSION == 4 and dataset.WORLD_VERSION == 5

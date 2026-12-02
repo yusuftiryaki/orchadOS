@@ -18,10 +18,11 @@ export class TreeScene {
   private wood: TreeWood | null = null;
   private down: { x: number; y: number } | null = null;
 
-  // Throws without WebGL.
+  // Throws without WebGL. Without onPick a tap does nothing (the worker's
+  // link only looks).
   constructor(
     private readonly host: HTMLElement,
-    private readonly onPick: (suggestionId: string) => void,
+    private readonly onPick?: (suggestionId: string) => void,
   ) {
     this.renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
@@ -102,7 +103,8 @@ export class TreeScene {
   private readonly onUp = (e: PointerEvent) => {
     const from = this.down;
     this.down = null;
-    if (!from || !this.wood || Math.hypot(e.clientX - from.x, e.clientY - from.y) > TAP_PX) return;
+    if (!this.onPick || !from || !this.wood) return;
+    if (Math.hypot(e.clientX - from.x, e.clientY - from.y) > TAP_PX) return;
     const box = this.renderer.domElement.getBoundingClientRect();
     const at = new THREE.Vector2(
       ((e.clientX - box.left) / box.width) * 2 - 1,

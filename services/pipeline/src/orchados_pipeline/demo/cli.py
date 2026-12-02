@@ -1,4 +1,4 @@
-"""`orchados-pipeline demo build|load|enable|disable|verify` (docs/demo-turu.md §10.1)."""
+"""`orchados-pipeline demo build|load|enable|disable|verify|advice` (docs/demo-turu.md §10.1)."""
 
 from __future__ import annotations
 
@@ -47,6 +47,11 @@ def add_parser(sub) -> None:
     ):
         p = dsub.add_parser(name, help=help_)
         p.add_argument("--target", choices=TARGETS, required=True)
+    adv = dsub.add_parser(
+        "advice",
+        help="regenerate parcel A's committed pruning advice bundle (needs --extra advice)",
+    )
+    adv.add_argument("--workers", type=int, default=1, help="skeleton processes (default 1)")
     rs = dsub.add_parser(
         "reset",
         help="remove the demo org from a hosted project (once, before dataset version 8)",
@@ -72,6 +77,11 @@ def run(args: argparse.Namespace) -> int:
             f"{len(manifest['files'])} files, {mb:.1f} MB, dataset_sha256 "
             f"{manifest['dataset_sha256']}"
         )
+        return 0
+    if args.demo_command == "advice":
+        from .advice import regenerate
+
+        regenerate(args.workers)
         return 0
     if args.demo_command == "load":
         loader.load_demo(

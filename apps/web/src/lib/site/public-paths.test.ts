@@ -23,6 +23,8 @@ describe("isPublicPath", () => {
     "/sitemap.xml",
     "/demo",
     "/demo/bitti",
+    "/budama",
+    "/budama/veri",
   ])("opens %s", (path) => {
     expect(isPublicPath(path)).toBe(true);
   });
@@ -39,6 +41,7 @@ describe("isPublicPath", () => {
     "/girisx",
     "/sss-eski",
     "/demolar",
+    "/budamalar",
     "",
   ])("closes %s", (path) => {
     expect(isPublicPath(path)).toBe(false);

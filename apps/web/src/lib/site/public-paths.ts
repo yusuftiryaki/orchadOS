@@ -18,6 +18,9 @@ const PUBLIC_PREFIXES = [
   "/bakim-hizmeti",
   // The demo start page and its exit route (docs/demo-turu.md §11.1).
   "/demo",
+  // IP22: the worker's account-free pruning link and its data route
+  // (docs/superpowers/specs/2026-12-02-budama-usta-baglantisi-design.md).
+  "/budama",
   // T04: the contract-document sweep (pg_cron; the cron secret, no session).
   "/sistem/sozlesme-tarama",
   "/robots.txt",

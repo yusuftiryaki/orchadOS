@@ -131,7 +131,7 @@ select is(
         'order_installment_item', 'parcel_access', 'payment', 'payment_item',
         'private.billing_profile', 'private.consent_record', 'private.consent_record', 'private.contract_document',
         'private.customer_signup', 'private.kvkk_request',
-        'private.owner_profile', 'private.staff_profile', 'private.viewer_invitation',
+        'private.owner_profile', 'private.pruning_link', 'private.pruning_link', 'private.staff_profile', 'private.viewer_invitation',
         'private.visit_reconciliation', 'quote', 'quote_item', 'refund',
         'service_application', 'service_order', 'service_order_item'],
   'the tables with an account scope guard');

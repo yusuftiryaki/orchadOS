@@ -68,7 +68,7 @@ from ..models import (
 from ..outputs import AssetEntry, CaptureEntry, Lineage, Outputs, PipelineRef
 from ..params import PipelineParams
 from ..projection import gnomonic_crop
-from . import closeups, ids, lidar, winter, world
+from . import advice, closeups, ids, lidar, winter, world
 from . import weather as demo_weather
 from .dataset import (
     CAMERA_HEIGHT_M,
@@ -104,9 +104,11 @@ def generator_hash() -> str:
 
 
 def source_files() -> list[str]:
-    """The package's Python sources, relative to orchados_pipeline/, in a stable order."""
+    """The package's Python sources and the demo's committed data (version 10: the
+    pruning advice), relative to orchados_pipeline/, in a stable order."""
     package = Path(__file__).resolve().parents[1]
-    return sorted(f.relative_to(package).as_posix() for f in package.rglob("*.py"))
+    files = [*package.rglob("*.py"), *(package / "demo" / "data").glob("*.json")]
+    return sorted(f.relative_to(package).as_posix() for f in files)
 
 
 SHORT = {
@@ -374,6 +376,7 @@ class FileEntry:
     org: str
     session: str
     kind: str  # panorama | preview | tree_crop | closeup | service_photo | world_cloud
+    # | pruning_advice
 
     def as_dict(self) -> dict:
         return dict(self.__dict__)
@@ -687,6 +690,8 @@ def build_winter(
     b.log(f"{visit.key}: winter LiDAR (skeleton{', pruning' if after else ''})")
     skel = winter.skeleton_report(visit, ANTENNA_HEIGHT_M, workers)
     write_model(skel, run / winter.SKELETON_FILE)
+    if visit.key == winter.WINTER_BEFORE:
+        _advice_file(visit, b, skel)
     if after:
         write_model(winter.pruning_report(ANTENNA_HEIGHT_M, workers), run / winter.PRUNING_FILE)
     views = [
@@ -705,6 +710,20 @@ def build_winter(
     info["pruned_segments"] = w.stats["pruned_segments"]
     info["cuts"] = w.header["cut_count"]
     return info
+
+
+def _advice_file(visit: Visit, b: Builder, skel) -> None:
+    """Version 10: the committed pruning advice of the scan before the pruning
+    (demo/advice.py), unchanged, if it is of this skeleton."""
+    found = advice.problems(skel, json.loads(advice.ADVICE_FILE.read_text(encoding="utf-8")))
+    if found:
+        raise BuildError(
+            f"{advice.ADVICE_FILE.name} is not of {visit.key}'s skeleton ({'; '.join(found)}): "
+            "regenerate it with `demo advice` (uv sync --extra advice)"
+        )
+    data = advice.ADVICE_FILE.read_bytes()
+    ref = b.add(data, "A-advice", "application/json", (0, 0), visit, "pruning_advice")
+    b.log(f"{visit.key}: pruning advice {ref.size / 1e3:.0f} KB")
 
 
 def _sha_file(path: Path) -> str:

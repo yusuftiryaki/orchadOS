@@ -5289,6 +5289,14 @@ export type Database = {
           start_month: number;
         }[];
       };
+      create_pruning_link: {
+        Args: { p_parcel_id: string };
+        Returns: {
+          expires_at: string;
+          id: string;
+          token: string;
+        }[];
+      };
       create_verification_tour: {
         Args: { p_items: Json; p_notes?: string; p_parcel_id: string; p_planned_date?: string };
         Returns: Json;
@@ -7070,6 +7078,29 @@ export type Database = {
           visits: number;
         }[];
       };
+      pruning_link_available: { Args: { p_parcel_id: string }; Returns: boolean };
+      pruning_link_from_header: {
+        Args: Record<PropertyKey, never>;
+        Returns: unknown;
+        SetofOptions: {
+          from: "*";
+          to: "pruning_link";
+          isOneToOne: true;
+          isSetofReturn: false;
+        };
+      };
+      pruning_link_object: { Args: Record<PropertyKey, never>; Returns: string };
+      pruning_link_view: { Args: Record<PropertyKey, never>; Returns: Json };
+      pruning_links: {
+        Args: { p_parcel_id: string };
+        Returns: {
+          created_at: string;
+          created_by_me: boolean;
+          created_role: string;
+          expires_at: string;
+          id: string;
+        }[];
+      };
       public_company_info: {
         Args: Record<PropertyKey, never>;
         Returns: {
@@ -7221,6 +7252,7 @@ export type Database = {
         };
         Returns: string;
       };
+      revoke_pruning_link: { Args: { p_id: string }; Returns: undefined };
       save_ai_assessment: {
         Args: {
           p_confidence: number;
@@ -7458,7 +7490,8 @@ export type Database = {
         | "tree_point_cloud"
         | "photo"
         | "other"
-        | "world_cloud";
+        | "world_cloud"
+        | "pruning_advice";
       billing_party_kind: "individual" | "company";
       boundary_source: "owner_declared" | "field_survey";
       capture_kind: "video_360" | "mcap" | "gnss_raw" | "photo" | "audio_note" | "other";
@@ -7732,6 +7765,7 @@ export const Constants = {
         "photo",
         "other",
         "world_cloud",
+        "pruning_advice",
       ],
       billing_party_kind: ["individual", "company"],
       boundary_source: ["owner_declared", "field_survey"],

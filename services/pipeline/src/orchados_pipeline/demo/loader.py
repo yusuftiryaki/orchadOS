@@ -60,8 +60,10 @@ CACHE_CONTROL = "max-age=31536000"
 # demo/winter.py), version 7 the demo parcels' synthetic weather through
 # private.record_weather (sqlgen.weather, demo/weather.py; not org rows: a reload
 # relies on record_weather's no-repeat rule), version 9 their synthetic satellite
-# observations (sqlgen.satellite). Only DATASET_VERSION is built and loaded.
-VERSIONS = (9,)
+# observations (sqlgen.satellite), version 10 the worker's pruning advice of parcel A's
+# winter scan before the pruning and its file (sqlgen.pruning_advices, demo/advice.py).
+# Only DATASET_VERSION is built and loaded.
+VERSIONS = (10,)
 # Version 8 re-renders every image and moves the 2026 scan of parcel A to the full
 # grid: rows of earlier versions (append-only media among them) cannot become its
 # rows. A target loaded at an older version is reset first (docs/demo-turu.md
@@ -595,10 +597,19 @@ def _put_mirror(client: SupabaseClient, key: str, path: Path, mime: str) -> bool
 
 
 def _read_back(client: SupabaseClient, build: Path, files: list[dict], mirror: bool) -> None:
-    """A panorama, a crop, a close-up, a proof photo and a world cloud: their stored
-    bytes hash to their names."""
+    """A panorama, a crop, a close-up, a proof photo, a world cloud and the pruning
+    advice: their stored bytes hash to their names."""
     sample = []
-    for kind in ("panorama", "preview", "tree_crop", "closeup", "service_photo", "world_cloud"):
+    kinds = (
+        "panorama",
+        "preview",
+        "tree_crop",
+        "closeup",
+        "service_photo",
+        "world_cloud",
+        "pruning_advice",
+    )
+    for kind in kinds:
         f = next((f for f in files if f["kind"] == kind), None)
         if f:
             sample.append(f)

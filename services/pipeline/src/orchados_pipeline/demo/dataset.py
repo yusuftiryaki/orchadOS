@@ -50,7 +50,7 @@ from ..geo import LocalFrame
 from . import ids
 
 DATASET_NAME = "orchados-demo"
-DATASET_VERSION = 9
+DATASET_VERSION = 10
 # Media and value seeds stay those of version 1, so the rows and files of version
 # 1 come out the same in every later version (cumulative versions, §10.3).
 SEED_VERSION = 1
@@ -82,6 +82,10 @@ LOOK_VERSION = 8
 # demo/satellite.py) through private.record_satellite. No derived id, no media; a target
 # at version 8 gains the rows.
 SATELLITE_VERSION = 9
+# The version that added the worker's pruning advice of parcel A's winter scan before the
+# pruning (İP22, demo/advice.py): one pruning_advice asset (its derived id) and its file,
+# a committed bundle. Earlier rows and media do not change.
+ADVICE_VERSION = 10
 # Fruit species of the demo parcels (public.fruit_species): pistachio, the
 # species the methodology covers.
 DEMO_SPECIES = "antep_fistigi"

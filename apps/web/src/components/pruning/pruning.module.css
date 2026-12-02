@@ -163,3 +163,13 @@
   border-radius: 50%;
   transform: translate(-50%, -50%);
 }
+
+/* The trees to name a touch with (the worker's link): nearest first. */
+.pick {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--space-1);
+  max-height: 35vh;
+  overflow-y: auto;
+}
