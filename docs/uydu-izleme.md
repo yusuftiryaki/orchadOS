@@ -7,7 +7,7 @@ Dört parça: uydudan ot tahmini (yalnız personel), haritadan bahçeye iniş ve
 | Parça | Durum |
 | --- | --- |
 | Uydu gözlemi ve ot tahmini (`weed-signal-v1`) | Yazılım var. Toplama her gün kendiliğinden; sınırı olan parsel ertesi sabah listeye girer. Eşikler kalibre edilmedi, yerde doğrulanmadı |
-| Haritadan iniş, 3D dünyada ot katmanı | Var. İniş bütün parsellerde; ot katmanı yalnız demo parsellerinde, sentetik veriyle |
+| Haritadan iniş, 3D dünyada ot katmanı | Var. İniş bütün parsellerde; ot katmanı yalnız demo parsellerinde: A'da gerçek gözlemle (gerçek bir bahçede), B'de sentetik veriyle |
 | Masada AR, bahçede AR | Var (Android Chrome). Gerçek telefonda ve bahçede denenmedi; iPhone Safari'de düğme çıkmaz |
 
 ## 1. Ne iddia ediyoruz, ne etmiyoruz
@@ -19,8 +19,8 @@ Dört parça: uydudan ot tahmini (yalnız personel), haritadan bahçeye iniş ve
 ## 2. Görünürlük
 
 - **Sessiz toplama:** Gerçek parsellerin tahminini yalnız personel görür; liste ops ekranındadır. Sahip ve hissedar ne gözlemi ne tahmini okur (`satellite_observation` satır yetkisi, `ops_weed_signals`).
-- **Sahip katmanı:** `parcel_weed_layer` yalnız demo org'unun sentetik satırlarını döndürür, diğer bütün parsellerde boştur. Gerçek parsele açmak yeni bir migration ister; şartı, en az bir sezonluk gözlemin `weed_height` cevaplarıyla karşılaştırılmasıdır.
-- Gerçek satır demo org'una, sentetik satır gerçek org'a yazılamaz (`record_satellite`).
+- **Sahip katmanı:** `parcel_weed_layer` yalnız demo org'unun parsellerinde dolar, diğer bütün parsellerde boştur. Demo parselinde gerçek gözlemler bir katman çıkarıyorsa (sezonda açık bir sahne ve önceki yazın tabanı) onları, yoksa sentetikleri gösterir. Gerçek parsele açmak yeni bir migration ister; şartı, en az bir sezonluk gözlemin `weed_height` cevaplarıyla karşılaştırılmasıdır.
+- Sentetik satır gerçek org'a yazılamaz. Gerçek satır demo org'unda yalnız gerçek bir bahçedeki parsele yazılır (`private.demo_parcel.real_location`; sahip kararı 2 Aralık 2026); tahmin bir kaynağın satırlarından hesaplanır, ikisi karışmaz (`record_satellite`, `parcel_weed_signal(…, kaynak)`).
 
 ## 3. Kural: `weed-signal-v1`
 
@@ -49,14 +49,22 @@ Parametreler `private.weed_signal_params`'tadır; `calibrated: false` taşır.
 
 ## 5. Haritadan bahçeye iniş
 
-İnişin ayrı düğmesi yoktur: gezideki **"3D dünya"** düğmesi haritadan indirir (sahip kararı). Önce ülke haritası (karolar çizilince, 1,2–3,5 sn), sonra parselin sınırına uçuş (7 sn), varsa ot katmanı ve göstergesi, sonra o ziyaretin 3D dünyası kuşbakışı.
+İnişin ayrı düğmesi yoktur: gezideki **"3D dünya"** düğmesi uydu görüntüsünden indirir (sahip kararı). Önce ülkenin uydu görüntüsü (karolar çizilince, 1,2–3,5 sn), sonra parselin sınırına uçuş (7 sn, en çok 16. yakınlaştırma düzeyine), varsa ot katmanı ve göstergesi, sonra o ziyaretin 3D dünyası kuşbakışı.
 
 - **Bekleme yok:** Varışta 3D dünya haritanın altında yüklenir; harita, dünya açılana kadar ekranda kalır (en az 1,6 sn, ot katmanı varsa 3,2 sn).
 - **Dönüş:** "Panoramaya dön" eskisi gibi, düğmeye basıldığı andaki panoramaya ve bakışa uçar.
 - "Geç" inişi atlar; "Vazgeç" ve Escape panoramaya döner. Az hareket tercihinde uçuş yoktur. WebGL yoksa doğrudan 3D dünyaya devredilir. Sınırı ve konumu olmayan parselde iniş yoktur, fotoğraf buluta dönüşür ([3d-dunya.md](3d-dunya.md) §3). Personel ekranları iniş göstermez.
-- **Altlık** bugünkü haritadır (OpenStreetMap); keskin uydu fotoğrafı lisanslı görüntü ister.
+- **Altlık** uydu görüntüsüdür: EOxCloudless 2017, Sentinel-2'nin bulutsuz yıllık mozaiği (EOX). Yalnız inişte; diğer haritalar OpenStreetMap'te kalır.
+    - **Lisans:** 2016 ve 2017 mozaikleri CC BY 4.0'dır, ücretli hizmette atıfla kullanılabilir. 2018 ve sonrası CC BY-NC-SA 4.0'dır (ticari kullanım yok) ya da EOX'un ücretli ticari lisansını ister. Bu yüzden 2017. Daha yeni bir yıl lisans alınmadan konmaz.
+    - **Atıf** haritanın köşesinde, bağlantılarıyla: "EOxCloudless 2017 by EOX IT Services GmbH (Contains modified Copernicus Sentinel data 2017), CC BY 4.0" (`SATELLITE_ATTRIBUTION`, `lib/map/basemap.ts`).
+    - **Netlik:** Piksel 10 m'dir. Ülke ve il ölçeğinde keskindir; bahçe ölçeğinde bulanıktır, ağaç ve sıra seçilmez. Karolar 15. yakınlaştırma düzeyinde biter, yakında MapLibre büyütür. Bu yüzden uçuş küçük parselde de en çok 16. düzeye iner (`MAX_ZOOM`, `lib/world/descent.ts`); 20 dönümlük parsel ekranda ~150 px'tir. 2017'den sonra kurulan bahçe görüntüde yoktur.
+    - **Yol:** Üretimde tarayıcı EOX'a gitmez; karolar kendi vekilimizden gelir (`/harita/uydu/{z}/{x}/{y}.jpg`, H03, T12; [deployment.md](deployment.md) › Harita altlığı). Geliştirmede doğrudan EOX'tan.
+    - Keskin, güncel uydu fotoğrafı lisanslı görüntü ister (Maxar, Airbus ya da EOX'un ticari lisansı).
 - **Ot katmanı** zemine serilen 10 m'lik karelerdir. Kuşkuya yer bırakmamak için göstergesi her zaman görüntünün gününü ve "uydu tahmini, ölçüm değil" ya da "sentetik örnek, gerçek uydu verisi değil" yazısını taşır. Bulutun renklerine karışmaz; 3D dünyada kutuyla açılıp kapanır.
-- **Demo verisi (sürüm 9):** Parsel başına 2025 yazından üç, 2026 ilkbaharından iki sentetik gözlem (`demo/satellite.py`). Demo konumu temsilîdir; gerçek uydu verisi oraya serilmez.
+- **Demo verisi:** Parsel başına 2025 yazından üç, 2026 ilkbaharından iki sentetik gözlem (sürüm 9, `demo/satellite.py`).
+    - **A gerçek bir bahçede** (sürüm 11; sahibi demoya verdi, 2 Aralık 2026; [demo-turu.md](demo-turu.md) §8.2 Konum): `satellite_targets` onu da verir, günlük `satellite-data` işi gerçek Sentinel-2 gözlemlerini yazar, katman ve göstergesi ("uydu tahmini, ölçüm değil", Copernicus atfı) onları gösterir. Gerçek gözlem yokken (yeni yükleme, CI) sentetikler gösterilir.
+    - **B uydurma bir yerde:** yalnız sentetik; gerçek pikseller başka bir tarlayı gösterirdi.
+    - Bant yine "konum temsilî" der (sahip kararı).
 
 ## 6. Artırılmış gerçeklik
 
@@ -85,4 +93,4 @@ Ağaç bazında uydu değeri, 20 dönümde uydu termali, meyve boyu, santimetrey
 
 ## 8. Testler
 
-`supabase/tests/85_satellite.test.sql`; `services/pipeline/tests/test_satellite.py`, `test_demo_satellite.py`; web birim `lib/satellite/satellite.test.ts`, `lib/world/descent-ar.test.ts`, `lib/world/orchard-ar.test.ts`; entegrasyon `satellite.test.ts`; tarayıcı `satellite-ops.spec.ts`, `demo-tour.spec.ts` (iniş, ot katmanı, iki AR görünümünde kamera reddi).
+`supabase/tests/85_satellite.test.sql`; `services/pipeline/tests/test_satellite.py`, `test_demo_satellite.py`; web birim `lib/satellite/satellite.test.ts`, `lib/map/basemap.test.ts`, `lib/map/tile-proxy.test.ts`, `app/harita/uydu/…/route.test.ts`, `lib/world/descent-ar.test.ts`, `lib/world/orchard-ar.test.ts`; entegrasyon `satellite.test.ts`; tarayıcı `satellite-ops.spec.ts`, `demo-tour.spec.ts` (iniş, ot katmanı, iki AR görünümünde kamera reddi).

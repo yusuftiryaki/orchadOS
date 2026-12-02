@@ -299,7 +299,7 @@ Olası müşteriye kısa ömürlü, salt okunur bir demo hesabı açılır; hesa
 | Tablo | Şema | Ne tutar |
 | --- | --- | --- |
 | `demo_org` | private | Demo org'u ve turun sınırları: süre (`session_ttl`, 15 dk–24 sa), IP başına saatlik ve günlük başlatma, aynı anda etkin oturum, günlük toplam, oturum başı görüntü eşleme ve PDF, ziyaretçi e-posta alan adı, tur hedefleri (`tour`), veri sürümü, `loaded_at`. En fazla biri `enabled`; etkin satırın `loaded_at` değeri dolu |
-| `demo_parcel` | private | Demo org'unun ziyaretçiye açılan parselleri, sırası ve etkinliği. Parsel aynı org'a ait olmalı (tetikleyici) |
+| `demo_parcel` | private | Demo org'unun ziyaretçiye açılan parselleri, sırası ve etkinliği. Parsel aynı org'a ait olmalı (tetikleyici). `real_location`: parsel, sahibinin demoya verdiği gerçek bir bahçede; gerçek uydu gözlemi çekilir (varsayılan `false`, [uydu-izleme.md](uydu-izleme.md) §5) |
 | `demo_session` | private | Ziyaretçi hesabı başına bir satır: bitiş, kapanış, IP özeti, sayaçlar (`sign_calls`, `pdf_renders`) |
 | `demo_attempt` | private | Başlatma sayacı: IP kovası özeti, sonuç (`admitted`, `rate_limited`, `capacity`, `closed`) ve dakika başına tek satır. Sınırlar yalnızca kabul edilenleri sayar; 48 saat tutulur |
 
@@ -557,11 +557,50 @@ Tasarım, kural ve görünürlük: [uydu-izleme.md](uydu-izleme.md). Gözlem öl
 | Tablo / fonksiyon | Ne tutar |
 | --- | --- |
 | `public.satellite_observation` | Bir parselin bir uydu sahnesindeki NDVI'si: `parcel_id`, `org_id`, `source` (`sentinel2_l2a`, `synthetic`), `scene_id`, `observed_at`, `clear_fraction`, `pixel_count`, `ndvi_median`/`p10`/`p90`, `cell_size_m`, `cells` (`[[lon, lat, ndvi]]`), `method`, `method_version`, `fetched_at`. Ekleme-yalnız; tekil (`parcel_id`, `source`, `scene_id`, `method_version`). Org personeli okur; sahip okumaz |
-| `private.record_satellite(payload)` | Tek yazma yolu (psql, API yetkisi yok). Sentetik satır yalnız demo org'una, gerçek satır yalnız diğerlerine. Hata: `invalid_input` (ayrıntı: alan) |
-| `private.satellite_targets()` | Çekilecek parseller: pasif değil, demo değil, sınırı var |
-| `private.parcel_weed_signal(parsel, an)` | `weed-signal-v1` sonucu (durum, düzey, artış, taban), o anda bilinen gözlemlerle |
+| `private.record_satellite(payload)` | Tek yazma yolu (psql, API yetkisi yok). Sentetik satır yalnız demo org'una; gerçek satır diğerlerine ve demo org'unda yalnız `demo_parcel.real_location` parseline. Hata: `invalid_input` (ayrıntı: alan) |
+| `private.satellite_targets()` | Çekilecek parseller: pasif değil, sınırı var; demo parseli yalnız `real_location` ise |
+| `private.parcel_weed_signal(parsel, an, kaynak)` | `weed-signal-v1` sonucu (durum, düzey, artış, taban), o anda bilinen gözlemlerle; kaynak verilirse yalnız o kaynağın satırları |
 | `public.ops_weed_signals()` | Ops'un parselleri, tahmin ve son `weed_height` cevabı. Ops değilse `forbidden` |
-| `public.parcel_weed_layer(parsel)` | Ot katmanı hücreleri `[lon, lat, düzey 0–3]`; yalnız demo parselinin sentetik satırları, diğerlerinde null |
+| `public.parcel_weed_layer(parsel)` | Ot katmanı hücreleri `[lon, lat, düzey 0–3]`; yalnız demo parselinde: gerçek satırlar katman çıkarıyorsa onlar, yoksa sentetikler. Diğer parsellerde null |
+
+## Budama bağlantısı (İP22)
+
+Ustaya hesapsız budama bağlantısı: tasarım [superpowers/specs/2026-12-02-budama-usta-baglantisi-design.md](superpowers/specs/2026-12-02-budama-usta-baglantisi-design.md) §2, arka plan [budama-onerisi.md](budama-onerisi.md). Migration'lar `20261202100000` (yalnız tür) ve `20261202100100`. Desen sözleşme taraması biletiyle aynıdır (`private.contract_sweep_ticket`): rastgele belirteç, yalnız özeti saklanır.
+
+| Tablo / tür | Ne tutar |
+| --- | --- |
+| `asset.kind = pruning_advice` | Budamadan önceki kış taramasının usta paketi (`orchados.pruning_advice_link/1`, [arayuzler.md](arayuzler.md) "Budama önerisi"), ziyarete ve parsele bağlı. Bugünkü okuyucu politikaları (`asset_parcel_reader_kinds`, `authz.parcel_reader_media_object`) bu türü kapsamaz: sahip ve izleyici portalda okumaz; yayın, kayıt ve gizleme kapıları aşağıdaki fonksiyonlarda açıkça yazılır |
+| `private.pruning_link` | Bir parselin usta bağlantısı: `id`, `parcel_id`, `org_id`, `token_sha256` (belirtecin SHA-256'sı, 64 küçük onaltılık; tekil), `created_by`, `created_role` (`owner`, `ops`), `created_at`, `expires_at`, `revoked_at`, `revoked_by`. Parsel silinince silinir. RLS açık; API rollerine hiçbir yetki yok, yalnız aşağıdaki fonksiyonlar. `private.attach_demo_guard` ve `created_by`, `revoked_by` için `private.attach_demo_account_guard` çağrılır. Bir parselde birden çok etkin bağlantı olabilir (birden çok usta) |
+
+**Belirteç:** 32 rastgele bayt, 64 küçük onaltılık karakter (`^[0-9a-f]{64}$`). Yalnız `encode(digest(belirteç, 'sha256'), 'hex')` saklanır; düz hali bir kez, `create_pruning_link`'in dönüşünde verilir.
+
+**Budama sezonu:** 1 Kasım – 31 Mart (İstanbul). Bağlantı içinde bulunulan sezonun sonunda kapanır: `expires_at` 1 Nisan 00:00 Europe/Istanbul. Demo org'unda sezon sınırı uygulanmaz; sezon dışında demo bağlantısı üretimden 30 gün sonra kapanır.
+
+| Fonksiyon | Ne yapar |
+| --- | --- |
+| `private.pruning_now()` | Bu özelliğin saati (`now()`). Sezon ve süre hesapları buradan okur; pgTAP testi aynı işlem içinde sabit bir ana çevirir (geri alınır), API'den değiştirilemez |
+| `private.pruning_season_start(p_day)` | `p_day`'i içeren sezonu açan 1 Kasım; Nisan–Ekim için boş |
+| `private.pruning_link_expiry(p_org_id, p_now)` | Sezon sonu (1 Nisan 00:00 İstanbul); demo org'unda sezon dışında `p_now + 30 gün`; diğer org'larda sezon dışında boş |
+| `private.pruning_advice_candidate(p_parcel_id, p_day)` | Parselin en yeni `pruning_advice` asset'i: ziyareti yayımlanmış (`status = published`), LiDAR kaydı kapısını geçen (`pose->>'registration_id'` boş ya da kabul edilmiş kayıt, [LiDAR kaydı ve kapısı](#lidar-kaydı-ve-kapısı)), gizlenmemiş (`authz.hidden_asset_ids`) ve ziyaret günü (`coalesce((started_at at time zone 'Europe/Istanbul')::date, planned_date)`) `pruning_season_start(p_day)`'den önce olmayan. Önceki kışın önerisi dönmez: o ağaçlar budanmıştır. Demo org'unda sezon koşulu aranmaz. Yoksa boş. Kapısızdır; bağlantının ne sunduğuna yalnız `pruning_advice_asset` karar verir |
+| `private.pruning_advice_asset(p_parcel_id, p_day)` | Bağlantının sunduğu öneri: parsel demo org'undaysa `pruning_advice_candidate`, değilse boş. İlk sürüm yalnız demo verisinde çalışır; gerçek bahçeler [budama-onerisi.md](budama-onerisi.md) §7 (gerçek bahçede doğrulama) tamamlanınca açılır (tasarım §1 "Koruma aynen kalır"). Bu yüzden gerçek bir org'da `pruning_link_available` yanlış döner, `create_pruning_link` `no_pruning_advice` verir ve bir bağlantının görünümünde `advice` boştur; depo politikası da nesne açmaz |
+| `private.pruning_link_valid(l)` | Bağlantı geçerli: iptal edilmemiş, süresi dolmamış (`expires_at > pruning_now()`), parsel salt okunur değil (`private.parcel_read_only`), bağlantı üretildikten sonra parselin tamamlanmış bir bahçe çıkarması yok (`garden_removal.status = completed` ve `completed_at >= created_at`: çıkarılan bahçe yeniden eklenince `parcel_access` geri gelir ama eski bağlantılar dirilmez); sahibin ürettiği bağlantıda üreten kişinin parselde hâlâ `owner` erişimi var, back office'in ürettiğinde parselin en az bir sahibi var. Back office bağlantısı, üreten kişi sonradan `ops` rolünü yitirse de geçerli kalır: bağlantıyı org vermiştir, kişi değil; kapatmak için sahip ya da back office iptal eder. Demo org'unda sahip koşulları aranmaz (demo parsellerinin sahipleri kısa ömürlü ziyaretçi hesaplarıdır). Erişim penceresi bitince `parcel_access` satırları silindiği için bağlantı da kapanır; ortak sahiplerden biri ayrılınca yalnız onun bağlantıları kapanır. `private.parcel_served_on` kullanılmaz: sipariş kaydı olmayan pilot ve demo parsellerini kapatırdı |
+| `public.create_pruning_link(p_parcel_id)` | Yeni bağlantı; `(id, token, expires_at)` döner. Önce `private.assert_not_demo()` (`demo_read_only`), sonra yetki, sonra `parcel_read_only`, sonra `no_pruning_advice` (bu sezonun yayımlanmış önerisi yok) |
+| `public.revoke_pruning_link(p_id)` | Bağlantıyı iptal eder (`revoked_at = pruning_now()`, `revoked_by`); tekrar çağrı hata vermez ve denetim kaydına ikinci satır yazmaz. Önce `assert_not_demo` |
+| `public.pruning_links(p_parcel_id)` | Parselin etkin bağlantıları (`pruning_link_valid`), en yenisi önce: `id`, `created_role`, `created_by_me` (bağlantıyı çağıran mı üretti: `created_by = auth.uid()`), `created_at`, `expires_at`. Belirteç ve üreten kimliği yok; kart sahibin kendi bağlantısını "Siz", ortak sahibinkini "Bahçe sahibi" diye adlandırır |
+| `public.pruning_link_available(p_parcel_id)` | Parselin bu sezonun yayımlanmış önerisi var ve parsel salt okunur değil: kartın görünmesi ve düğmenin açılması için |
+
+**Yetki:** Dört genel fonksiyon da `security definer`, `authenticated`'a açıktır. Çağıran parselin sahibi (`parcel_access.role = 'owner'`) ya da parselin org'unda `ops` olmalıdır; değilse `forbidden` (42501). İzleyici, başka parselin sahibi ve personelin diğer rolleri çağıramaz. Back office'in ürettiği ve iptal ettiği bağlantılar denetim kaydına yazılır: `audit_event` (`actor_role = 'ops'`, `action` `pruning_link.create` ya da `pruning_link.revoke`, `entity_type = 'parcel'`, `details.link_id`). Sahibin işlemleri denetim kaydına yazılmaz; satırın `created_by` ve `revoked_by` sütunları yeter.
+
+**Hata kodları:** `demo_read_only` (42501), `forbidden` (42501), `parcel_read_only` (P0001), `no_pruning_advice` (P0001), `pruning_link_invalid` (P0001, ustanın okuması).
+
+**Ustanın okuması (anon):** Usta hesap açmaz. Web'in `/budama/veri` yolu anon anahtarla ve belirteci `x-orchados-pruning-link` istek başlığında göndererek çağırır; PostgREST ve Storage başlıkları `request.headers`'a koyar (sözleşme taraması biletiyle aynı yol, `public.contract_sweep_ticket_orders()`).
+
+| Fonksiyon / politika | Ne yapar |
+| --- | --- |
+| `public.pruning_link_from_header()` | Başlıktaki belirteci denetler (JSON başlık, `^[0-9a-f]{64}$`), SHA-256'sıyla satırı bulur; `pruning_link_valid` ise satırı, değilse boş döner. API rollerine açık değildir; yalnız aşağıdaki ikisi kullanır |
+| `public.pruning_link_view()` | `anon` ve `authenticated`'a açık. Geçersiz ya da eksik bağlantıda tek hata: `pruning_link_invalid` (neden söylenmez). Geçerliyse `jsonb`: `parcel_name`, `expires_at` (bağlantının), `demo` (parsel demo org'unda mı), `trees` (parselin etkin ağaçları; her biri `tree_id`, `code` (yuvanın kodu), `position` (`[boylam, enlem]`, yuvanın konumu yoksa boş); sıra numarası, yuva numarası ve koda göre sıralı), `advice` (`pruning_advice_asset(parsel, pruning_now()'ın İstanbul günü)`; yoksa boş, hata değil: `asset_id`, `object_path` (`uri`'nin `storage://media/`'sız hali), `scanned_on` (ziyaret günü)). Sahibin kimliği, başka medya ya da başka parsel yoktur |
+| `public.pruning_link_object()` | Başlıktaki geçerli bağlantının önerisinin `media` kovasındaki yolu, yoksa boş; `anon` ve `authenticated`'a açık |
+| Depo politikası `media_pruning_link_select` | `storage.objects` üzerinde `anon` için okuma: `bucket_id = 'media' and name = pruning_link_object()`. Aynı parselin diğer nesneleri (panorama, dünya bulutu) ve başka parsellerin nesneleri açılmaz |
 
 ## Hava verisi (İP19)
 

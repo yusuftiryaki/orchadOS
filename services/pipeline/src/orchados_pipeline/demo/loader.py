@@ -60,13 +60,17 @@ CACHE_CONTROL = "max-age=31536000"
 # demo/winter.py), version 7 the demo parcels' synthetic weather through
 # private.record_weather (sqlgen.weather, demo/weather.py; not org rows: a reload
 # relies on record_weather's no-repeat rule), version 9 their synthetic satellite
-# observations (sqlgen.satellite). Only DATASET_VERSION is built and loaded.
-VERSIONS = (9,)
-# Version 8 re-renders every image and moves the 2026 scan of parcel A to the full
-# grid: rows of earlier versions (append-only media among them) cannot become its
-# rows. A target loaded at an older version is reset first (docs/demo-turu.md
-# §10.6): locally --reset-local, a hosted project `demo reset --target remote`.
-FRESH_START_VERSION = 8
+# observations (sqlgen.satellite), version 10 the worker's pruning advice of parcel A's
+# winter scan before the pruning and its file (sqlgen.pruning_advices, demo/advice.py),
+# version 11 moves the parcels to a real place. Only DATASET_VERSION is built and loaded.
+VERSIONS = (11,)
+# Version 8 re-rendered every image and moved the 2026 scan of parcel A to the full
+# grid; version 11 moves the parcels (new positions, new boundaries, every image
+# re-rendered): rows of earlier versions (append-only media among them) cannot
+# become its rows. A target loaded at an older version is reset first
+# (docs/demo-turu.md §10.6): locally --reset-local, a hosted project `demo reset
+# --target remote`.
+FRESH_START_VERSION = 11
 assert VERSIONS == (DATASET_VERSION,), "the loader applies the latest (cumulative) version"
 SHA256 = re.compile(r"^[0-9a-f]{64}$")
 UUID = r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}"
@@ -595,10 +599,19 @@ def _put_mirror(client: SupabaseClient, key: str, path: Path, mime: str) -> bool
 
 
 def _read_back(client: SupabaseClient, build: Path, files: list[dict], mirror: bool) -> None:
-    """A panorama, a crop, a close-up, a proof photo and a world cloud: their stored
-    bytes hash to their names."""
+    """A panorama, a crop, a close-up, a proof photo, a world cloud and the pruning
+    advice: their stored bytes hash to their names."""
     sample = []
-    for kind in ("panorama", "preview", "tree_crop", "closeup", "service_photo", "world_cloud"):
+    kinds = (
+        "panorama",
+        "preview",
+        "tree_crop",
+        "closeup",
+        "service_photo",
+        "world_cloud",
+        "pruning_advice",
+    )
+    for kind in kinds:
         f = next((f for f in files if f["kind"] == kind), None)
         if f:
             sample.append(f)
@@ -623,10 +636,13 @@ set loaded_at = coalesce(loaded_at, now()), dataset_version = {lit(DATASET_VERSI
     dataset_source = {lit(manifest.get("source", "synthetic"))},
     tour = {lit(ds.tour())}, updated_at = now()
 where org_id = {lit(ids.ORG_ID)};
-insert into private.demo_parcel (parcel_id, org_id, sort_order, active) values
-  ({lit(ids.PARCEL_A)}, {lit(ids.ORG_ID)}, 1, true),
-  ({lit(ids.PARCEL_B)}, {lit(ids.ORG_ID)}, 2, true)
-on conflict (parcel_id) do update set sort_order = excluded.sort_order, active = excluded.active;
+-- A lies on a real orchard (dataset version 11): real satellite observations are
+-- fetched for it (private.satellite_targets). B's place is made up.
+insert into private.demo_parcel (parcel_id, org_id, sort_order, active, real_location) values
+  ({lit(ids.PARCEL_A)}, {lit(ids.ORG_ID)}, 1, true, true),
+  ({lit(ids.PARCEL_B)}, {lit(ids.ORG_ID)}, 2, true, false)
+on conflict (parcel_id) do update set sort_order = excluded.sort_order, active = excluded.active,
+  real_location = excluded.real_location;
 """
     )
 
@@ -737,7 +753,8 @@ def load_demo(
         if row["dataset_version"] < FRESH_START_VERSION:
             raise LoadError(
                 f"the target has dataset version {row['dataset_version']}; version "
-                f"{FRESH_START_VERSION} replaces the demo media and cannot be added on top: "
+                f"{FRESH_START_VERSION} replaces the demo rows and media and cannot be added "
+                "on top: "
                 + (
                     "reset first (load --reset-local)"
                     if target == "local"

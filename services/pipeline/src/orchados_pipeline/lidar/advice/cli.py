@@ -43,11 +43,24 @@ def add_parsers(sub) -> None:
     a.add_argument("--model", required=True)
     a.add_argument("--out", help="default: pruning-advice.json next to the skeleton")
 
-    w = sub.add_parser("web", help="trial bundle of the web viewer (synthetic scans only)")
+    w = sub.add_parser(
+        "web", help="trial bundle of the web viewer, or with --link the worker's (synthetic only)"
+    )
     w.add_argument("skeleton")
     w.add_argument("advice")
-    w.add_argument("--model", required=True)
+    w.add_argument("--model", help="model folder (trial bundle; not used with --link)")
+    w.add_argument(
+        "--link",
+        action="store_true",
+        help="write the worker's link bundle (orchados.pruning_advice_link/1)",
+    )
     w.add_argument("--out", required=True)
+
+    u = sub.add_parser(
+        "upload", help="link bundle -> media bucket and a pruning_advice asset (ops user)"
+    )
+    u.add_argument("bundle", help="link bundle written by `web --link`")
+    u.add_argument("--session-id", required=True)
 
     f = sub.add_parser("feedback", help="answers from the web viewer -> dataset.csv")
     f.add_argument("feedback")
@@ -69,6 +82,11 @@ def run(args: argparse.Namespace) -> int:
 
         print(write_orchard(Path(args.dest), args.index, args.trees, args.seed))
         return 0
+
+    if cmd == "upload":
+        from .upload import run as upload_run
+
+        return upload_run(Path(args.bundle), args.session_id)
 
     from ...models import write_model
     from . import dataset
@@ -105,9 +123,19 @@ def run(args: argparse.Namespace) -> int:
         print(f"{out}: {n} suggestions on {len(report.trees)} trees")
         return 0
     advice = read_advice(Path(args.advice).read_text(encoding="utf-8"))
+    if cmd == "web" and args.link:
+        from .web import link_bundle, write_link_bundle
+
+        body = link_bundle(skel, advice)
+        digest = write_link_bundle(body, Path(args.out))
+        print(f"{args.out}: {len(body['trees'])} trees, sha256 {digest}")
+        return 0
     if cmd == "web":
         from .model import Model
         from .web import bundle
+
+        if not args.model:
+            raise ValueError("--model is required without --link")
 
         body = bundle(skel, advice, Model.load(Path(args.model)).meta["evaluation"])
         Path(args.out).write_text(json.dumps(body, separators=(",", ":")) + "\n", "utf-8")

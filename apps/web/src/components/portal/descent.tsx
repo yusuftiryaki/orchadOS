@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useMapLibre } from "@/components/map/use-maplibre";
 import { formatDate, t } from "@/lib/i18n";
 import { satelliteText } from "@/lib/i18n/messages/satellite";
+import { satelliteStyle } from "@/lib/map/basemap";
 import type { Bounds, PolygonGeometry } from "@/lib/map/geo";
 import { prefersReducedMotion } from "@/lib/map/motion";
 import { MAP_COLORS } from "@/lib/map/tree-style";
@@ -24,7 +25,7 @@ import {
 import styles from "./world.module.css";
 import { WeedLegend } from "./weed-legend";
 
-// From the country's map down to the orchard (İP21, docs/uydu-izleme.md §5):
+// From the country's satellite view down to the orchard (İP21, docs/uydu-izleme.md §5):
 // flies to the boundary, shows the weed layer when the parcel has one, then
 // hands over to the 3D world, which loads under it meanwhile. "Geç" hands over
 // at once, Escape and "Vazgeç" go back to the panorama. With reduced motion there is no
@@ -70,6 +71,8 @@ export default function Descent({
     containerRef,
     {
       label: T.region,
+      // Satellite imagery, not the map (docs/uydu-izleme.md §5).
+      style: () => satelliteStyle(),
       scale: false,
       overlaySources: ["descent-boundary", "descent-weed"],
       options: () => ({

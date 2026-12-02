@@ -1,0 +1,74 @@
+/* The pruning link card of the owner and back office (İP22). */
+
+@media print {
+  .card {
+    display: none;
+  }
+}
+
+.cardCreated {
+  display: grid;
+  gap: var(--space-3);
+}
+
+.cardUrl {
+  display: grid;
+  gap: var(--space-1);
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+
+.cardUrl input {
+  width: 100%;
+  min-width: 0;
+  font-family: var(--font-mono, monospace);
+  font-size: var(--text-sm);
+}
+
+.cardActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  align-items: center;
+}
+
+.cardQr {
+  width: 12rem;
+  max-width: 100%;
+  background: #fff;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+}
+
+.cardQr svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.cardNote {
+  margin: 0;
+  font-weight: 600;
+}
+
+.cardListTitle {
+  margin: var(--space-4) 0 var(--space-2);
+  font-size: var(--text-sm);
+}
+
+.cardList {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.cardList li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  align-items: center;
+  justify-content: space-between;
+  font-size: var(--text-sm);
+}

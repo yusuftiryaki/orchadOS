@@ -22,6 +22,7 @@ Ofis ve saha personeli için kısa, adım adım kılavuz: [personel-kilavuzu.md]
 | **Saha personeli** | Eğitimli öğrenci ya da okur yazar tarım işçisi | Sınır yürüyüşü, grid tarama, yakın plan, doğrulama turu; ofiste gövde üçgenleme | Saha uygulaması (Android) + tarama kiti; ofis aracı, `/ofis` |
 | **Uzman** | Ziraat mühendisi, uzaktan çalışır | Ağaçları inceler, kararı verir, bulgu ve öneri yazar, raporu imzalar | Uzman paneli, `/uzman` |
 | **Operasyon** | Başlangıçta kurucu | Sahip ve parsel kaydı, ziyaret planı, işleme hattını çalıştırma, kalite takibi | `/operasyon`, işleme istasyonu (`orchados-pipeline`), ofis aracı |
+| **Usta** (budama) | Sahibin bahçesinde budamayı yapan; hesabı yoktur | Kesilmesi önerilen dalları telefonda, kamerada ağacın üstünde görür | Sahibin ya da back office'in gönderdiği bağlantı, `/budama#…` |
 
 **Araçlar:**
 
@@ -442,6 +443,25 @@ Her ağacın kesitleri, önceki ziyaretin kesitleri ve personelin cevaplarından
 | Gezide zamanda gezinme ve bakış yönü; ağaç karnesinde kanıt bilgisi ve hash doğrulaması | ✅ |
 | "Rapor hazır" ve kritik bulgu bildirimleri, operasyonda bildirim listesi | ✅ (gerçek SMS için Netgsm hesabı gerekiyor; o zamana kadar mesajlar kaydediliyor) |
 
+### 3.7 Budama bağlantısı: usta kesilecek dalları görür
+
+**Kim:** Sahip, operasyon (back office), usta · **Araç:** `/portal`, `/operasyon`, ustanın telefonu · **Tasarım:** [budama-onerisi.md](budama-onerisi.md) §5.1
+
+Kış taramasından budama önerisi çıkmış bir bahçede usta, hesap açmadan bir bağlantıyla kesilecek dalları görür. Öneri bugün yalnız sentetik taramada üretilir; gerçek bahçelerde kart çıkmaz ([budama-onerisi.md](budama-onerisi.md) §7).
+
+1. **Bağlantı üretme (sahip):** Parsel karnesinde "Budama bağlantısı" kartı. Kart yalnız sahibe görünür, hissedara görünmez; bahçenin bu sezon yayımlanmış önerisi ve etkin bağlantısı yoksa kart çıkmaz (öneri yok ama etkin bağlantı varsa liste görünür, düğme kapalıdır). "Bağlantı üret" bağlantıyı, QR kodunu, "Kopyala" ve "WhatsApp ile gönder" düğmelerini **bir kez** gösterir; kart kapanınca bağlantı bir daha gösterilemez, kaybolursa yenisi üretilir. Bağlantıyı alan herkes o bahçenin ağaç kodlarını ve budama önerisini görür; başka bir şey (sahip, rapor, panorama, başka parsel) görmez. Demoda ve salt okunur bahçede düğme kapalıdır.
+2. **Bağlantı üretme (back office):** `/operasyon/parsel/<parsel>` sayfasında erişim panelinin altında aynı kart. Back office'in her üretme ve iptali denetim kaydına yazılır.
+3. **Etkin bağlantılar:** Kartta üretilme tarihi, kimin ürettiği ("Siz", "Bahçe sahibi" ya da "orchadOS") ve bitiş tarihi; her bağlantı "İptal et" ile ayrı kapatılır. Bağlantı budama sezonunun sonunda (1 Nisan) kendiliğinden kapanır; bahçe çıkarılınca ya da üreten sahibin erişimi kalkınca da kapanır.
+4. **Usta:** Bağlantıyı telefonda açar; giriş yoktur. Ağaç listesinden ağacı seçer, kırmızı dalları 3D görünümde çevirerek inceler. Android Chrome'da (ARCore) "Kamerada aç" → "Kamerayı aç": önce iki ağacın dibine dokunup her seferinde hangi ağaç olduğunu listeden seçer (liste telefonun konumuna göre yakından uzağa), sonra her yeni ağaçta yalnız o ağacın dibine dokunur. Kırmızı tüpler kesilecek dalları, parlak halka kesim yerini gösterir. Çizim kayarsa çevirme ve kaydırma düğmeleri ya da ağacın dibine yeniden dokunmak düzeltir; dokunuş hiçbir ağaca 1,5 m'den yakın değilse "Yakında ağaç yok; iki ağaçla yeniden hizala" çıkar. iPhone'da kamera yoktur; liste ve 3D görünüm çalışır. Usta cevap vermez; öğrenme budamadan sonraki taramadan gelir.
+
+**Demoda:** Demo bahçesinin bağlantısında kamera açılınca "Boş alanda" da seçilebilir: açık alanda iki işarete dokununca bahçenin ağaçları önünüze yerleşir. Telefonda deneme: [budama-onerisi.md](budama-onerisi.md) §6.
+
+| Adım | Durum |
+| --- | --- |
+| Sahibin ve back office'in bağlantı kartı, QR, WhatsApp, iptal | ✅ (İP22) |
+| Ustanın sayfası: liste, 3D, kamerada iki ağaçla hizalama ve ağaç başına dokunuş | ✅ (İP22); AR gerçek telefonda denenmedi |
+| Gerçek bahçede öneri | ⬜ (gerçek önce/sonra kış taramaları ve gerçek ağaçta deneme bekleniyor) |
+
 ## 4. Hizmet: yabani ot biçme
 
 **Kim:** Sahip, operasyon, saha personeli · **Ürün kararı:** [MVP.md](MVP.md#modül-6--hizmet-katmanı-yabani-ot-biçme)
@@ -480,7 +500,8 @@ Denetimin yanında sahip bahçesi için hizmet de alabilir; bugün tek hizmet ya
 | Operasyon | Ziyareti planlar, kartları alır, işleme ve yüklemeyi çalıştırır, kaliteyi izler | `/operasyon`, işleme istasyonu |
 | Saha personeli | Tarar, yakın plan çeker, soruları cevaplar; envanterde ofiste gövde üçgenler | Saha uygulaması, `/ofis` |
 | Uzman | İnceler, karar verir, bulgu yazar, imzalar | `/uzman` |
-| Sahip, hissedar | Okur, inceler, gezer; sahip ot biçme hizmeti talep eder | `/portal` |
+| Sahip, hissedar | Okur, inceler, gezer; sahip ot biçme hizmeti talep eder, ustaya budama bağlantısı gönderir | `/portal` |
+| Usta | Budamada kesilecek dalları telefonda görür | `/budama#…` bağlantısı |
 
 ## Demo
 

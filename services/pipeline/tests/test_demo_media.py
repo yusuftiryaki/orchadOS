@@ -50,6 +50,7 @@ def test_full_profile_estimate_is_at_most_300_mb(fresh_build):
         "closeup": full.closeup[0] * full.closeup[1] / (test.closeup[0] * test.closeup[1]),
     }
     ratio["service_photo"] = ratio["closeup"]
+    ratio["pruning_advice"] = 1.0  # the committed bundle, the same in every profile
     # A world cloud is 11 bytes per point: it grows with the point budget, not 0.75;
     # the summer scans' simulated LiDAR has its own (demo/world.py).
     ds = dataset.load()
@@ -99,7 +100,7 @@ def test_sizes_match_the_profile(fresh_build):
         "service_photo": p.closeup,
     }
     proof = [f for f in manifest["files"] if f["kind"] == "service_photo"]
-    images = [f for f in manifest["files"] if f["kind"] != "world_cloud"]
+    images = [f for f in manifest["files"] if f["kind"] not in ("world_cloud", "pruning_advice")]
     for f in images[::25] + proof:
         img = cv2.imread(str(root / "files" / f["sha256"]), cv2.IMREAD_COLOR)
         assert (img.shape[1], img.shape[0]) == want[f["kind"]] == (f["width"], f["height"])

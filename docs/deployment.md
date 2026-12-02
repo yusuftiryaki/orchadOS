@@ -328,9 +328,10 @@ Kayıt formu ve demo başlatma bugün Cloudflare Turnstile kullanır (varsayıla
     - 7. yakınlaştırma düzeyinden itibaren yalnızca hizmet alanı (Türkiye ve çevresi, boylam 25–45,5, enlem 35–42,5); dışı 404.
     - Örnek başına istemci başına dakikada 600 karo ve örnek başına toplam dakikada 1200 kaynak isteği (aşılırsa 503).
     - User-Agent'ta iletişim adresi zorunludur: `MAP_TILE_CONTACT`, yoksa sitenin `https` adresi (`ORCHADOS_SITE_URL`, o da yoksa Vercel'in üretim adresi). Üretimde hiçbiri yoksa vekil 503 döner, kaynağa gitmez. Üretimde `MAP_TILE_CONTACT`'a bir e-posta adresi girilmesi önerilir.
+- Haritadan bahçeye inişin uydu altlığı (EOxCloudless 2017, CC BY 4.0; [uydu-izleme.md](uydu-izleme.md) §5) aynı vekilin ikinci yolundan gelir: `/harita/uydu/{z}/{x}/{y}.jpg` (`app/harita/uydu/[z]/[x]/[y]/route.ts`). Kaynak koddadır (`SATELLITE_TILE_UPSTREAM`, `tiles.maps.eox.at`), ortam değişkeniyle değişmez: kaynak değişirse atıf da değişmelidir. En çok 15. yakınlaştırma düzeyi (dışı 404). Hizmet alanı, kendi sayfalarımız, iletişim adresi ve önbellek kuralları aynıdır; istemci ve kaynak sınırları bu yola ayrıca uygulanır. `NEXT_PUBLIC_MAP_STYLE_URL` bu altlığı etkilemez.
 
-  Yol `.png` ile bittiği için oturum vekilinden geçmez; demo alanında ve oturumsuz sayfalarda da çalışır (karolarda kişisel veri yoktur).
-- Geliştirmede (`pnpm web:dev`) karolar eskisi gibi doğrudan OSM'den gelir.
+  İki yol da `.png` ya da `.jpg` ile bittiği için oturum vekilinden geçmez; demo alanında ve oturumsuz sayfalarda da çalışır (karolarda kişisel veri yoktur).
+- Geliştirmede (`pnpm web:dev`) karolar eskisi gibi doğrudan OSM'den, uydu karoları doğrudan EOX'tan gelir.
 
 OSM karo sunucularının kullanım koşulları (tanımlı User-Agent, önbellek, toplu indirme yok) vekil için de geçerlidir. Trafik büyürse `MAP_TILE_UPSTREAM` kendi karo sunucumuza ya da sözleşmeli bir sağlayıcıya çevrilir (sunucudan sunucuya; tarayıcı yine yalnızca bizi görür). Kaynak değişince karo atfı ("© OpenStreetMap contributors") gerekirse güncellenir. **Saha uygulamasının** altlığı (personel cihazları, `apps/field`) bu işin kapsamında değildir.
 

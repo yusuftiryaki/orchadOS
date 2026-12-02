@@ -1,6 +1,11 @@
 "use client";
 
-import type { GeoJSONSource, Map as MapLibreMap, MapOptions } from "maplibre-gl";
+import type {
+  GeoJSONSource,
+  Map as MapLibreMap,
+  MapOptions,
+  StyleSpecification,
+} from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
 import {
   useCallback,
@@ -44,6 +49,8 @@ export function useMapLibre(
   containerRef: RefObject<HTMLDivElement | null>,
   config: {
     label: string;
+    // The basemap; the map's own (basemapStyle) when not given.
+    style?: () => string | StyleSpecification;
     options?: () => Omit<MapOptions, "container" | "style">;
     onStyle: (map: MapLibreMap, lib: MapLibre) => void;
     scale?: boolean;
@@ -72,11 +79,11 @@ export function useMapLibre(
     loadMapLibre().then(
       (lib) => {
         if (cancelled || !container) return;
-        const { label, options, scale = true, overlaySources = [] } = configRef.current;
+        const { label, style, options, scale = true, overlaySources = [] } = configRef.current;
         try {
           map = new lib.Map({
             container,
-            style: basemapStyle(process.env.NEXT_PUBLIC_MAP_STYLE_URL),
+            style: style?.() ?? basemapStyle(process.env.NEXT_PUBLIC_MAP_STYLE_URL),
             locale: mapLocale(label),
             ...options?.(),
           });

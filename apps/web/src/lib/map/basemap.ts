@@ -1,4 +1,5 @@
 import type { StyleSpecification } from "maplibre-gl";
+import { SATELLITE_MAX_ZOOM, SATELLITE_TILE_UPSTREAM } from "@/lib/map/tile-proxy";
 
 const ATTRIBUTION = "© OpenStreetMap contributors";
 
@@ -42,4 +43,44 @@ export function basemapStyle(
 ): string | StyleSpecification {
   if (styleUrl && styleUrl.trim() !== "") return styleUrl.trim();
   return production ? proxiedRasterStyle(origin) : OSM_RASTER_STYLE;
+}
+
+// Path of our satellite tile proxy (app/harita/uydu/[z]/[x]/[y]/route.ts).
+export const SATELLITE_PROXY_PATH = "/harita/uydu/{z}/{x}/{y}.jpg";
+
+// CC BY 4.0 asks for the source, the licence and that the data was changed;
+// EOX asks for its links, visible in the map (docs/uydu-izleme.md §5).
+const link = (href: string, text: string) =>
+  `<a href="${href}" target="_blank" rel="noopener noreferrer">${text}</a>`;
+export const SATELLITE_ATTRIBUTION =
+  `${link("https://cloudless.eox.at", "EOxCloudless 2017")} by ` +
+  `${link("https://eox.at", "EOX IT Services GmbH")} ` +
+  "(Contains modified Copernicus Sentinel data 2017), " +
+  link("https://creativecommons.org/licenses/by/4.0/", "CC BY 4.0");
+
+// The satellite imagery under the descent from the map to the orchard
+// (docs/uydu-izleme.md §5). Like the map: through our tile proxy in a
+// production build (H03, T12), straight from EOX in development.
+// NEXT_PUBLIC_MAP_STYLE_URL does not apply. Tiles stop at SATELLITE_MAX_ZOOM;
+// closer in, MapLibre enlarges them.
+export function satelliteStyle(
+  production = process.env.NODE_ENV === "production",
+  origin = browserOrigin(),
+): StyleSpecification {
+  const tiles = production
+    ? `${origin.replace(/\/+$/, "")}${SATELLITE_PROXY_PATH}`
+    : SATELLITE_TILE_UPSTREAM;
+  return {
+    version: 8,
+    sources: {
+      satellite: {
+        type: "raster",
+        tiles: [tiles],
+        tileSize: 256,
+        maxzoom: SATELLITE_MAX_ZOOM,
+        attribution: SATELLITE_ATTRIBUTION,
+      },
+    },
+    layers: [{ id: "satellite", type: "raster", source: "satellite" }],
+  };
 }
