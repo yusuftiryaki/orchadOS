@@ -326,3 +326,13 @@ Not: Oran robotun kendi konum tahminine dayanır, gerçek konuma değil. GPS hat
 4. Web: robotlar, gönder, canlı kart, komutlar, kapsama; sahip görünümü.
 5. maraba ajanı: politika, düğüm, saha dosyası yedeği, outbox, sahte merkezle testler; saha dosyasından simülatör engellerine dönüştürücü.
 6. Uçtan uca simülasyon ve kabul ölçümleri. [robot-filo-platformu.md](../../robot-filo-platformu.md) ve [plan.md](../../plan.md) güncellemesi.
+
+## Uygulama notları (2 Aralık 2026)
+
+Uygulamada bu tasarımdan ayrılan kararlar; geri kalanı tasarımdaki gibidir. Ölçülen kabul sayıları [plan.md](../../plan.md) "Robot köprüsü" satırında ve [robot-filo-platformu.md](../../robot-filo-platformu.md) §12'de.
+
+1. **"Tamamla"daki kutu (§5.8):** Kapsama yoksa ya da oran bilinmiyorsa "Biçilen alanı sahibe göster" kutusu kapalı ve seçilemez gösterilmez, hiç gösterilmez. Kutu yalnız talebin son `done` görevinin oranı biliniyorken çıkar; yapan `robot` iken işaretli gelir, `crew` seçiliyken kapalı ve seçilemezdir.
+2. **Ajanın çevrimdışı kutusu (§5.4):** `~/.robot/fleet_outbox/` değil, `~/.robot/fleet/outbox/`. Ajanın bütün dosyaları (`agent.json`, `site.before.geojson`, `outbox/`) tek `state_dir` altında (`~/.robot/fleet`).
+3. **Harita hazır (§5.7, 4. adım):** `/diagnostics` `OK` beklenmez. Ajan `site_map_server`'ın kendi yenilemesi "evet" dedikten sonra damgalanmış ve `published` değeri doğru olan ilk durumu bekler. Bu durumun seviyesi `WARN` olabilir, ama yalnız harita gerçekten çizildiğinde: `docks.yaml`'da istasyon var, sahada yok uyarısı (orchadOS sahaları v1'de istasyon taşımaz). "navsat bekleniyor" gibi haritanın çizilmediği bir `WARN` hiçbir zaman sayılmaz.
+4. **Uçtan uca koşunun kesme genişliği (§3, §7):** `cut_width` (ve ajanın `work_width_m`'i) 0,30 m değil 0,5 m; koşuyu kısaltmak için. Yine de bir koşu ~1,5–2 saat sürüyor.
+5. **Yerel iptal (§5.3, §5.7):** Sipariş sırasında robotun yerel arayüzünden yapılan iptal `order_result` ile `outcome` `aborted`, `message` = `local_abort` olarak gider ve `robot_mission.reason`'a yazılır.

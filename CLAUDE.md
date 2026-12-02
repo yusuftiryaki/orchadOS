@@ -50,17 +50,18 @@ Kökte bir kez `pnpm install` (Supabase komut satırı aracı; sürümü `packag
 
 | Komut | Ne yapar |
 | --- | --- |
-| `pnpm db:start` | Yerel Supabase'i başlatır: Postgres + PostGIS, Auth, PostgREST, Storage. Studio, Realtime, e-posta, edge ve analitik kapalı (`supabase/config.toml`) |
+| `pnpm db:start` | Yerel Supabase'i başlatır: Postgres + PostGIS, Auth, PostgREST, Storage, Realtime (robot kanalı). Studio, e-posta, edge ve analitik kapalı (`supabase/config.toml`) |
 | `pnpm db:stop` | Durdurur |
 | `pnpm db:reset` | Veritabanını sıfırdan kurar: `supabase/migrations/` + `supabase/seed.sql` |
 | `pnpm db:test` | pgTAP testleri (`supabase/tests/`) |
 | `pnpm db:demo` | `db:reset`'ten sonra iki örnek tarama ziyareti yükler (`supabase/demo/scans.sql`): biri yayımlanmış, biri uzman incelemesinde. Görüntü dosyaları yok. Testler buna dayanmaz |
 | `pnpm db:demo-tour` | Demo turu veri kümesini (ayrı demo org'u, iki parsel, sentetik panoramalar, kesitler ve yakın planlar) derler, yükler, doğrular ve açar (`demo load --target local --verify --enable`). `--profile test --reset-local`: küçük görüntüler, önce demo org'unu temizler (CI, e2e). Ayrıntı: `supabase/demo/tour/README.md` |
+| `pnpm db:robot-sim` | Robot köprüsü simülasyonu için örnek veri: önceki "Robot sim" parselini ve görevlerini temizler (`testing.purge_robot_sim()`), sonra yeniden kurar (`testing.seed_robot_sim()`): 20 x 15 m onaylı sınır, altı ağaç, bir geçilmez bölge (`no_go`), giriş noktası, planlı ot biçme talebi ve oturumu. `ops_dispatch_robot_mission` ile seed robotuna gönderilmeye hazırdır; maraba'nın uçtan uca koşusu (`scripts/fleet_e2e.sh`) kullanır |
 | `pnpm db:status` | Yerel adresler ve anahtarlar |
 
 Test temizliği `testing` şemasındaki fonksiyonlarla yapılır (`supabase/testing/`; seed'den sonra yüklenir, test ve pilot projelerine gitmez). Bu şemadan önceki eski bir yerel veritabanında `pnpm db:start` PostgREST hatasıyla takılırsa: `pnpm exec supabase stop --no-backup && pnpm db:start`.
 
-Örnek kullanıcılar (sadece yerel): `owner@`, `viewer@`, `field@`, `expert@`, `ops@example.com`, ayrıca self-servis müşteri `customer@example.com` (İP12; başvurusu incelemede), parola `orchados-dev`. Yerelde kayıt açık ve sahte ödemeye izin var (`org_billing_setting`).
+Örnek kullanıcılar (sadece yerel): `owner@`, `viewer@`, `field@`, `expert@`, `ops@example.com`, ayrıca self-servis müşteri `customer@example.com` (İP12; başvurusu incelemede) ve robot hesabı `robot@example.com` (robot köprüsü; kullanıcı `a0000000-0000-4000-8000-000000000007`, robot `92000000-0000-4000-8000-000000000001` "MARABA-I sim"; hiçbir org'un üyesi değil, yalnız robot RPC'lerini çağırır), parola `orchados-dev`. Yerelde kayıt açık ve sahte ödemeye izin var (`org_billing_setting`).
 
 ### GNSS kaydedici (`firmware/gnss-logger/`)
 | Komut | Ne yapar |

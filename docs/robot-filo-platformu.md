@@ -185,6 +185,13 @@ Tarama kiti (ya da daha küçük bir kamera ve RTK seti) taşıyan robot, biçme
 | Parsel sınırları, giriş noktaları, ağaç haritası | Envanter |
 | Görev katmanı, saha dosyası, kaldığı yerden devam | maraba (`maraba/docs/missions.md`) |
 | Sensör kitinin kimliği | kit-soketi, `services/kit-chip/` |
+| Robot birimi ve kimliği: robotun kendi hesabı, kayıt, etkin/pasif, özel canlı kanal `robot:<robot_id>` | `robot`, `ops_register_robot`, `ops_set_robot_active`; `/operasyon/robotlar` (robot köprüsü) |
+| Görev protokolü `orchados.robot/1`: sipariş, kabul, durum, iz, anlık komut, sonuç; ortak test vektörleri | [arayuzler.md](arayuzler.md) "Robot görev protokolü", `docs/robot-protocol/v1/` |
+| Talepten göreve: saha dosyası (sınır, ağaçlar, geçilmez bölgeler) anlık görüntüsü ve maraba görevi, gönderme, komutlar (duraklat, sürdür, iptal), görev geçmişi | `robot_mission`, `robot_mission_command`, `robot_mission_event`, `ops_dispatch_robot_mission`, `ops_robot_command`; talep sayfasında "Robota gönder" ve canlı kart |
+| Robotun son durumu ve izi | `robot_state`, `robot_track_chunk`, `robot_*` RPC'leri |
+| İş kanıtı olarak kapsama: izden biçilen alan ve oran, sürümlü; operasyon seçerse sahibe yalnız oran ve harita | `robot_mission_coverage` (`coverage-v1`), `service_request.owner_coverage_id`, `owner_service_coverage` |
+| Robottaki ajan: siparişi görev katmanında çalıştırır, çevrimdışı kutu, yeniden başlatmada `paused`, kendiliğinden sürdürmez | maraba `robot_fleet_agent` (`maraba/docs/missions.md` "Filo ajanı") |
+| Simülasyon fikstürü ve uçtan uca koşu | `pnpm db:robot-sim` (`testing.seed_robot_sim`), maraba `scripts/fleet_e2e.sh` |
 
 ### 10.2 Eklenecek kavramlar (şema önerisi, [veri-modeli.md](veri-modeli.md)'de tartışılır)
 
@@ -215,11 +222,23 @@ Tarihler bilerek yok; her aşama bir öncekinin ölçülen sonuçlarıyla açıl
 | Aşama | Ne | Çıkış ölçütü |
 | --- | --- | --- |
 | **0. Bugün** | MARABA-I, İP15 hizmet akışı, operasyon elle planlar | — |
-| **1. Tek robot, gerçek iş** | maraba görevi orchadOS işine bağlanır: talep → görev → iz → kapsama kanıtı. Robot kiti taşır | Bir parselde ölçülmüş kapsama oranıyla kapanan gerçek iş |
+| **1. Tek robot, gerçek iş** | maraba görevi orchadOS işine bağlanır: talep → görev → iz → kapsama kanıtı. Robot kiti taşır. **Simülasyonda tamam** (2 Aralık 2026, robot köprüsü; aşağıda) | Bir parselde ölçülmüş kapsama oranıyla kapanan gerçek iş |
 | **2. Pilot küme** | Bir istasyon (güneş, akü, RTK baz, barınak), 3–5 kendi robotumuz, bir köy sorumlusu, merkezden nöbet. Planlayıcının ilk hali, görev protokolünün ilk sürümü | Kullanım oranı ve 100 iş saatinde müdahale sayısı ölçülmüş; nöbetçi başına robot hedefi gerçekçi |
 | **3. İlk dış model** | Hazır bir markanın (ör. Unitree) adaptörü ve aparatı; model kabul süreci gerçek bir modelle işletilir; sağlayıcı portalının ilk hali | Bir dış sağlayıcının robotu pilot kümede iş yapıyor ve kazanç alıyor |
 | **4. Yerel üretici ve çok küme** | Referans adaptör paketiyle bir üreticinin modeli; birden çok küme; hasat ve ilaçlama gibi yeni işler | Birkaç küme ve birkaç sağlayıcı; insan müdahalesi robot sayısıyla doğrusal artmıyor |
 | **5. Ölçek** | Yüzlerce robot; hasatta robotlar arası trafik; yüksek riskli işler (ilaçlama, toprak işleme) mevcut makinelere otonomi kitleriyle | — |
+
+**Aşama 1, simülasyonda tamam (2 Aralık 2026).** Robot köprüsü ([tasarım](superpowers/specs/2026-12-02-robot-koprusu-design.md), [plan.md](plan.md) "Robot köprüsü" satırı) talep → görev → iz → kapsama zincirini kurdu; maraba simülatörü yerel orchadOS'a karşı uçtan uca koştu (sessiz GPS, 20 × 15 m parsel, altı ağaç, bir geçilmez bölge, kesme genişliği 0,5 m). Ölçülenler:
+
+| Ölçüt | Sonuç |
+| --- | --- |
+| Kapsama doğruluğu (eşik 5 puan) | `coverage-v1` %67,76, gerçek konumdan %67,84: fark 0,08 puan |
+| Komut gecikmesi | Canlı kanalla `pause` ve `resume` 28 ms (eşik 2 sn); kanal kapalıyken `resume` bir sonraki sorguda 11,3 sn (eşik 15 sn) |
+| Görev ortasında yeniden başlatma | Robot 6,1 sn sonra `paused` bildirdi, 30 sn kendiliğinden sürmedi, operasyonun `resume`'undan sonra `done` |
+| 60 sn ağ kesintisi | Robot biçmeyi sürdürdü; bağlantı gelince ilk durum 6,0 sn, canlı kanal 1,5 sn sonra; hiçbir iz parçası kaybolmadı |
+| NEO-6M (RTK'sız) | Kısmi koşu, 311 ara noktanın 66'sında kararla durduruldu; bildirilen konumlar çimin 9 m'ye kadar dışında: RTK'sız izden kapsama biçilen yeri söylemez |
+
+Bilinen zayıflıklar: kapsama ~%68, çünkü maraba'nın görevi ağaç ve geçilmez bölge kenarlarında takılıp ara nokta atlıyor ve kendini duraklatıyor (test operatör yerine `resume` gönderdi: sessiz koşuda 10, yeniden başlatma koşusunda 4 kez); bir koşu ~1,5–2 saat. Çıkış ölçütü (gerçek parselde gerçek iş) gerçek robot ve RTK ile açık.
 
 ## 13. Zorluklar
 
