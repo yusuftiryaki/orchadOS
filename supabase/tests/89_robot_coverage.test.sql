@@ -12,7 +12,7 @@
 -- One transaction.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(51);
+select plan(53);
 
 select testing.reset_to_seed();
 
@@ -284,7 +284,15 @@ reset role;
 select is(private.robot_try_coverage(pg_temp.id('m_open')), null::uuid, 'robot_try_coverage: null for an open mission');
 select pg_temp.mow(pg_temp.id('m_open'), array[]::jsonb[], -1);
 reset role;
-select is((pg_temp.cov('m_open')).ratio, 0::double precision, 'no track (last_chunk_seq -1): a ratio of 0');
+select is((select count(*)::int from public.robot_mission_coverage where mission_id = pg_temp.id('m_open')), 0,
+  'no track (last_chunk_seq -1): no coverage, the ratio is unknown');
+select is(private.compute_mission_coverage(pg_temp.id('m_open')), null::uuid, 'no track: compute returns null');
+-- The request's last done mission has no coverage: a row, nothing to show.
+select pg_temp.as_user('a0000000-0000-4000-8000-000000000005');
+select is(
+  (select row(mission_id, coverage_id, ratio, can_show_owner)::text from public.ops_service_coverage(pg_temp.id('r3'))),
+  row(pg_temp.id('m_open'), null::uuid, null::double precision, false)::text,
+  'no track: ops_service_coverage has the mission, no coverage and can_show_owner false');
 
 -- ---------------------------------------------------------------------------
 -- Trees (P2) and the site snapshot (P3)

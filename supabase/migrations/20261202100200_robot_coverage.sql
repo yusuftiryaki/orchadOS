@@ -72,7 +72,8 @@ comment on function private.utm_srid(extensions.geometry) is
   'Robot bridge: the EPSG code of the UTM zone (WGS84) of the geometry''s centroid.';
 
 -- coverage-v1. Null while the track is incomplete (last_chunk_seq null or a
--- chunk of 0..last_chunk_seq missing), before the robot reported its work
+-- chunk of 0..last_chunk_seq missing), when there is no track at all
+-- (last_chunk_seq -1: the ratio is unknown, not 0), before the robot reported its work
 -- width, or when the site has no mowable area. The same (method, params)
 -- again returns the existing row.
 --
@@ -106,7 +107,7 @@ begin
   perform pg_advisory_xact_lock(hashtextextended('robot_coverage:' || p_mission_id::text, 0));
 
   select * into m from public.robot_mission x where x.id = p_mission_id;
-  if not found or m.last_chunk_seq is null or m.work_width_m is null then
+  if not found or m.last_chunk_seq is null or m.last_chunk_seq < 0 or m.work_width_m is null then
     return null;
   end if;
   if (select count(*) from public.robot_track_chunk c
