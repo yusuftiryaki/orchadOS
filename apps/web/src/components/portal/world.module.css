@@ -186,6 +186,17 @@
   max-width: calc(100% - 2 * var(--space-2));
 }
 
+.weedCorner {
+  composes: chrome from "../panorama/panorama.module.css";
+  position: absolute;
+  z-index: 2;
+  left: var(--space-2);
+  bottom: var(--space-2);
+  max-width: min(320px, calc(100% - 2 * var(--space-2)));
+  padding: var(--space-1);
+  border-radius: var(--radius);
+}
+
 /* The descent's map takes no input: no zoom buttons. */
 .descentMap :global(.maplibregl-ctrl-top-right) {
   display: none;

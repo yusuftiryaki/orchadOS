@@ -741,7 +741,6 @@ export default function WorldView({
             {satelliteText.layer.toggle}
           </label>
         )}
-        {status === "world" && weed && weedOn && <WeedLegend layer={weed} />}
         {status === "world" && arReady && (
           <button
             type="button"
@@ -835,6 +834,14 @@ export default function WorldView({
             </button>
           </div>
         </section>
+      )}
+      {status === "world" && weed && weedOn && !tree && (
+        // Bottom left, on its own: in the bar it made the bar tall, and tree
+        // labels keep out of the chrome (walking, every label was hidden).
+        // Not under the tree panel, which takes the same corner.
+        <div className={styles.weedCorner} data-world-chrome>
+          <WeedLegend layer={weed} />
+        </div>
       )}
       {status === "world" && (nav === "walk" || !tree) && (
         // Bottom right, stacked: the pad above the caption (they never overlap).
