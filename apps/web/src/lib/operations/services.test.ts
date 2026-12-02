@@ -9,6 +9,7 @@ import {
   earliestServiceDate,
   istanbulDay,
   parseCancel,
+  parseDispatch,
   parseComplete,
   parsePayment,
   parseRobotNote,
@@ -19,6 +20,7 @@ import {
   proofPhotoPath,
   readQueueFilters,
   readServiceNotice,
+  robotErrorText,
   serviceErrorText,
   serviceFailureOf,
   serviceHref,
@@ -379,6 +381,61 @@ describe("parseRobotNote", () => {
     expect(parseRobotNote(reader({ lowest_branch_cm: "501" }))).toMatchObject({
       field: "lowest_branch_cm",
     });
+  });
+});
+
+describe("parseDispatch (robot bridge)", () => {
+  const ROBOT = "92000000-0000-4000-8000-000000000001";
+
+  it("takes the robot; an empty radius is 0.5 m and an empty angle maraba's own", () => {
+    expect(parseDispatch(reader({ robot_id: ROBOT }))).toEqual({
+      ok: true,
+      value: { robotId: ROBOT, treeRadiusM: 0.5, angleDeg: null },
+    });
+    expect(
+      parseDispatch(reader({ robot_id: ROBOT, tree_radius: "1,25", angle_deg: "90" })),
+    ).toEqual({ ok: true, value: { robotId: ROBOT, treeRadiusM: 1.25, angleDeg: 90 } });
+    expect(parseDispatch(reader({ robot_id: ROBOT, tree_radius: "3", angle_deg: "0" }))).toEqual({
+      ok: true,
+      value: { robotId: ROBOT, treeRadiusM: 3, angleDeg: 0 },
+    });
+  });
+
+  it("names the bad field", () => {
+    const field = (values: Record<string, string>) => {
+      const r = parseDispatch(reader({ robot_id: ROBOT, ...values }));
+      return r.ok ? null : r.field;
+    };
+    expect(field({ robot_id: "nope" })).toBe("robot");
+    expect(field({ robot_id: "" })).toBe("robot");
+    expect(field({ tree_radius: "5" })).toBe("tree_radius");
+    expect(field({ tree_radius: "0.05" })).toBe("tree_radius");
+    expect(field({ tree_radius: "abc" })).toBe("tree_radius");
+    expect(field({ angle_deg: "400" })).toBe("angle_deg");
+    expect(field({ angle_deg: "-1" })).toBe("angle_deg");
+    expect(field({ angle_deg: "x" })).toBe("angle_deg");
+  });
+
+  it("gives each dispatch and command failure its own text", () => {
+    const fields = [
+      "robot",
+      "robot_busy",
+      "request_busy",
+      "boundary",
+      "tree_positions",
+      "tree_radius",
+      "angle_deg",
+    ];
+    const texts = fields.map((f) =>
+      robotErrorText({ error: "invalid_input", field: f }, "dispatch", formatDay),
+    );
+    expect(new Set(texts).size).toBe(fields.length);
+    for (const t of texts) expect(t).not.toContain("Düzeltilecek alan");
+    expect(robotErrorText({ error: "invalid_status" }, "dispatch", formatDay)).not.toBe(
+      robotErrorText({ error: "invalid_status" }, "command", formatDay),
+    );
+    // Others fall back to the service texts.
+    expect(robotErrorText({ error: "forbidden" }, "command", formatDay)).toBe(S.errors.forbidden);
   });
 });
 

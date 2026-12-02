@@ -210,6 +210,8 @@ export const opsServicesText = {
       "Katalog kaydedildi. Yeni sezon ve öneri kuralı yeni kartlara ve taleplere uygulanır.",
     season_saved: "Türün sezonu kaydedildi.",
     robot_note_saved: "Robot uygunluk notu kaydedildi.",
+    robot_dispatched: "Görev robota gönderildi. Robot kabul edince durumu burada görünür.",
+    robot_command_sent: "Komut robota gönderildi.",
   } as Record<string, string>,
 
   errors: {

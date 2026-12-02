@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 import {
   cancelServiceAction,
   completeServiceAction,
+  dispatchRobotAction,
   linkServicePhotoAction,
   recordServicePaymentAction,
   scheduleServiceAction,
@@ -15,6 +16,7 @@ import { Facts, day, money, when } from "@/components/back-office/parts";
 import { Field, Notice } from "@/components/operations/field";
 import { ServiceDateField } from "@/components/operations/service-date-field";
 import ops from "@/components/operations/operations.module.css";
+import { RobotLiveCard } from "@/components/robots/robot-live-card";
 import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -29,6 +31,7 @@ import { requireSection } from "@/lib/auth/session";
 import { bpToPercent } from "@/lib/back-office/validation";
 import { formatKurus, formatDonum } from "@/lib/billing/money";
 import { formatNumber } from "@/lib/i18n";
+import { opsRobotsText } from "@/lib/i18n/messages/ops-robots";
 import { opsServicesText } from "@/lib/i18n/messages/ops-services";
 import { createMediaSigner } from "@/lib/media/signer";
 import {
@@ -40,6 +43,7 @@ import {
   PAYMENT_METHODS,
   PERFORMERS,
   PROOF_PHOTO_TYPES,
+  DEFAULT_TREE_RADIUS_M,
   defaultPerformer,
   earliestServiceDate,
   readServiceNotice,
@@ -47,6 +51,12 @@ import {
 } from "@/lib/operations/services";
 import { opsHref } from "@/lib/operations/urls";
 import { addDays, todayIn } from "@/lib/operations/visits";
+import {
+  OPEN_MISSION_STATUSES,
+  getRequestMission,
+  isStale,
+  listDispatchRobots,
+} from "@/lib/robots/data";
 import { isUuid } from "@/lib/supabase/query";
 import { createClient } from "@/lib/supabase/server";
 import { loadWorkDays } from "@/lib/workability/data";
@@ -54,6 +64,7 @@ import { serviceActivity } from "@/lib/workability/jobs";
 import styles from "../service.module.css";
 
 const S = opsServicesText;
+const R = opsRobotsText;
 const NONE = "—";
 
 // Kuruş → the TL value of an amount field ("9000,00").
@@ -83,10 +94,24 @@ export default async function Page({
   // IP20: the forecast of the job's days; undefined when the rule engine has no
   // activity for the service.
   const activity = schedulable ? serviceActivity(r.service_type?.operation_kind) : null;
-  const [linkable, workDays] = await Promise.all([
+  // Robot bridge: mowing goes to a robot (spec §5.8).
+  const mowing = r.service_type?.operation_kind === "mowing";
+  const [linkable, workDays, robotView] = await Promise.all([
     scheduled ? linkableVisitAssets(supabase, r.parcel_id) : { visitDay: null, assets: [] },
     activity ? loadWorkDays(supabase, r.parcel_id, activity) : undefined,
+    mowing ? getRequestMission(supabase, r.id) : null,
   ]);
+  const mission = robotView?.mission ?? null;
+  // Sent to a robot only when scheduled and without an open mission.
+  const dispatchable =
+    scheduled && mowing && !(mission && OPEN_MISSION_STATUSES.includes(mission.status));
+  const dispatchRobots = dispatchable
+    ? await listDispatchRobots(supabase, {
+        serviceTypeId: r.service_type_id,
+        robotModelId: r.robot_model_id,
+      })
+    : [];
+  const now = new Date();
   const urls = await createMediaSigner(supabase, { scope: user.id }).signUrls([
     ...photos.map((p) => p.uri),
     ...linkable.assets.map((a) => a.uri),
@@ -225,6 +250,18 @@ export default async function Page({
           ]}
         />
       </Panel>
+
+      {robotView && mission && (
+        <Panel title={R.mission.title} testId="service-robot-mission">
+          <RobotLiveCard
+            mission={mission}
+            initialState={robotView.lastState}
+            initialTrack={robotView.track}
+            commands={robotView.commands}
+            lastSeenAt={robotView.lastSeenAt}
+          />
+        </Panel>
+      )}
 
       <Panel
         title={S.photosTitle}
@@ -411,6 +448,51 @@ export default async function Page({
               <Button type="submit">{scheduled ? S.reschedule : S.schedule}</Button>
             </div>
           </ActionForm>
+        </Panel>
+      )}
+      {dispatchable && (
+        <Panel title={R.dispatch.title} testId="service-robot-dispatch">
+          <p className={styles.hint}>{R.dispatch.lead}</p>
+          {dispatchRobots.length === 0 ? (
+            <p className={styles.hint} data-testid="service-robot-none">
+              {R.dispatch.noRobots}
+            </p>
+          ) : (
+            <ActionForm action={dispatchRobotAction} testId="service-robot-dispatch-form">
+              <input type="hidden" name="request_id" value={r.id} />
+              <Field label={R.dispatch.robot}>
+                <Select id="service-robot" name="robot_id" required>
+                  {dispatchRobots.map((robot) => (
+                    <option key={robot.id} value={robot.id}>
+                      {R.dispatch.robotOption(
+                        robot.name,
+                        robot.modelName,
+                        isStale(robot.lastSeenAt, now)
+                          ? R.noConnection
+                          : robot.missionState
+                            ? (R.missionState[robot.missionState] ?? robot.missionState)
+                            : R.active,
+                      )}
+                    </option>
+                  ))}
+                </Select>
+              </Field>
+              <Field label={R.dispatch.treeRadius} hint={R.dispatch.treeRadiusHint}>
+                <input
+                  id="service-robot-tree-radius"
+                  name="tree_radius"
+                  inputMode="decimal"
+                  defaultValue={String(DEFAULT_TREE_RADIUS_M).replace(".", ",")}
+                />
+              </Field>
+              <Field label={R.dispatch.angle} hint={R.dispatch.angleHint} optional>
+                <input id="service-robot-angle" name="angle_deg" inputMode="decimal" />
+              </Field>
+              <div className={ops.actions}>
+                <Button type="submit">{R.dispatch.submit}</Button>
+              </div>
+            </ActionForm>
+          )}
         </Panel>
       )}
       {scheduled && (

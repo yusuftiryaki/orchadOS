@@ -1,4 +1,11 @@
-import type { MissionState } from "@/lib/robots/protocol";
+import type { Enums } from "@/lib/database.types";
+import type { LatLon } from "@/lib/office/local-frame";
+import {
+  parseRobotState,
+  type MissionState,
+  type RobotAction,
+  type RobotState,
+} from "@/lib/robots/protocol";
 import type { Client } from "@/lib/supabase/types";
 
 // Reads of the ops robots page: robot + model + last state, as the signed-in
@@ -7,6 +14,7 @@ import type { Client } from "@/lib/supabase/types";
 export interface RobotRow {
   id: string;
   name: string;
+  modelId: string;
   modelName: string;
   active: boolean;
   lastSeenAt: string | null;
@@ -38,6 +46,7 @@ export async function listRobots(supabase: Client): Promise<RobotRow[]> {
     return {
       id: r.id,
       name: r.name,
+      modelId: r.robot_model_id,
       modelName: modelName.get(r.robot_model_id) ?? "",
       active: r.active,
       lastSeenAt: s?.received_at ?? null,
@@ -56,4 +65,147 @@ export async function listRobotModels(supabase: Client): Promise<{ id: string; n
     .order("name");
   if (error) throw error;
   return data;
+}
+
+// Robots ops may send a service request to: active, of a model linked to the
+// service and, when the request names a model, of that model (as
+// ops_dispatch_robot_mission checks; it decides).
+export async function listDispatchRobots(
+  supabase: Client,
+  request: { serviceTypeId: string; robotModelId: string | null },
+): Promise<RobotRow[]> {
+  const [robots, links] = await Promise.all([
+    listRobots(supabase),
+    supabase
+      .from("service_type_robot_model")
+      .select("robot_model_id")
+      .eq("service_type_id", request.serviceTypeId),
+  ]);
+  if (links.error) throw links.error;
+  const models = new Set(links.data.map((l) => l.robot_model_id));
+  return robots.filter(
+    (r) =>
+      r.active &&
+      models.has(r.modelId) &&
+      (request.robotModelId === null || r.modelId === request.robotModelId),
+  );
+}
+
+export type MissionStatus = Enums<"robot_mission_status">;
+
+// Open missions take commands (private.robot_mission_open).
+export const OPEN_MISSION_STATUSES: readonly MissionStatus[] = [
+  "dispatched",
+  "accepted",
+  "running",
+  "paused",
+];
+
+export interface RequestMission {
+  id: string;
+  status: MissionStatus;
+  robotId: string;
+  robotName: string;
+  // The site file the robot received (immutable snapshot).
+  site: GeoJSON.FeatureCollection;
+  dispatchedAt: string;
+  finishedAt: string | null;
+  // The robot's rejection reason or closing message.
+  reason: string | null;
+}
+
+export interface MissionCommand {
+  id: string;
+  action: RobotAction;
+  status: "pending" | "ok" | "failed";
+  requestedAt: string;
+  message: string | null;
+}
+
+export interface RequestMissionView {
+  mission: RequestMission | null;
+  // The robot's last state while it was on this mission.
+  lastState: RobotState | null;
+  // When that state arrived (the server's clock).
+  lastSeenAt: string | null;
+  track: LatLon[];
+  commands: MissionCommand[];
+}
+
+const EMPTY_SITE: GeoJSON.FeatureCollection = { type: "FeatureCollection", features: [] };
+
+function asSite(x: unknown): GeoJSON.FeatureCollection {
+  const o = x as { type?: unknown; features?: unknown } | null;
+  return o && o.type === "FeatureCollection" && Array.isArray(o.features)
+    ? (o as GeoJSON.FeatureCollection)
+    : EMPTY_SITE;
+}
+
+// Track chunk points [t, lat, lon, work] in order; malformed points are skipped.
+export function trackPoints(chunks: { points: unknown }[]): LatLon[] {
+  const out: LatLon[] = [];
+  for (const c of chunks) {
+    if (!Array.isArray(c.points)) continue;
+    for (const p of c.points) {
+      if (!Array.isArray(p)) continue;
+      const [, lat, lon] = p as unknown[];
+      if (typeof lat === "number" && typeof lon === "number") out.push({ lat, lon });
+    }
+  }
+  return out;
+}
+
+// The latest mission of a service request with the robot's last state on it,
+// its track (chunks joined in order) and its commands, as the ops user.
+export async function getRequestMission(
+  supabase: Client,
+  requestId: string,
+): Promise<RequestMissionView> {
+  const { data: m, error } = await supabase
+    .from("robot_mission")
+    .select("id, status, robot_id, site, dispatched_at, finished_at, reason")
+    .eq("service_request_id", requestId)
+    .order("dispatched_at", { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  if (error) throw error;
+  if (!m) return { mission: null, lastState: null, lastSeenAt: null, track: [], commands: [] };
+  const [robot, state, chunks, commands] = await Promise.all([
+    supabase.from("robot").select("name").eq("id", m.robot_id).maybeSingle(),
+    supabase
+      .from("robot_state")
+      .select("state, received_at")
+      .eq("robot_id", m.robot_id)
+      .eq("mission_id", m.id)
+      .maybeSingle(),
+    supabase.from("robot_track_chunk").select("points").eq("mission_id", m.id).order("chunk_seq"),
+    supabase
+      .from("robot_mission_command")
+      .select("id, action, status, requested_at, message")
+      .eq("mission_id", m.id)
+      .order("requested_at"),
+  ]);
+  for (const r of [robot, state, chunks, commands]) if (r.error) throw r.error;
+  return {
+    mission: {
+      id: m.id,
+      status: m.status,
+      robotId: m.robot_id,
+      robotName: robot.data?.name ?? "",
+      site: asSite(m.site),
+      dispatchedAt: m.dispatched_at,
+      finishedAt: m.finished_at,
+      reason: m.reason,
+    },
+    lastState: state.data ? parseRobotState(state.data.state) : null,
+    lastSeenAt: state.data?.received_at ?? null,
+    track: trackPoints(chunks.data ?? []),
+    commands: (commands.data ?? []).map((c) => ({
+      id: c.id,
+      action: c.action,
+      status: c.status as MissionCommand["status"],
+      requestedAt: c.requested_at,
+      message: c.message,
+    })),
+  };
 }
