@@ -273,7 +273,7 @@ grant execute on function public.revoke_pruning_link(uuid) to authenticated;
 
 -- The parcel's active links, newest first; never the token.
 create function public.pruning_links(p_parcel_id uuid)
-returns table (id uuid, created_role text, created_at timestamptz, expires_at timestamptz)
+returns table (id uuid, created_role text, created_by_me boolean, created_at timestamptz, expires_at timestamptz)
 language plpgsql
 stable
 security definer
@@ -282,14 +282,14 @@ as $$
 begin
   perform private.pruning_link_role(p_parcel_id);
   return query
-    select l.id, l.created_role, l.created_at, l.expires_at
+    select l.id, l.created_role, l.created_by is not distinct from auth.uid(), l.created_at, l.expires_at
     from private.pruning_link l
     where l.parcel_id = p_parcel_id and private.pruning_link_valid(l)
     order by l.created_at desc, l.id desc;
 end;
 $$;
 comment on function public.pruning_links(uuid) is
-  'IP22: the parcel''s active pruning links (no token), newest first; owner or ops of the parcel.';
+  'IP22: the parcel''s active pruning links (no token, no creator; created_by_me: made by the caller), newest first; owner or ops of the parcel.';
 revoke all on function public.pruning_links(uuid) from public, anon;
 grant execute on function public.pruning_links(uuid) to authenticated;
 

@@ -10,6 +10,8 @@ import type { Client } from "@/lib/supabase/types";
 export type PruningLinkRow = {
   id: string;
   createdRole: "owner" | "ops";
+  // Made by the viewer (co-owners each see their own as "Siz").
+  mine: boolean;
   createdAt: string;
   expiresAt: string;
 };
@@ -32,6 +34,7 @@ export async function loadPruningLinks(
     links: (links.data ?? []).map((l) => ({
       id: l.id,
       createdRole: l.created_role === "owner" ? "owner" : "ops",
+      mine: l.created_by_me === true,
       createdAt: l.created_at,
       expiresAt: l.expires_at,
     })),

@@ -8,7 +8,7 @@
 -- Istanbul for this transaction (rolled back). One transaction.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(56);
+select plan(58);
 
 select testing.reset_to_seed();
 
@@ -201,6 +201,20 @@ select ok(pg_temp.link('demo') is not null, 'the demo org''s ops creates a link 
 select pg_temp.as_user('a0000000-0000-4000-8000-000000000001');
 select set_eq($$ select id from public.pruning_links('c0000000-0000-4000-8000-000000000001') $$,
   $$ select id from links where k in ('owner', 'ops') $$, 'the owner lists the parcel''s active links');
+select results_eq(
+  $$ select l.k, p.created_role, p.created_by_me
+     from public.pruning_links('c0000000-0000-4000-8000-000000000001') p
+     join links l on l.id = p.id where l.k in ('owner', 'ops') order by l.k $$,
+  $$ values ('ops', 'ops', false), ('owner', 'owner', true) $$,
+  'the list says which links the caller made (no creator id)');
+select pg_temp.as_user('a0000000-0000-4000-8000-000000000005');
+select results_eq(
+  $$ select l.k, p.created_by_me
+     from public.pruning_links('c0000000-0000-4000-8000-000000000001') p
+     join links l on l.id = p.id where l.k in ('owner', 'ops') order by l.k $$,
+  $$ values ('ops', true), ('owner', false) $$,
+  'to ops, the owner''s link is not theirs');
+select pg_temp.as_user('a0000000-0000-4000-8000-000000000001');
 select public.revoke_pruning_link(pg_temp.link('owner'));
 select set_eq($$ select id from public.pruning_links('c0000000-0000-4000-8000-000000000001') $$,
   $$ select id from links where k = 'ops' $$, 'a revoked link disappears from the list');

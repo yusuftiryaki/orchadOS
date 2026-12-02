@@ -1,3 +1,4 @@
+import QRCode from "qrcode";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import { pruningLinkCardText as T } from "@/lib/i18n/messages/pruning-link";
@@ -20,12 +21,14 @@ const links: PruningLinkRow[] = [
   {
     id: "l1",
     createdRole: "owner",
+    mine: true,
     createdAt: "2026-12-01T09:00:00Z",
     expiresAt: "2027-03-31T21:00:00Z",
   },
   {
     id: "l2",
     createdRole: "ops",
+    mine: false,
     createdAt: "2026-11-20T09:00:00Z",
     expiresAt: "2027-03-31T21:00:00Z",
   },
@@ -44,6 +47,21 @@ describe("PruningLinkCard", () => {
     expect(html).toContain(T.createdBy.ops);
     expect(html.split(T.revoke).length - 1).toBe(2);
     expect(html).not.toContain("disabled");
+  });
+
+  it("names a co-owner's link as the garden owner's", () => {
+    const coOwner: PruningLinkRow = { ...links[0], id: "l3", mine: false };
+    const html = renderToStaticMarkup(
+      <PruningLinkCard
+        parcelId="p"
+        available
+        links={[links[0], coOwner]}
+        disabled={null}
+        audience="owner"
+      />,
+    );
+    expect(html.split(T.createdBy.you).length - 1).toBe(1);
+    expect(html.split(T.createdBy.owner).length - 1).toBe(1);
   });
 
   it("names the owner as such to back office", () => {
@@ -102,6 +120,34 @@ describe("createLink", () => {
     expect(create).toHaveBeenCalledWith("p");
     expect("created" in result && result.created.url).toBe(URL_);
     expect("created" in result && result.created.qrSvg).toMatch(/^<svg[\s\S]*<\/svg>\s*$/);
+  });
+
+  it("still gives the URL when the QR cannot be drawn", async () => {
+    const qr = vi.spyOn(QRCode, "toString").mockRejectedValueOnce(new Error("qr"));
+    const result = await createLink(
+      async () => ({ ok: true as const, url: URL_, expiresAt: "2027-03-31T21:00:00Z" }),
+      "p",
+    );
+    qr.mockRestore();
+    expect(result).toEqual({
+      created: { url: URL_, expiresAt: "2027-03-31T21:00:00Z", qrSvg: null },
+    });
+    const html = renderToStaticMarkup(
+      <PruningLinkCardView
+        available
+        links={[]}
+        disabled={null}
+        audience="owner"
+        created={"created" in result ? result.created : null}
+        error={null}
+        pending={false}
+        onCreate={() => {}}
+        onClose={() => {}}
+        onRevoke={() => {}}
+      />,
+    );
+    expect(html).toContain(URL_);
+    expect(html).not.toContain(T.qrLabel);
   });
 
   it("passes the action's error on", async () => {

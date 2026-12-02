@@ -3,10 +3,9 @@
 import { revalidatePath } from "next/cache";
 import { headers } from "next/headers";
 import { requireUser } from "@/lib/auth/session";
-import { siteFlags } from "@/lib/flags";
-import { returnOriginOf } from "@/lib/portal-billing/payments";
 import { isUuid } from "@/lib/supabase/query";
 import { createClient } from "@/lib/supabase/server";
+import { linkOrigin } from "./link-origin";
 
 // The worker pruning link cards of the parcel's owner (portal) and back
 // office (operasyon) (İP22,
@@ -40,7 +39,7 @@ export async function createPruningLinkAction(parcelId: string): Promise<CreateP
   if (error || !row) {
     return { ok: false, error: CREATE_ERRORS[error?.message ?? ""] ?? "failed" };
   }
-  const origin = returnOriginOf(await headers()) ?? siteFlags().siteUrl;
+  const origin = linkOrigin(process.env.ORCHADOS_SITE_URL, await headers());
   revalidateParcel(parcelId);
   return {
     ok: true,

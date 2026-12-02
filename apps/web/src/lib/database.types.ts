@@ -7095,6 +7095,7 @@ export type Database = {
         Args: { p_parcel_id: string };
         Returns: {
           created_at: string;
+          created_by_me: boolean;
           created_role: string;
           expires_at: string;
           id: string;
