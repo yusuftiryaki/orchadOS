@@ -5,6 +5,7 @@ import {
   MAX_REANCHOR_M,
   anchorTree,
   behindTrunk,
+  freePair,
   linkTrees,
   parseLinkAdvice,
   phoneEn,
@@ -12,6 +13,7 @@ import {
   reanchor,
   toAdviceTree,
   tokenFromLocation,
+  type LinkTree,
   type LinkView,
 } from "./link";
 
@@ -195,5 +197,29 @@ describe("phoneEn", () => {
     const ne = phoneEn(o, { latitude: 40.1001, longitude: 29.2001 });
     expect(ne[0]).toBeGreaterThan(8);
     expect(ne[1]).toBeCloseTo(11.1, 0);
+  });
+});
+
+describe("freePair", () => {
+  const tree = (treeId: string, footEn: [number, number]): LinkTree => ({
+    treeId,
+    code: treeId,
+    footEn,
+    segments: [],
+    cuts: [],
+  });
+  const trees = [tree("a", [0, 0]), tree("b", [4.2, 0.3]), tree("c", [-3, 3]), tree("d", [0, 9])];
+
+  it("pairs the work tree with its nearest neighbour and their spacing", () => {
+    const p = freePair(trees, "a");
+    expect(p?.own.treeId).toBe("a");
+    expect(p?.other.treeId).toBe("b");
+    expect(Math.abs((p?.spacingM ?? 0) - Math.hypot(4.2, 0.3))).toBeLessThan(0.01);
+    expect(freePair(trees, "d")?.other.treeId).toBe("c");
+  });
+
+  it("is null for an unknown tree or one without a neighbour", () => {
+    expect(freePair(trees, "x")).toBeNull();
+    expect(freePair([tree("a", [0, 0])], "a")).toBeNull();
   });
 });

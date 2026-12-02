@@ -197,7 +197,9 @@ function Ready({ view, advice }: { view: LinkView; advice: LinkAdvice }) {
           ))}
         </div>
       </section>
-      {ar && <LinkArOverlay advice={advice} bare={bare} onClose={() => setAr(false)} />}
+      {ar && (
+        <LinkArOverlay advice={advice} bare={bare} demo={view.demo} onClose={() => setAr(false)} />
+      )}
     </>
   );
 }

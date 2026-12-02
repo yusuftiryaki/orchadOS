@@ -28,8 +28,18 @@ export const pruningLinkText = {
   noTreeNear: "Yakında ağaç yok; iki ağaçla yeniden hizala",
   realign: "Yeniden hizala",
   mismatch: "İki ağacın arası haritayla tutmadı. Yeniden dokunun.",
+  // Empty-ground trial (demo link only): two marks on open ground stand for a
+  // tree's foot and its neighbour's.
+  freeFirst: (code: string) => `Yere bir işaret koy: ${code} ağacı burada duracak`,
+  freeSecond: (code: string, m: string) => `İkinci işareti ${m} m öteye koy: ${code}`,
   ar: {
     region: "Kamera görünümü",
+    choose: "Nerede deneyeceksiniz?",
+    realTrees: "Gerçek ağaçta",
+    emptyGround: "Boş alanda",
+    emptyGroundHint:
+      "Boş alanda bahçenin ağaçları iki işaretle önünüze yerleşir; akışı gösterir, dala oturmayı göstermez.",
+    freePick: "Hangi ağaçla başlayalım?",
     starting: "Kamera açılıyor…",
     error: "Kamera açılamadı.",
     findGround: "Zemin aranıyor",

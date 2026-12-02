@@ -187,6 +187,28 @@ export function pickList<T extends { treeId: string; code: string; footEn: [numb
   return treesNear(wrapped, phone).map((w) => w.t);
 }
 
+// The empty-ground trial of the demo link: the work tree and its nearest
+// neighbour, whose feet the two marks on open ground stand for, and how far
+// apart the marks go. Null without such a pair.
+export function freePair(
+  trees: LinkTree[],
+  workTreeId: string,
+): { own: LinkTree; other: LinkTree; spacingM: number } | null {
+  const own = trees.find((t) => t.treeId === workTreeId);
+  if (!own) return null;
+  let other: LinkTree | null = null;
+  let spacingM = Infinity;
+  for (const t of trees) {
+    if (t === own) continue;
+    const d = Math.hypot(t.footEn[0] - own.footEn[0], t.footEn[1] - own.footEn[1]);
+    if (d < spacingM) {
+      other = t;
+      spacingM = d;
+    }
+  }
+  return other ? { own, other, spacingM } : null;
+}
+
 // The phone's GPS position in the bundle's frame (east, north metres).
 export function phoneEn(
   origin: { lat: number; lon: number },

@@ -47,6 +47,9 @@ test("a valid link shows the trees, the advice in 3D and no AR here", async ({ b
     page.getByText("Bu telefonda kamera görünümü yok; ağacı aşağıda çevirerek inceleyin."),
   ).toBeVisible();
   await expect(page.getByRole("button", { name: "Kamerada aç" })).toHaveCount(0);
+  // The demo link's empty-ground trial lives behind the camera entry: none
+  // without WebXR.
+  await expect(page.getByRole("button", { name: "Boş alanda" })).toHaveCount(0);
 
   expect(urls.length).toBeGreaterThan(0);
   expect(urls.filter((u) => u.includes(token))).toEqual([]);

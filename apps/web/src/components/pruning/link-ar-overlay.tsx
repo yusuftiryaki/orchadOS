@@ -1,10 +1,12 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
+import { formatNumber } from "@/lib/i18n";
 import { pruningLinkText as T } from "@/lib/i18n/messages/pruning-link";
 import { alignOnTree } from "@/lib/pruning/align";
 import {
   anchorTree,
+  freePair,
   phoneEn,
   pickList,
   reanchor,
@@ -19,9 +21,12 @@ import styles from "./pruning.module.css";
 // docs/superpowers/specs/2026-12-02-budama-usta-baglantisi-design.md §3): find
 // the ground, touch two trees' feet and name them (once), then one touch at
 // each tree's foot moves the trees there; the turn and nudge buttons fit the
-// marks to the branches by eye.
+// marks to the branches by eye. On the demo link the same walk can be tried on
+// open ground: two marks stand for a chosen tree's foot and its neighbour's,
+// and the parcel's trees stand around them.
 
-type Phase = "starting" | "first" | "second" | "aligned" | "error";
+type Phase = "choose" | "starting" | "first" | "second" | "aligned" | "error";
+type Mode = "real" | "free";
 type Point = { x: number; y: number; z: number };
 
 const TURN_RAD = Math.PI / 180;
@@ -54,17 +59,25 @@ function phonePosition(): Promise<{ latitude: number; longitude: number } | null
 export default function LinkArOverlay({
   advice,
   bare,
+  demo,
   onClose,
 }: {
   advice: LinkAdvice;
   // Inventory trees without advice, in the bundle's frame: labels only.
   bare: BareTree[];
+  // The demo org's link: the empty-ground trial is offered. Never on a real
+  // garden's link.
+  demo: boolean;
   onClose: () => void;
 }) {
   const rootRef = useRef<HTMLDivElement>(null);
   const arRef = useRef<LinkAr | null>(null);
   const [attempt, setAttempt] = useState(0);
-  const [phase, setPhase] = useState<Phase>("starting");
+  const offerFree = demo && advice.trees.length >= 2;
+  const [mode, setMode] = useState<Mode | null>(offerFree ? null : "real");
+  const [phase, setPhase] = useState<Phase>(offerFree ? "choose" : "starting");
+  // Empty ground: the tree the first mark stands for.
+  const [freeTreeId, setFreeTreeId] = useState<string | null>(null);
   const [surface, setSurface] = useState(false);
   const [phone, setPhone] = useState<[number, number] | null>(null);
   // A touch waiting for its tree to be named.
@@ -81,18 +94,30 @@ export default function LinkArOverlay({
     () => pickList(trees, phone).filter((t) => t.treeId !== first?.touch.treeId),
     [trees, phone, first],
   );
+  const pair = useMemo(
+    () => (mode === "free" && freeTreeId ? freePair(trees, freeTreeId) : null),
+    [mode, freeTreeId, trees],
+  );
+  // On open ground the phone's position says nothing: code order.
+  const freeChoices = useMemo(() => pickList(trees, null), [trees]);
 
   useEffect(() => {
+    if (mode !== "real") return;
     let live = true;
     void phonePosition().then((c) => live && c && setPhone(phoneEn(advice.origin, c)));
     return () => {
       live = false;
     };
-  }, [advice.origin]);
+  }, [advice.origin, mode]);
 
   const onTap = (point: Point) => {
     const ar = arRef.current;
     if (!ar) return;
+    if ((phase === "first" || phase === "second") && mode === "free") {
+      // Each mark stands for a known tree: the chosen one, then its neighbour.
+      if (pair) touchTree(phase === "first" ? pair.own : pair.other, point);
+      return;
+    }
     if (phase === "first" || phase === "second") {
       // Named first; a touch while the list is open moves the touch.
       setPending(point);
@@ -112,14 +137,22 @@ export default function LinkArOverlay({
   };
 
   const name = (tree: LinkTree) => {
-    const ar = arRef.current;
     const point = pending;
-    if (!ar || !point) return;
+    if (!point) return;
     setPending(null);
+    touchTree(tree, point);
+  };
+
+  // A touch at a tree's foot (real) or a mark standing for it (open ground);
+  // the second one aligns the parcel.
+  const touchTree = (tree: LinkTree, point: Point) => {
+    const ar = arRef.current;
+    if (!ar) return;
     const touch: Touch = { treeId: tree.treeId, ar: [point.x, point.z], en: tree.footEn };
     if (phase === "first") {
       ar.mark(point);
       setFirst({ touch, y: point.y });
+      setMismatch(false);
       setPhase("second");
       return;
     }
@@ -150,7 +183,10 @@ export default function LinkArOverlay({
     setPhase("aligned");
   };
 
+  // After a wrong pair the open-ground trial keeps its tree; "Yeniden hizala"
+  // lets the worker choose again.
   const restart = (wrongPair = false) => {
+    if (!wrongPair) setFreeTreeId(null);
     arRef.current?.clear();
     arRef.current?.clearMarks();
     setFirst(null);
@@ -167,9 +203,11 @@ export default function LinkArOverlay({
     live.current = { onTap, onClose };
   });
 
+  // The camera starts once the way is chosen (at once on a real link).
+  const started = phase !== "choose";
   useEffect(() => {
     const overlay = rootRef.current;
-    if (!overlay) return;
+    if (!overlay || !started) return;
     // A tap on a control must not count as a touch of the ground.
     const controls = overlay.querySelector("[data-ar-controls]");
     const keep = (event: Event) => event.preventDefault();
@@ -197,7 +235,7 @@ export default function LinkArOverlay({
       arRef.current?.stop();
       arRef.current = null;
     };
-  }, [attempt]);
+  }, [attempt, started]);
 
   const retry = () => {
     setFirst(null);
@@ -216,21 +254,36 @@ export default function LinkArOverlay({
 
   // A new tree in the middle of the view that has not been touched yet.
   const remind = phase === "aligned" && !!focus && focus !== anchored && byId.has(focus);
+  const touching = phase === "first" || phase === "second";
+  const picking = touching && mode === "free" && !pair;
+
+  const choose = (m: Mode) => {
+    setMode(m);
+    setPhase("starting");
+  };
 
   const message =
-    phase === "starting"
-      ? T.ar.starting
-      : phase === "error"
-        ? T.ar.error
-        : !surface && phase !== "aligned"
-          ? T.ar.findGround
-          : pending
-            ? T.ar.whichTree
-            : phase === "first"
-              ? T.touchFirst
-              : phase === "second"
-                ? T.touchSecond
-                : T.ar.look;
+    phase === "choose"
+      ? T.ar.choose
+      : phase === "starting"
+        ? T.ar.starting
+        : phase === "error"
+          ? T.ar.error
+          : picking
+            ? T.ar.freePick
+            : !surface && phase !== "aligned"
+              ? T.ar.findGround
+              : pending
+                ? T.ar.whichTree
+                : phase === "first"
+                  ? pair
+                    ? T.freeFirst(pair.own.code)
+                    : T.touchFirst
+                  : phase === "second"
+                    ? pair
+                      ? T.freeSecond(pair.other.code, formatNumber(pair.spacingM, 1))
+                      : T.touchSecond
+                    : T.ar.look;
 
   return (
     <div
@@ -240,7 +293,8 @@ export default function LinkArOverlay({
       aria-label={T.ar.region}
       data-testid="pruning-link-ar"
       data-phase={phase}
-      data-running={phase !== "starting" && phase !== "error"}
+      data-mode={mode ?? undefined}
+      data-running={phase !== "choose" && phase !== "starting" && phase !== "error"}
     >
       <div className={styles.top}>
         <p className={styles.note} role={phase === "error" ? "alert" : "status"}>
@@ -259,7 +313,39 @@ export default function LinkArOverlay({
       </div>
       {phase === "aligned" && <span className={styles.cross} aria-hidden="true" />}
       <div className={styles.panel} data-ar-controls>
-        {pending && (phase === "first" || phase === "second") && (
+        {phase === "choose" && (
+          <>
+            <p>{T.ar.emptyGroundHint}</p>
+            <div className={styles.row}>
+              <button type="button" className={styles.small} onClick={() => choose("real")}>
+                {T.ar.realTrees}
+              </button>
+              <button
+                type="button"
+                className={styles.small}
+                onClick={() => choose("free")}
+                data-testid="pruning-link-free"
+              >
+                {T.ar.emptyGround}
+              </button>
+            </div>
+          </>
+        )}
+        {picking && (
+          <div className={styles.pick} role="group" aria-label={T.ar.freePick}>
+            {freeChoices.map((t) => (
+              <button
+                key={t.treeId}
+                type="button"
+                className={styles.small}
+                onClick={() => setFreeTreeId(t.treeId)}
+              >
+                {t.code}
+              </button>
+            ))}
+          </div>
+        )}
+        {pending && touching && (
           <div className={styles.pick} role="group" aria-label={T.ar.whichTree}>
             {choices.map((t) => (
               <button key={t.treeId} type="button" className={styles.small} onClick={() => name(t)}>
@@ -310,7 +396,7 @@ export default function LinkArOverlay({
               {T.ar.cancel}
             </button>
           )}
-          {(phase === "aligned" || first) && (
+          {(phase === "aligned" || first || (touching && pair)) && (
             <button type="button" className={styles.small} onClick={() => restart()}>
               {T.realign}
             </button>
