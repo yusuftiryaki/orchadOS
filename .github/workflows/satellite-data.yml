@@ -3,14 +3,24 @@ name: satellite-data
 # Satellite observations of the parcels (İP21, docs/uydu-izleme.md):
 # `orchados-pipeline satellite update --target remote` on the hosted test and pilot
 # projects. Sentinel-2 scenes come from a public archive (no account); rows go in
-# through private.record_satellite with psql.
+# through private.record_satellite with psql. A parcel with a boundary is picked up
+# by the next run on its own: its first run reaches back 500 days (the summer before
+# included), later ones only ask for the days since its last scene.
 #
-# Started by hand only: no hosted project has a real parcel yet, and the first one is
-# the decision to start collecting (then a weekly schedule, as in weather-data).
-# `test` runs from main, `pilot` from release. Secrets as in weather-data, without the
-# climate store's key; they go only to the steps that need them.
+# - schedule (05:30 UTC every day, after the night's scenes are listed): the
+#   projects in the repository variable SATELLITE_SCHEDULED_PROJECTS (a JSON list;
+#   default ["test"]: add "pilot" once the satellite migration is released there).
+# - workflow_dispatch: one project; dry_run rolls the SQL back.
+#
+# As weather-data: each job runs in the GitHub Environment named after its project,
+# from the branch that environment accepts (`test` from main, `pilot` from release);
+# schedules start on main, so for the pilot the scheduled run starts this workflow
+# on release. Secrets as in weather-data, without the climate store's key; they go
+# only to the steps that need them.
 
 on:
+  schedule:
+    - cron: "30 5 * * *"
   workflow_dispatch:
     inputs:
       project:
@@ -21,24 +31,70 @@ on:
       dry_run:
         description: "run the SQL and roll it back (nothing written)"
         type: boolean
-        default: true
+        default: false
 
 permissions:
   contents: read
 
 jobs:
+  projects:
+    if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/release'
+    runs-on: ubuntu-24.04
+    outputs:
+      run: ${{ steps.pick.outputs.run }}
+      start_pilot: ${{ steps.pick.outputs.start_pilot }}
+    steps:
+      # run: the project this run writes, empty when none. A project runs only
+      # from its own branch.
+      - id: pick
+        env:
+          EVENT: ${{ github.event_name }}
+          PROJECT: ${{ inputs.project }}
+          SCHEDULED: ${{ vars.SATELLITE_SCHEDULED_PROJECTS || '["test"]' }}
+        run: |
+          run="" start_pilot=false
+          if [ "$EVENT" = "schedule" ]; then
+            if ! jq -e 'type == "array" and all(.[]; . == "test" or . == "pilot")' <<< "$SCHEDULED" > /dev/null; then
+              echo "::error::SATELLITE_SCHEDULED_PROJECTS must be a JSON list of test and/or pilot"; exit 1
+            fi
+            if jq -e 'index("test") != null' <<< "$SCHEDULED" > /dev/null; then run="test"; fi
+            if jq -e 'index("pilot") != null' <<< "$SCHEDULED" > /dev/null; then start_pilot=true; fi
+          else
+            case "$PROJECT@$GITHUB_REF" in
+              test@refs/heads/main | pilot@refs/heads/release) run=$PROJECT ;;
+              *) echo "::error::test runs from main, pilot from release (gh workflow run satellite-data.yml --ref release -f project=pilot)"; exit 1 ;;
+            esac
+          fi
+          echo "run=$run" >> "$GITHUB_OUTPUT"
+          echo "start_pilot=$start_pilot" >> "$GITHUB_OUTPUT"
+
+  # GITHUB_TOKEN may start a workflow_dispatch run (unlike other events).
+  start-pilot:
+    needs: projects
+    if: github.event_name == 'schedule' && github.ref == 'refs/heads/main' && needs.projects.outputs.start_pilot == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      actions: write
+    steps:
+      - name: Start the pilot's run on release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run satellite-data.yml --repo "$GITHUB_REPOSITORY" --ref release -f project=pilot
+
   satellite:
+    needs: projects
     if: >-
-      (inputs.project == 'test' && github.ref == 'refs/heads/main') ||
-      (inputs.project == 'pilot' && github.ref == 'refs/heads/release')
+      (needs.projects.outputs.run == 'test' && github.ref == 'refs/heads/main') ||
+      (needs.projects.outputs.run == 'pilot' && github.ref == 'refs/heads/release')
     runs-on: ubuntu-24.04
     timeout-minutes: 120
-    environment: ${{ inputs.project }}
+    environment: ${{ needs.projects.outputs.run }}
     concurrency:
-      group: satellite-data-${{ inputs.project }}
+      group: satellite-data-${{ needs.projects.outputs.run }}
       cancel-in-progress: false
     env:
-      PROJECT: ${{ inputs.project }}
+      PROJECT: ${{ needs.projects.outputs.run }}
     steps:
       # The project's own secrets only: the names are string literals, so a missing
       # PILOT_ secret is empty and never falls back to the test project's.
@@ -46,8 +102,8 @@ jobs:
         id: guard
         env:
           SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
-          PROJECT_REF: ${{ secrets[inputs.project == 'pilot' && 'PILOT_SUPABASE_PROJECT_REF' || 'SUPABASE_PROJECT_REF'] }}
-          PGPASSWORD: ${{ secrets[inputs.project == 'pilot' && 'PILOT_SUPABASE_DB_PASSWORD' || 'SUPABASE_DB_PASSWORD'] }}
+          PROJECT_REF: ${{ secrets[needs.projects.outputs.run == 'pilot' && 'PILOT_SUPABASE_PROJECT_REF' || 'SUPABASE_PROJECT_REF'] }}
+          PGPASSWORD: ${{ secrets[needs.projects.outputs.run == 'pilot' && 'PILOT_SUPABASE_DB_PASSWORD' || 'SUPABASE_DB_PASSWORD'] }}
         run: |
           missing=""
           [ -n "$SUPABASE_ACCESS_TOKEN" ] || missing="$missing SUPABASE_ACCESS_TOKEN"
@@ -78,8 +134,8 @@ jobs:
         if: steps.guard.outputs.ready == 'true'
         env:
           SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
-          PROJECT_REF: ${{ secrets[inputs.project == 'pilot' && 'PILOT_SUPABASE_PROJECT_REF' || 'SUPABASE_PROJECT_REF'] }}
-          PGPASSWORD: ${{ secrets[inputs.project == 'pilot' && 'PILOT_SUPABASE_DB_PASSWORD' || 'SUPABASE_DB_PASSWORD'] }}
+          PROJECT_REF: ${{ secrets[needs.projects.outputs.run == 'pilot' && 'PILOT_SUPABASE_PROJECT_REF' || 'SUPABASE_PROJECT_REF'] }}
+          PGPASSWORD: ${{ secrets[needs.projects.outputs.run == 'pilot' && 'PILOT_SUPABASE_DB_PASSWORD' || 'SUPABASE_DB_PASSWORD'] }}
         run: pnpm exec supabase link --project-ref "$PROJECT_REF" --password "$PGPASSWORD"
 
       - name: Session pooler address
@@ -114,8 +170,8 @@ jobs:
         if: steps.guard.outputs.ready == 'true'
         working-directory: services/pipeline
         env:
-          DRY_RUN: ${{ inputs.dry_run }}
-          PGPASSWORD: ${{ secrets[inputs.project == 'pilot' && 'PILOT_SUPABASE_DB_PASSWORD' || 'SUPABASE_DB_PASSWORD'] }}
+          DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run || false }}
+          PGPASSWORD: ${{ secrets[needs.projects.outputs.run == 'pilot' && 'PILOT_SUPABASE_DB_PASSWORD' || 'SUPABASE_DB_PASSWORD'] }}
         run: |
           args=(satellite update --target remote)
           if [ "$DRY_RUN" = "true" ]; then args+=(--dry-run); fi

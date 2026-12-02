@@ -6,7 +6,7 @@ Dört parça: uydudan ot tahmini (yalnız personel), haritadan bahçeye iniş ve
 
 | Parça | Durum |
 | --- | --- |
-| Uydu gözlemi ve ot tahmini (`weed-signal-v1`) | Yazılım var. Toplama gerçek bahçe bağlanınca elle başlatılır. Eşikler kalibre edilmedi, yerde doğrulanmadı |
+| Uydu gözlemi ve ot tahmini (`weed-signal-v1`) | Yazılım var. Toplama her gün kendiliğinden; sınırı olan parsel ertesi sabah listeye girer. Eşikler kalibre edilmedi, yerde doğrulanmadı |
 | Haritadan iniş, 3D dünyada ot katmanı | Var. İniş bütün parsellerde; ot katmanı yalnız demo parsellerinde, sentetik veriyle |
 | Masada AR, bahçede AR | Var (Android Chrome). Gerçek telefonda ve bahçede denenmedi; iPhone Safari'de düğme çıkmaz |
 
@@ -44,7 +44,7 @@ Parametreler `private.weed_signal_params`'tadır; `calibrated: false` taşır.
 - **Parsel pikselleri:** Merkezi sınırın en az 8 m içinde olanlar; en az 30 piksel. Daha küçük parselde gözlem yoktur.
 - **Gizlilik:** Arama kutusu parselin içinde bulunduğu 0,25°'lik hücredir, parselin kendisi gönderilmez. Dosyalardan yalnız ilgili bloklar okunur (bir blok ~10 km).
 - **Tablo:** `public.satellite_observation`, ekleme-yalnız; aynı sahne ve yöntem sürümü bir kez yazılır, yeni sürüm yeni satırdır.
-- **Komutlar:** `uv sync --extra satellite` (rasterio), sonra `orchados-pipeline satellite fetch|load|update`. Barındırılan projeler: `satellite-data` iş akışı, yalnız elle ve varsayılan `dry_run`. İlk gerçek bahçede haftalık zamanlama açılır.
+- **Komutlar:** `uv sync --extra satellite` (rasterio), sonra `orchados-pipeline satellite fetch|load|update`. Barındırılan projeler: `satellite-data` iş akışı her gün 05:30 UTC'de `SATELLITE_SCHEDULED_PROJECTS`'teki projeler için koşar (varsayılan `["test"]`; pilot, migration pilota çıkınca eklenir); elle de çalıştırılabilir. Sınırı olan yeni parselin ilk çekimi 500 gün geriye gider, sonrakiler yalnız son görüntüden bu yana.
 - **Ekran:** `/operasyon/uydu` (ops menüsünde "Uydu: ot").
 
 ## 5. Haritadan bahçeye iniş
