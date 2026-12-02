@@ -14,8 +14,18 @@ export const dynamic = "force-dynamic";
 const json = (body: Record<string, unknown>, status = 200) =>
   NextResponse.json(body, { status, headers: { "cache-control": "no-store" } });
 
+// The body is one token; anything much larger is not ours to parse.
+const MAX_BODY_BYTES = 1024;
+
 export async function POST(request: NextRequest) {
-  const body: unknown = await request.json().catch(() => null);
+  const text = await request.text().catch(() => "");
+  if (text.length > MAX_BODY_BYTES) return json({ error: "invalid_input" }, 400);
+  let body: unknown = null;
+  try {
+    body = JSON.parse(text);
+  } catch {
+    body = null;
+  }
   const token =
     body && typeof body === "object" ? (body as Record<string, unknown>).token : undefined;
   if (typeof token !== "string" || !LINK_TOKEN.test(token)) {

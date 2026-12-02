@@ -1,7 +1,7 @@
 import "server-only";
 import { createClient as createSupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/lib/database.types";
-import { parseLinkAdvice, type LinkView } from "./link";
+import { LINK_SCHEMA, parseLinkAdvice, type LinkAdvice, type LinkView } from "./link";
 
 // Server side of the worker's pruning link (İP22,
 // docs/superpowers/specs/2026-12-02-budama-usta-baglantisi-design.md). The
@@ -61,6 +61,24 @@ export function parseLinkView(body: unknown): LinkView {
   };
 }
 
+// The bundle the page reads, in the stored schema, with only the worker's fields.
+export function linkAdviceBody(a: LinkAdvice) {
+  return {
+    schema: LINK_SCHEMA,
+    synthetic: true,
+    parcel_id: a.parcelId,
+    session_id: a.sessionId,
+    origin: { lat: a.origin.lat, lon: a.origin.lon },
+    trees: a.trees.map((t) => ({
+      tree_id: t.treeId,
+      code: t.code,
+      foot_en: t.footEn,
+      segments: t.segments,
+      cuts: t.cuts.map((c) => ({ id: c.id, cut_mm: c.cutMm })),
+    })),
+  };
+}
+
 export async function readLink(
   token: string,
   opts: { fetch?: typeof fetch; env?: LinkEnv } = {},
@@ -88,8 +106,9 @@ export async function readLink(
     const advice: unknown = JSON.parse(await file.data.text());
     // The synthetic guard on the server too: a bundle the page would reject
     // is never sent.
-    parseLinkAdvice(advice);
-    return { ok: true, view, advice };
+    // Only the fields the worker sees go back, rebuilt from the parsed bundle:
+    // whatever else a stored bundle might carry stays on the server.
+    return { ok: true, view, advice: linkAdviceBody(parseLinkAdvice(advice)) };
   } catch {
     return unavailable;
   }

@@ -127,6 +127,23 @@ describe("readLink", () => {
     expect(get?.headers.get(PRUNING_LINK_HEADER)).toBe(T);
   });
 
+  it("sends back only the worker's fields of the stored bundle", async () => {
+    const stored = {
+      ...BUNDLE,
+      model: { secret: 1 },
+      trees: (BUNDLE as { trees: Record<string, unknown>[] }).trees.map((t) => ({
+        ...t,
+        reasons: ["x"],
+      })),
+    };
+    const f = fakeFetch({
+      rpc: { status: 200, body: rawView(ADVICE_REF) },
+      object: { status: 200, body: stored },
+    });
+    const r = await readLink(T, { fetch: f.fn, env: ENV });
+    expect(r.ok && r.advice).toEqual(BUNDLE);
+  });
+
   it("is unavailable when the object cannot be read", async () => {
     const f = fakeFetch({ rpc: { status: 200, body: rawView(ADVICE_REF) } });
     expect(await readLink(T, { fetch: f.fn, env: ENV })).toEqual({
