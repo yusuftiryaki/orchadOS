@@ -6,6 +6,7 @@ import {
   type RobotAction,
   type RobotState,
 } from "@/lib/robots/protocol";
+import { areaGeometry, type AreaGeometry } from "@/lib/services/coverage";
 import type { Client } from "@/lib/supabase/types";
 
 // Reads of the ops robots page: robot + model + last state, as the signed-in
@@ -207,5 +208,46 @@ export async function getRequestMission(
       requestedAt: c.requested_at,
       message: c.message,
     })),
+  };
+}
+
+// The coverage of a request's last done mission, as ops sees it before
+// closing the job (ops_service_coverage): ratio and areas, or null while
+// unknown (track incomplete, not computed); the site file of that mission for
+// the map. Null without a done mission.
+export interface ServiceCoverage {
+  missionId: string;
+  coverageId: string | null;
+  ratio: number | null;
+  mowableAreaM2: number | null;
+  coveredAreaM2: number | null;
+  covered: AreaGeometry | null;
+  site: GeoJSON.FeatureCollection;
+}
+
+export async function getServiceCoverage(
+  supabase: Client,
+  requestId: string,
+): Promise<ServiceCoverage | null> {
+  const { data, error } = await supabase.rpc("ops_service_coverage", {
+    p_request_id: requestId,
+  });
+  if (error) throw error;
+  const row = data?.[0];
+  if (!row) return null;
+  const mission = await supabase
+    .from("robot_mission")
+    .select("site")
+    .eq("id", row.mission_id)
+    .maybeSingle();
+  if (mission.error) throw mission.error;
+  return {
+    missionId: row.mission_id,
+    coverageId: row.coverage_id ?? null,
+    ratio: row.ratio ?? null,
+    mowableAreaM2: row.mowable_area_m2 ?? null,
+    coveredAreaM2: row.covered_area_m2 ?? null,
+    covered: areaGeometry(row.covered_geojson),
+    site: asSite(mission.data?.site),
   };
 }

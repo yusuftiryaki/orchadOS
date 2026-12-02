@@ -278,9 +278,15 @@ export class FakeRobot {
       chunkSeq += 1;
       pending = [];
     };
+    // A change of state goes to the server and, like the agent's 1 Hz state,
+    // on the channel too (the starting state only to the server).
+    const report = async (s: Record<string, unknown>) => {
+      await this.rpc("robot_report_state", { p_state: s });
+      await this.sendLive(s);
+    };
     const finish = async (outcome: "done" | "aborted", index: number) => {
       await flush();
-      await this.rpc("robot_report_state", { p_state: state(outcome, index) });
+      await report(state(outcome, index));
       await this.rpc("robot_finish_order", {
         p_result: this.msg({
           order_id: orderId,
@@ -330,7 +336,7 @@ export class FakeRobot {
         // pause: until resume (or abort).
         await this.ackAction(c, true);
         this.phase = "paused";
-        await this.rpc("robot_report_state", { p_state: state("paused", index) });
+        await report(state("paused", index));
         for (;;) {
           await this.waitUntil(() => this.queue.length > 0, timeoutMs, "resume while paused");
           const next = this.queue.shift()!;
@@ -341,7 +347,7 @@ export class FakeRobot {
           await this.ackAction(next, true);
           if (next.action === "abort") return finish("aborted", index);
           this.phase = "running";
-          await this.rpc("robot_report_state", { p_state: state("running", index) });
+          await report(state("running", index));
           break;
         }
       }

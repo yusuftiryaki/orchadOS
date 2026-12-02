@@ -66,18 +66,25 @@ export function siteOverlays(site: GeoJSON.FeatureCollection): SiteOverlays {
   return { boundary, slots, zones };
 }
 
+const NO_TRACK: LatLon[] = [];
+
 export function RobotMissionMap({
   site,
-  track,
-  robot,
+  track = NO_TRACK,
+  robot = null,
+  coverage = null,
   label,
   height = 320,
+  testId = "robot-mission-map",
 }: {
   site: GeoJSON.FeatureCollection;
-  track: LatLon[];
-  robot: LatLon | null;
+  track?: LatLon[];
+  robot?: LatLon | null;
+  // The mowed area (coverage-v1), filled under the rest.
+  coverage?: GeoJSON.Polygon | GeoJSON.MultiPolygon | null;
   label: string;
   height?: number;
+  testId?: string;
 }) {
   const overlays = useMemo(() => siteOverlays(site), [site]);
   return (
@@ -87,9 +94,10 @@ export function RobotMissionMap({
       zones={overlays.zones}
       track={track}
       robot={robot}
+      coverage={coverage}
       showCodes
       height={height}
-      testId="robot-mission-map"
+      testId={testId}
       label={label}
     />
   );

@@ -34,8 +34,10 @@ const NONE = "—";
 
 // A command the robot has not answered within this time has not reached it.
 export const COMMAND_TIMEOUT_MS = 15_000;
-// While a command waits, the page reads the commands again this often.
+// While a command waits (or the mission's result), the page reads again this often.
 const REFRESH_MS = 5_000;
+// After the robot's final state, the first read comes sooner.
+const CLOSING_REFRESH_MS = 1_000;
 
 // States after which the robot takes no more commands for the order.
 const FINAL_STATES: readonly MissionState[] = ["done", "failed", "aborted"];
@@ -66,6 +68,17 @@ export function newerState(
 ): { state: RobotState | null; seenAt: string | null } {
   if (live && (!server || live.seq > server.seq)) return { state: live, seenAt: live.ts };
   return { state: server, seenAt: server ? serverSeenAt : null };
+}
+
+// The robot reported the end of the order (done, failed, aborted) but the
+// page's mission row is still open: its result is on its way to the server,
+// so the page reads again (the mission's status, then its coverage).
+export function awaitsServer(status: RequestMission["status"], live: RobotState | null): boolean {
+  return (
+    OPEN_MISSION_STATUSES.includes(status) &&
+    live != null &&
+    FINAL_STATES.includes(live.mission_state)
+  );
 }
 
 // Which commands the mission takes now: pause while it runs (or charges),
@@ -141,11 +154,17 @@ export function RobotLiveCard({
   }, []);
 
   const pending = commands.some((c) => c.status === "pending");
+  const closing = awaitsServer(mission.status, live);
   useEffect(() => {
-    if (!pending) return;
+    if (!pending && !closing) return;
+    // The robot's result usually follows its final state at once.
+    const first = closing ? setTimeout(() => router.refresh(), CLOSING_REFRESH_MS) : null;
     const timer = setInterval(() => router.refresh(), REFRESH_MS);
-    return () => clearInterval(timer);
-  }, [pending, router]);
+    return () => {
+      if (first) clearTimeout(first);
+      clearInterval(timer);
+    };
+  }, [pending, closing, router]);
 
   const position = heard.state?.position ?? null;
   const robot = position ? { lat: position.lat, lon: position.lon } : null;

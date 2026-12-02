@@ -2,7 +2,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import type { RobotState } from "@/lib/robots/protocol";
 import type { MissionCommand, RequestMission } from "@/lib/robots/data";
-import { RobotLiveCard, newerState, unreachedCommand } from "./robot-live-card";
+import { RobotLiveCard, awaitsServer, newerState, unreachedCommand } from "./robot-live-card";
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: () => {} }) }));
 // The server actions module is "use server"; the card only passes them on.
@@ -163,5 +163,18 @@ describe("newer state", () => {
     const live = at(1, "2026-12-02T08:10:05Z");
     expect(newerState(live, null, null)).toEqual({ state: live, seenAt: live.ts });
     expect(newerState(null, null, null)).toEqual({ state: null, seenAt: null });
+  });
+});
+
+describe("awaits server", () => {
+  it("the robot reported a final state but the mission row is still open: read again", () => {
+    expect(awaitsServer("running", state("done"))).toBe(true);
+    expect(awaitsServer("paused", state("aborted"))).toBe(true);
+  });
+
+  it("not while the robot works, nor once the mission row is closed", () => {
+    expect(awaitsServer("running", state("running"))).toBe(false);
+    expect(awaitsServer("running", null)).toBe(false);
+    expect(awaitsServer("done", state("done"))).toBe(false);
   });
 });

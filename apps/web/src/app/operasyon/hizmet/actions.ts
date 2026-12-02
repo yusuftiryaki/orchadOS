@@ -204,6 +204,8 @@ export async function completeServiceAction(
     p_done_on: parsed.value.doneOn,
     p_note: parsed.value.note as string,
     p_performer: parsed.value.performer,
+    // The robot coverage shown to the owner; left out (null) when not.
+    ...(parsed.value.ownerCoverageId ? { p_owner_coverage_id: parsed.value.ownerCoverageId } : {}),
   });
   return settle(id, error, "completed");
 }

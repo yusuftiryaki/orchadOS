@@ -196,7 +196,7 @@ describe("other request forms", () => {
       parseComplete(reader({ done_on: "2026-11-02", performer: "robot" }), "2026-11-02"),
     ).toEqual({
       ok: true,
-      value: { doneOn: "2026-11-02", note: null, performer: "robot" },
+      value: { doneOn: "2026-11-02", note: null, performer: "robot", ownerCoverageId: null },
     });
     expect(
       parseComplete(
@@ -205,7 +205,7 @@ describe("other request forms", () => {
       ),
     ).toEqual({
       ok: true,
-      value: { doneOn: "2026-11-02", note: "Dik köşe", performer: "crew" },
+      value: { doneOn: "2026-11-02", note: "Dik köşe", performer: "crew", ownerCoverageId: null },
     });
     expect(
       parseComplete(reader({ done_on: "2026-11-03", performer: "robot" }), "2026-11-02"),
@@ -219,6 +219,37 @@ describe("other request forms", () => {
       parseComplete(reader({ done_on: "2026-11-02", performer: "tractor" }), "2026-11-02"),
     ).toMatchObject({ ok: false, field: "performer" });
     expect(S.fields.performer).toBeTruthy();
+  });
+
+  it("parseComplete: the coverage shown to the owner only with the box ticked and the robot", () => {
+    const coverage = "c0ffee00-0000-4000-8000-000000000001";
+    const base = { done_on: "2026-11-02", coverage_id: coverage };
+    expect(
+      parseComplete(reader({ ...base, performer: "robot", show_coverage: "on" }), "2026-11-02"),
+    ).toMatchObject({ ok: true, value: { performer: "robot", ownerCoverageId: coverage } });
+    // The field crew did the job: never shown, whatever the form sent.
+    expect(
+      parseComplete(reader({ ...base, performer: "crew", show_coverage: "on" }), "2026-11-02"),
+    ).toMatchObject({ ok: true, value: { performer: "crew", ownerCoverageId: null } });
+    // Box not ticked (an unticked checkbox is not sent).
+    expect(parseComplete(reader({ ...base, performer: "robot" }), "2026-11-02")).toMatchObject({
+      ok: true,
+      value: { ownerCoverageId: null },
+    });
+    // Ticked without a coverage id, or with one that is not a uuid.
+    expect(
+      parseComplete(
+        reader({ done_on: "2026-11-02", performer: "robot", show_coverage: "on" }),
+        "2026-11-02",
+      ),
+    ).toMatchObject({ ok: false, field: "owner_coverage" });
+    expect(
+      parseComplete(
+        reader({ ...base, coverage_id: "x", performer: "robot", show_coverage: "on" }),
+        "2026-11-02",
+      ),
+    ).toMatchObject({ ok: false, field: "owner_coverage" });
+    expect(S.fields.owner_coverage).toBeTruthy();
   });
 
   it("performers: the database enum; robot by default for mowing", () => {

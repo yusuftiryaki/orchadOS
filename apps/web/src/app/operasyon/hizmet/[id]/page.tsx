@@ -17,6 +17,7 @@ import { Field, Notice } from "@/components/operations/field";
 import { ServiceDateField } from "@/components/operations/service-date-field";
 import ops from "@/components/operations/operations.module.css";
 import { RobotLiveCard } from "@/components/robots/robot-live-card";
+import { RobotMissionMap } from "@/components/robots/robot-mission-map";
 import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -41,7 +42,6 @@ import {
 } from "@/lib/operations/service-data";
 import {
   PAYMENT_METHODS,
-  PERFORMERS,
   PROOF_PHOTO_TYPES,
   DEFAULT_TREE_RADIUS_M,
   defaultPerformer,
@@ -54,13 +54,16 @@ import { addDays, todayIn } from "@/lib/operations/visits";
 import {
   OPEN_MISSION_STATUSES,
   getRequestMission,
+  getServiceCoverage,
   isStale,
   listDispatchRobots,
 } from "@/lib/robots/data";
+import { coveragePercent } from "@/lib/services/coverage";
 import { isUuid } from "@/lib/supabase/query";
 import { createClient } from "@/lib/supabase/server";
 import { loadWorkDays } from "@/lib/workability/data";
 import { serviceActivity } from "@/lib/workability/jobs";
+import { CompleteChoice } from "../complete-choice";
 import styles from "../service.module.css";
 
 const S = opsServicesText;
@@ -96,11 +99,16 @@ export default async function Page({
   const activity = schedulable ? serviceActivity(r.service_type?.operation_kind) : null;
   // Robot bridge: mowing goes to a robot (spec §5.8).
   const mowing = r.service_type?.operation_kind === "mowing";
-  const [linkable, workDays, robotView] = await Promise.all([
+  const [linkable, workDays, robotView, coverage] = await Promise.all([
     scheduled ? linkableVisitAssets(supabase, r.parcel_id) : { visitDay: null, assets: [] },
     activity ? loadWorkDays(supabase, r.parcel_id, activity) : undefined,
     mowing ? getRequestMission(supabase, r.id) : null,
+    // The coverage of the last done mission: shown here, and to the owner
+    // when ops ticks the box on closing (spec §5.8).
+    mowing ? getServiceCoverage(supabase, r.id) : null,
   ]);
+  const coveragePct =
+    coverage?.ratio != null ? formatNumber(coveragePercent(coverage.ratio)) : null;
   const mission = robotView?.mission ?? null;
   // Sent to a robot only when scheduled and without an open mission.
   const dispatchable =
@@ -261,6 +269,36 @@ export default async function Page({
             commands={robotView.commands}
             lastSeenAt={robotView.lastSeenAt}
           />
+        </Panel>
+      )}
+
+      {coverage && (
+        <Panel title={S.coverageTitle} description={S.coverageLead} testId="service-coverage">
+          <Facts
+            rows={[
+              [
+                S.coverageRatio,
+                <span key="ratio" data-testid="service-coverage-ratio">
+                  {coveragePct != null ? S.coverageRatioValue(coveragePct) : S.coverageUnknown}
+                </span>,
+              ],
+              ...((coverage.ratio != null
+                ? [
+                    [S.coverageCovered, S.coverageArea(formatNumber(coverage.coveredAreaM2 ?? 0))],
+                    [S.coverageMowable, S.coverageArea(formatNumber(coverage.mowableAreaM2 ?? 0))],
+                  ]
+                : []) as [string, string][]),
+            ]}
+          />
+          {coverage.covered && (
+            <RobotMissionMap
+              site={coverage.site}
+              coverage={coverage.covered}
+              label={S.coverageMapLabel}
+              height={280}
+              testId="service-coverage-map"
+            />
+          )}
         </Panel>
       )}
 
@@ -516,22 +554,14 @@ export default async function Page({
                 required
               />
             </Field>
-            <fieldset className={styles.choice} data-testid="service-performer-choice">
-              <legend>{S.performerQuestion}</legend>
-              {PERFORMERS.map((p) => (
-                <label key={p} className={styles.choiceOption}>
-                  <input
-                    type="radio"
-                    name="performer"
-                    value={p}
-                    defaultChecked={p === performerDefault}
-                    required
-                  />
-                  {S.performer[p]}
-                </label>
-              ))}
-              <p className={styles.hint}>{S.performerHint}</p>
-            </fieldset>
+            <CompleteChoice
+              defaultPerformer={performerDefault}
+              coverage={
+                coverage?.coverageId && coveragePct != null
+                  ? { id: coverage.coverageId, percent: coveragePct }
+                  : null
+              }
+            />
             <Field label={S.note} optional>
               <textarea id="service-complete-note" name="note" maxLength={1000} rows={2} />
             </Field>

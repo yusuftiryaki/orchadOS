@@ -202,10 +202,15 @@ export interface CompleteInput {
   doneOn: string;
   note: string | null;
   performer: Performer;
+  // The robot coverage shown to the owner (spec 2026-12-02 §5.8), or null.
+  ownerCoverageId: string | null;
 }
 
-// The day (not in the future), the internal note and who did the job (the
-// form preselects the default; a value is required).
+// The day (not in the future), the internal note, who did the job (the form
+// preselects the default; a value is required) and whether the owner sees
+// the robot's coverage: the box `show_coverage` with the hidden
+// `coverage_id`. Never for a job of the field crew, whatever the form sent
+// (the database refuses it too).
 export function parseComplete(read: Reader, today: string): ServiceParsed<CompleteInput> {
   const doneOn = parseIsoDate(read("done_on"));
   if (!doneOn || doneOn > today) return bad("done_on");
@@ -213,7 +218,12 @@ export function parseComplete(read: Reader, today: string): ServiceParsed<Comple
   if (!(PERFORMERS as readonly string[]).includes(performer)) return bad("performer");
   const note = text(read, "note", 1000);
   if (!note.ok) return note;
-  return ok({ doneOn, note: note.value, performer: performer as Performer });
+  let ownerCoverageId: string | null = null;
+  if (performer === "robot" && read("show_coverage") === "on") {
+    ownerCoverageId = read("coverage_id");
+    if (!UUID.test(ownerCoverageId)) return bad("owner_coverage");
+  }
+  return ok({ doneOn, note: note.value, performer: performer as Performer, ownerCoverageId });
 }
 
 export function parseCancel(read: Reader): ServiceParsed<string> {

@@ -201,6 +201,12 @@ export const servicesText = {
     noProof: "Fotoğraflar iş tamamlanınca burada görünür.",
     complaint:
       "İşte eksik ya da hasar görürseniz tamamlandı bildiriminden itibaren 7 gün içinde fotoğrafla bize bildirin; geç bildirim hakkınızı düşürmez.",
+    // Robot coverage, when ops shows it (spec 2026-12-02 §5.8).
+    coverageTitle: "Biçilen alan",
+    coverageLead:
+      "Otonom robotumuz MARABA-I'nin bu işte biçtiği alan, bahçenizin sınırı içinde. Oran, ağaç diplerinin ve geçilmez yerlerin dışındaki biçilebilir alanın ne kadarının biçildiğini gösterir; robotun kendi konum kaydından ölçülür.",
+    coverageRatio: (pct: number) => `Biçilen alan: %${pct}`,
+    coverageMapLabel: "Biçilen alan haritası",
   },
 
   notices: {
