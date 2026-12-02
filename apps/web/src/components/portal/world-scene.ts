@@ -35,6 +35,7 @@ import {
   type Rect,
   type TreeOnScreen,
 } from "@/lib/world/labels";
+import { WEED_COLORS, type WorldWeedCell } from "@/lib/satellite/weed";
 import {
   azimuthOfScene,
   look,
@@ -140,6 +141,9 @@ export interface WorldSceneOptions {
   // Staff (Faz 3): no panorama to start from; the world opens straight in the
   // overview and closes at once.
   startOverview?: boolean;
+  // The tour, after the descent from the map: opens straight in the overview,
+  // and still flies back down into the panorama.
+  enterAbove?: boolean;
   labelText: (tree: SceneTree) => string;
   onSelect: (treeId: string | null) => void;
   // A viewpoint ring was double clicked (the tour flies down into it).
@@ -231,6 +235,8 @@ const FLAG_COLORS: Record<SizeFlag, readonly number[]> = {
   match: [90, 185, 120],
 };
 const GUIDE_SELECTED = 0xffcf4d;
+// Weed cells lie this far above the ground.
+const WEED_LIFT_M = 0.12;
 
 const POINT_VERTEX = /* glsl */ `
   attribute vec3 aColor;
@@ -316,6 +322,7 @@ export class WorldScene {
   private readonly guideMaterial: THREE.LineBasicMaterial;
   private readonly dashedMaterial: THREE.LineDashedMaterial;
   private readonly selectedGroup = new THREE.Group();
+  private readonly weed = new THREE.Group();
   private readonly ground: GroundGrid;
   private readonly start: Pose;
   private readonly overview: Pose;
@@ -497,6 +504,7 @@ export class WorldScene {
     });
     this.scene.add(this.guides);
     this.scene.add(this.selectedGroup);
+    this.scene.add(this.weed);
     this.buildGuides();
 
     this.controls = new OrbitControls(this.camera, this.renderer.domElement);
@@ -594,6 +602,37 @@ export class WorldScene {
   setSkeleton(on: boolean) {
     this.skeletonOn = on;
     this.showSkeletons();
+  }
+
+  // The satellite weed layer (İP21): squares on the ground, or none. An
+  // estimate drawn over the measured cloud, never mixed into its colours.
+  setWeed(cells: WorldWeedCell[]) {
+    disposeGroup(this.weed);
+    for (const level of [1, 2, 3] as const) {
+      const list = cells.filter((c) => c.level === level);
+      if (list.length === 0) continue;
+      const geometry = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
+      const material = new THREE.MeshBasicMaterial({
+        color: WEED_COLORS[level],
+        transparent: true,
+        opacity: 0.42,
+        depthWrite: false,
+        side: THREE.DoubleSide,
+      });
+      const mesh = new THREE.InstancedMesh(geometry, material, list.length);
+      const matrix = new THREE.Matrix4();
+      list.forEach((c, i) => {
+        const up = groundAt(this.ground, c.en[0], c.en[1]) + WEED_LIFT_M;
+        matrix.makeScale(c.sizeM, 1, c.sizeM).setPosition(...sceneOf(c.en[0], c.en[1], up));
+        mesh.setMatrixAt(i, matrix);
+      });
+      mesh.instanceMatrix.needsUpdate = true;
+      mesh.frustumCulled = false;
+      this.weed.add(mesh);
+    }
+    this.weed.visible = this.overlayOpacity > 0;
+    this.renderer.domElement.dataset.weed = String(cells.length);
+    this.dirty = true;
   }
 
   // Staff: the size class flags changed (a suggestion was accepted).
@@ -1202,7 +1241,7 @@ export class WorldScene {
     this.frame = requestAnimationFrame(this.tick);
     const now = performance.now();
     if (this.phase === "entering") {
-      const ms = this.instant ? ENTER_MS : now - this.phaseStart;
+      const ms = this.instant || this.options.enterAbove ? ENTER_MS : now - this.phaseStart;
       this.applyState(enterState(ms), this.start, this.overview, true);
       if (ms >= ENTER_MS) {
         this.phase = "world";
@@ -1335,6 +1374,7 @@ export class WorldScene {
     this.guides.visible = opacity > 0;
     this.ringMaterial.opacity = 0.8 * opacity;
     this.selectedGroup.visible = opacity > 0;
+    this.weed.visible = opacity > 0;
     this.options.labels.style.opacity = String(opacity);
     this.options.labels.style.visibility = opacity > 0 ? "visible" : "hidden";
     const wasShown = this.layer.skeleton?.visible ?? false;

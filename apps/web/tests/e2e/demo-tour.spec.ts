@@ -477,6 +477,13 @@ async function walkStep(page: Page, seen: Set<string>) {
   return target;
 }
 
+// The 3D world from its button: down from the map, skipped here.
+async function enterWorld(page: Page) {
+  await page.getByTestId("world-enter").click();
+  await page.getByTestId("descent-skip").click();
+  await expect(page.getByTestId("descent")).toHaveCount(0);
+}
+
 test.describe("360° tour viewer", () => {
   test("loads cleanly; markers, steps, keyboard, zoom, fullscreen and the address", async ({
     page,
@@ -964,7 +971,7 @@ test.describe("3D world", () => {
     const errors = collectErrors(page);
     const viewer = await openTour(page);
     expect(page.url()).not.toContain("panorama=");
-    await page.getByTestId("world-enter").click();
+    await enterWorld(page);
     const world = page.getByTestId("world");
     await expect(world).toHaveAttribute("data-status", "world", { timeout: 60_000 });
     await expect(world).toHaveAttribute("data-nav", "orbit");
@@ -1178,6 +1185,140 @@ test.describe("3D world", () => {
     expect(errors).toEqual([]);
   });
 
+  test("descends from the map to the 3D world; the weed layer says what it is", async ({
+    page,
+  }) => {
+    test.setTimeout(180_000);
+    const errors = collectErrors(page);
+    await openTour(page);
+
+    // One button: the 3D world comes down from the map. Cancelling goes back
+    // to the panorama.
+    await expect(page.getByTestId("descent-enter")).toHaveCount(0);
+    const enter = page.getByTestId("world-enter");
+    expect((await enter.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+    await enter.click();
+    const descent = page.getByTestId("descent");
+    await expect(descent).toBeFocused();
+    await page.keyboard.press("Escape");
+    await expect(descent).toHaveCount(0);
+    await expect(enter).toBeVisible();
+
+    // All the way down: the legend names the level, the day and the source.
+    await enter.click();
+    await expect(descent).toHaveAttribute("data-arrived", "true", { timeout: 30_000 });
+    // The map fills the viewer and the cells are drawn on it (it once had no
+    // height: a black frame that still "arrived").
+    const frame = (await descent.boundingBox())!;
+    const canvas0 = (await descent.locator(".maplibregl-canvas").boundingBox())!;
+    expect(canvas0.height).toBeGreaterThan(300);
+    expect(Math.abs(canvas0.height - frame.height)).toBeLessThan(2);
+    expect(Math.abs(canvas0.width - frame.width)).toBeLessThan(2);
+    const shown = await descent.locator(".maplibregl-map").evaluate((el) => {
+      const map = (el as HTMLElement & { __map: import("maplibre-gl").Map }).__map;
+      return {
+        zoom: map.getZoom(),
+        cells: map.queryRenderedFeatures({ layers: ["descent-weed"] }).length,
+        boundary: map.queryRenderedFeatures({ layers: ["descent-boundary"] }).length,
+      };
+    });
+    expect(shown.zoom).toBeGreaterThan(15);
+    expect(shown.cells).toBeGreaterThan(5);
+    expect(shown.boundary).toBeGreaterThan(0);
+    const legend = descent.getByTestId("weed-legend");
+    await expect(legend).toContainText("Sentetik örnek, gerçek uydu verisi değil");
+    await expect(legend).toContainText("13 May 2026");
+    // The map stays until the world under it is open: no dark wait.
+    const world = page.getByTestId("world");
+    await expect(descent).toHaveCount(0, { timeout: 60_000 });
+    await expect(world).toHaveAttribute("data-status", "world");
+    await expect(world).toBeFocused();
+
+    // In the world the layer is on, and can be switched off.
+    const canvas = page.getByTestId("world-canvas");
+    await expect(canvas).toHaveAttribute("data-weed", /^[1-9]/);
+    const worldLegend = world.getByTestId("weed-legend");
+    await expect(worldLegend).toBeVisible();
+    await page.getByTestId("world-weed").uncheck();
+    await expect(canvas).toHaveAttribute("data-weed", "0");
+    await expect(worldLegend).toHaveCount(0);
+
+    // No AR in this browser: no button.
+    await expect(page.getByTestId("world-ar")).toHaveCount(0);
+    await expect(page.getByTestId("orchard-ar-enter")).toHaveCount(0);
+
+    await page.getByTestId("world-back").click();
+    await expect(world).toHaveCount(0);
+
+    // Skipping hands over at once.
+    await enter.click();
+    await page.getByTestId("descent-skip").click();
+    await expect(world).toHaveAttribute("data-status", "world", { timeout: 60_000 });
+    expect(errors).toEqual([]);
+  });
+
+  test("table-top AR: a refused camera says so and the world goes on", async ({ page }) => {
+    test.setTimeout(180_000);
+    await page.addInitScript(() => {
+      Object.defineProperty(navigator, "xr", {
+        configurable: true,
+        value: {
+          isSessionSupported: async (mode: string) => mode === "immersive-ar",
+          requestSession: async () => {
+            throw new DOMException("denied", "NotAllowedError");
+          },
+          addEventListener: () => {},
+          removeEventListener: () => {},
+        },
+      });
+    });
+    const errors = collectErrors(page);
+    await openTour(page);
+    await enterWorld(page);
+    const world = page.getByTestId("world");
+    await expect(world).toHaveAttribute("data-status", "world", { timeout: 60_000 });
+    await page.getByTestId("world-ar").click();
+    const overlay = page.getByTestId("world-ar-overlay");
+    await expect(overlay).toHaveAttribute("data-phase", "error");
+    await expect(overlay.getByRole("alert")).toContainText("başlatılamadı");
+    await page.getByTestId("world-ar-exit").click();
+    await expect(overlay).toHaveCount(0);
+    await expect(world).toHaveAttribute("data-status", "world");
+    expect(errors).toEqual([]);
+  });
+
+  test("AR in the orchard: a refused camera says so, the tour goes on", async ({ page }) => {
+    test.setTimeout(120_000);
+    await page.addInitScript(() => {
+      Object.defineProperty(navigator, "xr", {
+        configurable: true,
+        value: {
+          isSessionSupported: async (mode: string) => mode === "immersive-ar",
+          requestSession: async () => {
+            throw new DOMException("denied", "NotAllowedError");
+          },
+          addEventListener: () => {},
+          removeEventListener: () => {},
+        },
+      });
+    });
+    const errors = collectErrors(page);
+    await openTour(page);
+    const enter = page.getByTestId("orchard-ar-enter");
+    expect((await enter.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+    await enter.click();
+    // The camera is asked for on the visitor's tap only.
+    const overlay = page.getByTestId("orchard-ar-overlay");
+    await expect(overlay).toHaveAttribute("data-phase", "intro");
+    await page.getByTestId("orchard-ar-start").click();
+    await expect(overlay).toHaveAttribute("data-phase", "error");
+    await expect(overlay.getByRole("alert")).toContainText("başlatılamadı");
+    await page.getByTestId("orchard-ar-exit").click();
+    await expect(overlay).toHaveCount(0);
+    await expect(enter).toBeVisible();
+    expect(errors).toEqual([]);
+  });
+
   test("turns the panorama into the cloud, shows a tree's measurements and comes back", async ({
     page,
   }) => {
@@ -1191,7 +1332,7 @@ test.describe("3D world", () => {
     const enter = page.getByTestId("world-enter");
     await expect(enter).toBeVisible();
     expect((await enter.boundingBox())!.height).toBeGreaterThanOrEqual(44);
-    await enter.click();
+    await enterWorld(page);
 
     const world = page.getByRole("region", { name: "3D dünya" });
     await expect(world).toBeVisible();

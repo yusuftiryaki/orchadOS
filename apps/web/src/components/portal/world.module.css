@@ -172,10 +172,133 @@
 .enter {
   composes: chromeButton from "./portal.module.css";
   composes: chrome from "../panorama/panorama.module.css";
+}
+
+.enterBar {
   position: absolute;
   z-index: 2;
   top: var(--space-2);
   right: var(--space-2);
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--space-1);
+  max-width: calc(100% - 2 * var(--space-2));
+}
+
+.weedCorner {
+  composes: chrome from "../panorama/panorama.module.css";
+  position: absolute;
+  z-index: 2;
+  left: var(--space-2);
+  bottom: var(--space-2);
+  max-width: min(320px, calc(100% - 2 * var(--space-2)));
+  padding: var(--space-1);
+  border-radius: var(--radius);
+}
+
+/* The descent's map takes no input: no zoom buttons. */
+.descentMap :global(.maplibregl-ctrl-top-right) {
+  display: none;
+}
+
+/* The descent from the map (descent.tsx) and the weed layer's legend. */
+/* Sized by width and height: maplibre-gl.css sets position: relative on the
+   container and wins or loses by load order, and a relative box with only
+   inset has no height (the map was an empty black frame). The background shows
+   until the tiles are there. */
+.descentMap {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  background: var(--color-surface-2);
+}
+
+.descentLegend {
+  composes: chrome from "../panorama/panorama.module.css";
+  position: absolute;
+  z-index: 2;
+  left: var(--space-2);
+  bottom: calc(var(--space-2) + 56px);
+  max-width: calc(100% - 2 * var(--space-2));
+  border-radius: var(--radius);
+  font-size: var(--text-sm);
+}
+
+/* One line where it fits: the bar it sits in must not cover the orchard. */
+.weedLegend {
+  composes: legend;
+  flex-flow: row wrap;
+  align-items: center;
+  column-gap: var(--space-2);
+}
+
+.swatchWeed {
+  display: inline-block;
+  width: 12px;
+  height: 12px;
+  border-radius: 2px;
+}
+
+/* Table-top AR (world-ar-overlay.tsx): over the camera image. */
+.ar {
+  position: absolute;
+  z-index: 130;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: var(--space-3);
+  background: rgb(0 0 0 / 0.75);
+  color: #fff;
+  pointer-events: none;
+}
+
+.ar[data-running="true"] {
+  background: none;
+}
+
+.arNote {
+  composes: chrome from "../panorama/panorama.module.css";
+  align-self: center;
+  margin: 0;
+  padding: var(--space-1) var(--space-2);
+  border-radius: var(--radius);
+  text-align: center;
+}
+
+.arTop {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.arChoices {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--space-1);
+  max-height: 40vh;
+  overflow-y: auto;
+}
+
+.arTree {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  width: 100%;
+}
+
+.arControls {
+  composes: arNote;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--space-1);
+  pointer-events: auto;
 }
 
 /* On a narrow screen the caption would cover the tree panel. */

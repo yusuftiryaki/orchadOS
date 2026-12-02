@@ -22,6 +22,10 @@ import { loadWorldCloud } from "@/lib/world/stream";
 import { winterSummary, type TreeWinter, type WinterSummary } from "@/lib/world/skeleton";
 import { growthOf, worldVisits, type Growth, type WorldVisit } from "@/lib/world/visits";
 import { compassPoint, type CompassPoint } from "@/lib/portal/tour-view";
+import { satelliteText } from "@/lib/i18n/messages/satellite";
+import type { WeedLayer } from "@/lib/satellite/types";
+import { worldWeedCells } from "@/lib/satellite/weed";
+import { arSupported } from "@/lib/world/ar";
 import { NO_INPUT, type WalkInput } from "@/lib/world/walk";
 import {
   WorldScene,
@@ -31,6 +35,8 @@ import {
   type SceneVisit,
   type SizeFlag,
 } from "./world-scene";
+import { WeedLegend } from "./weed-legend";
+import { WorldArOverlay } from "./world-ar-overlay";
 import styles from "./world.module.css";
 
 // The 3D world over the tour viewer (docs/3d-dunya.md): signs and downloads
@@ -108,6 +114,11 @@ export default function WorldView({
   backLabel = tw.back,
   hint = tw.hint,
   viewpoints,
+  weed = null,
+  weedInitially = false,
+  enterAbove = false,
+  covered = false,
+  onReady,
   onVisitChange,
   onExit,
 }: {
@@ -134,6 +145,15 @@ export default function WorldView({
   hint?: string;
   // The tour: visit id -> its panorama viewpoints; a ring flies down into one.
   viewpoints?: Record<string, WorldViewpoint[]>;
+  // The satellite weed layer (İP21; demo parcels), and whether it starts on.
+  weed?: WeedLayer | null;
+  weedInitially?: boolean;
+  // Opens in the overview (the descent from the map ended above the orchard).
+  enterAbove?: boolean;
+  // Something lies over it (the descent): no focus, no keys until it goes.
+  covered?: boolean;
+  // The world is open, or cannot be opened (the note says why).
+  onReady?: () => void;
   // The visit on screen changed (staff: the LiDAR registration band).
   onVisitChange?: (visitId: string) => void;
   // With a target when a viewpoint was picked (the tour opens that panorama).
@@ -177,6 +197,18 @@ export default function WorldView({
   // Winter scans: their skeleton and cuts (known once the whole cloud is in).
   const [winter, setWinter] = useState<Record<string, WinterSummary>>({});
   const [skeletonOn, setSkeletonOn] = useState(true);
+  const [weedOn, setWeedOn] = useState(weedInitially);
+  // Table-top AR (İP21): offered where the browser has it, with the cloud on screen.
+  const [arReady, setArReady] = useState(false);
+  const [arCloud, setArCloud] = useState<WorldCloud | null>(null);
+  const cloudsRef = useRef(new Map<string, WorldCloud>());
+  useEffect(() => {
+    let live = true;
+    void arSupported().then((ok) => live && setArReady(ok));
+    return () => {
+      live = false;
+    };
+  }, []);
   // The opening view, data and callbacks are read once, when the scene is built.
   const startRef = useRef({
     start,
@@ -186,6 +218,7 @@ export default function WorldView({
     onExit,
     sign,
     sizeFlags,
+    enterAbove,
     onVisitChange,
   });
   useEffect(() => {
@@ -196,6 +229,13 @@ export default function WorldView({
   useEffect(() => {
     startRef.current.onVisitChange?.(shown);
   }, [shown]);
+  const readyRef = useRef(onReady);
+  useEffect(() => {
+    readyRef.current = onReady;
+  });
+  useEffect(() => {
+    if (status === "world" || status === "error" || status === "capped") readyRef.current?.();
+  }, [status]);
   const focusRef = useRef(focusTreeId);
   // Overview or walk, and what the keys and the direction pad ask for.
   const [nav, setNav] = useState<Navigation>("orbit");
@@ -208,8 +248,8 @@ export default function WorldView({
   const shownRef = useRef(visitId);
 
   useEffect(() => {
-    rootRef.current?.focus({ preventScroll: true });
-  }, []);
+    if (!covered) rootRef.current?.focus({ preventScroll: true });
+  }, [covered]);
 
   // A visit's cloud: signed, downloaded coarse then whole, given to the scene.
   const loadVisit = useCallback(
@@ -234,6 +274,7 @@ export default function WorldView({
   );
 
   const sceneVisit = useCallback((id: string, cloud: WorldCloud): SceneVisit => {
+    cloudsRef.current.set(id, cloud);
     const { trees: list, visits: all, sizeFlags: flags } = startRef.current;
     return { key: id, cloud, trees: sceneTrees(frameRef.current!, list, all, id, flags) };
   }, []);
@@ -269,6 +310,7 @@ export default function WorldView({
         cameraHeightM: height,
         reducedMotion: prefersReducedMotion(),
         startOverview: !view,
+        enterAbove: startRef.current.enterAbove,
         labelText,
         onSelect: setSelected,
         onViewpoint: (id) => descendRef.current(id),
@@ -454,11 +496,11 @@ export default function WorldView({
   // drops the focus to the page; Escape must still reach the world.
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape" && event.target === document.body) escape();
+      if (event.key === "Escape" && event.target === document.body && !covered) escape();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [escape]);
+  }, [escape, covered]);
 
   const shownVisit = visits.find((v) => v.id === shown) ?? null;
   const shownWinter = winter[shown] ?? null;
@@ -486,6 +528,11 @@ export default function WorldView({
   useEffect(() => {
     sceneRef.current?.setSkeleton(skeletonOn);
   }, [skeletonOn, status, winter]);
+
+  useEffect(() => {
+    const frame = frameRef.current;
+    if (frame) sceneRef.current?.setWeed(weedOn ? worldWeedCells(weed, frame) : []);
+  }, [weed, weedOn, status]);
 
   // Staff: a suggestion accepted in the panel recolours its tree.
   useEffect(() => {
@@ -525,6 +572,7 @@ export default function WorldView({
       aria-label={tw.region}
       aria-busy={busy || pending !== null}
       tabIndex={-1}
+      inert={covered}
       data-testid="world"
       data-status={status}
       data-visit={shown}
@@ -682,6 +730,28 @@ export default function WorldView({
             )}
           </div>
         )}
+        {status === "world" && weed && (
+          <label className={styles.mode}>
+            <input
+              type="checkbox"
+              checked={weedOn}
+              onChange={(e) => setWeedOn(e.target.checked)}
+              data-testid="world-weed"
+            />
+            {satelliteText.layer.toggle}
+          </label>
+        )}
+        {status === "world" && arReady && (
+          <button
+            type="button"
+            className={styles.button}
+            onClick={() => setArCloud(cloudsRef.current.get(shown) ?? null)}
+            title={satelliteText.ar.enterHint}
+            data-testid="world-ar"
+          >
+            {satelliteText.ar.enter}
+          </button>
+        )}
         {status === "world" && legend && (
           <div className={styles.legend} data-testid="world-legend">
             {legend.diverging === null ? (
@@ -699,6 +769,13 @@ export default function WorldView({
           </div>
         )}
       </div>
+      {arCloud && (
+        <WorldArOverlay
+          cloud={arCloud}
+          weed={weedOn ? weed : null}
+          onClose={() => setArCloud(null)}
+        />
+      )}
       {status === "loading" && (
         <p className={styles.status} role="status" data-testid="world-loading">
           {tw.loading}
@@ -757,6 +834,14 @@ export default function WorldView({
             </button>
           </div>
         </section>
+      )}
+      {status === "world" && weed && weedOn && !tree && (
+        // Bottom left, on its own: in the bar it made the bar tall, and tree
+        // labels keep out of the chrome (walking, every label was hidden).
+        // Not under the tree panel, which takes the same corner.
+        <div className={styles.weedCorner} data-world-chrome>
+          <WeedLegend layer={weed} />
+        </div>
       )}
       {status === "world" && (nav === "walk" || !tree) && (
         // Bottom right, stacked: the pad above the caption (they never overlap).

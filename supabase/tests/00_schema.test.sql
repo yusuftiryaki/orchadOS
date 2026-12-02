@@ -34,7 +34,9 @@ select tables_are(
     -- LiDAR registration runs and their gate (spec 2026-11-18-lidar-kayit-adimi).
     'lidar_registration',
     -- Weather data (IP19): global reference data per grid cell.
-    'weather_cell', 'weather_daily', 'weather_normal'
+    'weather_cell', 'weather_daily', 'weather_normal',
+    -- Satellite observations (IP21).
+    'satellite_observation'
   ],
   'public has exactly the MVP tables'
 );

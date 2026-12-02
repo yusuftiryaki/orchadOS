@@ -205,7 +205,10 @@ select json_build_object(
     where p.parcel_id = {lit(B)}),
   'proof_links_b', (select count(*) from public.service_request_photo where parcel_id = {lit(B)}),
   -- Version 7: each published visit's weather box as the owner reads it.
-  'weather_cards', {weather_cards_sql(ds)}
+  'weather_cards', {weather_cards_sql(ds)},
+  -- Version 9: the weed layer as the owner reads it.
+  'weed_layers', json_build_object(
+    'A', public.parcel_weed_layer({lit(A)}), 'B', public.parcel_weed_layer({lit(B)}))
 )::text;"""
     admin = f"""
 select json_build_object(
@@ -389,6 +392,7 @@ def problems(owner: dict, admin: dict, ds: Dataset) -> list[str]:
     )
     out.extend(winter_problems(owner, ds))
     out.extend(weather_problems(owner, admin, ds))
+    out.extend(weed_problems(owner))
     need(
         admin["missing_media"] == 0,
         f"{admin['missing_media']} storage:// uris without an object in media",
@@ -515,6 +519,18 @@ def weather_admin_sql() -> str:
                where d.weather_cell_id = {cell(A)} and d.day between {lit(first)}::date and {lit(last)}::date),
       'normals', (select count(distinct n.month_day) from public.weather_normal n
                   where n.weather_cell_id = {cell(A)} and n.period = {lit(demo_weather.NORMAL_PERIOD)})))"""
+
+
+def weed_problems(owner: dict) -> list[str]:
+    """Version 9: each demo parcel has a synthetic weed layer with cells of several levels."""
+    out = []
+    for key, layer in owner["weed_layers"].items():
+        levels = {c[2] for c in (layer or {}).get("cells") or []}
+        if not layer or layer.get("source") != "synthetic" or len(levels) < 2:
+            out.append(
+                f"weed layer {key}: {layer and layer.get('source')}, levels {sorted(levels)}"
+            )
+    return out
 
 
 def weather_problems(owner: dict, admin: dict, ds: Dataset) -> list[str]:

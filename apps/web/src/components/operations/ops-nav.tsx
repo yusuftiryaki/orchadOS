@@ -6,6 +6,8 @@ import { boHref } from "@/lib/back-office/urls";
 import { t } from "@/lib/i18n";
 import { backOfficeText } from "@/lib/i18n/messages/back-office";
 import { visitsText } from "@/lib/i18n/messages/visits";
+import { pruningText } from "@/lib/i18n/messages/pruning";
+import { satelliteText } from "@/lib/i18n/messages/satellite";
 import { workabilityText } from "@/lib/i18n/messages/workability";
 import { opsServicesText } from "@/lib/i18n/messages/ops-services";
 import { notificationsHref } from "@/lib/notifications/urls";
@@ -35,6 +37,10 @@ const groups: { label: string; items: Item[] }[] = [
       { href: serviceHref.queue(), label: opsServicesText.nav },
       // IP20: planned work with its weather.
       { href: opsHref.workCalendar(), label: workabilityText.nav },
+      // İP21: satellite weed signals (staff only).
+      { href: opsHref.satellite(), label: satelliteText.ops.nav },
+      // İP22: pruning advice trial (synthetic).
+      { href: opsHref.pruning(), label: pruningText.nav },
       { href: notificationsHref(), label: t.notifications.nav },
     ],
   },

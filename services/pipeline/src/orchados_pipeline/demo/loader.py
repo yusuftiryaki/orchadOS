@@ -33,7 +33,15 @@ from .build import PIPELINE_ROOT, generator_hash, manifest_sha, weather_ok
 from .dataset import DATASET_VERSION, Dataset, load
 from .render import PROFILES
 from .sources import SOURCES, build_source
-from .sqlgen import BANNED_UNTIL, WEATHER_COUNTS, WEATHER_MARK, Metric, generate, lit
+from .sqlgen import (
+    BANNED_UNTIL,
+    SATELLITE_MARK,
+    WEATHER_COUNTS,
+    WEATHER_MARK,
+    Metric,
+    generate,
+    lit,
+)
 from .verify import problems, verify_sql, world_file_problems
 
 REPO = PIPELINE_ROOT.parents[1]
@@ -51,8 +59,9 @@ CACHE_CONTROL = "max-age=31536000"
 # winter scans with their rows, LiDAR measurements and files (sqlgen.winter_measurements,
 # demo/winter.py), version 7 the demo parcels' synthetic weather through
 # private.record_weather (sqlgen.weather, demo/weather.py; not org rows: a reload
-# relies on record_weather's no-repeat rule). Only DATASET_VERSION is built and loaded.
-VERSIONS = (8,)
+# relies on record_weather's no-repeat rule), version 9 their synthetic satellite
+# observations (sqlgen.satellite). Only DATASET_VERSION is built and loaded.
+VERSIONS = (9,)
 # Version 8 re-renders every image and moves the 2026 scan of parcel A to the full
 # grid: rows of earlier versions (append-only media among them) cannot become its
 # rows. A target loaded at an older version is reset first (docs/demo-turu.md
@@ -190,6 +199,10 @@ def insert_counts(output: str) -> dict[str, int]:
             res = json.loads(line[len(WEATHER_MARK) :])
             for t, k in WEATHER_COUNTS.items():
                 counts[t] = counts.get(t, 0) + int(res.get(k) or 0)
+        elif line.startswith(SATELLITE_MARK):
+            res = json.loads(line[len(SATELLITE_MARK) :])
+            t = "public.satellite_observation"
+            counts[t] = counts.get(t, 0) + int(res.get("inserted") or 0)
         elif line.startswith("@insert "):
             table = line.split(" ", 1)[1].strip()
         else:

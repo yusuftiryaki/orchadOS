@@ -260,6 +260,10 @@ def main(argv: list[str] | None = None) -> int:
 
     add_weather_parser(sub)
 
+    from .satellite.cli import add_parser as add_satellite_parser
+
+    add_satellite_parser(sub)
+
     pp = sub.add_parser("params", help="print default parameters as JSON")
     pp.add_argument("--hash", action="store_true", help="print only the parameter hash")
 
@@ -283,6 +287,10 @@ def main(argv: list[str] | None = None) -> int:
             from .weather.cli import run as run_weather
 
             return run_weather(args)
+        if args.command == "satellite":
+            from .satellite.cli import run as run_satellite
+
+            return run_satellite(args)
         if args.command == "params":
             p = PipelineParams()
             print(p.params_hash() if args.hash else p.model_dump_json(indent=2))
