@@ -38,8 +38,9 @@ select tables_are(
     -- Satellite observations (IP21).
     'satellite_observation',
     -- Robot bridge: the robot unit and its Auth user; missions, their events and commands;
-    -- track chunks and the robot's last state.
-    'robot', 'robot_mission', 'robot_mission_event', 'robot_mission_command', 'robot_track_chunk', 'robot_state'
+    -- track chunks and the robot's last state; coverage results.
+    'robot', 'robot_mission', 'robot_mission_event', 'robot_mission_command', 'robot_track_chunk', 'robot_state',
+    'robot_mission_coverage'
   ],
   'public has exactly the MVP tables'
 );

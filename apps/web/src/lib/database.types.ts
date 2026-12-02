@@ -3541,6 +3541,64 @@ export type Database = {
           },
         ];
       };
+      robot_mission_coverage: {
+        Row: {
+          computed_at: string;
+          covered_area_m2: number;
+          covered_geom: unknown;
+          id: string;
+          method_version: string;
+          mission_id: string;
+          mowable_area_m2: number;
+          org_id: string;
+          params: NonNullable<Json>;
+          params_hash: string;
+          ratio: number;
+        };
+        ComputedFields: never;
+        Insert: {
+          computed_at?: string;
+          covered_area_m2: number;
+          covered_geom: unknown;
+          id?: string;
+          method_version: string;
+          mission_id: string;
+          mowable_area_m2: number;
+          org_id: string;
+          params: NonNullable<Json>;
+          params_hash: string;
+          ratio: number;
+        };
+        Update: {
+          computed_at?: string;
+          covered_area_m2?: number;
+          covered_geom?: unknown;
+          id?: string;
+          method_version?: string;
+          mission_id?: string;
+          mowable_area_m2?: number;
+          org_id?: string;
+          params?: NonNullable<Json>;
+          params_hash?: string;
+          ratio?: number;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "robot_mission_coverage_mission_id_fkey";
+            columns: ["mission_id"];
+            isOneToOne: false;
+            referencedRelation: "robot_mission";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "robot_mission_coverage_org_id_fkey";
+            columns: ["org_id"];
+            isOneToOne: false;
+            referencedRelation: "org";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
       robot_mission_event: {
         Row: {
           created_at: string;
@@ -4167,6 +4225,7 @@ export type Database = {
           operation_id: string | null;
           ops_note: string | null;
           org_id: string;
+          owner_coverage_id: string | null;
           parcel_id: string;
           payment_amount_kurus: number | null;
           payment_method: string | null;
@@ -4211,6 +4270,7 @@ export type Database = {
           operation_id?: string | null;
           ops_note?: string | null;
           org_id: string;
+          owner_coverage_id?: string | null;
           parcel_id: string;
           payment_amount_kurus?: number | null;
           payment_method?: string | null;
@@ -4254,6 +4314,7 @@ export type Database = {
           operation_id?: string | null;
           ops_note?: string | null;
           org_id?: string;
+          owner_coverage_id?: string | null;
           parcel_id?: string;
           payment_amount_kurus?: number | null;
           payment_method?: string | null;
@@ -4284,6 +4345,13 @@ export type Database = {
             columns: ["operation_id"];
             isOneToOne: false;
             referencedRelation: "operation";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "service_request_owner_coverage_id_fkey";
+            columns: ["owner_coverage_id"];
+            isOneToOne: false;
+            referencedRelation: "robot_mission_coverage";
             referencedColumns: ["id"];
           },
           {
@@ -6163,6 +6231,7 @@ export type Database = {
           p_done_on: string;
           p_id: string;
           p_note: string;
+          p_owner_coverage_id?: string;
           p_performer?: Database["public"]["Enums"]["performer_kind"];
         };
         Returns: undefined;
@@ -7000,6 +7069,18 @@ export type Database = {
         };
         Returns: undefined;
       };
+      ops_service_coverage: {
+        Args: { p_request_id: string };
+        Returns: {
+          can_show_owner: boolean;
+          coverage_id: string;
+          covered_area_m2: number;
+          covered_geojson: Json;
+          mission_id: string;
+          mowable_area_m2: number;
+          ratio: number;
+        }[];
+      };
       ops_service_demand: {
         Args: Record<PropertyKey, never>;
         Returns: {
@@ -7248,6 +7329,14 @@ export type Database = {
           phone_last2: string;
           status: string;
           user_id: string;
+        }[];
+      };
+      owner_service_coverage: {
+        Args: { p_request_id: string };
+        Returns: {
+          boundary_geojson: Json;
+          covered_geojson: Json;
+          ratio: number;
         }[];
       };
       package_visit_windows: {
