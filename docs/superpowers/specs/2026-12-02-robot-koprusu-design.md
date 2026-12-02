@@ -171,7 +171,7 @@ Operasyon "Robota gönder" deyince `ops_dispatch_robot_mission(talep, robot, par
 
    | `kind` | Kaynak |
    | --- | --- |
-   | `area` | Parselin geçerli onaylı sınırı. `name` = talep numarası (`H-YYYY-NNNNN`). Parselin kodu yok (`parcel` yalnız `name` taşır), adı ise sahibin verdiği bir ad olabilir ve robota gitmez (Claude'un kararı) |
+   | `area` | Parselin geçerli onaylı sınırı. `name` = talep numarası (`H-YYYY-NNNNNN`). Parselin kodu yok (`parcel` yalnız `name` taşır), adı ise sahibin verdiği bir ad olabilir ve robota gitmez (Claude'un kararı) |
    | `obstacle` | Parseldeki etkin ağaçlar: konumda nokta, `radius_m` görev parametresinden (vars. 0,5 m; ölçülünce değişir). `name` = yer kodu (S5-12 gibi) |
    | `keepout` | `zone` türleri `no_go`, `well`, `pool`, `shed` (çokgen olanlar; çokgen olmayan kuyu gibi noktalar `radius_m`'li `obstacle` olur) |
    | `poi` | `entry_point` ve `gate` bölgeleri (bilgi için) |
