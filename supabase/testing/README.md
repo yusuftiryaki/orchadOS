@@ -31,6 +31,7 @@ Ekleme-yalnız tablolar (`capture`, `asset`, `measurement`, `session_event`, `tr
 | `testing.age_demo_sessions(uuid[], integer)` | `service_role` | Silmez: bu kullanıcıların `demo_session` satırlarını (`created_at`, `expires_at`) verilen dakika kadar geriye alır |
 | `testing.purge_demo_attempts()` | `service_role` | Demo başlatma sayaçları (`demo_attempt`, oran sınırı), demo testleri aynı saat içinde yeniden koşabilsin diye |
 | `testing.run_demo_housekeeping()` | `service_role` | 5 dakikalık `private.demo_housekeeping()` işini hemen çalıştırır |
+| `testing.pruning_link_for(uuid)` | `service_role` | Silmez: parsele back office üretmiş gibi (`created_role = 'ops'`, üreticisiz) bir budama bağlantısı ekler ve düz belirteci bir kez döner (İP22, `pruning.sql`); usta sayfasının tarayıcı testi (`pruning-link.spec.ts`) |
 | `testing.selectable_columns(text, text[])` | `service_role` | Silmez: bir rolün verilen `public` tablolarında seçebildiği sütunlar (sütun ya da tablo yetkisi); `billing-columns` testi `BILLING_COLUMNS` ile karşılaştırır |
 | `testing.reset_to_seed()` | `postgres` (pgTAP) | Seed'de olmayan her satırı siler (aşağıda) |
 | `testing.use_round_prices()` | `postgres` (pgTAP) | Silmez: seed org'una, çağıranın işlemi içinde, seed listesinin gününden geçerli yuvarlak fiyatlı yeni bir liste yayımlar (standart 12 500 / 500 000, envanter yok; `prices.sql`). Sipariş, ödeme ve çıkarma mekaniğini sınayan dosyalar (46, 48, 49) lansman fiyat listesinin revizyonlarından etkilenmez |

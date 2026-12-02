@@ -150,6 +150,15 @@ export async function runDemoHousekeeping() {
   await call("run_demo_housekeeping", {});
 }
 
+// A pruning link to the parcel as back office would make it (IP22,
+// supabase/testing/pruning.sql): returns the plain token.
+export async function createPruningLinkAsOps(parcelId: string): Promise<string> {
+  if (!UUID.test(parcelId)) throw new Error("createPruningLinkAsOps takes a uuid");
+  const { data, error } = await admin().rpc("pruning_link_for", { p_parcel_id: parcelId });
+  if (error) throw new Error(`testing.pruning_link_for: ${error.message} (run \`pnpm db:reset\`)`);
+  return data as string;
+}
+
 // Runs the daily garden removal housekeeping now (IP14,
 // docs/bahce-yonetimi.md §5.3–§5.4): completes due removals, sends the access
 // notice, ends access windows. Returns its counts ({scheduled, completed,

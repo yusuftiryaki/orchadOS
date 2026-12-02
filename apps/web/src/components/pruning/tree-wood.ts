@@ -9,6 +9,9 @@ import type { Decisions } from "@/lib/pruning/feedback";
 export interface WoodStyle {
   // Standing wood over a real tree is see-through.
   opacity: number;
+  // The standing wood is drawn (default); the worker's AR shows only the
+  // suggested branches.
+  skeleton?: boolean;
 }
 
 const WOOD = 0xd8c7a6;
@@ -18,6 +21,8 @@ const KEPT = 0x8d8a84;
 const CUT = 0xff2d1f;
 const MIN_TUBE_M = 0.008;
 const MIN_SUGGESTED_M = 0.016;
+// A suggestion behind the trunk as the camera sees it is drawn faint.
+const BEHIND_OPACITY = 0.35;
 
 export class TreeWood {
   readonly group = new THREE.Group();
@@ -34,7 +39,7 @@ export class TreeWood {
       opacity: style.opacity,
       depthWrite: style.opacity >= 1,
     });
-    this.group.add(tubes(tree, -1, standing, MIN_TUBE_M));
+    if (style.skeleton !== false) this.group.add(tubes(tree, -1, standing, MIN_TUBE_M));
     tree.suggestions.forEach((s, i) => {
       const mesh = tubes(
         tree,
@@ -57,6 +62,20 @@ export class TreeWood {
   // Meshes that can be tapped.
   get targets(): THREE.Object3D[] {
     return this.branches.filter((b) => b.mesh.visible).flatMap((b) => [b.mesh, b.ring]);
+  }
+
+  // These suggestions faint, the others solid.
+  setBehind(ids: ReadonlySet<string>) {
+    for (const b of this.branches) {
+      const opacity = ids.has(b.id) ? BEHIND_OPACITY : 1;
+      for (const material of [b.mesh.material, b.ring.material] as THREE.Material[]) {
+        if (material.opacity === opacity) continue;
+        material.opacity = opacity;
+        material.transparent = opacity < 1;
+        material.depthWrite = opacity >= 1;
+        material.needsUpdate = true;
+      }
+    }
   }
 
   update(focusId: string | null, decisions: Decisions) {
