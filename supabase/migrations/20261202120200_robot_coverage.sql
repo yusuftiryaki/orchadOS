@@ -8,7 +8,7 @@
 -- 2. private.utm_srid, private.compute_mission_coverage: the mowed area (work
 --    segments buffered by half the reported work width, in UTM) within the
 --    mowable area (the site snapshot's area minus obstacle discs and keepouts).
--- 3. private.robot_try_coverage replaces the stub of 20261202100150_robot_rpc.sql.
+-- 3. private.robot_try_coverage replaces the stub of 20261202120150_robot_rpc.sql.
 -- 4. service_request.owner_coverage_id; ops_complete_service_request takes
 --    p_owner_coverage_id (seçenek A of the owner, 2 December 2026).
 -- 5. public.ops_service_coverage, public.owner_service_coverage.
@@ -426,7 +426,7 @@ comment on function public.owner_service_coverage(uuid) is
 -- 6. robot_ack_action: lock order mission -> command
 -- ---------------------------------------------------------------------------
 
--- As 20261202100150_robot_rpc.sql, except that the command's mission is
+-- As 20261202120150_robot_rpc.sql, except that the command's mission is
 -- locked FOR SHARE before the command FOR UPDATE: the same order as
 -- robot_finish_order (mission FOR UPDATE, then its pending commands), so the
 -- two cannot deadlock.

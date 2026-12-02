@@ -15,7 +15,7 @@
 ## Global Constraints
 
 - Doküman ve kullanıcı metinleri Türkçe; kod, tanımlayıcılar, commit mesajları ve kod yorumları İngilizce.
-- Migration zaman damgaları `20261201100000`'dan sonra: bu plan `20261202100000` (kimlik), `20261202100100` (görevler), `20261202100150` (robot RPC'leri), `20261202100200` (kapsama) kullanır.
+- Migration zaman damgaları main'in en yenisi `20261202110000`'dan sonra: bu plan `20261202120000` (kimlik), `20261202120100` (görevler), `20261202120150` (robot RPC'leri), `20261202120200` (kapsama) kullanır (ilk yazımda `202612021000xx` idi; main'deki budama migration'larıyla çakıştığı için ileri alındı).
 - Her yeni tablo `select private.attach_demo_guard('public.<tablo>');` çağırır; `public.robot` ayrıca `select private.attach_demo_account_guard('public.robot', 'auth_user_id');`.
 - RPC başlığı: `language plpgsql security definer set search_path = ''`; her nesne şemayla yazılır (`extensions.st_*`, `(select auth.uid())`). Değiştiren her RPC'nin ilk satırı `perform private.assert_not_demo();`. Hatalar satır içinde: `raise exception 'invalid_input' using errcode = '22023', detail = '<alan>';`, `'invalid_status'` P0001, `'not_found'` P0002, `'forbidden'` 42501. Yetki: `private.require_ops(org_id)`, talep için `private.service_request_for_ops(id)`. Denetim: `private.audit(org, (select auth.uid()), 'ops', '<eylem>', '<varlık>', id, jsonb)`; ayrıntıda kişisel veri yok. Grant: `revoke all ... from public, anon; grant execute ... to authenticated, service_role;` ve `comment on function`.
 - Protokol şema adı: `orchados.robot/1`. Her mesajda `schema`, `robot_id`, `ts` (UTC ISO 8601).
@@ -68,7 +68,7 @@
 ### Task 2: Robot kimliği, Realtime ve seed robotu
 
 **Files:**
-- Create: `supabase/migrations/20261202100000_robot_identity.sql`
+- Create: `supabase/migrations/20261202120000_robot_identity.sql`
 - Modify: `supabase/config.toml` (`[realtime] enabled = true`, yorum: robot köprüsü)
 - Modify: `supabase/seed.sql` (robot kullanıcısı, cihaz, robot)
 - Create: `supabase/tests/86_robot_identity.test.sql`
@@ -103,7 +103,7 @@
 ### Task 3: Görev gönderme ve saha dosyası
 
 **Files:**
-- Create: `supabase/migrations/20261202100100_robot_missions.sql`
+- Create: `supabase/migrations/20261202120100_robot_missions.sql`
 - Create: `supabase/tests/87_robot_dispatch.test.sql`
 - Modify: `docs/veri-modeli.md`
 
@@ -140,7 +140,7 @@
 ### Task 4: Robot RPC'leri
 
 **Files:**
-- Create: `supabase/migrations/20261202100150_robot_rpc.sql`
+- Create: `supabase/migrations/20261202120150_robot_rpc.sql`
 - Create: `supabase/tests/88_robot_rpc.test.sql`
 
 **Interfaces:**
@@ -177,7 +177,7 @@
 ### Task 5: Kapsama (`coverage-v1`) ve sahibe gösterim
 
 **Files:**
-- Create: `supabase/migrations/20261202100200_robot_coverage.sql`
+- Create: `supabase/migrations/20261202120200_robot_coverage.sql`
 - Create: `supabase/tests/89_robot_coverage.test.sql`
 - Modify: `docs/veri-modeli.md`
 

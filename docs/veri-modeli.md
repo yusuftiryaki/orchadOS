@@ -467,7 +467,7 @@ orchadOS bütün meyve bahçelerine hizmet verir; Antep fıstığı pilottur. T�
 
 ### Robot köprüsü
 
-Tasarım: [superpowers/specs/2026-12-02-robot-koprusu-design.md](superpowers/specs/2026-12-02-robot-koprusu-design.md) §5.2–5.6, §5.8, §5.9. Mesaj biçimi: [arayuzler.md](arayuzler.md) "Robot görev protokolü". Migration'lar `20261202100000_robot_identity.sql` (kimlik, kanal), `20261202100100_robot_missions.sql` (görevler, saha dosyası, gönderme, komutlar), `20261202100150_robot_rpc.sql` (robotun RPC'leri, iz, son durum) ve `20261202100200_robot_coverage.sql` (kapsama, sahibe gösterim).
+Tasarım: [superpowers/specs/2026-12-02-robot-koprusu-design.md](superpowers/specs/2026-12-02-robot-koprusu-design.md) §5.2–5.6, §5.8, §5.9. Mesaj biçimi: [arayuzler.md](arayuzler.md) "Robot görev protokolü". Migration'lar `20261202120000_robot_identity.sql` (kimlik, kanal), `20261202120100_robot_missions.sql` (görevler, saha dosyası, gönderme, komutlar), `20261202120150_robot_rpc.sql` (robotun RPC'leri, iz, son durum) ve `20261202120200_robot_coverage.sql` (kapsama, sahibe gösterim).
 
 | Tablo / sütun | Ne tutar |
 | --- | --- |

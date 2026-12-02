@@ -7,7 +7,7 @@
 -- 2. public.robot_state: the robot's last state, one row per robot,
 --    overwritten only by a higher seq. History is in robot_mission_event.
 -- 3. private.robot_try_coverage: a stub returning null;
---    20261202100200_robot_coverage.sql replaces it.
+--    20261202120200_robot_coverage.sql replaces it.
 -- 4. The RPCs the robot agent calls (robot_fetch_order, robot_ack_order,
 --    robot_report_state, robot_append_track, robot_ack_action,
 --    robot_finish_order). Each finds the caller's robot with
@@ -87,7 +87,7 @@ using (org_id in (select authz.user_org_ids('{ops,field_staff}')));
 -- 3. Coverage (stub)
 -- ---------------------------------------------------------------------------
 
--- Replaced by 20261202100200_robot_coverage.sql with the same signature.
+-- Replaced by 20261202120200_robot_coverage.sql with the same signature.
 create function private.robot_try_coverage(p_mission_id uuid)
 returns uuid
 language plpgsql
@@ -563,7 +563,7 @@ comment on function public.robot_finish_order(jsonb) is
 -- 6. Task 3 review fixes
 -- ---------------------------------------------------------------------------
 
--- As 20261202100100_robot_missions.sql, except that a repeated name within a
+-- As 20261202120100_robot_missions.sql, except that a repeated name within a
 -- kind gets the feature's Z-<first 8 of its id> (a part number for a
 -- multi-polygon's parts), not " (2)", which a real zone name can be; when
 -- that still repeats (an 8-character prefix shared), the full id.
@@ -643,7 +643,7 @@ $$;
 comment on function private.robot_site(uuid, text, real) is
   'Robot bridge: the site file of a parcel for maraba (area = latest approved boundary named p_area_name, tree obstacles, keep-outs, pois; a repeated name gets Z-<id>); no personal data.';
 
--- As 20261202100100_robot_missions.sql, except:
+-- As 20261202120100_robot_missions.sql, except:
 -- - the request's robot model (the owner chose and was priced for it), when
 --   set, must be the robot's (invalid_input / robot);
 -- - the latest approved boundary, the tree positions check and the site are

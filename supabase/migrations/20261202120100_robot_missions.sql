@@ -15,7 +15,7 @@
 -- 5. Messages: private.robot_order_message, private.robot_instant_action_message.
 -- 6. public.ops_dispatch_robot_mission, public.ops_robot_command.
 -- 7. A cancelled request aborts its open mission (trigger on service_request).
--- 8. Controller rulings on 20261202100000_robot_identity.sql: the channel
+-- 8. Controller rulings on 20261202120000_robot_identity.sql: the channel
 --    policies also require the row's topic to be the joined channel's;
 --    ops_set_robot_active authorizes before locking and answers not_found to
 --    everyone but the robot org's ops.
