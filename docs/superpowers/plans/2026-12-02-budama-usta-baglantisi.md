@@ -128,8 +128,8 @@
     - for ops callers both write `private.audit(org, auth.uid(), 'ops', 'pruning_link.create' | 'pruning_link.revoke', 'parcel', parcel_id, jsonb_build_object('link_id', id))`.
   - **Token:** `encode(extensions.gen_random_bytes(32), 'hex')`.
 
-- [ ] **Step 1:** Write the `veri-modeli.md` section (Turkish), following the spec's §2.
-- [ ] **Step 2: Write the failing pgTAP tests** in `86_pruning_link.test.sql`. Use the fixture style of `79_world_cloud.test.sql` and `80_lidar_registration.test.sql`: a seed org parcel with an owner, a viewer and a second owner, a published session with a `pruning_advice` asset dated in the current season, and a second parcel. Assertions:
+- [x] **Step 1:** Write the `veri-modeli.md` section (Turkish), following the spec's §2.
+- [x] **Step 2: Write the failing pgTAP tests** in `86_pruning_link.test.sql`. Use the fixture style of `79_world_cloud.test.sql` and `80_lidar_registration.test.sql`: a seed org parcel with an owner, a viewer and a second owner, a published session with a `pruning_advice` asset dated in the current season, and a second parcel. Assertions:
   - The owner creates a link: the returned token matches `^[0-9a-f]{64}$`, the row stores `sha256(token)` and `created_role = 'owner'`.
   - The ops user creates a link: `created_role = 'ops'` and one `audit_event` row with `action = 'pruning_link.create'`.
   - The following throw: a viewer (42501), the owner of the other parcel (42501), a demo visitor (`demo_read_only`, via `authz.is_demo_user` claims as in `43_demo_write_guard`), a read-only parcel (`parcel_read_only`), and a parcel whose only advice is from last season's session (`no_pruning_advice`).
@@ -140,11 +140,11 @@
   - Deleting the creator's `parcel_access` row makes `pruning_link_valid` false for that owner's link only; the second owner's link stays valid. Deleting all owner rows invalidates the ops link, but not on a demo-org parcel.
   - `pruning_link_available` is true with the current-season asset and false after the session is unpublished (`status = 'in_review'`).
   - Both demo guards are attached: assert the triggers exist, as `43_demo_write_guard` does.
-- [ ] **Step 3: Run the tests to make sure they fail.** Run `pnpm db:reset && pnpm db:test`. Expected: `86_pruning_link` fails (functions missing).
-- [ ] **Step 4: Implement the two migrations.** The enum value is in its own file because a new value cannot be used in the transaction that adds it.
-- [ ] **Step 5: Run the tests.** Run `pnpm db:reset && pnpm db:test`. Expected: all pass, including `43_demo_write_guard`. Also run `scripts/check-migration-order.sh`.
-- [ ] **Step 6: Regenerate the web database types.** Run `pnpm web:typegen`.
-- [ ] **Step 7: Commit:** `feat(db): pruning links for the worker (IP22)`.
+- [x] **Step 3: Run the tests to make sure they fail.** Run `pnpm db:reset && pnpm db:test`. Expected: `86_pruning_link` fails (functions missing).
+- [x] **Step 4: Implement the two migrations.** The enum value is in its own file because a new value cannot be used in the transaction that adds it.
+- [x] **Step 5: Run the tests.** Run `pnpm db:reset && pnpm db:test`. Expected: all pass, including `43_demo_write_guard`. Also run `scripts/check-migration-order.sh`.
+- [x] **Step 6: Regenerate the web database types.** Run `pnpm web:typegen`.
+- [x] **Step 7: Commit:** `feat(db): pruning links for the worker (IP22)`.
 
 ### Task 2: Database: anon view of a link and its storage object
 
@@ -176,15 +176,15 @@
   - `for select to anon using (bucket_id = 'media' and name = public.pruning_link_object())`;
   - `public.pruning_link_object() returns text` is the advice object path of the header's valid link, or null; granted to anon and authenticated.
 
-- [ ] **Step 1: Write the failing tests** (append to 86). Set headers with `set local request.headers = '{"x-orchados-pruning-link": "<token>"}'` and `set local role anon`. Assertions:
+- [x] **Step 1: Write the failing tests** (append to 86). Set headers with `set local request.headers = '{"x-orchados-pruning-link": "<token>"}'` and `set local role anon`. Assertions:
   - A valid token: `pruning_link_view()->'trees'` has the parcel's tree count, `->'advice'->>'asset_id'` is the current-season asset, and `jsonb_object_keys` is exactly the six keys above.
   - A wrong, revoked or expired token, and no header at all: `throws_ok(..., 'P0001', 'pruning_link_invalid')`.
   - The anon role with a valid token selects exactly one row from `storage.objects`, the advice object. A world-cloud object of the same parcel and the other parcel's advice object are not visible.
   - With the advice session unpublished, `advice` is `null` and the call does not raise.
-- [ ] **Step 2: Run the tests to make sure they fail.** Run `pnpm db:reset && pnpm db:test`.
-- [ ] **Step 3: Implement.**
-- [ ] **Step 4: Run the tests.** Same command; all pass.
-- [ ] **Step 5:** Run `pnpm web:typegen`, then commit `feat(db): anonymous read of a pruning link (IP22)`.
+- [x] **Step 2: Run the tests to make sure they fail.** Run `pnpm db:reset && pnpm db:test`.
+- [x] **Step 3: Implement.**
+- [x] **Step 4: Run the tests.** Same command; all pass.
+- [x] **Step 5:** Run `pnpm web:typegen`, then commit `feat(db): anonymous read of a pruning link (IP22)`.
 
 ### Task 3: Pipeline: the link bundle
 
@@ -213,7 +213,7 @@
   - It raises `ValueError` on a session mismatch or a non-synthetic advice (same messages as `bundle`).
 - `write_link_bundle(body: dict, path: Path) -> str`: writes `json.dumps(body, sort_keys=True, separators=(",", ":"), ensure_ascii=False)` as UTF-8 and returns the sha256 hex. Its bytes are what is uploaded.
 
-- [ ] **Step 1: Write the failing tests**, using the existing `chain` fixture:
+- [x] **Step 1: Write the failing tests**, using the existing `chain` fixture:
   - `test_link_bundle_carries_only_what_the_worker_sees`:
     - the schema matches;
     - the set of top-level keys is exactly the eight above;
@@ -223,10 +223,10 @@
   - `test_link_bundle_bytes_are_repeatable(tmp_path)`: two writes give the same sha256.
   - `test_link_bundle_refuses_real_advice`: `advice.model_copy(update={"synthetic": False})` raises `ValueError`.
   - `test_cli_web_link(tmp_path)`: `cli.main(["lidar", "advice", "web", skel, adv, "--link", "--out", f])` exits 0 and the file parses with `LINK_SCHEMA`.
-- [ ] **Step 2: Run the tests to make sure they fail.** Run `cd services/pipeline && uv run --extra advice pytest tests/test_lidar_advice.py -k link -v`.
-- [ ] **Step 3: Implement** in `web.py` and `cli.py`.
-- [ ] **Step 4: Run the tests.** Run the same command, then the whole file. All pass.
-- [ ] **Step 5:** Update `docs/arayuzler.md` and commit `feat(pipeline): pruning link bundle (IP22)`.
+- [x] **Step 2: Run the tests to make sure they fail.** Run `cd services/pipeline && uv run --extra advice pytest tests/test_lidar_advice.py -k link -v`.
+- [x] **Step 3: Implement** in `web.py` and `cli.py`.
+- [x] **Step 4: Run the tests.** Run the same command, then the whole file. All pass.
+- [x] **Step 5:** Update `docs/arayuzler.md` and commit `feat(pipeline): pruning link bundle (IP22)`.
 
 ### Task 4: Pipeline: upload the link bundle as an asset
 
@@ -251,16 +251,16 @@
     - puts the object first if absent, then the row;
     - returns False when the hash is already recorded.
 
-- [ ] **Step 1: Write the failing tests** with a fake catalog and `LocalMediaStore`, mirroring the `upload_world` tests in `test_lidar_upload.py`:
+- [x] **Step 1: Write the failing tests** with a fake catalog and `LocalMediaStore`, mirroring the `upload_world` tests in `test_lidar_upload.py`:
   - `test_advice_upload_object_then_row`;
   - `test_advice_upload_is_idempotent`;
   - `test_advice_upload_refuses_other_session`;
   - `test_advice_upload_refuses_other_parcel`;
   - `test_advice_asset_row_fields`: asserts kind, mime type, pose schema, params_hash and the position string.
-- [ ] **Step 2: Run the tests to make sure they fail.** Run `uv run --extra advice pytest tests/test_lidar_advice.py -k upload -v`.
-- [ ] **Step 3: Implement.**
-- [ ] **Step 4: Run the tests.** Same command; all pass.
-- [ ] **Step 5: Commit:** `feat(pipeline): upload the pruning link bundle (IP22)`.
+- [x] **Step 2: Run the tests to make sure they fail.** Run `uv run --extra advice pytest tests/test_lidar_advice.py -k upload -v`.
+- [x] **Step 3: Implement.**
+- [x] **Step 4: Run the tests.** Same command; all pass.
+- [x] **Step 5: Commit:** `feat(pipeline): upload the pruning link bundle (IP22)`.
 
 ### Task 5: Demo dataset version 10: parcel A's advice
 
@@ -287,21 +287,21 @@
     3. writes `ADVICE_FILE`.
   - `problems(skeleton: SkeletonReport, body: dict) -> list[str]`: non-empty when the session id differs, a tree id is not in the skeleton, or a tree's segment count differs from its node count.
 
-- [ ] **Step 1: Write the failing tests:**
+- [x] **Step 1: Write the failing tests:**
   - `test_committed_advice_matches_the_winter_skeleton`: `problems(winter.skeleton_report(...), json.load(ADVICE_FILE)) == []`;
   - `test_committed_advice_has_cuts`: at least 5 trees with at least one cut;
   - `test_sql_records_the_advice_asset`: the generated SQL contains one `pruning_advice` asset for the WINTER_BEFORE session with the committed file's sha256;
   - `test_dataset_version_is_10`.
-- [ ] **Step 2: Run the tests to make sure they fail.** Run `uv run pytest tests/test_demo_lidar.py tests/test_demo_sql.py -v`.
-- [ ] **Step 3: Generate the bundle.** Implement `advice.py` and the CLI. Run `uv run --extra advice orchados-pipeline demo advice --workers 8` (about 4 minutes) and commit the file.
-- [ ] **Step 4: Wire the build, SQL, loader and verify.**
+- [x] **Step 2: Run the tests to make sure they fail.** Run `uv run pytest tests/test_demo_lidar.py tests/test_demo_sql.py -v`.
+- [x] **Step 3: Generate the bundle.** Implement `advice.py` and the CLI. Run `uv run --extra advice orchados-pipeline demo advice --workers 8` (about 4 minutes) and commit the file.
+- [x] **Step 4: Wire the build, SQL, loader and verify.**
   - **Build:** `build_winter` for `WINTER_BEFORE` raises if `problems` is non-empty. Otherwise it adds the file through `b.add(data, "A-advice", "application/json", (0, 0), visit, "pruning_advice")`.
   - **SQL:** `sqlgen` writes `advice_asset_row` with `id = ids.did("asset", key, 10)`.
   - **Loader:** the loader uploads it to `media` like the world clouds. The demo-media mirror is not needed, because the route reads `media`.
-- [ ] **Step 5: Run the tests and the local load.**
+- [x] **Step 5: Run the tests and the local load.**
   - Run `uv run pytest tests/test_demo_*.py`. All pass.
   - Run `pnpm db:reset && pnpm db:demo-tour --profile test --reset-local`. Expected: it verifies clean, and the test-profile build stays under 180 s.
-- [ ] **Step 6:** Update `docs/demo-turu.md` and commit `feat(demo): parcel A pruning advice (dataset 10, IP22)`.
+- [x] **Step 6:** Update `docs/demo-turu.md` and commit `feat(demo): parcel A pruning advice (dataset 10, IP22)`.
 
 ### Task 6: Web logic: bundle, token, re-anchoring, tree list
 
@@ -328,7 +328,7 @@
   - `pickList(trees: { treeId: string; code: string; footEn: [number, number] }[], phoneEn: [number, number] | null)`: wraps `treesNear` (code order without a position).
   - `phoneEn(origin: { lat: number; lon: number }, coords: { latitude: number; longitude: number }): [number, number]`.
 
-- [ ] **Step 1: Write the failing tests:**
+- [x] **Step 1: Write the failing tests:**
   - `tokenFromLocation("#" + T)`, `("#" + T.toUpperCase() + " ")`, `("#" + T + ".")` and `("", "?t=" + T)` all give `T`;
   - `("#abc")` and `("#" + T + "x")` give `null`;
   - `parseLinkAdvice` accepts a minimal valid body and rejects `synthetic: false` and the old `orchados.pruning_advice_web/1` schema;
@@ -337,10 +337,10 @@
   - `behindTrunk([0,0], [0,5], [0,6]) === true` and `behindTrunk([0,0], [0,5], [0,4]) === false`;
   - `linkTrees`: a view tree absent from the advice gives `measured: false, cuts: 0`;
   - `pickList(trees, null)` is sorted by code with numeric order (`S1-2` before `S1-10`).
-- [ ] **Step 2: Run the tests to make sure they fail.** Run `cd apps/web && pnpm vitest run src/lib/pruning/link.test.ts`.
-- [ ] **Step 3: Implement.** `reanchor` is the last line of `alignOnTree` (`lib/pruning/align.ts`) applied to a given alignment.
-- [ ] **Step 4: Run the tests.** Same command; all pass.
-- [ ] **Step 5: Commit:** `feat(web): pruning link logic (IP22)`.
+- [x] **Step 2: Run the tests to make sure they fail.** Run `cd apps/web && pnpm vitest run src/lib/pruning/link.test.ts`.
+- [x] **Step 3: Implement.** `reanchor` is the last line of `alignOnTree` (`lib/pruning/align.ts`) applied to a given alignment.
+- [x] **Step 4: Run the tests.** Same command; all pass.
+- [x] **Step 5: Commit:** `feat(web): pruning link logic (IP22)`.
 
 ### Task 7: Web: the `/budama/veri` route
 
@@ -365,17 +365,17 @@
     - the token is never logged.
   - `isPublicPath("/budama")` and `("/budama/veri")` are true; `("/budamalar")` is false.
 
-- [ ] **Step 1: Write the failing tests.** In `link-server.test.ts`, inject a fake `fetch` that records requests:
+- [x] **Step 1: Write the failing tests.** In `link-server.test.ts`, inject a fake `fetch` that records requests:
   - the RPC request carries the header with the token;
   - a PostgREST error body `{"message":"pruning_link_invalid"}` gives `{ok:false, reason:"invalid"}`;
   - a 500 gives `unavailable`;
   - a view with advice triggers a storage GET under `/storage/v1/object/media/` and returns the parsed body.
 
   Add the public-path cases.
-- [ ] **Step 2: Run the tests to make sure they fail.** Run `pnpm vitest run src/lib/pruning/link-server.test.ts src/lib/site/public-paths.test.ts`.
-- [ ] **Step 3: Implement.**
-- [ ] **Step 4: Run the tests.** Same command; all pass.
-- [ ] **Step 5: Commit:** `feat(web): pruning link data route (IP22)`.
+- [x] **Step 2: Run the tests to make sure they fail.** Run `pnpm vitest run src/lib/pruning/link-server.test.ts src/lib/site/public-paths.test.ts`.
+- [x] **Step 3: Implement.**
+- [x] **Step 4: Run the tests.** Same command; all pass.
+- [x] **Step 5: Commit:** `feat(web): pruning link data route (IP22)`.
 
 ### Task 8: Web: the worker page (`/budama`), 3D view and AR
 
@@ -440,16 +440,16 @@
   | `mismatch` | "İki ağacın arası haritayla tutmadı. Yeniden dokunun." |
   | `synthetic` | "Deneme verisi: öneriler sentetik ağaçlardan." (shown when `view.demo`) |
 
-- [ ] **Step 1: Write the failing e2e test** `pruning-link.spec.ts`. Skip it unless `DEMO_TOUR_READY`, as `demo-tour.spec.ts` does. In `beforeAll`, create a link for demo parcel A through a new test helper `createPruningLinkAsOps(parcelId)` in `apps/web/tests/local-db.ts`. The helper calls a new `testing.pruning_link_for(p_parcel_id uuid) returns text`, which inserts a row with `created_role = 'ops'` and `created_by = null` and returns the token. Put it in `supabase/testing/pruning.sql` and load it like the other testing files.
+- [x] **Step 1: Write the failing e2e test** `pruning-link.spec.ts`. Skip it unless `DEMO_TOUR_READY`, as `demo-tour.spec.ts` does. In `beforeAll`, create a link for demo parcel A through a new test helper `createPruningLinkAsOps(parcelId)` in `apps/web/tests/local-db.ts`. The helper calls a new `testing.pruning_link_for(p_parcel_id uuid) returns text`, which inserts a row with `created_role = 'ops'` and `created_by = null` and returns the token. Put it in `supabase/testing/pruning.sql` and load it like the other testing files.
   - **Valid link:** a fresh signed-out context visits `/budama#<token>`. It shows the parcel name, the `synthetic` note, the tree list with at least one "N kesim" and `S3-11` "ölçülmedi". Clicking a tree shows the 3D canvas. With no WebXR in Chromium, the `arUnsupported` note is visible.
   - **Invalid token:** `/budama#` followed by 64 zeros shows the `invalid` copy.
   - **No token:** `/budama` shows `invalid`.
   - **Privacy:** no request URL contains the token; assert over `page.on("request")`.
-- [ ] **Step 2: Run the test to make sure it fails.** Run `pnpm web:e2e -- pruning-link`.
-- [ ] **Step 3: Implement**, in this order: `TreeWood`/`TreeScene` changes, copy, page and `pruning-link.tsx`, then `LinkAr` and its overlay.
-- [ ] **Step 4: Run the tests.** Run `pnpm web:e2e -- pruning-link pruning-ops`. The existing trial spec still passes.
-- [ ] **Step 5:** Run `pnpm web:lint && pnpm web:test`. Clean.
-- [ ] **Step 6: Commit:** `feat(web): worker pruning page with AR (IP22)`.
+- [x] **Step 2: Run the test to make sure it fails.** Run `pnpm web:e2e -- pruning-link`.
+- [x] **Step 3: Implement**, in this order: `TreeWood`/`TreeScene` changes, copy, page and `pruning-link.tsx`, then `LinkAr` and its overlay.
+- [x] **Step 4: Run the tests.** Run `pnpm web:e2e -- pruning-link pruning-ops`. The existing trial spec still passes.
+- [x] **Step 5:** Run `pnpm web:lint && pnpm web:test`. Clean.
+- [x] **Step 6: Commit:** `feat(web): worker pruning page with AR (IP22)`.
 
 ### Task 9: Web: empty-ground mode for the demo link
 
@@ -469,13 +469,13 @@
   3. Copy `freeSecond(code, m)`: `İkinci işareti ${m} m öteye koy: ${code}`.
   4. The touches pass through `alignOnTree` with the bundle's `footEn` as `en`. From then on everything is the Task 8 aligned state. A tap near a virtual foot re-anchors.
 
-- [ ] **Step 1: Write the failing tests:**
+- [x] **Step 1: Write the failing tests:**
   - unit: `freePair` returns the nearest neighbour and `spacingM` within 0.01 of the true distance;
   - e2e: with a demo link the AR entry is absent in Chromium; this asserts the mode is not shown without WebXR. Add a unit-level render test only if a component-test setup exists (`service-card.test.tsx` shows one does). Then render `LinkArOverlay` with `demo: false` and assert there is no "Boş alanda" button.
-- [ ] **Step 2: Run the tests to make sure they fail.**
-- [ ] **Step 3: Implement.**
-- [ ] **Step 4: Run the tests.** `pnpm vitest run src/lib/pruning src/components/pruning` passes.
-- [ ] **Step 5: Commit:** `feat(web): empty-ground trial for the demo pruning link (IP22)`.
+- [x] **Step 2: Run the tests to make sure they fail.**
+- [x] **Step 3: Implement.**
+- [x] **Step 4: Run the tests.** `pnpm vitest run src/lib/pruning src/components/pruning` passes.
+- [x] **Step 5: Commit:** `feat(web): empty-ground trial for the demo pruning link (IP22)`.
 
 ### Task 10: Web: link cards for the owner and back office
 
@@ -525,7 +525,7 @@
   | `demoDisabled` | "Demoda bağlantı üretilemez." |
   | `readOnlyDisabled` | "Bahçe salt okunur; bağlantı üretilemez." |
 
-- [ ] **Step 1: Write the failing tests:**
+- [x] **Step 1: Write the failing tests:**
   - component test: renders the list; the create button calls the action prop; after success the QR `svg` and the URL are visible and the note `onceNote` is shown; `disabled: "demo"` disables create; `available: false` with no links renders nothing;
   - e2e (extend Task 8 spec):
     1. add the local `ops@example.com` to the demo org as ops for the test, through a new `testing.grant_org_role(p_email text, p_org uuid, p_role public.org_role)` and `testing.revoke_org_role(...)` with `local-db.ts` wrappers;
@@ -533,10 +533,10 @@
     3. open it in a new signed-out context and expect the tree list;
     4. click "İptal et", reload the worker page and expect `invalid`;
     5. in `afterAll`, revoke the role.
-- [ ] **Step 2: Run the tests to make sure they fail.**
-- [ ] **Step 3: Implement**, including `pnpm install` for `qrcode`.
-- [ ] **Step 4: Run the tests.** Run `pnpm web:test && pnpm web:e2e -- pruning-link`. All pass.
-- [ ] **Step 5: Commit:** `feat(web): pruning link cards for owner and back office (IP22)`.
+- [x] **Step 2: Run the tests to make sure they fail.**
+- [x] **Step 3: Implement**, including `pnpm install` for `qrcode`.
+- [x] **Step 4: Run the tests.** Run `pnpm web:test && pnpm web:e2e -- pruning-link`. All pass.
+- [x] **Step 5: Commit:** `feat(web): pruning link cards for owner and back office (IP22)`.
 
 ### Task 11: Docs and full verification
 
@@ -547,12 +547,12 @@
   - `docs/plan.md`: İP22 rows;
   - `CLAUDE.md`: the command table row for `lidar advice` mentions `web --link` and `upload`; `demo advice`.
 
-- [ ] **Step 1:** Write the docs.
-- [ ] **Step 2: Run the full verification.**
+- [x] **Step 1:** Write the docs.
+- [x] **Step 2: Run the full verification.**
   - `pnpm db:reset && pnpm db:test`;
   - `cd services/pipeline && uv run --extra advice pytest`;
   - `pnpm web:lint && pnpm web:test && pnpm web:e2e`;
   - `scripts/check-migration-order.sh`.
 
   All green, or each failure reported with its output.
-- [ ] **Step 3: Commit:** `docs: pruning link for the worker (IP22)`.
+- [x] **Step 3: Commit:** `docs: pruning link for the worker (IP22)`.
