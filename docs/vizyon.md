@@ -151,6 +151,8 @@ flowchart LR
 
 Görev ve veri düzeyinde birlikte çalışma fizibil. Farklı üreticilerin robotlarını kendi yazılımımızla doğrudan sürmek ise fizibil değil ve denenmemeli.
 
+Sağlayıcıların robotlarının katıldığı, küme istasyonlarıyla çalışan filo platformu konsepti ve bu ilkenin daraltılması (beyin kutusu üreticinin sürüş arayüzünü kullanır, alt seviye denetimi değiştirmez): [robot-filo-platformu.md](robot-filo-platformu.md).
+
 **Katmanlar**
 
 1. **Görev katmanı (bizim):** Bahçe haritası (sıralar, ağaçlar, geçilmez bölgeler, yükleme noktaları), görev tanımları ("S3–S8 koridorlarını tara", "kuzey yarıyı biç"), takvim ve sonuçlar.
