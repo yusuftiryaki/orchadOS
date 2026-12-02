@@ -98,11 +98,26 @@ function nextSeq(): number {
 
 const now = () => new Date().toISOString();
 
+export interface AnswerEntry {
+  actionId: string;
+  orderId: string;
+  ok: boolean;
+  message: string;
+}
+
 export class FakeRobot {
   liveStatesSent = 0;
-  /** Every instant_action received (first arrival), in order. */
+  /** Commands of the current order (first arrival), in order. */
   commandsReceived: RobotAction[] = [];
   commandLog: CommandLogEntry[] = [];
+  /** Every action_result the server took, applied or not_current_order. */
+  answers: AnswerEntry[] = [];
+  /** Failures off the main path (answers sent from a Realtime callback). */
+  errors: string[] = [];
+  /** robot_fetch_order calls so far. */
+  fetches = 0;
+  /** Points driven of the current order, and the order's total. */
+  progress = { index: 0, total: 0 };
   /** How each order arrived: the first fetch, a poll, or after the live nudge. */
   orderLog: { orderId: string; via: Via | "fetch"; at: number }[] = [];
   phase: RobotPhase = "stopped";
@@ -110,7 +125,11 @@ export class FakeRobot {
   private readonly opts: Required<Omit<FakeRobotOptions, "url" | "anonKey">>;
   private readonly client: SupabaseClient;
   private channel: RealtimeChannel | null = null;
+  // Applied or answered action ids; queued ones wait to be applied; checking:
+  // live ones of an unknown order while the robot asks the server.
   private seen = new Set<string>();
+  private queued = new Set<string>();
+  private checking = new Set<string>();
   private queue: Instant[] = [];
   private nudged = false;
   private wake: (() => void) | null = null;
@@ -214,6 +233,7 @@ export class FakeRobot {
       };
     } finally {
       this.currentOrder = null;
+      this.progress = { index: 0, total: 0 };
       if (!this.stopped) this.phase = "idle";
     }
   }
@@ -236,6 +256,7 @@ export class FakeRobot {
     let pending: Point[] = [];
     let last: Point | null = null;
     let heading: number | null = null;
+    this.progress = { index: 0, total };
     const state = (mission_state: MissionState, index: number) =>
       this.msg({
         order_id: orderId,
@@ -283,6 +304,7 @@ export class FakeRobot {
       t += 1;
       pending.push(last);
       const index = i + 1;
+      this.progress = { index, total };
       if (index % STATE_EVERY === 0) await this.sendLive(state("running", index));
       if (index % CHUNK_POINTS === 0) {
         await flush();
@@ -351,12 +373,18 @@ export class FakeRobot {
 
   /** robot_fetch_order; queues its pending commands. Returns the open order. */
   private async fetch(via: Via): Promise<Order | null> {
+    this.fetches += 1;
     const data = (await this.rpc("robot_fetch_order", {})) as {
       order: Order | null;
       commands: unknown[];
     };
     // The open order is the one the robot takes: its commands are current.
-    if (data.order && this.currentOrder === null) this.currentOrder = data.order.order_id;
+    if (data.order && this.currentOrder === null) {
+      this.currentOrder = data.order.order_id;
+      // Found by another fetch than awaitOrder's (a live command's check).
+      this.nudged = true;
+      this.signal();
+    }
     for (const c of data.commands) this.receive(c, via);
     return data.order;
   }
@@ -366,34 +394,69 @@ export class FakeRobot {
   }
 
   private onLiveAction(payload: unknown) {
-    this.receive(payload, "live");
-    this.signal();
+    const c = parseInstantAction(payload);
+    if (!c || this.known(c.action_id)) return;
+    if (c.order_id === this.currentOrder) {
+      this.accept(c, "live");
+      return;
+    }
+    // An order the robot does not know as current may be one just
+    // dispatched: ask the server first (docs/arayuzler.md, "Güncel olmayan
+    // siparişe komut"), and reject only if it is still not the current order.
+    this.checking.add(c.action_id);
+    const at = Date.now();
+    void this.fetch("poll")
+      .then(async () => {
+        this.checking.delete(c.action_id);
+        if (this.seen.has(c.action_id) || this.queued.has(c.action_id)) return;
+        if (c.order_id === this.currentOrder) this.accept(c, "live", at);
+        else await this.reject(c);
+      })
+      .catch((e: unknown) => {
+        this.checking.delete(c.action_id);
+        this.fail(`live instant_action ${c.action_id}: ${String(e)}`);
+      });
+  }
+
+  private known(actionId: string): boolean {
+    return this.seen.has(actionId) || this.queued.has(actionId) || this.checking.has(actionId);
   }
 
   private receive(raw: unknown, via: Via) {
     const c = parseInstantAction(raw);
-    if (!c || this.seen.has(c.action_id)) return;
-    this.seen.add(c.action_id);
+    // A live copy under check is the check's to decide (and to log as live).
+    if (!c || this.known(c.action_id)) return;
+    if (c.order_id === this.currentOrder) this.accept(c, via);
+    else
+      void this.reject(c).catch((e: unknown) => this.fail(`answer ${c.action_id}: ${String(e)}`));
+  }
+
+  /** A command of the current order: logged and queued until applied. */
+  private accept(c: Instant, via: Via, at = Date.now()) {
+    this.queued.add(c.action_id);
     this.commandsReceived.push(c.action);
-    this.commandLog.push({
-      actionId: c.action_id,
-      orderId: c.order_id,
-      action: c.action,
-      via,
-      at: Date.now(),
-    });
-    if (c.order_id !== this.currentOrder) {
-      // Never applied (docs/arayuzler.md "Güncel olmayan siparişe komut").
-      void this.ackAction(c, false, "not_current_order").catch(() => {});
-      return;
-    }
+    this.commandLog.push({ actionId: c.action_id, orderId: c.order_id, action: c.action, via, at });
     this.queue.push(c);
+    this.signal();
+  }
+
+  /** Never applied (docs/arayuzler.md "Güncel olmayan siparişe komut"). */
+  private async reject(c: Instant) {
+    await this.ackAction(c, false, "not_current_order");
+  }
+
+  private fail(message: string) {
+    this.errors.push(message);
+    console.error(`[fake-robot] ${message}`);
   }
 
   private async ackAction(c: Instant, ok: boolean, message = "") {
     await this.rpc("robot_ack_action", {
       p_result: this.msg({ action_id: c.action_id, ok, message }),
     });
+    this.seen.add(c.action_id);
+    this.queued.delete(c.action_id);
+    this.answers.push({ actionId: c.action_id, orderId: c.order_id, ok, message });
   }
 
   /** Waits for cond, polling robot_fetch_order every pollIntervalMs meanwhile. */
@@ -407,8 +470,13 @@ export class FakeRobot {
     }
   }
 
-  /** Sleeps up to ms; resolves true early when signalled and cond holds. */
+  /**
+   * Sleeps up to ms; resolves true at once when cond already holds (a signal
+   * during the caller's last RPC is not lost), or early when signalled and
+   * cond holds.
+   */
   private sleep(ms: number, cond: () => boolean): Promise<boolean> {
+    if (cond() || this.stopped) return Promise.resolve(true);
     return new Promise((resolve) => {
       const timer = setTimeout(() => {
         this.wake = null;

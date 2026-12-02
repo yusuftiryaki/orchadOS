@@ -1028,7 +1028,7 @@ Eşleme tablosu `docs/robot-protocol/v1/state-map.json`'dadır (görev sırasın
   - `seq` robot başına kesin artandır ve robotun yeniden başlatılmasında da korunur.
   - `chunk_seq` görev başına 0'dan başlar; aynı `chunk_seq` ikinci kez gelirse yok sayılır.
   - `action_id` bir uuid'dir; aynı `action_id` ikinci kez uygulanmaz.
-- **Güncel olmayan siparişe komut:** Ajan, `order_id`'si o anki siparişi olmayan bir `instant_action`'ı asla uygulamaz; ona `ok=false`, `message` `not_current_order` olan bir `action_result` ile cevap verir. Merkez de bir sipariş kapanınca (sonuç ya da ret) o siparişin cevaplanmamış komutlarını `failed` (`order_closed`) yapar; bunlar `robot_fetch_order`'la bir daha gelmez.
+- **Güncel olmayan siparişe komut:** Ajan, `order_id`'si o anki siparişi olmayan bir `instant_action`'ı asla uygulamaz. Reddetmeden önce sunucuya sorar (`robot_fetch_order`): komut yeni gönderilmiş ve henüz çekilmemiş bir siparişin olabilir. Sorgudan sonra da o anki siparişi değilse ona `ok=false`, `message` `not_current_order` olan bir `action_result` ile cevap verir. Bir `action_id` ancak uygulandığında ya da cevaplandığında işlenmiş sayılır. Merkez de bir sipariş kapanınca (sonuç ya da ret) o siparişin cevaplanmamış komutlarını `failed` (`order_closed`) yapar; bunlar `robot_fetch_order`'la bir daha gelmez.
 
 ### Kanal ve olaylar
 

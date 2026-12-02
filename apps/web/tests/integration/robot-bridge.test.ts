@@ -2,7 +2,7 @@ import { createClient } from "@supabase/supabase-js";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { resolveSupabaseEnv } from "../local-supabase";
 import { FakeRobot, joinRobotChannel, type RobotPhase } from "../support/fake-robot";
-import { PASSWORD, signIn } from "./fixtures";
+import { PASSWORD, anonClient, signIn } from "./fixtures";
 
 // End to end over the robot bridge (spec 2026-12-02-robot-koprusu-design.md
 // §5.3–5.4, §7): ops dispatches a mission of the robot sim fixture
@@ -65,11 +65,12 @@ async function dispatch(): Promise<string> {
   return data as string;
 }
 
-async function command(missionId: string, action: "pause" | "resume" | "abort") {
-  check(
+async function command(missionId: string, action: "pause" | "resume" | "abort"): Promise<string> {
+  const { data } = check(
     await ops.client.rpc("ops_robot_command", { p_mission_id: missionId, p_action: action }),
     action,
   );
+  return data as string;
 }
 
 async function robotState() {
@@ -195,6 +196,7 @@ describe("robot bridge end to end", () => {
 
     const robot = await newRobot();
     const run = robot.runNextOrder();
+    await atPhase(robot, "waiting_order");
     const missionId = await dispatch();
     expect(await run).toEqual({ orderId: missionId, outcome: "done" });
     await waitFor("3 live states", () => opsStates.length >= 3, 5000);
@@ -218,6 +220,7 @@ describe("robot bridge end to end", () => {
   it("pause and resume reach the robot within 2 s over realtime", async () => {
     const robot = await newRobot();
     const run = robot.runNextOrder({ pauseAfterPoints: 100 });
+    await atPhase(robot, "waiting_order");
     const missionId = await dispatch();
     await atPhase(robot, "holding");
 
@@ -281,6 +284,7 @@ describe("robot bridge end to end", () => {
   it("abort closes the order as aborted with its track", async () => {
     const robot = await newRobot();
     const run = robot.runNextOrder({ pauseAfterPoints: 100 });
+    await atPhase(robot, "waiting_order");
     const missionId = await dispatch();
     await atPhase(robot, "holding");
     await command(missionId, "abort");
@@ -297,8 +301,115 @@ describe("robot bridge end to end", () => {
     await robot.stop();
   });
 
+  it("a live command for a just-dispatched order is checked with the server and applied", async () => {
+    // The robot has not fetched the order yet when the pause arrives live: it
+    // asks robot_fetch_order before deciding, finds the order and keeps the
+    // command (not rejected as not_current_order).
+    const robot = await newRobot();
+    const missionId = await dispatch();
+    const actionId = await command(missionId, "pause");
+    await waitFor("pause accepted", () => robot.commandLog.length > 0, 5000);
+    expect(robot.commandLog).toEqual([
+      { actionId, orderId: missionId, action: "pause", via: "live", at: expect.any(Number) },
+    ]);
+    // Not answered: still pending on the server a moment later.
+    await new Promise((r) => setTimeout(r, 300));
+    expect(await commandStatuses(missionId)).toEqual([
+      { action: "pause", status: "pending", message: null },
+    ]);
+    expect(robot.answers).toEqual([]);
+
+    const run = robot.runNextOrder();
+    await atPhase(robot, "paused");
+    expect(robot.progress.index).toBe(1);
+    expect(await robotState()).toMatchObject({ mission_state: "paused", mission_id: missionId });
+    await command(missionId, "resume");
+    expect(await run).toEqual({ orderId: missionId, outcome: "done" });
+    expect(await commandStatuses(missionId)).toEqual([
+      { action: "pause", status: "ok", message: null },
+      { action: "resume", status: "ok", message: null },
+    ]);
+    expect(robot.errors).toEqual([]);
+    await robot.stop();
+  });
+
+  it("a command of another order is answered not_current_order and never applied", async () => {
+    // A real stale command: a pause of an order the robot closed before
+    // answering it (the server made it failed / order_closed). Replayed on
+    // the channel during order A, it must not touch A.
+    const staleOrder = await dispatch();
+    const staleAction = await command(staleOrder, "pause");
+    const raw = anonClient();
+    check(
+      await raw.auth.signInWithPassword({ email: ROBOT_EMAIL, password: PASSWORD }),
+      "robot sign-in",
+    );
+    check(
+      await raw.rpc("robot_finish_order", {
+        p_result: {
+          schema: "orchados.robot/1",
+          robot_id: fx.robot_id,
+          ts: new Date().toISOString(),
+          order_id: staleOrder,
+          outcome: "aborted",
+          last_chunk_seq: -1,
+          message: "",
+        },
+      }),
+      "close stale order",
+    );
+    await raw.auth.signOut({ scope: "local" });
+    const closed = [{ action: "pause", status: "failed", message: "order_closed" }];
+    expect(await commandStatuses(staleOrder)).toEqual(closed);
+
+    const robot = await newRobot();
+    const run = robot.runNextOrder({ pauseAfterPoints: 100 });
+    await atPhase(robot, "waiting_order");
+    const missionId = await dispatch();
+    await atPhase(robot, "holding");
+    const progress = { ...robot.progress };
+    const fetches = robot.fetches;
+
+    const opsChannel = await joinRobotChannel(ops.client, fx.robot_id, {});
+    expect(opsChannel.status).toBe("SUBSCRIBED");
+    expect(
+      await opsChannel.channel.send({
+        type: "broadcast",
+        event: "instant_action",
+        payload: {
+          schema: "orchados.robot/1",
+          robot_id: fx.robot_id,
+          ts: new Date().toISOString(),
+          action_id: staleAction,
+          order_id: staleOrder,
+          action: "pause",
+        },
+      }),
+    ).toBe("ok");
+    await waitFor("the robot's answer", () => robot.answers.length > 0, 5000);
+    expect(robot.answers).toEqual([
+      { actionId: staleAction, orderId: staleOrder, ok: false, message: "not_current_order" },
+    ]);
+    // It asked the server first (the hold's own poll is 15 s away).
+    expect(robot.fetches).toBeGreaterThan(fetches);
+    expect(robot.errors).toEqual([]);
+    // Order A untouched: still holding at the same point, no command taken.
+    expect(robot.phase).toBe("holding");
+    expect(robot.progress).toEqual(progress);
+    expect(robot.commandsReceived).toEqual([]);
+    expect(await robotState()).toMatchObject({ mission_state: "running", mission_id: missionId });
+    // The server's record of the stale command is unchanged (a resolved
+    // command takes no second answer).
+    expect(await commandStatuses(staleOrder)).toEqual(closed);
+
+    await command(missionId, "abort");
+    expect(await run).toEqual({ orderId: missionId, outcome: "aborted" });
+    await ops.client.removeChannel(opsChannel.channel);
+    await robot.stop();
+  });
+
   it("owner sees coverage only after ops chooses to show it", async () => {
-    // The newest coverage of the request's last done mission (the polled run).
+    // The newest coverage of the request's last done mission (the just-dispatched run).
     const { data: cov } = check(
       await ops.client.rpc("ops_service_coverage", { p_request_id: fx.request_id }),
       "coverage",
