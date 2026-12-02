@@ -7,7 +7,8 @@ import styles from "./world.module.css";
 const T = satelliteText.layer;
 
 // The weed layer's legend: levels, the scene's day, and that it is an estimate
-// (and synthetic, in the demo). Never shown without the last two.
+// (and synthetic, when the demo shows its made-up rows). Never shown without the
+// last two. Real rows name Copernicus, as their licence asks.
 export function WeedLegend({ layer }: { layer: WeedLayer }) {
   return (
     <div className={styles.weedLegend} data-testid="weed-legend" data-source={layer.source}>
@@ -24,6 +25,7 @@ export function WeedLegend({ layer }: { layer: WeedLayer }) {
       ))}
       <span>{T.day(formatDate(layer.day))}</span>
       <span>{layer.source === "synthetic" ? T.synthetic : T.estimate}</span>
+      {layer.source !== "synthetic" && <span>{satelliteText.ops.attribution}</span>}
     </div>
   );
 }

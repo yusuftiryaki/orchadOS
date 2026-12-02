@@ -1728,15 +1728,23 @@ SATELLITE_MARK = "@record_satellite "
 SATELLITE_MISSING = (
     "private.record_satellite(jsonb) does not exist: apply the satellite migration (İP21) first"
 )
+REAL_PLACE_MISSING = (
+    "private.demo_parcel.real_location does not exist: apply the demo real place migration first"
+)
 
 
 def satellite(ctx: Context) -> None:
     """Version 9: the synthetic observations through private.record_satellite, after the
-    registry (the function takes them for registered demo orgs only)."""
+    registry (the function takes them for registered demo orgs only). Version 11 also
+    needs the demo parcel's real_location (the registry writes it at the end)."""
     ctx.script.raw["satellite"].append(
         "do $$\nbegin\n"
         "  if to_regprocedure('private.record_satellite(jsonb)') is null then\n"
         f"    raise exception {lit(SATELLITE_MISSING)};\n"
+        "  end if;\n"
+        "  if not exists (select 1 from information_schema.columns where table_schema = "
+        "'private' and table_name = 'demo_parcel' and column_name = 'real_location') then\n"
+        f"    raise exception {lit(REAL_PLACE_MISSING)};\n"
         "  end if;\n"
         "end\n$$;\n"
         f"select private.record_satellite({lit(demo_satellite.payload())})::text "

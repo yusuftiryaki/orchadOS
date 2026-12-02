@@ -168,10 +168,11 @@ def test_versions_are_cumulative():
     measurements, version 5 the 3D world, version 6 the winter scans, version 7 the
     synthetic weather (no org row, no derived id); earlier rows keep their ids and
     seeds. Version 8 re-renders the media and is a fresh start (loader); version 9 adds the
-    synthetic satellite observations on top of it, version 10 parcel A's pruning advice."""
-    assert dataset.DATASET_VERSION == dataset.ADVICE_VERSION == 10 and dataset.SEED_VERSION == 1
-    assert dataset.SATELLITE_VERSION == 9
-    assert dataset.LOOK_VERSION == 8 and loader.FRESH_START_VERSION == 8
+    synthetic satellite observations on top of it, version 10 parcel A's pruning advice;
+    version 11 moves the parcels and is a fresh start again."""
+    assert dataset.DATASET_VERSION == dataset.PLACE_VERSION == 11 and dataset.SEED_VERSION == 1
+    assert dataset.SATELLITE_VERSION == 9 and dataset.ADVICE_VERSION == 10
+    assert dataset.LOOK_VERSION == 8 and loader.FRESH_START_VERSION == dataset.PLACE_VERSION
     assert dataset.SERVICES_VERSION == 2 and dataset.ROBOT_VERSION == 3
     assert dataset.LIDAR_VERSION == 4 and dataset.WORLD_VERSION == 5
     assert dataset.WINTER_VERSION == 6 and dataset.WEATHER_VERSION == 7
@@ -294,3 +295,28 @@ def test_the_2026_scan_of_a_walks_the_full_grid(ds):
     full = [f for f in frames if "full" in f.variants]
     assert 40 <= len(full) <= 48 and all("preview" in f.variants for f in frames)
     assert dataset.CAMERA_HEIGHT_M == 1.6
+
+
+def test_parcel_a_lies_on_its_real_place():
+    """Version 11 (owner decision of 2 December 2026): parcel A's boundary is the owner's
+    survey of Mestaatto, within centimetres; the tree block lies inside it; B is made up,
+    0.5 km away."""
+    from orchados_pipeline.geo import LocalFrame
+
+    survey = [
+        (36.80644864439667, 37.79906967816035),
+        (36.80684258663574, 37.80004732665955),
+        (36.80730127008958, 37.79977375446728),
+        (36.80692913816769, 37.79879351184286),
+    ]
+    a, b = dataset.PARCEL_A, dataset.PARCEL_B
+    frame = LocalFrame(*survey[0])
+    for (x, y), (lat, lon) in zip(a.boundary, survey, strict=True):
+        e0, n0 = frame.to_en(lat, lon)
+        e1, n1 = frame.to_en(*a.to_latlon(x, y))
+        assert math.hypot(float(e1 - e0), float(n1 - n0)) < 0.1
+    xs, ys = [p[0] for p in a.boundary], [p[1] for p in a.boundary]
+    assert max(xs[0], xs[3]) < 0 and min(xs[1], xs[2]) > a.length_m
+    assert max(ys[0], ys[1]) < 0 and min(ys[2], ys[3]) > a.width_m
+    e, n = LocalFrame(a.origin_lat, a.origin_lon).to_en(b.origin_lat, b.origin_lon)
+    assert 450 < math.hypot(float(e), float(n)) < 560

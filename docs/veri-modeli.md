@@ -299,7 +299,7 @@ Olası müşteriye kısa ömürlü, salt okunur bir demo hesabı açılır; hesa
 | Tablo | Şema | Ne tutar |
 | --- | --- | --- |
 | `demo_org` | private | Demo org'u ve turun sınırları: süre (`session_ttl`, 15 dk–24 sa), IP başına saatlik ve günlük başlatma, aynı anda etkin oturum, günlük toplam, oturum başı görüntü eşleme ve PDF, ziyaretçi e-posta alan adı, tur hedefleri (`tour`), veri sürümü, `loaded_at`. En fazla biri `enabled`; etkin satırın `loaded_at` değeri dolu |
-| `demo_parcel` | private | Demo org'unun ziyaretçiye açılan parselleri, sırası ve etkinliği. Parsel aynı org'a ait olmalı (tetikleyici) |
+| `demo_parcel` | private | Demo org'unun ziyaretçiye açılan parselleri, sırası ve etkinliği. Parsel aynı org'a ait olmalı (tetikleyici). `real_location`: parsel, sahibinin demoya verdiği gerçek bir bahçede; gerçek uydu gözlemi çekilir (varsayılan `false`, [uydu-izleme.md](uydu-izleme.md) §5) |
 | `demo_session` | private | Ziyaretçi hesabı başına bir satır: bitiş, kapanış, IP özeti, sayaçlar (`sign_calls`, `pdf_renders`) |
 | `demo_attempt` | private | Başlatma sayacı: IP kovası özeti, sonuç (`admitted`, `rate_limited`, `capacity`, `closed`) ve dakika başına tek satır. Sınırlar yalnızca kabul edilenleri sayar; 48 saat tutulur |
 
@@ -500,11 +500,11 @@ Tasarım, kural ve görünürlük: [uydu-izleme.md](uydu-izleme.md). Gözlem öl
 | Tablo / fonksiyon | Ne tutar |
 | --- | --- |
 | `public.satellite_observation` | Bir parselin bir uydu sahnesindeki NDVI'si: `parcel_id`, `org_id`, `source` (`sentinel2_l2a`, `synthetic`), `scene_id`, `observed_at`, `clear_fraction`, `pixel_count`, `ndvi_median`/`p10`/`p90`, `cell_size_m`, `cells` (`[[lon, lat, ndvi]]`), `method`, `method_version`, `fetched_at`. Ekleme-yalnız; tekil (`parcel_id`, `source`, `scene_id`, `method_version`). Org personeli okur; sahip okumaz |
-| `private.record_satellite(payload)` | Tek yazma yolu (psql, API yetkisi yok). Sentetik satır yalnız demo org'una, gerçek satır yalnız diğerlerine. Hata: `invalid_input` (ayrıntı: alan) |
-| `private.satellite_targets()` | Çekilecek parseller: pasif değil, demo değil, sınırı var |
-| `private.parcel_weed_signal(parsel, an)` | `weed-signal-v1` sonucu (durum, düzey, artış, taban), o anda bilinen gözlemlerle |
+| `private.record_satellite(payload)` | Tek yazma yolu (psql, API yetkisi yok). Sentetik satır yalnız demo org'una; gerçek satır diğerlerine ve demo org'unda yalnız `demo_parcel.real_location` parseline. Hata: `invalid_input` (ayrıntı: alan) |
+| `private.satellite_targets()` | Çekilecek parseller: pasif değil, sınırı var; demo parseli yalnız `real_location` ise |
+| `private.parcel_weed_signal(parsel, an, kaynak)` | `weed-signal-v1` sonucu (durum, düzey, artış, taban), o anda bilinen gözlemlerle; kaynak verilirse yalnız o kaynağın satırları |
 | `public.ops_weed_signals()` | Ops'un parselleri, tahmin ve son `weed_height` cevabı. Ops değilse `forbidden` |
-| `public.parcel_weed_layer(parsel)` | Ot katmanı hücreleri `[lon, lat, düzey 0–3]`; yalnız demo parselinin sentetik satırları, diğerlerinde null |
+| `public.parcel_weed_layer(parsel)` | Ot katmanı hücreleri `[lon, lat, düzey 0–3]`; yalnız demo parselinde: gerçek satırlar katman çıkarıyorsa onlar, yoksa sentetikler. Diğer parsellerde null |
 
 ## Budama bağlantısı (İP22)
 

@@ -4,8 +4,11 @@ dataset version 9).
 Three clear scenes of summer 2025 (the base) and two of spring 2026 per parcel, on the
 10 m grid of the real source, recorded with `private.record_satellite` after the
 registry step (the function takes synthetic rows for registered demo orgs only). They
-feed the weed layer of the descent and the 3D world; no real scene lies behind them:
-the demo parcels' location is made up, so real pixels there would show another field.
+feed the weed layer of the descent and the 3D world; no real scene lies behind them.
+Parcel B's place is made up, so real pixels there would show another field: it has
+only these. Parcel A lies on a real orchard since version 11: the daily satellite
+loader adds its real observations, and the weed layer shows them once there are
+some (public.parcel_weed_layer); these stay as the fallback (a fresh load, the tests).
 
 The dates are fixed in the past and end before the newest published visit. A reload
 records nothing (the function skips known scenes).
