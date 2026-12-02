@@ -9,6 +9,7 @@ import { formatDate } from "@/lib/i18n";
 import { pruningLinkText as T } from "@/lib/i18n/messages/pruning-link";
 import {
   linkTrees,
+  offersEmptyGround,
   parseLinkAdvice,
   phoneEn,
   toAdviceTree,
@@ -18,10 +19,12 @@ import {
 } from "@/lib/pruning/link";
 import { arSupported } from "@/lib/world/ar";
 import type { BareTree } from "./link-ar";
+import { phonePosition, type PhonePosition } from "./phone-position";
 import type { TreeScene } from "./tree-scene";
 import styles from "./pruning-link.module.css";
 
-const LinkArOverlay = dynamic(() => import("./link-ar-overlay"), { ssr: false });
+const loadOverlay = () => import("./link-ar-overlay");
+const LinkArOverlay = dynamic(loadOverlay, { ssr: false });
 
 // The worker's page of a pruning link (İP22,
 // docs/superpowers/specs/2026-12-02-budama-usta-baglantisi-design.md §3): the
@@ -60,8 +63,7 @@ export function PruningLink() {
         if (response.status === 404 || response.status === 400) return set({ kind: "invalid" });
         if (!response.ok) return set({ kind: "failed" });
         const body = (await response.json()) as { view: LinkView; advice: unknown };
-        if (body.advice == null) return set({ kind: "noAdvice", view: body.view });
-        set({ kind: "ready", view: body.view, advice: parseLinkAdvice(body.advice) });
+        set(linkState(body));
       } catch {
         set({ kind: "failed" });
       }
@@ -100,6 +102,17 @@ export function PruningLink() {
   );
 }
 
+// A bundle the page cannot read is no advice for the worker: a retry would
+// fetch the same bundle.
+export function linkState(body: { view: LinkView; advice: unknown }): State {
+  if (body.advice == null) return { kind: "noAdvice", view: body.view };
+  try {
+    return { kind: "ready", view: body.view, advice: parseLinkAdvice(body.advice) };
+  } catch {
+    return { kind: "noAdvice", view: body.view };
+  }
+}
+
 function Header({ view }: { view: LinkView }) {
   return (
     <header className={styles.header}>
@@ -123,6 +136,7 @@ function Ready({ view, advice }: { view: LinkView; advice: LinkAdvice }) {
   const [treeId, setTreeId] = useState<string | null>(null);
   const [arReady, setArReady] = useState<boolean | null>(null);
   const [ar, setAr] = useState(false);
+  const [position, setPosition] = useState<Promise<PhonePosition | null> | null>(null);
   const viewerRef = useRef<HTMLElement>(null);
 
   useEffect(() => {
@@ -132,6 +146,18 @@ function Ready({ view, advice }: { view: LinkView; advice: LinkAdvice }) {
       live = false;
     };
   }, []);
+
+  // The camera view's code is fetched ahead, so its start tap finds it ready.
+  useEffect(() => {
+    if (arReady) void loadOverlay().catch(() => {});
+  }, [arReady]);
+
+  // On a real garden's link the position (for the tree list's order) is asked
+  // on this tap; the demo link asks on its "Gerçek ağaçta" tap.
+  const openAr = () => {
+    setPosition(offersEmptyGround(view.demo, advice) ? null : phonePosition());
+    setAr(true);
+  };
 
   // Unmeasured trees with a place in the inventory: a label in AR.
   const bare = useMemo((): BareTree[] => {
@@ -161,7 +187,7 @@ function Ready({ view, advice }: { view: LinkView; advice: LinkAdvice }) {
       <Header view={view} />
       <section className={styles.ar}>
         {arReady ? (
-          <Button block onClick={() => setAr(true)} data-testid="pruning-link-open-ar">
+          <Button block onClick={openAr} data-testid="pruning-link-open-ar">
             {T.openAr}
           </Button>
         ) : (
@@ -198,7 +224,13 @@ function Ready({ view, advice }: { view: LinkView; advice: LinkAdvice }) {
         </div>
       </section>
       {ar && (
-        <LinkArOverlay advice={advice} bare={bare} demo={view.demo} onClose={() => setAr(false)} />
+        <LinkArOverlay
+          advice={advice}
+          bare={bare}
+          demo={view.demo}
+          position={position}
+          onClose={() => setAr(false)}
+        />
       )}
     </>
   );

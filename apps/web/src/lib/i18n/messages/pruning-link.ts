@@ -38,8 +38,10 @@ export const pruningLinkText = {
     realTrees: "Gerçek ağaçta",
     emptyGround: "Boş alanda",
     emptyGroundHint:
-      "Boş alanda bahçenin ağaçları iki işaretle önünüze yerleşir; akışı gösterir, dala oturmayı göstermez.",
+      "Boş alanda bahçenin ağaçları iki işaretle önünüze yerleşir. Bu deneme akışı gösterir; çizimin gerçek dala oturduğunu göstermez.",
     freePick: "Hangi ağaçla başlayalım?",
+    intro: "Kamera açılınca iki ağacın dibine dokunun; ağaçlar yerine oturur.",
+    start: "Kamerayı aç",
     starting: "Kamera açılıyor…",
     error: "Kamera açılamadı.",
     findGround: "Zemin aranıyor",

@@ -3,9 +3,11 @@ import { toAr, type Alignment } from "@/lib/world/orchard-ar";
 import {
   LINK_SCHEMA,
   MAX_REANCHOR_M,
+  alignTwo,
   anchorTree,
   behindTrunk,
   freePair,
+  offersEmptyGround,
   linkTrees,
   parseLinkAdvice,
   phoneEn,
@@ -120,6 +122,43 @@ describe("reanchor", () => {
     expect(at[1]).toBeCloseTo(4, 9);
     expect(r.yawRad).toBe(0.3);
     expect(r.residualM).toBe(0);
+  });
+});
+
+describe("alignTwo", () => {
+  it("pins the parcel at the second touch, where the worker stands", () => {
+    // The second touch is 0.2 m off the map's spacing: the first tree fits
+    // exactly, then the second one does.
+    const first = { treeId: "a", en: [0, 0] as [number, number], ar: [1, 1] as [number, number] };
+    const second = {
+      treeId: "b",
+      en: [4, 0] as [number, number],
+      ar: [5.2, 1] as [number, number],
+    };
+    const r = alignTwo(first, second);
+    if (typeof r === "string") throw new Error(r);
+    expect(toAr(r.atFirst, first.en)[0]).toBeCloseTo(1, 9);
+    expect(toAr(r.atFirst, first.en)[1]).toBeCloseTo(1, 9);
+    expect(toAr(r.atSecond, second.en)[0]).toBeCloseTo(5.2, 9);
+    expect(toAr(r.atSecond, second.en)[1]).toBeCloseTo(1, 9);
+    expect(r.atSecond.yawRad).toBe(r.atFirst.yawRad);
+  });
+
+  it("passes on a wrong pair", () => {
+    const first = { treeId: "a", en: [0, 0] as [number, number], ar: [0, 0] as [number, number] };
+    const second = { treeId: "b", en: [4, 0] as [number, number], ar: [9, 0] as [number, number] };
+    expect(alignTwo(first, second)).toBe("mismatch");
+  });
+});
+
+describe("offersEmptyGround", () => {
+  it("is for the demo link with a tree and a neighbour only", () => {
+    const advice = parseLinkAdvice(body());
+    expect(offersEmptyGround(false, advice)).toBe(false);
+    expect(offersEmptyGround(true, { ...advice, trees: advice.trees.slice(0, 1) })).toBe(false);
+    expect(offersEmptyGround(true, { ...advice, trees: [advice.trees[0], advice.trees[0]] })).toBe(
+      true,
+    );
   });
 });
 

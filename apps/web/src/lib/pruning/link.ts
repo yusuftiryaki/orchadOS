@@ -1,5 +1,6 @@
 import { localFrame, toEN } from "@/lib/world/geometry";
-import { toAr, treesNear, type Alignment, type ArPoint } from "@/lib/world/orchard-ar";
+import { toAr, treesNear, type Alignment, type ArPoint, type Touch } from "@/lib/world/orchard-ar";
+import { alignOnTree } from "./align";
 import type { AdviceTree, Segment, Suggestion } from "./advice";
 
 // The worker's pruning link (İP22, docs/superpowers/specs/2026-12-02-budama-usta-baglantisi-design.md):
@@ -215,4 +216,22 @@ export function phoneEn(
   coords: { latitude: number; longitude: number },
 ): [number, number] {
   return toEN(localFrame(origin.lat, origin.lon), [coords.longitude, coords.latitude]);
+}
+
+// The empty-ground trial is offered on the demo org's link only, and needs a
+// tree and a neighbour.
+export function offersEmptyGround(demo: boolean, advice: LinkAdvice): boolean {
+  return demo && advice.trees.length >= 2;
+}
+
+// Two touches align the parcel (the first tree fits exactly); the worker
+// stands at the second, so the parcel is then pinned at the second touch, and
+// that tree is the anchored one.
+export function alignTwo(
+  first: Touch,
+  second: Touch,
+): { atFirst: Alignment; atSecond: Alignment } | "mismatch" | "too_close" {
+  const a = alignOnTree(first, second);
+  if (typeof a === "string") return a;
+  return { atFirst: a, atSecond: reanchor(a, second.en, second.ar) };
 }

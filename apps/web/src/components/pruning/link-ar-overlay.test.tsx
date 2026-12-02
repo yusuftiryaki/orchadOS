@@ -32,4 +32,11 @@ describe("LinkArOverlay", () => {
     expect(html).not.toContain(T.ar.emptyGround);
     expect(html).not.toContain(T.ar.realTrees);
   });
+
+  it("waits for a tap before asking for the camera on a real link", () => {
+    const html = overlay(false);
+    expect(html).toContain('data-phase="intro"');
+    expect(html).toContain(T.ar.start);
+    expect(html).not.toContain(T.ar.starting);
+  });
 });
