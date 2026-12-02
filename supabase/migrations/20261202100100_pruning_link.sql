@@ -15,7 +15,10 @@
 --    owner). Demo orgs: no season limit, no owner clauses.
 -- 3. Owner and ops RPCs: create, revoke, list, available. Ops calls are
 --    audited.
--- 4. (IP22 task 2) The anonymous read of a link and its storage object.
+-- 4. The worker's anonymous read: the link from the request header
+--    x-orchados-pruning-link (PostgREST and Storage set request.headers), its
+--    view (parcel name, trees, advice) and a storage policy that opens the
+--    advice object only.
 
 -- ---------------------------------------------------------------------------
 -- 1. Table
@@ -256,7 +259,7 @@ begin
   if l.revoked_at is not null then
     return;
   end if;
-  update private.pruning_link x set revoked_at = now(), revoked_by = (select auth.uid()) where x.id = l.id;
+  update private.pruning_link x set revoked_at = private.pruning_now(), revoked_by = (select auth.uid()) where x.id = l.id;
   if v_role = 'ops' then
     perform private.audit(l.org_id, (select auth.uid()), 'ops', 'pruning_link.revoke', 'parcel', l.parcel_id,
                           jsonb_build_object('link_id', l.id));
@@ -310,3 +313,118 @@ comment on function public.pruning_link_available(uuid) is
   'IP22: the parcel has this season''s published pruning advice and is not read-only; owner or ops of the parcel.';
 revoke all on function public.pruning_link_available(uuid) from public, anon;
 grant execute on function public.pruning_link_available(uuid) to authenticated;
+
+-- ---------------------------------------------------------------------------
+-- 4. The worker's anonymous read
+-- ---------------------------------------------------------------------------
+
+-- The valid link of the request's header x-orchados-pruning-link, else null.
+-- Validation and hashing as public.contract_sweep_ticket_orders(). Not
+-- callable from the API: only the view and the storage policy's helper use it.
+create function public.pruning_link_from_header()
+returns private.pruning_link
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+declare
+  v_headers text := nullif(current_setting('request.headers', true), '');
+  v_token text;
+  l private.pruning_link;
+begin
+  if v_headers is null or not pg_input_is_valid(v_headers, 'json') then
+    return null;
+  end if;
+  v_token := v_headers::json ->> 'x-orchados-pruning-link';
+  if v_token is null or v_token !~ '^[0-9a-f]{64}$' then
+    return null;
+  end if;
+  select * into l from private.pruning_link x
+  where x.token_sha256 = encode(extensions.digest(v_token, 'sha256'), 'hex');
+  if not found or not private.pruning_link_valid(l) then
+    return null;
+  end if;
+  return l;
+end;
+$$;
+comment on function public.pruning_link_from_header() is
+  'IP22: the valid pruning link of the request header x-orchados-pruning-link, else null. Internal (no API grant).';
+revoke all on function public.pruning_link_from_header() from public, anon, authenticated;
+
+-- What the worker's page needs: the parcel name, the link's expiry, whether
+-- it is the demo, the parcel's current trees (code, [lng, lat]) and this
+-- season's advice (null when none). No owner identity, no other media.
+-- Any invalid link: pruning_link_invalid (the reason is not revealed).
+create function public.pruning_link_view()
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+declare
+  l private.pruning_link := public.pruning_link_from_header();
+  v_asset uuid;
+  v_advice jsonb;
+begin
+  if l.id is null then
+    raise exception 'pruning_link_invalid' using errcode = 'P0001';
+  end if;
+  v_asset := private.pruning_advice_asset(l.parcel_id, (private.pruning_now() at time zone 'Europe/Istanbul')::date);
+  if v_asset is not null then
+    select jsonb_build_object(
+             'asset_id', a.id,
+             'object_path', regexp_replace(a.uri, '^storage://media/', ''),
+             'scanned_on', coalesce((s.started_at at time zone 'Europe/Istanbul')::date, s.planned_date))
+      into v_advice
+    from public.asset a join public.session s on s.id = a.session_id
+    where a.id = v_asset;
+  end if;
+  return jsonb_build_object(
+    'parcel_name', (select p.name from public.parcel p where p.id = l.parcel_id),
+    'expires_at', l.expires_at,
+    'demo', private.is_demo_org(l.org_id),
+    'trees', coalesce((
+      select jsonb_agg(
+               jsonb_build_object(
+                 'tree_id', t.id,
+                 'code', s.code,
+                 'position', case when s.position is not null
+                               then jsonb_build_array(extensions.st_x(s.position), extensions.st_y(s.position)) end)
+               order by s.row_no, s.position_no, s.code)
+      from public.tree t join public.slot s on s.id = t.slot_id
+      where t.parcel_id = l.parcel_id and t.status = 'active'), '[]'::jsonb),
+    'advice', coalesce(v_advice, 'null'::jsonb));
+end;
+$$;
+comment on function public.pruning_link_view() is
+  'IP22: the worker''s view of the pruning link in the request header: parcel name, expiry, demo flag, current trees, this season''s advice (or null). Error: pruning_link_invalid.';
+revoke all on function public.pruning_link_view() from public;
+grant execute on function public.pruning_link_view() to anon, authenticated;
+
+-- The media object path of the header link's advice, else null. Used by the
+-- storage policy below.
+create function public.pruning_link_object()
+returns text
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select regexp_replace(a.uri, '^storage://media/', '')
+  from (select public.pruning_link_from_header() as l) h
+  join public.asset a
+    on a.id = private.pruning_advice_asset((h.l).parcel_id,
+                                           (private.pruning_now() at time zone 'Europe/Istanbul')::date)
+  where (h.l).id is not null;
+$$;
+comment on function public.pruning_link_object() is
+  'IP22: the media path of the advice served by the valid pruning link in the request header, else null.';
+revoke all on function public.pruning_link_object() from public;
+grant execute on function public.pruning_link_object() to anon, authenticated;
+
+create policy media_pruning_link_select on storage.objects for select to anon
+  using (bucket_id = 'media' and name = (select public.pruning_link_object()));
+comment on policy media_pruning_link_select on storage.objects is
+  'IP22: anon with a valid x-orchados-pruning-link header reads that link''s advice object only.';

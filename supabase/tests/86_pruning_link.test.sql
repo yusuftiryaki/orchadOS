@@ -8,7 +8,7 @@
 -- Istanbul for this transaction (rolled back). One transaction.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(40);
+select plan(56);
 
 select testing.reset_to_seed();
 
@@ -140,6 +140,22 @@ select results_eq(
              'parcel'::text, 'c0000000-0000-4000-8000-000000000001'::uuid, pg_temp.link('ops')::text) $$,
   'and one audit row names the link');
 
+-- An ops revocation is audited once; a second revocation writes nothing.
+set local role authenticated;
+select pg_temp.as_user('a0000000-0000-4000-8000-000000000005');
+insert into links select 'ops2', * from public.create_pruning_link('c0000000-0000-4000-8000-000000000001');
+select public.revoke_pruning_link(pg_temp.link('ops2'));
+select public.revoke_pruning_link(pg_temp.link('ops2'));
+reset role;
+select results_eq(
+  $$ select actor_user_id, actor_role, entity_id, details ->> 'link_id'
+     from public.audit_event where action = 'pruning_link.revoke' $$,
+  $$ values ('a0000000-0000-4000-8000-000000000005'::uuid, 'ops'::text,
+             'c0000000-0000-4000-8000-000000000001'::uuid, pg_temp.link('ops2')::text) $$,
+  'an ops revocation writes exactly one audit row, a second revocation none');
+select is((select revoked_at from private.pruning_link where id = pg_temp.link('ops2')),
+  '2026-12-02 12:00:00+03'::timestamptz, 'revoked_at comes from the feature clock');
+
 -- Who may not ------------------------------------------------------------------------------
 
 set local role authenticated;
@@ -233,8 +249,32 @@ select ('86400000-0000-4000-8000-00000000000' || n)::uuid, 'b0000000-0000-4000-8
        'orchados-pipeline', '0.1.0'
 from (values ('4', 'c0000000-0000-4000-8000-000000000001', '86300000-0000-4000-8000-000000000004'),
              ('5', '86100000-0000-4000-8000-000000000004', '86300000-0000-4000-8000-000000000005')) v(n, p, s);
+-- Two newer advice assets of P1's published scan: one names a rejected LiDAR
+-- registration (recorded first, then rejected: a rejected run takes no
+-- assets), one is hidden.
+insert into public.lidar_registration (id, run_id, org_id, parcel_id, session_id, method, method_version,
+                                       params_hash, ppk_status, auto_verdict, status)
+values ('86500000-0000-4000-8000-000000000001', '86500000-0000-4000-8000-000000000002',
+        'b0000000-0000-4000-8000-000000000001', 'c0000000-0000-4000-8000-000000000001',
+        '86300000-0000-4000-8000-000000000001', 'fake+gtsam_ppk', '0.1.0', 'ph86', 'ppk', 'rejected_auto', 'recording');
+insert into public.asset (id, org_id, parcel_id, session_id, kind, uri, content_hash, mime_type, pipeline,
+                          pipeline_version, pose, created_at)
+select ('86400000-0000-4000-8000-00000000000' || n)::uuid, 'b0000000-0000-4000-8000-000000000001',
+       'c0000000-0000-4000-8000-000000000001', '86300000-0000-4000-8000-000000000001', 'pruning_advice',
+       'storage://media/p86-' || n, encode(sha256(('p86-' || n)::bytea), 'hex'), 'application/json',
+       'orchados-pipeline', '0.1.0', pose::jsonb, now() + interval '1 hour'
+from (values ('6', '{"registration_id": "86500000-0000-4000-8000-000000000001"}'),
+             ('7', '{}')) v(n, pose);
+update public.lidar_registration set status = 'rejected' where id = '86500000-0000-4000-8000-000000000001';
+insert into private.media_suppression (org_id, parcel_id, session_id, target_table, target_id, action, reason, created_by)
+values ('b0000000-0000-4000-8000-000000000001', 'c0000000-0000-4000-8000-000000000001',
+        '86300000-0000-4000-8000-000000000001', 'asset', '86400000-0000-4000-8000-000000000007', 'hide', 'other',
+        'a0000000-0000-4000-8000-000000000005');
+select ok(exists (select 1 from public.asset where id = '86400000-0000-4000-8000-000000000006')
+      and exists (select 1 from public.asset where id = '86400000-0000-4000-8000-000000000007'),
+  'newer advice of a rejected registration and a hidden one exist');
 select is(private.pruning_advice_asset('c0000000-0000-4000-8000-000000000001', '2026-12-02'),
-  '86400000-0000-4000-8000-000000000001'::uuid, 'a newer scan in review: the published scan''s advice is still served');
+  '86400000-0000-4000-8000-000000000001'::uuid, 'a newer scan in review, a rejected registration, a hidden asset: the published scan''s advice is still served');
 set local role authenticated;
 select pg_temp.as_user('a0000000-0000-4000-8000-000000000005');
 select ok(not public.pruning_link_available('86100000-0000-4000-8000-000000000004'),
@@ -242,6 +282,94 @@ select ok(not public.pruning_link_available('86100000-0000-4000-8000-00000000000
 select is(pg_temp.error_of($$ select public.create_pruning_link('86100000-0000-4000-8000-000000000004') $$),
   'P0001 no_pruning_advice', 'and none can be created');
 reset role;
+
+-- The worker's anonymous read (task 2) -----------------------------------------------------
+-- P1's owner a0..01 is back: 'owner2' (theirs) is valid again; 'owner' is
+-- revoked; 'ops' is made expired. P4 gets a valid link although its only
+-- advice is in review. Storage: P1's advice object, a world cloud of P1, P2's
+-- advice object.
+
+insert into public.parcel_access (org_id, parcel_id, user_id, role, granted_by) values
+  ('b0000000-0000-4000-8000-000000000001', 'c0000000-0000-4000-8000-000000000001',
+   'a0000000-0000-4000-8000-000000000001', 'owner', 'a0000000-0000-4000-8000-000000000005'),
+  ('b0000000-0000-4000-8000-000000000001', '86100000-0000-4000-8000-000000000004',
+   '86000000-0000-4000-8000-000000000002', 'owner', 'a0000000-0000-4000-8000-000000000005');
+update private.pruning_link set expires_at = '2026-12-01 00:00:00+03' where id = pg_temp.link('ops');
+insert into links values ('p4', gen_random_uuid(), repeat('d', 64), '2027-04-01 00:00:00+03');
+insert into private.pruning_link (id, parcel_id, org_id, token_sha256, created_by, created_role, expires_at)
+select id, '86100000-0000-4000-8000-000000000004', 'b0000000-0000-4000-8000-000000000001',
+       encode(extensions.digest(token, 'sha256'), 'hex'), '86000000-0000-4000-8000-000000000002', 'owner', expires_at
+from links where k = 'p4';
+insert into storage.objects (bucket_id, name) values
+  ('media', 'org/b0000000-0000-4000-8000-000000000001/parcel/c0000000-0000-4000-8000-000000000001/'
+            || encode(sha256('p86-1'::bytea), 'hex')),
+  ('media', 'org/b0000000-0000-4000-8000-000000000001/parcel/c0000000-0000-4000-8000-000000000001/world-86.owc'),
+  ('media', 'org/b0000000-0000-4000-8000-000000000001/parcel/86100000-0000-4000-8000-000000000002/'
+            || encode(sha256('p86-2'::bytea), 'hex'));
+
+create function pg_temp.with_link(p_k text) returns void language sql
+as $$ select set_config('request.headers', json_build_object('x-orchados-pruning-link',
+                         (select token from links where k = p_k))::text, true) $$;
+create function pg_temp.with_header(p_value text) returns void language sql
+as $$ select set_config('request.headers', p_value, true) $$;
+grant execute on all functions in schema pg_temp to anon;
+grant select on links to anon;
+
+create temporary table p1_trees on commit drop as
+select s.code, t.id, extensions.st_x(s.position) as lng, extensions.st_y(s.position) as lat
+from public.tree t join public.slot s on s.id = t.slot_id
+where t.parcel_id = 'c0000000-0000-4000-8000-000000000001' and t.status = 'active';
+create temporary table p1_name on commit drop as
+select name from public.parcel where id = 'c0000000-0000-4000-8000-000000000001';
+grant select on p1_trees, p1_name to anon;
+select pg_temp.with_link('owner2');
+select set_config('request.jwt.claims', '{"role": "anon"}', true);
+set local role anon;
+select set_eq($$ select jsonb_object_keys(public.pruning_link_view()) $$,
+  $$ values ('parcel_name'), ('expires_at'), ('demo'), ('trees'), ('advice') $$,
+  'a valid link: the view has exactly its documented keys');
+select results_eq(
+  $$ select v ->> 'parcel_name', (v ->> 'expires_at')::timestamptz, (v ->> 'demo')::boolean,
+            jsonb_array_length(v -> 'trees'), v -> 'advice' ->> 'asset_id', v -> 'advice' ->> 'scanned_on',
+            v -> 'advice' ->> 'object_path'
+     from (select public.pruning_link_view() v) x $$,
+  $$ select (select name from p1_name), '2027-04-01 00:00:00+03'::timestamptz, false,
+            (select count(*)::integer from p1_trees),
+            '86400000-0000-4000-8000-000000000001', '2026-11-20',
+            'org/b0000000-0000-4000-8000-000000000001/parcel/c0000000-0000-4000-8000-000000000001/'
+              || encode(sha256('p86-1'::bytea), 'hex') $$,
+  'the view names the parcel, the expiry, every active tree and this season''s published advice');
+select results_eq(
+  $$ select e ->> 'code', (e ->> 'tree_id')::uuid, round((e -> 'position' ->> 0)::numeric, 9),
+            round((e -> 'position' ->> 1)::numeric, 9)
+     from jsonb_array_elements(public.pruning_link_view() -> 'trees') e
+     order by e ->> 'code' limit 3 $$,
+  $$ select code, id, round(lng::numeric, 9), round(lat::numeric, 9) from p1_trees order by 1 limit 3 $$,
+  'a tree carries its id, slot code and [lng, lat]');
+select is((select array_agg(name) from storage.objects),
+  array['org/b0000000-0000-4000-8000-000000000001/parcel/c0000000-0000-4000-8000-000000000001/'
+        || encode(sha256('p86-1'::bytea), 'hex')],
+  'anon with the link reads exactly the advice object: not the world cloud, not another parcel''s advice');
+
+select pg_temp.with_link('owner');
+select throws_ok('select public.pruning_link_view()', 'P0001', 'pruning_link_invalid', 'a revoked link is invalid');
+select is_empty('select name from storage.objects', 'and opens no object');
+select pg_temp.with_link('ops');
+select throws_ok('select public.pruning_link_view()', 'P0001', 'pruning_link_invalid', 'an expired link is invalid');
+select pg_temp.with_header(json_build_object('x-orchados-pruning-link', repeat('c', 64))::text);
+select throws_ok('select public.pruning_link_view()', 'P0001', 'pruning_link_invalid', 'an unknown token is invalid');
+select pg_temp.with_header(json_build_object('x-orchados-pruning-link', 'not-a-token')::text);
+select throws_ok('select public.pruning_link_view()', 'P0001', 'pruning_link_invalid', 'a malformed token is invalid');
+select pg_temp.with_header('');
+select throws_ok('select public.pruning_link_view()', 'P0001', 'pruning_link_invalid', 'no header: invalid');
+select is_empty('select name from storage.objects', 'and no object');
+select pg_temp.with_link('p4');
+select results_eq($$ select v -> 'advice', jsonb_array_length(v -> 'trees') from (select public.pruning_link_view() v) x $$,
+  $$ values ('null'::jsonb, 0) $$, 'only unpublished advice: advice is null and the view does not raise');
+reset role;
+select ok(not has_function_privilege('anon', 'public.pruning_link_from_header()', 'EXECUTE')
+      and not has_function_privilege('authenticated', 'public.pruning_link_from_header()', 'EXECUTE'),
+  'the header lookup itself is not callable from the API');
 
 -- Guards and privileges ------------------------------------------------------------------
 

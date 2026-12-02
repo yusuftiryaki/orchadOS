@@ -7079,6 +7079,18 @@ export type Database = {
         }[];
       };
       pruning_link_available: { Args: { p_parcel_id: string }; Returns: boolean };
+      pruning_link_from_header: {
+        Args: Record<PropertyKey, never>;
+        Returns: unknown;
+        SetofOptions: {
+          from: "*";
+          to: "pruning_link";
+          isOneToOne: true;
+          isSetofReturn: false;
+        };
+      };
+      pruning_link_object: { Args: Record<PropertyKey, never>; Returns: string };
+      pruning_link_view: { Args: Record<PropertyKey, never>; Returns: Json };
       pruning_links: {
         Args: { p_parcel_id: string };
         Returns: {
