@@ -52,7 +52,7 @@ def test_the_real_build_passes(built):
         7.0,
         True,
         7,
-        11,
+        dataset.DATASET_VERSION + 1,
         None,
     ],
 )
@@ -272,15 +272,21 @@ V2_KEYS = Path(__file__).parent / "data" / "demo_v2_media_keys.txt"
 def test_every_media_file_of_version_2_is_still_built(built):
     """Every media file of version 2 (its key, which names the asset row) is still
     in the build but those of parcel A's 2026 scan, which version 8 walks on the full
-    grid (a fresh start, docs/demo-turu.md §10.3). Keys come from the dataset, not from
-    rendering: unlike bytes, they are the same on every CPU."""
+    grid, and parcel A's tree crops, named by the compass side they face, which turned
+    with the rows in version 11 (fresh starts, docs/demo-turu.md §10.3); those slots
+    still have their crops. Keys come from the dataset, not from rendering: unlike
+    bytes, they are the same on every CPU."""
     _root, manifest = built
     keys = {f["key"] for f in manifest["files"]}
     v2 = set(V2_KEYS.read_text(encoding="utf-8").split())
     assert len(v2) == 524
-    kept = {k for k in v2 if not k.startswith("A26-")}
-    assert len(kept) == 524 - 239
+    crop = re.compile(r"^A\d\d-S\d+-\d+-[NESW]{1,2}$")
+    turned = {k for k in v2 if crop.match(k) and not k.startswith("A26-")}
+    kept = {k for k in v2 if not k.startswith("A26-")} - turned
+    assert len(turned) == 140 and len(kept) == 524 - 239 - 140
     assert kept <= keys, sorted(kept - keys)[:5]
+    slot = lambda k: k.rsplit("-", 1)[0]  # noqa: E731
+    assert {slot(k) for k in turned} <= {slot(k) for k in keys}
 
 
 @pytest.mark.parametrize(
@@ -350,4 +356,4 @@ def test_remote_reset_runs_session_copies_of_the_local_cleanup():
         assert f"create or replace function pg_temp.{name}(" in sql
     assert "session_replication_role = replica" in sql
     assert sql.rstrip().endswith(f"pg_temp.purge_org('{ids.ORG_ID}') where deleted > 0;")
-    assert loader.FRESH_START_VERSION == dataset.LOOK_VERSION <= dataset.DATASET_VERSION
+    assert loader.FRESH_START_VERSION == dataset.PLACE_VERSION <= dataset.DATASET_VERSION

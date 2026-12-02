@@ -477,6 +477,10 @@ def test_upgrade_from_version_6_records_only_the_weather(loaded):
     )
 
 
+@pytest.mark.skipif(
+    8 < loader.FRESH_START_VERSION,
+    reason="version 11 is a fresh start: no upgrade from version 8 (§10.3, §10.6)",
+)
 def test_upgrade_from_version_8_records_only_the_satellite_rows(loaded):
     """docs/demo-turu.md §10.3: a target at version 8 gains the synthetic satellite
     observations and nothing else; the weed layers are readable; a reload adds none."""
@@ -521,3 +525,23 @@ def test_an_older_version_is_reset_first(loaded, monkeypatch):
     report = loader.load_demo("local", profile="test", reset=True, do_verify=True, log=_quiet)
     assert report.uploaded > 0
     assert loader.state(db).row["dataset_version"] == dataset.DATASET_VERSION
+
+
+def test_parcel_a_lies_on_a_real_place(loaded):
+    """Version 11 (docs/uydu-izleme.md §5): A gets real satellite observations, B does
+    not; until there are some, A's weed layer is the synthetic one."""
+    db = loader.Psql("local")
+    rows = db.query(
+        "select parcel_id::text || ':' || real_location::text from private.demo_parcel "
+        f"where org_id = '{ORG}' order by sort_order;"
+    )
+    assert rows == [f"{ids.PARCEL_A}:true", f"{ids.PARCEL_B}:false"]
+    targets = db.query(
+        "select parcel_id::text from private.satellite_targets() "
+        f"where parcel_id in ('{ids.PARCEL_A}', '{ids.PARCEL_B}');"
+    )
+    assert targets == [ids.PARCEL_A]
+    src = db.query(
+        f"select distinct source from public.satellite_observation where org_id = '{ORG}';"
+    )
+    assert src == ["synthetic"]

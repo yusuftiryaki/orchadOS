@@ -32,7 +32,12 @@ describe("descent", () => {
   });
 
   it("arrives closer to a smaller parcel and in a larger view, within limits", () => {
-    const small = arrivalZoom(bounds, 800, 500);
+    // ~900 m and ~1.8 km wide: both below the limit.
+    const middle: Bounds = [
+      [37.56, 37.135],
+      [37.57, 37.14],
+    ];
+    const small = arrivalZoom(middle, 800, 500);
     const large = arrivalZoom(
       [
         [37.56, 37.13],
@@ -41,8 +46,12 @@ describe("descent", () => {
       800,
       500,
     );
+    expect(small).toBeLessThan(MAX_ZOOM);
     expect(small).toBeGreaterThan(large);
-    expect(arrivalZoom(bounds, 400, 250)).toBeLessThan(small);
+    expect(arrivalZoom(middle, 400, 250)).toBeLessThan(small);
+    // A small parcel stops at the limit: the imagery is a blur closer in.
+    expect(MAX_ZOOM).toBe(16);
+    expect(arrivalZoom(bounds, 800, 500)).toBe(MAX_ZOOM);
     expect(arrivalZoom([bounds[0], bounds[0]], 800, 500)).toBe(MAX_ZOOM);
     expect(
       arrivalZoom(

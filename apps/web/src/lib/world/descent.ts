@@ -14,7 +14,10 @@ export const HOLD_MAX_MS = 3500;
 // How long the orchard (and its weed layer) is shown before the 3D world opens.
 export const DWELL_MS = 1600;
 export const DWELL_LAYER_MS = 3200;
-export const MAX_ZOOM = 18.5;
+// The flight ends here even over a small parcel: the satellite imagery has
+// 10 m pixels (docs/uydu-izleme.md §5), closer in it is only a blur. At
+// zoom 16 a 20-dönüm parcel is about 150 px across.
+export const MAX_ZOOM = 16;
 
 // Start over the country's middle, drawn towards the orchard so that it is in view.
 const COUNTRY: Position = [35.2, 39.0];

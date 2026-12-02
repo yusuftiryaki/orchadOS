@@ -34,7 +34,7 @@ def daily(built):
 
 def test_one_synthetic_cell_from_the_parcels_centroids():
     cells = demo_weather.cells()
-    assert [(c.source, c.grid_lat, c.grid_lon) for c in cells] == [("synthetic", 37.1, 37.6)]
+    assert [(c.source, c.grid_lat, c.grid_lon) for c in cells] == [("synthetic", 36.8, 37.8)]
     for p in dataset.PARCELS:
         lat, lon = demo_weather.centroid(p)
         # The centroid lies inside the parcel, near its middle (not the origin corner).
@@ -69,12 +69,16 @@ def test_card_periods_follow_the_portal():
 
 
 def test_payload_is_the_pipelines_synthetic_source():
-    """The daily rows are weather fetch --source synthetic with the default seed;
+    """The daily rows are weather fetch --source synthetic with the demo's seed;
     only the fetch time stamps differ (the next morning)."""
     cells = demo_weather.cells()
     p = demo_weather.payload(period="1991-1992")
     ref = wpayload.fetch_payload(
-        SyntheticSource(), cells, demo_weather.FIRST_DAY, demo_weather.LAST_DAY, "x"
+        SyntheticSource(demo_weather.SEED),
+        cells,
+        demo_weather.FIRST_DAY,
+        demo_weather.LAST_DAY,
+        "x",
     )
     assert p["dataset"] == SyntheticSource.dataset and p["method_version"] == METHOD_VERSION_DEFAULT
     assert p["cells"] == [{**cells[0].ref(), "resolution_deg": 0.1, "elevation_m": 850.0}]

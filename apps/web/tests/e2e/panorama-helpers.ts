@@ -23,16 +23,18 @@ export const COUNT_GL = () => {
   });
 };
 
-// Basemap tiles come through the app's tile proxy (/harita/karo/…), which
-// cannot reach the tile servers in an offline test run; those errors belong
-// to the map, not to the panorama viewers.
-const BASEMAP = "/harita/karo/";
+// Basemap tiles come through the app's tile proxies (/harita/karo/…, the
+// descent's satellite imagery /harita/uydu/…), which cannot reach the tile
+// servers in an offline test run; those errors belong to the map, not to the
+// panorama viewers.
+const BASEMAP = ["/harita/karo/", "/harita/uydu/"];
+const basemap = (text: string) => BASEMAP.some((path) => text.includes(path));
 
 // Console errors, evicted WebGL contexts and uncaught page errors.
 export function collectErrors(page: Page) {
   const errors: string[] = [];
   page.on("console", (m) => {
-    if (m.location().url.includes(BASEMAP) || m.text().includes(BASEMAP)) return;
+    if (basemap(m.location().url) || basemap(m.text())) return;
     if (m.type() === "error" || /Too many active WebGL contexts/.test(m.text())) {
       errors.push(m.text());
     }

@@ -77,5 +77,5 @@ def test_sql_records_the_advice_asset(generated):
     assert (f["sha256"], f["session"]) == (sha, v.id)
 
 
-def test_dataset_version_is_10():
-    assert dataset.DATASET_VERSION == dataset.ADVICE_VERSION == 10
+def test_the_advice_came_with_version_10():
+    assert dataset.ADVICE_VERSION == 10 <= dataset.DATASET_VERSION

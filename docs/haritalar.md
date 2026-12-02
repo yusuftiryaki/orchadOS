@@ -16,7 +16,7 @@ Bütün haritalar `useMapLibre` kancası (`components/map/use-maplibre.ts`) üze
 - **Kaldırma:** Bileşen ayrılınca `map.remove()` çağrılır (WebGL bağlamı bırakılır), test kancası ve `data-map-ready` temizlenir.
 - **Test kancası:** Kapsayıcıda `__map` (harita örneği; pikselleri `map.project` ile bulmak için). `NEXT_PUBLIC_MAP_TEST_HOOKS=1` ile derlenince (Playwright yapılandırması) `window.__orchadMaps` canlı, oluşturulan ve kaldırılan harita sayısını tutar.
 
-Altlık: `NEXT_PUBLIC_MAP_STYLE_URL` varsa o stil; yoksa üretimde kendi karo vekilimiz (`/harita/karo/{z}/{x}/{y}.png`, H03, T12), geliştirmede doğrudan OSM karoları (`lib/map/basemap.ts`). Vekil üst kaynağa iletişim adresi olmadan istek atmaz (503); CI'da ve ağsız ortamda altlık uyarısı görünür, katmanlar çalışır.
+Altlık: `NEXT_PUBLIC_MAP_STYLE_URL` varsa o stil; yoksa üretimde kendi karo vekilimiz (`/harita/karo/{z}/{x}/{y}.png`, H03, T12), geliştirmede doğrudan OSM karoları (`lib/map/basemap.ts`). Haritadan bahçeye inişin altlığı uydu görüntüsüdür (`satelliteStyle`, EOxCloudless 2017; üretimde `/harita/uydu/{z}/{x}/{y}.jpg` vekili; [uydu-izleme.md](uydu-izleme.md) §5); `useMapLibre`'nin `style` seçeneğiyle verilir. Vekil üst kaynağa iletişim adresi olmadan istek atmaz (503); CI'da ve ağsız ortamda altlık uyarısı görünür, katmanlar çalışır.
 
 ## 2. Envanter
 
