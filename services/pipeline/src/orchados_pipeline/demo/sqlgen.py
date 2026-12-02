@@ -13,7 +13,8 @@ Insert order (no notification is ever queued):
        question weed_height); the LiDAR crown measurements of the scans (dataset
        version 4)
     6a the 3D world (dataset version 5): the world cloud assets of parcel A's
-       scans (step chain)
+       scans (step chain); the worker's pruning advice of the winter scan before the
+       pruning (dataset version 10, step chain)
     6b service layer: the billing setting with services_enabled, the weed mowing
        catalogue row (no price: the demo org has no price list) and its season per
        fruit species, the done job of parcel B (operation, request, history, proof
@@ -45,6 +46,8 @@ from pathlib import Path
 from typing import Any
 
 from ..geo import LocalFrame, bearing_deg, wrap180
+from ..hashing import sha256_bytes
+from ..lidar.advice.upload import advice_asset_row
 from ..lidar.upload import ReportFile, build_payload, check_payload, world_asset_row
 from ..lidar.world import WorldReport
 from ..media import media_key, media_uri
@@ -56,6 +59,7 @@ from . import winter as demo_winter
 from . import world as demo_world
 from .build import frame_pose, read_weather
 from .dataset import (
+    ADVICE_VERSION,
     CAMERA_HEIGHT_M,
     DATASET_VERSION,
     DEMO_SPECIES,
@@ -1189,6 +1193,43 @@ def world_clouds(ctx: Context) -> None:
         )
 
 
+def pruning_advices(ctx: Context) -> None:
+    """Version 10 (İP22): the worker's pruning advice of parcel A's scan before the
+    pruning, as `lidar advice upload` records it (lidar/advice/upload.py
+    advice_asset_row: kind pruning_advice, no time), with the cloud origin as position
+    and the winter cloud's point sigma as its uncertainty, as for the world clouds."""
+    files = [f for f in ctx.manifest["files"] if f["kind"] == "pruning_advice"]
+    for f in files:
+        v = next(v for v in ctx.ds.visits if v.id == f["session"])
+        path = ctx.build / "files" / f["sha256"]
+        data = path.read_bytes()
+        if sha256_bytes(data) != f["sha256"]:
+            raise ValueError(f"{f['key']}: the build's file does not match the manifest")
+        body = json.loads(data)
+        # Read as JSON: a tree without a radius has NaN, written as null.
+        skel = json.loads(
+            (ctx.build / "runs" / v.key / demo_winter.SKELETON_FILE).read_text("utf-8")
+        )
+        row = advice_asset_row(
+            body,
+            f["sha256"],
+            f["bytes"],
+            ids.ORG_ID,
+            v.parcel.id,
+            v.id,
+            origin_sigma_m=float(skel["cloud"]["point_sigma_m"]),
+        )
+        ctx.script.insert(
+            "chain",
+            "public.asset",
+            {
+                "id": ids.did("asset", f["key"], ADVICE_VERSION),
+                **row,
+                "produced_at": v.end + timedelta(hours=3),
+            },
+        )
+
+
 def lidar_measurements(ctx: Context) -> None:
     """Version 4: the LiDAR crown measurements of each scan, as the pipeline's
     `lidar upload` records them (record_lidar_measurements): the crown stage's
@@ -1824,6 +1865,7 @@ def generate(ds: Dataset, build: Path, manifest: dict, metrics: dict[str, Metric
     lidar_measurements(ctx)
     winter_measurements(ctx)
     world_clouds(ctx)
+    pruning_advices(ctx)
     services(ctx)
     weather(ctx)
     access(script, ds)
