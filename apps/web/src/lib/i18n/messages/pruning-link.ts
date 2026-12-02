@@ -59,3 +59,30 @@ export const pruningLinkText = {
     exit: "Kapat",
   },
 };
+
+// The link card for the parcel's owner (portal) and back office (operasyon),
+// spec §4.
+export const pruningLinkCardText = {
+  cardTitle: "Budama bağlantısı",
+  cardLead:
+    "Budamayı yapan ustaya gönderin: hesap açmadan telefonunda kesilecek dalları görür. Bağlantıyı alan herkes bu bahçenin budama önerilerini görebilir.",
+  create: "Bağlantı üret",
+  copy: "Kopyala",
+  copied: "Kopyalandı",
+  whatsapp: "WhatsApp ile gönder",
+  onceNote: "Bu bağlantı yalnız şimdi gösterilir. Kaybolursa yenisini üretin.",
+  revoke: "İptal et",
+  close: "Kapat",
+  shareMessage: (url: string) => `Budama önerileri: ${url}`,
+  noAdvice: "Bu sezon için yayımlanmış budama önerisi yok.",
+  demoDisabled: "Demoda bağlantı üretilemez.",
+  readOnlyDisabled: "Bahçe salt okunur; bağlantı üretilemez.",
+  failed: "Bağlantı üretilemedi. Yeniden deneyin.",
+  revokeFailed: "Bağlantı iptal edilemedi. Yeniden deneyin.",
+  urlLabel: "Usta bağlantısı",
+  qrLabel: "Bağlantının QR kodu",
+  active: "Etkin bağlantılar",
+  createdBy: { you: "Siz", owner: "Bahçe sahibi", ops: "orchadOS" },
+  listLine: (created: string, by: string, expires: string) =>
+    `${created} · ${by} · bitiş ${expires}`,
+};

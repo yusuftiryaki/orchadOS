@@ -39,6 +39,8 @@ import { SectionNav, type SectionNavItem } from "./section-nav";
 import { IconCamera360, IconDownload } from "@/components/ui/icons";
 import type { ParcelViewers } from "@/lib/portal/viewers";
 import { ViewersCard } from "./viewers-card";
+import { PruningLinkCard } from "@/components/pruning/pruning-link-card";
+import type { PruningLinkRow } from "@/lib/pruning/link-data";
 import { WeatherBoxView } from "./weather-box";
 import layout from "./page.module.css";
 import styles from "./parcel.module.css";
@@ -65,6 +67,7 @@ export function ParcelReportView({
   serviceOffers = null,
   upcomingVisits = null,
   removedUntil = null,
+  pruningLinks = null,
 }: {
   report: ParcelReport;
   classFilter?: MarkerState[];
@@ -88,6 +91,8 @@ export function ParcelReportView({
   // T07: the owner's planned visits.
   upcomingVisits?: ReactNode;
   removedUntil?: string | null;
+  // IP22: the owner's worker pruning link card (shown to owners only).
+  pruningLinks?: { available: boolean; links: PruningLinkRow[] } | null;
 }) {
   const base = `/portal/parsel/${report.parcel.id}`;
   const latest = report.latest;
@@ -287,6 +292,15 @@ export function ParcelReportView({
           outcome={viewers!.outcome}
           demo={demo}
           readOnly={viewers!.readOnly}
+        />
+      )}
+      {showViewers && pruningLinks && (
+        <PruningLinkCard
+          parcelId={report.parcel.id}
+          available={pruningLinks.available}
+          links={pruningLinks.links}
+          disabled={demo ? "demo" : viewers!.readOnly ? "read_only" : null}
+          audience="owner"
         />
       )}
     </main>

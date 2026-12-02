@@ -159,6 +159,18 @@ export async function createPruningLinkAsOps(parcelId: string): Promise<string> 
   return data as string;
 }
 
+// Gives a local user (by e-mail) a role in an org for a test, and takes it
+// back (IP22, supabase/testing/pruning.sql). Both are idempotent.
+export async function grantOrgRole(email: string, orgId: string, role: string) {
+  if (!UUID.test(orgId)) throw new Error("grantOrgRole takes an org uuid");
+  await call("grant_org_role", { p_email: email, p_org: orgId, p_role: role });
+}
+
+export async function revokeOrgRole(email: string, orgId: string, role: string) {
+  if (!UUID.test(orgId)) throw new Error("revokeOrgRole takes an org uuid");
+  await call("revoke_org_role", { p_email: email, p_org: orgId, p_role: role });
+}
+
 // Runs the daily garden removal housekeeping now (IP14,
 // docs/bahce-yonetimi.md §5.3–§5.4): completes due removals, sends the access
 // notice, ends access windows. Returns its counts ({scheduled, completed,

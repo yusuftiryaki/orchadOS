@@ -32,6 +32,7 @@ Ekleme-yalnız tablolar (`capture`, `asset`, `measurement`, `session_event`, `tr
 | `testing.purge_demo_attempts()` | `service_role` | Demo başlatma sayaçları (`demo_attempt`, oran sınırı), demo testleri aynı saat içinde yeniden koşabilsin diye |
 | `testing.run_demo_housekeeping()` | `service_role` | 5 dakikalık `private.demo_housekeeping()` işini hemen çalıştırır |
 | `testing.pruning_link_for(uuid)` | `service_role` | Silmez: parsele back office üretmiş gibi (`created_role = 'ops'`, üreticisiz) bir budama bağlantısı ekler ve düz belirteci bir kez döner (İP22, `pruning.sql`); usta sayfasının tarayıcı testi (`pruning-link.spec.ts`) |
+| `testing.grant_org_role(text, uuid, org_role)`, `testing.revoke_org_role(text, uuid, org_role)` | `service_role` | Silmez (`revoke_org_role` yalnız o üyeliği siler): e-postası verilen yerel kullanıcıya bir org'da rol verir ve geri alır; ikisi de tekrar çağrılabilir (İP22, `pruning.sql`). Budama bağlantısı tarayıcı testi yerel ops kullanıcısını test boyunca demo org'unun ops'u yapar |
 | `testing.selectable_columns(text, text[])` | `service_role` | Silmez: bir rolün verilen `public` tablolarında seçebildiği sütunlar (sütun ya da tablo yetkisi); `billing-columns` testi `BILLING_COLUMNS` ile karşılaştırır |
 | `testing.reset_to_seed()` | `postgres` (pgTAP) | Seed'de olmayan her satırı siler (aşağıda) |
 | `testing.use_round_prices()` | `postgres` (pgTAP) | Silmez: seed org'una, çağıranın işlemi içinde, seed listesinin gününden geçerli yuvarlak fiyatlı yeni bir liste yayımlar (standart 12 500 / 500 000, envanter yok; `prices.sql`). Sipariş, ödeme ve çıkarma mekaniğini sınayan dosyalar (46, 48, 49) lansman fiyat listesinin revizyonlarından etkilenmez |
@@ -44,6 +45,6 @@ Ekleme-yalnız tablolar (`capture`, `asset`, `measurement`, `session_event`, `tr
 
 ## Kullananlar
 
-- Web testleri: `apps/web/tests/local-db.ts` (`purgeParcels`, `purgeOrg`, `purgeBillingUsers`, `purgeSignupAttempts`, `ageSignups`, `registerDemoOrg`, `ageDemoSessions`, `purgeDemoAttempts`, `runDemoHousekeeping`, `deleteUsers`), servis rolüyle.
+- Web testleri: `apps/web/tests/local-db.ts` (`purgeParcels`, `purgeOrg`, `purgeBillingUsers`, `purgeSignupAttempts`, `ageSignups`, `registerDemoOrg`, `ageDemoSessions`, `purgeDemoAttempts`, `runDemoHousekeeping`, `createPruningLinkAsOps`, `grantOrgRole`, `revokeOrgRole`, `deleteUsers`), servis rolüyle.
 - İşleme hattı ve AI worker: `services/*/tests/supabase_util.py` → `purge_sessions(env, ids)`, servis rolüyle (`SUPABASE_SERVICE_ROLE_KEY` ya da `supabase status`).
 - pgTAP: `supabase/tests/*.test.sql` başında `testing.reset_to_seed()`.

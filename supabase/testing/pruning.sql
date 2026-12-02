@@ -32,3 +32,43 @@ $$;
 
 revoke all on function testing.pruning_link_for(uuid) from public;
 grant execute on function testing.pruning_link_for(uuid) to service_role;
+
+-- A role in an org for a local test user, by e-mail, and its removal: the
+-- pruning link browser test makes the local ops user ops of the demo org for
+-- its run (IP22). Idempotent both ways.
+create or replace function testing.grant_org_role(p_email text, p_org uuid, p_role public.org_role)
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_user uuid;
+begin
+  select id into v_user from auth.users where email = lower(p_email);
+  if v_user is null then
+    raise exception 'no user %', p_email;
+  end if;
+  insert into public.membership (org_id, user_id, role)
+  values (p_org, v_user, p_role)
+  on conflict (org_id, user_id, role) do nothing;
+end;
+$$;
+
+create or replace function testing.revoke_org_role(p_email text, p_org uuid, p_role public.org_role)
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  delete from public.membership m
+  using auth.users u
+  where u.email = lower(p_email) and m.user_id = u.id and m.org_id = p_org and m.role = p_role;
+end;
+$$;
+
+revoke all on function testing.grant_org_role(text, uuid, public.org_role) from public;
+revoke all on function testing.revoke_org_role(text, uuid, public.org_role) from public;
+grant execute on function testing.grant_org_role(text, uuid, public.org_role) to service_role;
+grant execute on function testing.revoke_org_role(text, uuid, public.org_role) to service_role;
