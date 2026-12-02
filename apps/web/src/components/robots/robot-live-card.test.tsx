@@ -7,7 +7,10 @@ import { nextHeard } from "./use-robot-channel";
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: () => {} }) }));
 // The server actions module is "use server"; the card only passes them on.
-vi.mock("@/app/operasyon/hizmet/actions", () => ({ robotCommandAction: async () => ({}) }));
+vi.mock("@/app/operasyon/hizmet/actions", () => ({
+  robotCommandAction: async () => ({}),
+  robotCloseMissionAction: async () => ({}),
+}));
 
 const MISSION: RequestMission = {
   id: "22222222-2222-4222-8222-222222222222",
@@ -150,6 +153,41 @@ describe("robot codes in Turkish", () => {
       />,
     );
     expect(html).toContain("mission_runner is not running");
+  });
+});
+
+describe("close without the robot", () => {
+  it("an open mission offers it, behind a dialog that says the robot is not stopped", () => {
+    const html = render("running", "running");
+    expect(html).toContain('data-testid="robot-close-open"');
+    expect(html).toContain("Görevi robotsuz kapat");
+    // The dialog's text (closed until the button opens it).
+    expect(html).toContain("yalnız görev kaydını kapatır");
+    expect(html).toContain("robot durdurulmaz");
+    expect(html).toContain("Robot çalışıyorsa sahada");
+    expect(html).toMatch(new RegExp(`name="mission_id" value="${MISSION.id}"`));
+    expect(html).toContain('data-testid="robot-close-confirm"');
+  });
+
+  it("a dispatched mission the robot never fetched offers it too", () => {
+    expect(render("idle", "dispatched")).toContain('data-testid="robot-close-open"');
+  });
+
+  it("a closed mission does not", () => {
+    expect(render("done", "done")).not.toContain("robot-close-open");
+    expect(render("aborted", "aborted")).not.toContain("robot-close-open");
+  });
+
+  it("the reason ops_closed reads in Turkish", () => {
+    const html = renderToStaticMarkup(
+      <RobotLiveCard
+        mission={{ ...MISSION, status: "aborted", reason: "ops_closed" }}
+        initialState={null}
+        initialTrack={[]}
+        commands={[]}
+      />,
+    );
+    expect(html).toContain("operasyon tarafından robotsuz kapatıldı");
   });
 });
 

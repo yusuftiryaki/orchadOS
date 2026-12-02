@@ -441,11 +441,15 @@ export function parseDispatch(read: Reader): ServiceParsed<DispatchInput> {
 // service texts.
 export function robotErrorText(
   failure: ServiceFailure,
-  kind: "dispatch" | "command",
+  kind: "dispatch" | "command" | "close",
   formatDay: (iso: string) => string,
 ): string {
   const texts: Record<string, string> =
-    kind === "dispatch" ? opsRobotsText.dispatchErrors : opsRobotsText.commandErrors;
+    kind === "dispatch"
+      ? opsRobotsText.dispatchErrors
+      : kind === "command"
+        ? opsRobotsText.commandErrors
+        : opsRobotsText.closeErrors;
   if (failure.error === "invalid_input" && failure.field && texts[failure.field]) {
     return texts[failure.field];
   }
@@ -480,6 +484,7 @@ export const SERVICE_NOTICES = [
   "robot_note_saved",
   "robot_dispatched",
   "robot_command_sent",
+  "robot_mission_closed",
 ] as const;
 export type ServiceNotice = (typeof SERVICE_NOTICES)[number];
 

@@ -17,6 +17,7 @@ describe("robot codes", () => {
       "agent_restarted",
       "cancelled",
       "local_abort",
+      "ops_closed",
     ]) {
       const text = robotCodeText("mission", code);
       expect(text, code).not.toBe(code);
@@ -51,7 +52,8 @@ describe("robot codes", () => {
     expect(robotCodeText("mission", "toString")).toBe("toString");
   });
 
-  it("deactivating a busy robot has its own message", () => {
+  it("deactivating a busy robot has its own message, naming the last resort", () => {
     expect(opsRobotsText.errors.robot_busy).toContain("açık bir görevi var");
+    expect(opsRobotsText.errors.robot_busy).toContain("Görevi robotsuz kapat");
   });
 });

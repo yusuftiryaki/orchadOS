@@ -379,3 +379,28 @@ export async function robotCommandAction(_prev: BoFormState, form: FormData): Pr
   if (error) return { error: robotErrorText(serviceFailureOf(error), "command", formatDate) };
   done(serviceHref.request(mission.service_request_id, "robot_command_sent"));
 }
+
+// Ops' last resort when the robot does not answer: closes the mission record
+// without the robot (ops_close_robot_mission). The robot is not stopped.
+export async function robotCloseMissionAction(
+  _prev: BoFormState,
+  form: FormData,
+): Promise<BoFormState> {
+  const supabase = await context();
+  const read = formReader(form);
+  const missionId = read("mission_id");
+  if (!isUuid(missionId)) return notFound;
+  const { data: mission } = await supabase
+    .from("robot_mission")
+    .select("id, service_request_id")
+    .eq("id", missionId)
+    .maybeSingle();
+  if (!mission) return notFound;
+  const note = read("note").trim();
+  const { error } = await supabase.rpc("ops_close_robot_mission", {
+    p_mission_id: mission.id,
+    ...(note ? { p_reason: note } : {}),
+  });
+  if (error) return { error: robotErrorText(serviceFailureOf(error), "close", formatDate) };
+  done(serviceHref.request(mission.service_request_id, "robot_mission_closed"));
+}

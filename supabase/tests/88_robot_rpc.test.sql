@@ -10,7 +10,7 @@
 -- 91600000-..01. The file builds its own parcels (as postgres). One transaction.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(114);
+select plan(132);
 
 select testing.reset_to_seed();
 
@@ -564,6 +564,94 @@ select is(
   (select count(distinct f -> 'properties' ->> 'name')::int
    from jsonb_array_elements(private.robot_site(pg_temp.id('p1'), 'A', 0.5) -> 'features') f
    where f -> 'properties' ->> 'kind' = 'keepout'), 4, 'robot_site: all keepout names are unique');
+
+-- ---------------------------------------------------------------------------
+-- ops_close_robot_mission: ops' last resort when the robot does not answer
+-- (m3: running, its abort from the owner's cancel still pending)
+-- ---------------------------------------------------------------------------
+
+insert into public.org (id, name) values ('e8800000-0000-4000-8000-0000000000aa', 'Org 88');
+insert into auth.users (instance_id, id, aud, role, email, encrypted_password, raw_app_meta_data, created_at, updated_at)
+values ('00000000-0000-0000-0000-000000000000', 'e8800000-0000-4000-8000-000000000203', 'authenticated',
+  'authenticated', 'ops-88@example.com', '', '{"provider": "email"}', now(), now());
+insert into public.membership (org_id, user_id, role)
+values ('e8800000-0000-4000-8000-0000000000aa', 'e8800000-0000-4000-8000-000000000203', 'ops');
+
+select pg_temp.as_user('a0000000-0000-4000-8000-000000000005');
+set local role authenticated;
+select is(pg_temp.error_of(format('select public.ops_set_robot_active(%L, false)', pg_temp.id('robot1'))),
+  'P0001 invalid_status / robot_busy', 'ops close: before it, the robot cannot be turned off');
+select pg_temp.as_user('a0000000-0000-4000-8000-000000000003');
+select is(pg_temp.error_of(format('select public.ops_close_robot_mission(%L)', pg_temp.id('m3'))),
+  '42501 forbidden', 'ops close: field staff may not');
+select pg_temp.as_user('a0000000-0000-4000-8000-000000000001');
+select is(pg_temp.error_of(format('select public.ops_close_robot_mission(%L)', pg_temp.id('m3'))),
+  'P0002 not_found', 'ops close: the owner does not find the mission');
+select pg_temp.as_user('e8800000-0000-4000-8000-000000000203');
+select is(pg_temp.error_of(format('select public.ops_close_robot_mission(%L)', pg_temp.id('m3'))),
+  'P0002 not_found', 'ops close: ops of another org do not find the mission');
+select pg_temp.as_user('a0000000-0000-4000-8000-000000000005');
+select is(pg_temp.error_of(format('select public.ops_close_robot_mission(%L, %L)', pg_temp.id('m3'), repeat('x', 501))),
+  '22023 invalid_input / reason', 'ops close: a note of at most 500 characters');
+reset role;
+select set_config('request.jwt.claims', json_build_object('sub', 'a0000000-0000-4000-8000-000000000005',
+  'role', 'authenticated', 'app_metadata', json_build_object('demo', true))::text, true);
+set local role authenticated;
+select is(pg_temp.error_of(format('select public.ops_close_robot_mission(%L)', pg_temp.id('m3'))),
+  '42501 demo_read_only', 'ops close: demo_read_only');
+select pg_temp.as_user('a0000000-0000-4000-8000-000000000005');
+select lives_ok(format('select public.ops_close_robot_mission(%L, %L)', pg_temp.id('m3'), '  Robot sahada yanıt vermiyor '),
+  'ops_close_robot_mission: ops closes an open mission without the robot');
+reset role;
+select is(
+  (select row(status, reason, finished_at is not null, last_chunk_seq)::text from public.robot_mission
+   where id = pg_temp.id('m3')),
+  row('aborted'::public.robot_mission_status, 'ops_closed', true, null::integer)::text,
+  'ops close: aborted, reason ops_closed, no last_chunk_seq');
+select is(
+  (select jsonb_agg(jsonb_build_object('action', action, 'status', status, 'message', message))
+   from public.robot_mission_command where mission_id = pg_temp.id('m3')),
+  '[{"action": "abort", "status": "failed", "message": "order_closed"}]'::jsonb,
+  'ops close: the pending command is failed (order_closed)');
+select is(
+  (select payload ->> 'message' from public.robot_mission_event
+   where mission_id = pg_temp.id('m3') and kind = 'command_result'),
+  'order_closed', 'ops close: a command_result event for it');
+select is(
+  (select jsonb_agg(payload) from public.robot_mission_event where mission_id = pg_temp.id('m3') and kind = 'ops_closed'),
+  '[{"note": "Robot sahada yanıt vermiyor", "previous_status": "running"}]'::jsonb,
+  'ops close: an ops_closed event with the previous status and the note');
+select is(
+  (select row(actor_user_id, actor_role, entity_type, details ->> 'previous_status')::text from public.audit_event
+   where action = 'robot_mission.ops_close' and entity_id = pg_temp.id('m3')),
+  row('a0000000-0000-4000-8000-000000000005'::uuid, 'ops', 'robot_mission', 'running')::text,
+  'ops close: audited');
+select is((select count(*)::int from public.robot_mission_coverage where mission_id = pg_temp.id('m3')), 0,
+  'ops close: no coverage (no track: unknown)');
+select pg_temp.as_user('a0000000-0000-4000-8000-000000000005');
+set local role authenticated;
+select is(pg_temp.error_of(format('select public.ops_close_robot_mission(%L)', pg_temp.id('m3'))),
+  'P0001 invalid_status', 'ops close: a closed mission cannot be closed again');
+reset role;
+
+-- The robot answers late: what it gets for any closed mission.
+select pg_temp.as_user('a0000000-0000-4000-8000-000000000007');
+set local role authenticated;
+select lives_ok(format('select public.robot_finish_order(%L)', pg_temp.result(pg_temp.id('m3'), 'aborted', 0)),
+  'ops close, then a late robot_finish_order aborted: a no-op');
+select is(pg_temp.error_of(format('select public.robot_finish_order(%L)', pg_temp.result(pg_temp.id('m3'), 'done', 0))),
+  'P0001 invalid_status', 'ops close, then a late robot_finish_order done: invalid_status (final for the agent)');
+reset role;
+select is(
+  (select row(status, reason, last_chunk_seq)::text from public.robot_mission where id = pg_temp.id('m3')),
+  row('aborted'::public.robot_mission_status, 'ops_closed', null::integer)::text,
+  'ops close: the late result changes nothing');
+
+select pg_temp.as_user('a0000000-0000-4000-8000-000000000005');
+set local role authenticated;
+select lives_ok(format('select public.ops_set_robot_active(%L, false)', pg_temp.id('robot1')),
+  'ops close, then the robot can be turned off');
+reset role;
 
 select * from finish();
 rollback;

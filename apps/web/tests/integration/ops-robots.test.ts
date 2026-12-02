@@ -23,6 +23,7 @@ vi.mock("@/lib/supabase/server", () => ({ createClient: async () => state.client
 vi.mock("@/lib/auth/session", () => ({ requireSection: async () => state.user }));
 
 const actions = await import("@/app/operasyon/robotlar/actions");
+const serviceActions = await import("@/app/operasyon/hizmet/actions");
 const data = await import("@/lib/robots/data");
 const { opsRobotsText: R } = await import("@/lib/i18n/messages/ops-robots");
 
@@ -164,6 +165,60 @@ describe("ops robots", () => {
       const rows = await data.listRobots(ops.client);
       expect(rows.find((r) => r.id === fx.robot_id)!.active).toBe(true);
     } finally {
+      await testing.rpc("purge_robot_sim");
+    }
+  });
+
+  it("closes a mission the robot never answered, then switches the robot off", async () => {
+    // The robot never fetched the order: only ops' last resort closes it.
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const testing = (admin as any).schema("testing");
+    const seeded = await testing.rpc("seed_robot_sim");
+    expect(seeded.error).toBeNull();
+    const fx = seeded.data as { request_id: string; robot_id: string };
+    try {
+      const sent = await ops.client.rpc("ops_dispatch_robot_mission", {
+        p_request_id: fx.request_id,
+        p_robot_id: fx.robot_id,
+      });
+      expect(sent.error).toBeNull();
+      const missionId = sent.data as string;
+      const pause = await ops.client.rpc("ops_robot_command", {
+        p_mission_id: missionId,
+        p_action: "pause",
+      });
+      expect(pause.error).toBeNull();
+
+      const closed = await run(serviceActions.robotCloseMissionAction, {
+        mission_id: missionId,
+        note: "Robot yanıt vermiyor",
+      });
+      expect(closed).toBe(`redirect /operasyon/hizmet/${fx.request_id}?bilgi=robot_mission_closed`);
+      const { data: mission } = await ops.client
+        .from("robot_mission")
+        .select("status, reason")
+        .eq("id", missionId)
+        .single();
+      expect(mission).toEqual({ status: "aborted", reason: "ops_closed" });
+      const { data: commands } = await ops.client
+        .from("robot_mission_command")
+        .select("status, message")
+        .eq("mission_id", missionId);
+      expect(commands).toEqual([{ status: "failed", message: "order_closed" }]);
+      // Again: the mission is closed already.
+      const again = await run(serviceActions.robotCloseMissionAction, { mission_id: missionId });
+      expect(again).toBe(`error ${R.closeErrors.invalid_status}`);
+
+      const off = await run(actions.setRobotActiveAction, {
+        robot_id: fx.robot_id,
+        active: "false",
+      });
+      expect(off).toMatch(/^redirect \/operasyon\/robotlar/);
+      const rows = await data.listRobots(ops.client);
+      expect(rows.find((r) => r.id === fx.robot_id)!.active).toBe(false);
+    } finally {
+      // Back on through ops (the robot table takes no direct writes).
+      await run(actions.setRobotActiveAction, { robot_id: fx.robot_id, active: "true" });
       await testing.rpc("purge_robot_sim");
     }
   });

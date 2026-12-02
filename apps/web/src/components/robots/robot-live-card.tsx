@@ -24,6 +24,7 @@ import {
   type RobotAction,
   type RobotState,
 } from "@/lib/robots/protocol";
+import { RobotCloseMission } from "./robot-close-mission";
 import { RobotMissionMap } from "./robot-mission-map";
 import styles from "./robot-live-card.module.css";
 import { useRobotChannel } from "./use-robot-channel";
@@ -260,6 +261,7 @@ export function RobotLiveCard({
         </div>
       )}
       {allowed.includes("abort") && <p className={styles.hint}>{M.abortHint}</p>}
+      {missionOpen && <RobotCloseMission missionId={mission.id} />}
     </div>
   );
 }

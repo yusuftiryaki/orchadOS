@@ -6229,6 +6229,10 @@ export type Database = {
         Args: { p_note?: string; p_parcel_id: string };
         Returns: string;
       };
+      ops_close_robot_mission: {
+        Args: { p_mission_id: string; p_reason?: string };
+        Returns: undefined;
+      };
       ops_complete_garden_removal: { Args: { p_removal_id: string }; Returns: undefined };
       ops_complete_manual_refund: {
         Args: { p_bank_reference: string; p_completed_on: string; p_refund_id: string };

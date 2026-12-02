@@ -7,7 +7,8 @@
 --    snapshot: what the robot received stays. At most one open mission per
 --    robot and per request (partial unique indexes).
 -- 2. public.robot_mission_event: append-only history (dispatched, ack,
---    rejected, state, command, command_result, finished, coverage_failed).
+--    rejected, state, command, command_result, finished, coverage_failed,
+--    ops_closed).
 -- 3. public.robot_mission_command: pause / resume / abort, written before it
 --    is broadcast; the robot also gets pending commands with robot_fetch_order.
 -- 4. private.robot_site: the site file from PostGIS (approved boundary, active
@@ -126,9 +127,10 @@ create table public.robot_mission_event (
   mission_id uuid not null,
   robot_id uuid not null,
   -- coverage_failed: the coverage computation raised (payload: sqlstate and
-  -- method_version only).
+  -- method_version only). ops_closed: ops closed the mission without the
+  -- robot (ops_close_robot_mission).
   kind text not null check (kind in ('dispatched', 'ack', 'rejected', 'state', 'command', 'command_result', 'finished',
-    'coverage_failed')),
+    'coverage_failed', 'ops_closed')),
   -- The protocol's mission_state for kind state.
   mission_state text,
   payload jsonb not null default '{}',
@@ -572,7 +574,10 @@ $$;
 -- off: inactive, it could call no robot RPC (forbidden), so it could neither
 -- take a command nor close the mission; its agent keeps the messages and
 -- retries, and the mission stays open until the robot is reactivated
--- (invalid_status / robot_busy; abort the mission first). The robot row lock (FOR UPDATE) serialises this with
+-- (invalid_status / robot_busy). Abort the mission first, or, when the robot
+-- does not answer (offline, broken, stolen, leaked credentials), close it
+-- without the robot (ops_close_robot_mission, 20261202120150_robot_rpc.sql)
+-- and then turn the robot off. The robot row lock (FOR UPDATE) serialises this with
 -- ops_dispatch_robot_mission (FOR SHARE, then the active check).
 create or replace function public.ops_set_robot_active(p_robot_id uuid, p_active boolean)
 returns void

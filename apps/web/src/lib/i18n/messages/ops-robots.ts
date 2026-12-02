@@ -53,7 +53,7 @@ export const opsRobotsText = {
     robot_model: "Robot modeli geçerli değil.",
     // ops_set_robot_active: invalid_status / robot_busy.
     robot_busy:
-      "Robotun açık bir görevi var; pasifleştirilirse görevi kapatamaz. Önce görevi iptal edin ya da bitmesini bekleyin.",
+      'Robotun açık bir görevi var; pasifleştirilirse görevi kapatamaz. Görev bitsin ya da talep sayfasından iptal edin. Robot yanıt vermiyorsa talep sayfasında görevi "Görevi robotsuz kapat" ile kapatın, sonra pasifleştirin.',
     generic: "Kaydedilemedi. Alanları kontrol edip yeniden deneyin.",
   } as Record<"email" | "email_in_use" | "robot_model" | "robot_busy" | "generic", string>,
 
@@ -106,6 +106,20 @@ export const opsRobotsText = {
     unreached:
       "Robota ulaşmadı: komut 15 saniyedir yanıtlanmadı. Robotun bağlantısını kontrol edin; bağlanınca komutu alır.",
     abortHint: "İptal edilen görev sürdürülemez; yeniden göndermek gerekir.",
+    // ops_close_robot_mission: the last resort when the robot does not answer.
+    close: {
+      button: "Görevi robotsuz kapat",
+      hint: "Robot yanıt vermiyorsa (kapalı, arızalı, kayıp) görev kaydını robotsuz kapatabilirsiniz.",
+      title: "Görevi robotsuz kapat",
+      body: "Bu işlem yalnız görev kaydını kapatır: görev iptal edildi olarak kapanır, bekleyen komutlar düşer. Robota hiçbir şey gönderilmez, robot durdurulmaz.",
+      warning:
+        "Robot çalışıyorsa sahada, kendi arayüzünden ya da acil durdurma düğmesiyle durdurun. Kapatılan görev geri açılamaz; biçilen alan hesaplanmaz.",
+      note: "Not",
+      optional: "isteğe bağlı",
+      noteHint: "Neden robotsuz kapattığınız; denetim kaydına yazılır. En fazla 500 karakter.",
+      confirm: "Kaydı robotsuz kapat",
+      cancel: "Vazgeç",
+    },
   },
   missionStatus: {
     dispatched: "Gönderildi",
@@ -148,6 +162,7 @@ export const opsRobotsText = {
       agent_restarted: "Robot yeniden başladı; görevi yeniden gönderin.",
       cancelled: "Görev, robot başlamadan iptal edildi.",
       local_abort: "Görev robotun kendi arayüzünden iptal edildi.",
+      ops_closed: "Görev, robot yanıt vermediği için operasyon tarafından robotsuz kapatıldı.",
     } as Record<string, string>,
     command: {
       not_current_order: "Komut robotun o anki görevine ait değildi; uygulanmadı.",
@@ -155,6 +170,11 @@ export const opsRobotsText = {
       agent_restarted: "Robot yeniden başladı; komutu yeniden gönderin.",
     } as Record<string, string>,
   },
+  // ops_close_robot_mission.
+  closeErrors: {
+    reason: "Not en fazla 500 karakter olabilir.",
+    invalid_status: "Görev zaten kapanmış. Sayfayı yenileyin.",
+  } as Record<string, string>,
   // ops_robot_command.
   commandErrors: {
     action: "Komut geçerli değil.",

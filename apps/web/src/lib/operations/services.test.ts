@@ -468,6 +468,17 @@ describe("parseDispatch (robot bridge)", () => {
     // Others fall back to the service texts.
     expect(robotErrorText({ error: "forbidden" }, "command", formatDay)).toBe(S.errors.forbidden);
   });
+
+  it("names the close-without-robot failures", () => {
+    expect(robotErrorText({ error: "invalid_status" }, "close", formatDay)).toContain(
+      "zaten kapanmış",
+    );
+    expect(
+      robotErrorText({ error: "invalid_input", field: "reason" }, "close", formatDay),
+    ).toContain("500");
+    expect(robotErrorText({ error: "forbidden" }, "close", formatDay)).toBe(S.errors.forbidden);
+    expect(S.notices.robot_mission_closed).toContain("Robot durdurulmadı");
+  });
 });
 
 describe("addresses", () => {

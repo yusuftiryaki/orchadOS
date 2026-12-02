@@ -14,6 +14,8 @@
 --    private.robot_for_caller() (forbidden otherwise) and answers not_found for
 --    an order or command of another robot. The message's own robot_id is not
 --    used: the caller is the robot. Every resend is harmless.
+--    public.ops_close_robot_mission: ops' last resort when the robot does not
+--    answer; closes the mission without it.
 -- 5. Task 3 review fixes (create or replace): ops_dispatch_robot_mission reads
 --    the boundary, the tree positions check and the site in one statement and
 --    enforces the request's robot model; private.robot_site suffixes a
@@ -22,7 +24,7 @@
 -- Error codes as 20261106100100_service_layer.sql: forbidden 42501,
 -- not_found P0002, invalid_status P0001, invalid_input 22023 with the message
 -- or field as detail (ack, work_width_m, state, track, action_result, result;
--- robot for dispatch).
+-- robot for dispatch; reason for ops_close_robot_mission).
 
 -- ---------------------------------------------------------------------------
 -- 1. Track chunks
@@ -559,6 +561,63 @@ $$;
 comment on function public.robot_finish_order(jsonb) is
   'Robot bridge (robot): order_result. Closes the open order as done, failed or aborted with last_chunk_seq (-1: no track) and the message as reason, then tries the coverage. The same outcome again is a no-op.';
 
+-- Ops' last resort: a mission leaves the open states only through the robot
+-- (robot_ack_order, robot_finish_order), and an open mission keeps the robot
+-- from being turned off (ops_set_robot_active, robot_busy). When the robot
+-- does not answer (offline, broken, stolen, its credentials leaked), ops close
+-- the record: aborted with reason ops_closed, its pending commands failed
+-- (order_closed), an ops_closed event (the previous status and ops' note),
+-- audited. It does not stop the robot: nothing is sent to it. No coverage is
+-- tried: last_chunk_seq stays null, the ratio unknown.
+--
+-- Lock order mission -> commands, as robot_finish_order: the two serialise on
+-- the mission row; the second sees a closed mission. Afterwards the robot's
+-- calls get what they get for any closed mission:
+-- - robot_finish_order: outcome aborted is a no-op (the same outcome),
+--   done or failed invalid_status (P0001); either way the agent is done
+--   with the message (P0001 is final for it);
+-- - robot_ack_order: a rejection invalid_status; an acceptance a no-op (the
+--   late width is still kept, as for any acknowledgement after a closing);
+-- - robot_append_track: the chunk is kept, no coverage (last_chunk_seq null);
+-- - robot_ack_action: the command was failed already, a no-op;
+-- - robot_fetch_order: no order, no commands.
+create function public.ops_close_robot_mission(p_mission_id uuid, p_reason text default null)
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  m public.robot_mission;
+  v_note text := nullif(btrim(p_reason), '');
+begin
+  perform private.assert_not_demo();
+  select * into m from public.robot_mission x where x.id = p_mission_id;
+  if not found or m.org_id not in (select authz.user_org_ids()) then
+    raise exception 'not_found' using errcode = 'P0002';
+  end if;
+  perform private.require_ops(m.org_id);
+  if v_note is not null and length(v_note) > 500 then
+    raise exception 'invalid_input' using errcode = '22023', detail = 'reason';
+  end if;
+  select * into m from public.robot_mission x where x.id = p_mission_id for update;
+  if not private.robot_mission_open(m.status) then
+    raise exception 'invalid_status' using errcode = 'P0001';
+  end if;
+  update public.robot_mission x
+  set status = 'aborted', reason = 'ops_closed', finished_at = now()
+  where x.id = m.id;
+  insert into public.robot_mission_event (org_id, mission_id, robot_id, kind, payload)
+  values (m.org_id, m.id, m.robot_id, 'ops_closed',
+    jsonb_strip_nulls(jsonb_build_object('previous_status', m.status, 'note', v_note)));
+  perform private.robot_close_pending_commands(m);
+  perform private.audit(m.org_id, (select auth.uid()), 'ops', 'robot_mission.ops_close', 'robot_mission', m.id,
+    jsonb_strip_nulls(jsonb_build_object('previous_status', m.status, 'note', v_note)));
+end;
+$$;
+comment on function public.ops_close_robot_mission(uuid, text) is
+  'Robot bridge (ops): last resort when the robot does not answer. Closes an open mission as aborted (reason ops_closed) without the robot: pending commands failed (order_closed), an ops_closed event, audited; nothing is sent to the robot and no coverage is computed. invalid_status for a closed mission.';
+
 -- ---------------------------------------------------------------------------
 -- 6. Task 3 review fixes
 -- ---------------------------------------------------------------------------
@@ -792,7 +851,8 @@ begin
     'public.robot_report_state(jsonb)',
     'public.robot_append_track(jsonb)',
     'public.robot_ack_action(jsonb)',
-    'public.robot_finish_order(jsonb)'
+    'public.robot_finish_order(jsonb)',
+    'public.ops_close_robot_mission(uuid, text)'
   ] loop
     execute format('revoke all on function %s from public, anon', f);
     execute format('grant execute on function %s to authenticated, service_role', f);
