@@ -43,15 +43,17 @@ export interface TourStartPoint {
 
 // Where the tour opens: ?panorama= (of any visit, which then opens), else the
 // panorama nearest to ?agac= turned towards the tree, else the first panorama
-// of the newest visit. Null when there is no panorama at all.
+// of the newest visit. ?ziyaret= (the staff tour) picks the visit when
+// ?panorama= does not name one. Null when there is no panorama at all.
 export function tourStart(
-  visits: { panoramas: TourPanorama[] }[],
-  start: { panoramaId: string | null; lookAt: Position | null },
+  visits: { visit?: { id: string }; panoramas: TourPanorama[] }[],
+  start: { panoramaId: string | null; lookAt: Position | null; visitId?: string | null },
 ): TourStartPoint | null {
   const byId = start.panoramaId
     ? visits.findIndex((v) => v.panoramas.some((p) => p.id === start.panoramaId))
     : -1;
-  const visitIndex = Math.max(0, byId);
+  const byVisit = start.visitId ? visits.findIndex((v) => v.visit?.id === start.visitId) : -1;
+  const visitIndex = Math.max(0, byId >= 0 ? byId : byVisit);
   const panoramas = visits[visitIndex]?.panoramas ?? [];
   const panorama =
     panoramas.find((p) => p.id === start.panoramaId) ??
@@ -194,4 +196,66 @@ export function tourSearch(search: string, panoramaId: string): string {
 // Marker HTML takes text from the data (tree codes): escape it.
 export function escapeHtml(text: string): string {
   return text.replace(/[&<>"']/g, (ch) => `&#${ch.charCodeAt(0)};`);
+}
+
+// ---------------------------------------------------------------------------
+// Owner and staff tours
+// ---------------------------------------------------------------------------
+
+export type TourSection = "uzman" | "operasyon";
+
+export interface TourMode {
+  audience: "owner" | "staff";
+  // Where a focused tree leads: the owner's tree card, the expert's review of
+  // the tree in the visit on screen; null: no link (ops has no tree page).
+  treeLink: (treeId: string, visitId: string | null) => { href: string; label: string } | null;
+  // Visits in review are listed (and labelled) in the tour.
+  showsReview: boolean;
+}
+
+// What differs between the owner's tour and the staff tour
+// (docs/superpowers/specs/2026-12-03-uzman-gezi-design.md). Owner-only
+// actions (questions, service requests, viewer invitations) live on the
+// owner's tree card and parcel page, so the staff tour reaches none of them:
+// its tree link goes to the staff's own screen.
+export function tourMode(
+  audience: "owner" | "staff",
+  parcelId: string,
+  section: TourSection | null,
+  labels: { card: string; review: string },
+): TourMode {
+  if (audience === "owner") {
+    return {
+      audience,
+      treeLink: (treeId) => ({
+        href: `/portal/parsel/${parcelId}/agac/${treeId}`,
+        label: labels.card,
+      }),
+      showsReview: false,
+    };
+  }
+  return {
+    audience,
+    treeLink: (treeId, visitId) =>
+      section === "uzman" && visitId
+        ? {
+            href: `/uzman/ziyaret/${visitId}?agac=${encodeURIComponent(treeId)}`,
+            label: labels.review,
+          }
+        : null,
+    showsReview: true,
+  };
+}
+
+// Address of the staff tour of a parcel; opens a visit or a tree when given.
+export function staffTourHref(
+  section: TourSection,
+  parcelId: string,
+  open: { visitId?: string | null; treeId?: string | null } = {},
+): string {
+  const query = new URLSearchParams();
+  if (open.visitId) query.set("ziyaret", open.visitId);
+  if (open.treeId) query.set("agac", open.treeId);
+  const q = query.toString();
+  return `/${section}/parsel/${parcelId}/gezi${q ? `?${q}` : ""}`;
 }

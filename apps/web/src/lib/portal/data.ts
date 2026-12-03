@@ -148,6 +148,33 @@ async function publishedVisits(supabase: Client, parcelIds: string[]) {
   return sortVisitsNewestFirst(rows);
 }
 
+// Who looks at the tour (docs/superpowers/specs/2026-12-03-uzman-gezi-design.md):
+// the owner (and viewers, demo visitors) sees published visits only; org
+// staff (expert, ops) also see the visits waiting for the expert.
+export type TourAudience = "owner" | "staff";
+
+// Visit statuses staff see in the tour besides "published": the expert's
+// queue (lib/expert/review.ts QUEUE_STATUSES).
+const STAFF_TOUR_STATUSES = ["published", "processed", "in_review"] as const;
+
+// The tour's visits of the given parcels, newest first. The owner path is
+// publishedVisits itself; staff add the visits in review (row level security
+// gives org staff every visit of their org).
+async function tourVisitRows(supabase: Client, parcelIds: string[], audience: TourAudience) {
+  if (audience === "owner") return publishedVisits(supabase, parcelIds);
+  if (parcelIds.length === 0) return [];
+  const rows = await fetchAll((from, to) =>
+    supabase
+      .from("session")
+      .select(`${VISIT_COLUMNS}, parcel_id`)
+      .in("parcel_id", parcelIds)
+      .in("status", [...STAFF_TOUR_STATUSES])
+      .order("id")
+      .range(from, to),
+  );
+  return sortVisitsNewestFirst(rows);
+}
+
 async function assessmentsOf(supabase: Client, sessionIds: string[], treeId?: string) {
   if (sessionIds.length === 0) return [];
   return fetchAll<AssessmentRow>((from, to) => {
@@ -1080,6 +1107,8 @@ export interface TourTree {
 
 export interface TourVisit {
   visit: Visit;
+  // Not published yet (staff tour only; the owner's tour never lists one).
+  inReview: boolean;
   panoramas: TourPanorama[];
   // Camera height above ground of the scan (crown guide).
   cameraHeightM: number;
@@ -1092,10 +1121,11 @@ export interface TourVisit {
 
 export interface TourData {
   parcel: { id: string; name: string };
-  // Newest published visit with panoramas, and its panoramas.
+  // Newest listed visit with panoramas, and its panoramas.
   visit: Visit | null;
   panoramas: TourPanorama[];
-  // Every published visit with panoramas, newest first (time travel).
+  // Every listed visit with panoramas, newest first (time travel): published
+  // ones for the owner, in-review ones too for staff.
   visits: TourVisit[];
   trees: TourTree[];
   boundary: PolygonGeometry | null;
@@ -1106,11 +1136,15 @@ export interface TourData {
   flow: FlowField | null;
 }
 
-export async function getTour(supabase: Client, parcelId: string): Promise<TourData | null> {
+export async function getTour(
+  supabase: Client,
+  parcelId: string,
+  { audience = "owner" }: { audience?: TourAudience } = {},
+): Promise<TourData | null> {
   const report = await getParcelReport(supabase, parcelId);
   if (!report) return null;
 
-  const visits = await publishedVisits(supabase, [parcelId]);
+  const visits = await tourVisitRows(supabase, [parcelId], audience);
   // Viewpoints only: no capture time, no order along the crew's path (H05).
   const frames = await panoramaFrames(
     supabase,
@@ -1138,6 +1172,7 @@ export async function getTour(supabase: Client, parcelId: string): Promise<TourD
     return [
       {
         visit: toVisit(v),
+        inReview: v.status !== "published",
         panoramas,
         cameraHeightM: cameraHeightOf(v),
         crowns: Object.fromEntries(crowns.get(v.id) ?? []),
@@ -1218,17 +1253,20 @@ async function worldCloudsOfVisits(supabase: Client, visitIds: string[]) {
   return out;
 }
 
-// Signed URL of a published visit's 3D world cloud of the parcel; null when
-// the id is not one (or not visible).
+// Signed URL of a listed visit's 3D world cloud of the parcel (published
+// visits; for staff, visits in review too); null when the id is not one (or
+// not visible).
 export async function signWorldCloud(
   supabase: Client,
   parcelId: string,
   assetId: string,
   scope: string,
-  media: { publicMirror?: PublicMirror } = {},
+  media: { publicMirror?: PublicMirror; audience?: TourAudience } = {},
 ): Promise<string | null> {
   if (!UUID_RE.test(parcelId) || !UUID_RE.test(assetId)) return null;
-  const visitIds = (await publishedVisits(supabase, [parcelId])).map((v) => v.id);
+  const visitIds = (await tourVisitRows(supabase, [parcelId], media.audience ?? "owner")).map(
+    (v) => v.id,
+  );
   const cloud = [...(await worldCloudsOfVisits(supabase, visitIds)).values()].find(
     (c) => c.id === assetId,
   );
@@ -1240,21 +1278,27 @@ export async function signWorldCloud(
   return urls.get(cloud.uri) ?? null;
 }
 
-// Signed URLs for panorama images of a parcel's published visits. Ids that are
-// not such panoramas (or not visible) map to null.
+// Images signed per request (the owner's and the staff's tour alike).
+export const TOUR_SIGN_LIMIT = 50;
+
+// Signed URLs for panorama images of a parcel's listed visits (published
+// visits; for staff, visits in review too). Ids that are not such panoramas
+// (or not visible) map to null.
 export async function signPanoramaImages(
   supabase: Client,
   parcelId: string,
   assetIds: string[],
   scope: string,
-  media: { publicMirror?: PublicMirror } = {},
+  media: { publicMirror?: PublicMirror; audience?: TourAudience } = {},
 ): Promise<Record<string, string | null>> {
-  const ids = [...new Set(assetIds.filter((id) => UUID_RE.test(id)))].slice(0, 50);
+  const ids = [...new Set(assetIds.filter((id) => UUID_RE.test(id)))].slice(0, TOUR_SIGN_LIMIT);
   const out: Record<string, string | null> = {};
   for (const id of assetIds) out[id] = null;
   if (!UUID_RE.test(parcelId) || ids.length === 0) return out;
 
-  const visitIds = (await publishedVisits(supabase, [parcelId])).map((v) => v.id);
+  const visitIds = (await tourVisitRows(supabase, [parcelId], media.audience ?? "owner")).map(
+    (v) => v.id,
+  );
   if (visitIds.length === 0) return out;
   const wanted = new Set(ids);
   const uris = new Map<string, string>();

@@ -31,6 +31,7 @@ import { boHref } from "@/lib/back-office/urls";
 import { backOfficeText } from "@/lib/i18n/messages/back-office";
 import { billingText } from "@/lib/i18n/messages/billing";
 import { formatDate, formatNumber, t } from "@/lib/i18n";
+import { staffTourHref } from "@/lib/portal/tour-view";
 import {
   getParcelOps,
   listFieldStaff,
@@ -483,5 +484,21 @@ export default async function Page({
     </>
   );
 
-  return <ParcelDetail section="operasyon" parcelId={parcelId} actions={actions} />;
+  return (
+    <ParcelDetail
+      section="operasyon"
+      parcelId={parcelId}
+      actions={actions}
+      headerActions={
+        <ButtonLink
+          variant="secondary"
+          href={staffTourHref("operasyon", parcelId)}
+          title={t.staffTour.openHint}
+          data-testid="staff-tour-open"
+        >
+          {t.staffTour.open}
+        </ButtonLink>
+      }
+    />
+  );
 }

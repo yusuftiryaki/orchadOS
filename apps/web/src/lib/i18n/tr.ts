@@ -1791,6 +1791,25 @@ export const tr = {
     sizeLegend: "Turuncu: öneri kayıtlı sınıftan farklı · Yeşil: aynı · Gri: öneri yok",
     hint: "Sürükleyerek çevirin, tekerlekle yakınlaştırın, sağ tuşla kaydırın. Bir ağaca tıklayınca ölçüleri ve büyüklük sınıfı önerisi açılır.",
   },
+  // The garden tour of the expert and ops (the owner's 360° tour with visits
+  // in review; docs/superpowers/specs/2026-12-03-uzman-gezi-design.md).
+  staffTour: {
+    title: "Bahçe gezisi",
+    open: "Bahçe gezisi",
+    openHint:
+      "Sahibin gördüğü 360° geziyi, haritayı ve 3D dünyayı incelemedeki ziyaretlerle birlikte aç",
+    openVisit: "Bu ziyareti gezide aç",
+    openTree: "Gezide bu ağaca git",
+    inReview: "İncelemede",
+    visitOption: (date: string, inReview: boolean) => (inReview ? `${date} (İncelemede)` : date),
+    notPublished: "Bu ziyaret henüz yayımlanmadı",
+    notPublishedBody:
+      "Sahip bu ziyareti görmüyor. Ağaç sınıfları ve bulgu metinleri taslak olabilir.",
+    reviewTree: "Ağacı incele",
+    visitPicker: "Ziyaret",
+    empty: "Bu parselde panorama yok",
+    emptyBody: "Panoramalar, işlenen ilk taramadan sonra burada açılır.",
+  },
   // The LiDAR registration of a visit on the staff world's band and the ops
   // dashboard (docs/3d-dunya.md §9.4; reason codes: docs/arayuzler.md
   // "Kayıtlı nokta bulutu").
