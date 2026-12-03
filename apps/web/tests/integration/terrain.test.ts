@@ -1,8 +1,8 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { Client } from "@/lib/supabase/types";
-import { loadOpsTerrain, loadOwnerTerrain } from "@/lib/terrain/data";
+import { loadFlowField, loadOpsTerrain, loadOwnerTerrain } from "@/lib/terrain/data";
 import { ownerTerrainLines } from "@/lib/terrain/text";
-import { recordTerrain } from "../local-db";
+import { recordTerrain, recordTerrainFlow } from "../local-db";
 import { anonClient, serviceClient } from "./fixtures";
 import { createPortalFixture, localPoint, PORTAL, purgePortalFixture } from "./portal-fixture";
 
@@ -187,5 +187,46 @@ describe("terrain layer", () => {
     expect((await loadOpsTerrain(ops, A))!.values).toMatchObject({
       slope_deg: { status: "unreliable" },
     });
+  });
+
+  // The demo path (a field for a demo org's parcel) is covered by pgTAP
+  // (supabase/tests/91_terrain_flow.test.sql): the portal fixture is a real org.
+  it("loadFlowField is null for a real parcel, even for its owner and staff", async () => {
+    // A real parcel cannot even store a field (demo-only); nothing is served.
+    const b1 = (
+      await admin.from("boundary").select("id").eq("parcel_id", A).eq("version", 1).single()
+    ).data!.id;
+    expect(() =>
+      recordTerrainFlow({
+        flows: [
+          {
+            parcel_id: A,
+            boundary_id: b1,
+            field: {
+              bbox: [0, 0, 0.001, 0.001],
+              cols: 2,
+              rows: 2,
+              dir: [0, 90, 180, 270],
+              speed: [10, 20, 30, 40],
+              acc: [5, 5, 5, 5],
+            },
+            method: "terrain_flow",
+            method_version: "flow-v1",
+            params: { calibrated: false, cell_m: 30, size_m: 2000 },
+          },
+        ],
+      }),
+    ).toThrow();
+    const { data, error } = await owner.rpc("parcel_flow_field", { p_parcel_id: A });
+    expect(error).toBeNull();
+    expect(data).toBeNull();
+    expect(await loadFlowField(owner, A)).toBeNull();
+    expect(await loadFlowField(ops, A)).toBeNull();
+  });
+
+  it("loadFlowField swallows 42501 for a user of another org", async () => {
+    const { error } = await other.rpc("parcel_flow_field", { p_parcel_id: A });
+    expect(error?.code).toBe("42501");
+    expect(await loadFlowField(other, A)).toBeNull();
   });
 });

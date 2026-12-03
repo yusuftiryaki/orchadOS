@@ -185,6 +185,21 @@ def flow_directions(filled: np.ndarray) -> np.ndarray:
     return _receivers(filled, _flat_distance(filled))
 
 
+def receiver_bearing(rec: np.ndarray, shape: tuple[int, int]) -> np.ndarray:
+    """Bearing of every cell towards its D8 receiver (degrees clockwise from north, row 0 = north).
+
+    `rec` is a flat receiver index grid as flow_directions returns it; a cell that does not
+    drain (-1) gets NaN.
+    """
+    h, w = shape
+    rows, cols = np.divmod(np.arange(h * w), w)
+    has = rec >= 0
+    rr, rc = np.divmod(np.where(has, rec, 0), w)
+    # East is +column, north is -row.
+    bearing = np.degrees(np.arctan2(rc - cols, rows - rr)) % 360.0
+    return np.where(has, bearing, np.nan).reshape(shape)
+
+
 def flow_routing(filled: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
     """D8 receivers (as flow_directions) and flow accumulation (as flow_accumulation) together."""
     filled = np.asarray(filled, dtype=float)

@@ -1,4 +1,5 @@
 import type { Client } from "@/lib/supabase/types";
+import { type FlowField, parseFlowField } from "./flow";
 import { opsTerrainSchema, ownerTerrainSchema, type OpsTerrain, type OwnerTerrain } from "./types";
 
 // The owner's terrain line, null when the parcel has none (unreliable, too
@@ -50,4 +51,16 @@ export async function loadOpsTerrain(
     computedAt: data.computed_at,
     methodVersion: data.method_version,
   });
+}
+
+// The flow field of the descent's raindrops (docs/arazi-katmani.md §9a), null
+// for every real parcel and on any error or unexpected shape: an extra of the
+// tour, a failure hides the drops, never the tour.
+export async function loadFlowField(supabase: Client, parcelId: string): Promise<FlowField | null> {
+  try {
+    const { data, error } = await supabase.rpc("parcel_flow_field", { p_parcel_id: parcelId });
+    return error ? null : parseFlowField(data);
+  } catch {
+    return null;
+  }
 }

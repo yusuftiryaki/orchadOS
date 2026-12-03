@@ -61,6 +61,7 @@ Parametreler `private.weed_signal_params`'tadır; `calibrated: false` taşır.
     - **Yol:** Üretimde tarayıcı EOX'a gitmez; karolar kendi vekilimizden gelir (`/harita/uydu/{z}/{x}/{y}.jpg`, H03, T12; [deployment.md](deployment.md) › Harita altlığı). Geliştirmede doğrudan EOX'tan.
     - Keskin, güncel uydu fotoğrafı lisanslı görüntü ister (Maxar, Airbus ya da EOX'un ticari lisansı).
 - **Ot katmanı** zemine serilen 10 m'lik karelerdir. Kuşkuya yer bırakmamak için göstergesi her zaman görüntünün gününü ve "uydu tahmini, ölçüm değil" ya da "sentetik örnek, gerçek uydu verisi değil" yazısını taşır. Bulutun renklerine karışmaz; 3D dünyada kutuyla açılıp kapanır.
+- **Su akışı:** Demo parselinde iniş, ot katmanının yanında yağmur suyunun yolunu da animasyonlu damlalarla gösterir (yalnız demo; [arazi-katmani.md](arazi-katmani.md) §9a).
 - **Demo verisi:** Parsel başına 2025 yazından üç, 2026 ilkbaharından iki sentetik gözlem (sürüm 9, `demo/satellite.py`).
     - **A gerçek bir bahçede** (sürüm 11; sahibi demoya verdi, 2 Aralık 2026; [demo-turu.md](demo-turu.md) §8.2 Konum): `satellite_targets` onu da verir, günlük `satellite-data` işi gerçek Sentinel-2 gözlemlerini yazar, katman ve göstergesi ("uydu tahmini, ölçüm değil", Copernicus atfı) onları gösterir. Gerçek gözlem yokken (yeni yükleme, CI) sentetikler gösterilir.
     - **B uydurma bir yerde:** yalnız sentetik; gerçek pikseller başka bir tarlayı gösterirdi.

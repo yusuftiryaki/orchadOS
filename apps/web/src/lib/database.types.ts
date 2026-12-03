@@ -4869,6 +4869,61 @@ export type Database = {
           },
         ];
       };
+      terrain_flow_field: {
+        Row: {
+          boundary_id: string;
+          computed_at: string;
+          created_at: string;
+          field: NonNullable<Json>;
+          id: string;
+          method: string;
+          method_version: string;
+          org_id: string;
+          params: NonNullable<Json>;
+          parcel_id: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          boundary_id: string;
+          computed_at: string;
+          created_at?: string;
+          field: NonNullable<Json>;
+          id?: string;
+          method: string;
+          method_version: string;
+          org_id: string;
+          params: NonNullable<Json>;
+          parcel_id: string;
+        };
+        Update: {
+          boundary_id?: string;
+          computed_at?: string;
+          created_at?: string;
+          field?: NonNullable<Json>;
+          id?: string;
+          method?: string;
+          method_version?: string;
+          org_id?: string;
+          params?: NonNullable<Json>;
+          parcel_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "terrain_flow_field_boundary_id_fkey";
+            columns: ["boundary_id"];
+            isOneToOne: false;
+            referencedRelation: "boundary";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "terrain_flow_field_parcel_id_org_id_fkey";
+            columns: ["parcel_id", "org_id"];
+            isOneToOne: false;
+            referencedRelation: "parcel";
+            referencedColumns: ["id", "org_id"];
+          },
+        ];
+      };
       terrain_summary: {
         Row: {
           boundary_id: string;
@@ -7425,6 +7480,7 @@ export type Database = {
           start_month: number;
         }[];
       };
+      parcel_flow_field: { Args: { p_parcel_id: string }; Returns: Json };
       parcel_legal_flags: { Args: { p_parcel_id: string }; Returns: Json };
       parcel_service_status: {
         Args: { p_parcel_id: string };

@@ -42,7 +42,8 @@ select tables_are(
     'robot', 'robot_mission', 'robot_mission_event', 'robot_mission_command', 'robot_track_chunk', 'robot_state',
     'robot_mission_coverage',
     -- Terrain layer (IP23).
-    'terrain_summary'
+    'terrain_summary',
+    'terrain_flow_field'
   ],
   'public has exactly the MVP tables'
 );

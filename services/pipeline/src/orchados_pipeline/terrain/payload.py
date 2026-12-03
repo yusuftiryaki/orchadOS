@@ -8,6 +8,9 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from . import METHOD, METHOD_VERSION, SOURCE
+from .params import FLOW, FLOW_ROW_PARAMS_KEYS
+
+FLOW_METHOD = "terrain_flow"
 
 
 def now_iso() -> str:
@@ -31,6 +34,19 @@ def summary(
         "method": METHOD,
         "method_version": METHOD_VERSION,
         "params": copy.deepcopy(params),
+        "computed_at": computed_at,
+    }
+
+
+def flow_summary(target: dict, field: dict, computed_at: str) -> dict:
+    """One record_terrain_flow item for a flow target ({parcel_id, boundary_id, ...})."""
+    return {
+        "parcel_id": target["parcel_id"],
+        "boundary_id": target["boundary_id"],
+        "field": field,
+        "method": FLOW_METHOD,
+        "method_version": FLOW["version"],
+        "params": {k: FLOW[k] for k in FLOW_ROW_PARAMS_KEYS},
         "computed_at": computed_at,
     }
 
