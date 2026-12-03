@@ -35,6 +35,7 @@ export const opsRobotsText = {
   enable: "Etkinleştir",
   notices: {
     active_changed: "Robotun durumu güncellendi.",
+    home_station_saved: "Robotun ana istasyonu kaydedildi.",
   } as Record<string, string>,
   register: {
     title: "Robot kaydet",

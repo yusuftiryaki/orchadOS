@@ -63,7 +63,7 @@ Hepsi security definer, `set search_path = ''`, açık yetkiler.
 
 ## 5. Kural motoru
 
-`apps/web/src/lib/workability/`: saf TypeScript, girdisi `work_forecast` çıktısı, faaliyet (`scan`, `mowing`), çamur sınıfı (`walk`, `wheeled`), şimdi; çıktısı gün listesi. Sürüm `workability-v1`, parametreler tek dosyada. Kural değişirse sürüm artar. Motor sunucuda çalışır (Server Component); robot ileride aynı motoru bir API yolundan kullanır.
+`supabase/functions/_shared/workability/` (filo planlayıcısının Edge Function'ı da kullanır; web `apps/web/src/lib/workability/` altından yeniden dışa aktarır): saf TypeScript, girdisi `work_forecast` çıktısı, faaliyet (`scan`, `mowing`), çamur sınıfı (`walk`, `wheeled`), şimdi; çıktısı gün listesi. Sürüm `workability-v1`, parametreler tek dosyada. Kural değişirse sürüm artar. Motor sunucuda çalışır (Server Component) ve filo planlayıcısında (`fleet-planner`, biçme günlerinin kararı).
 
 Gün çıktısı: `day`, `verdict` (`suitable`, `risky`, `unsuitable`, null), `confidence` (`high`, `medium`, `low`, null), `bestWindow` (yerel saat aralığı), `reasons[]` (kod, değerler, `level`: `blocking`, `risk`, `info`), `mud` (M değeri, sınıf).
 

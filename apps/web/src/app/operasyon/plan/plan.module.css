@@ -1,0 +1,131 @@
+/* Fleet plan (/operasyon/plan): the robot × day grid scrolls sideways inside
+   its own box (Table), never the page. Tokens only. */
+
+.grid th,
+.grid td {
+  min-width: 13rem;
+}
+
+/* The robot column stays in view while the days scroll. */
+.grid th:first-child,
+.grid td:first-child {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  min-width: 8rem;
+  max-width: 10rem;
+  background: var(--color-surface);
+  border-right: 1px solid var(--color-border);
+}
+
+.today {
+  background: var(--color-surface-2);
+}
+
+.dayHead {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.jobs {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.job {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  padding: var(--space-2);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+  background: var(--color-surface);
+}
+
+.job[data-locked="true"] {
+  border-style: dashed;
+  border-color: var(--color-border-strong);
+}
+
+.jobHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-1) var(--space-2);
+}
+
+.sub {
+  color: var(--color-muted);
+  font-size: var(--text-xs);
+}
+
+.badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+}
+
+.jobActions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: var(--space-1) var(--space-2);
+}
+
+.details {
+  font-size: var(--text-xs);
+  width: 100%;
+}
+
+.details > summary {
+  cursor: pointer;
+  font-weight: 600;
+  color: var(--color-accent);
+}
+
+.details[open] > summary {
+  margin-bottom: var(--space-1);
+}
+
+.reason {
+  margin: 0;
+  padding-left: var(--space-3);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.moveForm {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.empty {
+  color: var(--color-muted);
+}
+
+.hint {
+  margin: 0;
+  font-size: var(--text-sm);
+  color: var(--color-muted);
+  max-width: var(--measure);
+}
+
+.runBar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--space-3);
+}
+
+.explain {
+  display: block;
+  color: var(--color-muted);
+  font-size: var(--text-xs);
+}

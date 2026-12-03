@@ -139,6 +139,8 @@ Problem bir eşleştirme ve rota problemidir; yüzlerce robotta elle çözülmez
 
 Planlayıcı gece günün planını çıkarır, gün içinde istisnalara göre yeniden planlar.
 
+**Durum (3 Aralık 2026): ilk hali yazıldı, yalnız sahte filoyla sınandı.** Kurallı planlayıcı `planner-v1` Supabase içinde (Edge Function `fleet-planner`, pg_cron ve olaylar), org başına anahtarla (`fleet_planner_enabled`, varsayılan kapalı). Pilot küme için açık kurallar: yetenek (model), menzil, batarya ve şarj yeri, hava (`workability-v1`, biçme), `preferred_window` ve yasal en erken gün; kalite puanı ve adillik henüz yok. Sahip hizmeti seçer, robotu planlayıcı seçer (§11 soru 1 böyle kapandı). Tablolar çözücüden bağımsız; filo büyüyünce kural motoru OR-Tools'la değişir. Tasarım [superpowers/specs/2026-12-03-filo-planlayici-design.md](superpowers/specs/2026-12-03-filo-planlayici-design.md), ölçümler [plan.md](plan.md) "Filo planlayıcısı" satırında.
+
 ### 7.3 Görevin yaşam döngüsü (öneri)
 
 `planned` → `dispatched` → `transit` → `working` → `returning` → `done`; yanlarında `paused` (batarya, hava, istisna), `failed`, `handed_to_crew`. Robot görevi çevrimdışı da sürdürür; durum bağlantı gelince gönderilir. Batarya düşünce kesilen iş şarjdan sonra kaldığı yerden sürer (maraba'da tasarlandı: `maraba/docs/missions.md`).
@@ -206,7 +208,7 @@ Tarama kiti (ya da daha küçük bir kamera ve RTK seti) taşıyan robot, biçme
 
 ## 11. Açık sorular
 
-1. **Sahip robot modelini seçmeye devam edecek mi?** Öneri: sahip hizmeti (ve gerekirse hizmet sınıfını) seçer, birimi planlayıcı seçer; fiyat modele değil hizmet sınıfına bağlanır. Bu, İP15'teki "sahip robotu seçer" kararını değiştirir.
+1. **Sahip robot modelini seçmeye devam edecek mi?** Kapandı (sahip, 3 Aralık 2026): hayır; sahip hizmeti seçer, robotu planlayıcı seçer, fiyat hizmete bağlanır (filo planlayıcısı açıkken talep formunda model yok). Önceki öneri: sahip hizmeti (ve gerekirse hizmet sınıfını) seçer, birimi planlayıcı seçer; fiyat modele değil hizmet sınıfına bağlanır. Bu, İP15'teki "sahip robotu seçer" kararını değiştirir.
 2. **Sahibe anlatım.** Bugün hizmet "otonom robotumuz MARABA-I" diye anlatılıyor. Dış sağlayıcıların robotlarıyla anlatım "orchadOS robot filosu" gibi bir dile kayar.
 3. **Gelir paylaşımı oranı ve istasyon kullanım bedeli.**
 4. **Bakımda iş bölümü:** Rutin bakım kimde, onarım kimde?

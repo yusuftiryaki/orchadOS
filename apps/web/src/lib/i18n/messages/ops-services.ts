@@ -236,6 +236,8 @@ export const opsServicesText = {
     robot_note_saved: "Robot uygunluk notu kaydedildi.",
     robot_dispatched: "Görev robota gönderildi. Robot kabul edince durumu burada görünür.",
     robot_command_sent: "Komut robota gönderildi.",
+    // Fleet planner: ops_set_service_quote.
+    quote_saved: "Tutar kaydedildi. Filo planlayıcısı talebi artık kesinleştirebilir.",
     robot_mission_closed:
       "Görev robotsuz kapatıldı. Robot durdurulmadı; çalışıyorsa sahada durdurun. Artık pasifleştirilebilir.",
   } as Record<string, string>,

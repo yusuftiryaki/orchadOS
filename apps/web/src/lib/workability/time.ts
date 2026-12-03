@@ -1,3 +1,7 @@
+// The Edge Functions use supabase/functions/_shared/workability/time.ts; this
+// copy stays a real module because the Playwright fixtures cannot load
+// files under supabase/ (no ESM package there). time.test.ts keeps the two
+// identical.
 // Hours and local days as integers, so that nothing depends on the host's time
 // zone or its time zone data. Turkey is UTC+3 all year (since 2016).
 //

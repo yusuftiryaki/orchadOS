@@ -17,7 +17,7 @@ import { demoText } from "@/lib/i18n/messages/demo";
 import { servicesText as S } from "@/lib/i18n/messages/services";
 import { SERVICE_TERMS_VERSION } from "@/lib/legal/versions";
 import { istanbulToday } from "@/lib/portal-billing/gardens";
-import { findServiceOffer, listRobotOffers } from "@/lib/services/data";
+import { findServiceOffer, fleetPlannerEnabled, listRobotOffers } from "@/lib/services/data";
 import { dayMonthLocative, formatTl, vatPercent } from "@/lib/services/format";
 import { offerCard, offerEstimate, serviceShortName } from "@/lib/services/offers";
 import { NOTE_MAX, SERVICE_WINDOWS, serviceErrorText } from "@/lib/services/requests";
@@ -42,7 +42,8 @@ const first = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v
 // consents (ön bilgilendirme, ek sözleşme) plus the optional, unticked
 // early-performance box of the addendum's section 10/3. Out of season the
 // same form leaves a non-binding pre-request (addendum §11) without the
-// consents. ?parsel=<parcel>&hizmet=<service type>.
+// consents. With the org's fleet planner on there is no robot choice (the
+// planner picks the robot). ?parsel=<parcel>&hizmet=<service type>.
 export default async function NewServiceRequestPage({
   searchParams,
 }: {
@@ -52,10 +53,14 @@ export default async function NewServiceRequestPage({
   const [query, supabase] = await Promise.all([searchParams, createClient()]);
   const parcelId = first(query.parsel) ?? "";
   const serviceTypeId = first(query.hizmet) ?? "";
-  const [offer, robotOffers] = await Promise.all([
+  const [offer, allRobotOffers, planner] = await Promise.all([
     findServiceOffer(supabase, parcelId, serviceTypeId),
     listRobotOffers(supabase, parcelId, serviceTypeId),
+    fleetPlannerEnabled(supabase, parcelId),
   ]);
+  // Fleet planner on (design decision 2): the owner picks the service, the
+  // planner the robot, so no model choice.
+  const robotOffers = planner ? [] : allRobotOffers;
   const error = serviceErrorText(first(query.hata));
   // A demo visitor sent the form (docs/demo-turu.md §11.5).
   const demoRefused = user.demo && first(query.hata) === "demo_read_only";
