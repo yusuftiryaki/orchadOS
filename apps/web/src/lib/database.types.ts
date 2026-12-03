@@ -3993,6 +3993,7 @@ export type Database = {
           org_id: string;
           parcel_id: string;
           reason: string | null;
+          result: Json | null;
           robot_id: string;
           service_request_id: string;
           session_id: string;
@@ -4014,6 +4015,7 @@ export type Database = {
           org_id: string;
           parcel_id: string;
           reason?: string | null;
+          result?: Json | null;
           robot_id: string;
           service_request_id: string;
           session_id: string;
@@ -4034,6 +4036,7 @@ export type Database = {
           org_id?: string;
           parcel_id?: string;
           reason?: string | null;
+          result?: Json | null;
           robot_id?: string;
           service_request_id?: string;
           session_id?: string;
@@ -7843,6 +7846,14 @@ export type Database = {
           used_portion_note: string;
         }[];
       };
+      ops_parcel_reentry: {
+        Args: { p_org_id: string };
+        Returns: {
+          parcel_id: string;
+          phi_until: string;
+          rei_until: string;
+        }[];
+      };
       ops_payment_events: {
         Args: { p_payment_id: string };
         Returns: {
@@ -8967,6 +8978,7 @@ export type Database = {
         };
         Returns: Json;
       };
+      service_job_record: { Args: { p_request_id: string }; Returns: Json };
       service_offers: {
         Args: { p_parcel_id?: string };
         Returns: {

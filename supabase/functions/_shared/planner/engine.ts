@@ -311,6 +311,12 @@ class Planner {
     const cap = this.capability(ctx, request);
     if (!cap) return false;
     if (request.workMode === "per_tree" && !(cap.treesPerH && cap.treesPerH > 0)) return false;
+    // Area work needs a rate: the pair's, else the model's mowing figure.
+    if (
+      (request.workMode ?? "area_coverage") === "area_coverage" &&
+      !((cap.areaRateM2H ?? ctx.spec.mowRateM2H) > 0)
+    )
+      return false;
     if (request.spray) {
       if (!ctx.station.chemicalStorage || !ctx.robot.tankL) return false;
       // Where some station holds the product, only its robots.
