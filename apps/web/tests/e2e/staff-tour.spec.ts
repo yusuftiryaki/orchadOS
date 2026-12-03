@@ -190,6 +190,9 @@ test("ops opens the tour from the parcel page, with no owner tree card", async (
   await expect(page).toHaveURL(`/operasyon/parsel/${PORTAL.parcelA}/gezi`);
   const viewer = page.getByTestId("tour-viewer");
   await expect(viewer).toHaveAttribute("data-panorama", ASSET.panoReview, { timeout: 30_000 });
+  // Opened on the tree, so its marker is in view.
+  await page.goto(`/operasyon/parsel/${PORTAL.parcelA}/gezi?agac=${treeId("S1-1")}`);
+  await expect(viewer).toHaveAttribute("data-panorama", ASSET.panoReview, { timeout: 30_000 });
   await expect(page.getByTestId("tour-in-review")).toBeVisible();
   await viewer.locator('[data-tree="S1-1"]').click();
   await expect(page.getByTestId("tour-tree")).toBeVisible();
