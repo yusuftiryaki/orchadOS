@@ -68,7 +68,8 @@ jobs:
 
       - name: Install dependencies
         # advice: the pruning model's tests (tests/test_lidar_advice.py).
-        run: uv sync --locked --extra advice
+        # satellite: rasterio, for the terrain tests (tests/test_terrain_*.py).
+        run: uv sync --locked --extra advice --extra satellite
 
       - name: Lint and format
         run: |

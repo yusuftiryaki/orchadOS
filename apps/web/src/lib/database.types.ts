@@ -4869,6 +4869,67 @@ export type Database = {
           },
         ];
       };
+      terrain_summary: {
+        Row: {
+          boundary_id: string;
+          computed_at: string;
+          created_at: string;
+          geometry: NonNullable<Json>;
+          id: string;
+          method: string;
+          method_version: string;
+          org_id: string;
+          params: NonNullable<Json>;
+          parcel_id: string;
+          source: string;
+          values: NonNullable<Json>;
+        };
+        ComputedFields: never;
+        Insert: {
+          boundary_id: string;
+          computed_at: string;
+          created_at?: string;
+          geometry: NonNullable<Json>;
+          id?: string;
+          method: string;
+          method_version: string;
+          org_id: string;
+          params: NonNullable<Json>;
+          parcel_id: string;
+          source: string;
+          values: NonNullable<Json>;
+        };
+        Update: {
+          boundary_id?: string;
+          computed_at?: string;
+          created_at?: string;
+          geometry?: NonNullable<Json>;
+          id?: string;
+          method?: string;
+          method_version?: string;
+          org_id?: string;
+          params?: NonNullable<Json>;
+          parcel_id?: string;
+          source?: string;
+          values?: NonNullable<Json>;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "terrain_summary_boundary_id_fkey";
+            columns: ["boundary_id"];
+            isOneToOne: false;
+            referencedRelation: "boundary";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "terrain_summary_parcel_id_org_id_fkey";
+            columns: ["parcel_id", "org_id"];
+            isOneToOne: false;
+            referencedRelation: "parcel";
+            referencedColumns: ["id", "org_id"];
+          },
+        ];
+      };
       tree: {
         Row: {
           age_class: Database["public"]["Enums"]["age_class"];
@@ -7374,6 +7435,7 @@ export type Database = {
           status: string;
         }[];
       };
+      parcel_terrain: { Args: { p_parcel_id: string }; Returns: Json };
       parcel_weather_daily: {
         Args: { p_as_of?: string; p_from: string; p_parcel_id: string; p_to: string };
         Returns: {

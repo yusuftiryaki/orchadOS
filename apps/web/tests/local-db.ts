@@ -240,6 +240,24 @@ export function recordWeather(payload: unknown): Record<string, number> {
   return JSON.parse(out.trim()) as Record<string, number>;
 }
 
+// Records terrain summaries the way the loader does: private.record_terrain
+// over psql (docs/veri-modeli.md "Arazi katmanı (İP23)"). Returns {inserted, skipped}.
+export function recordTerrain(payload: unknown): Record<string, number> {
+  const container = process.env.SUPABASE_DB_CONTAINER ?? "supabase_db_orchados";
+  const json = JSON.stringify(payload);
+  if (json.includes("$ter$")) throw new Error("recordTerrain: payload holds the quote tag");
+  const out = execFileSync(
+    "docker",
+    ["exec", "-i", container, "psql", "-U", "postgres", "-d", "postgres", "-X", "-q", "-At"],
+    {
+      input: `\\set ON_ERROR_STOP on\nselect private.record_terrain($ter$${json}$ter$::jsonb);\n`,
+      encoding: "utf8",
+      maxBuffer: 64 * 1024 * 1024,
+    },
+  );
+  return JSON.parse(out.trim()) as Record<string, number>;
+}
+
 // Records a forecast fetch the way the weather-forecast Edge Function does
 // (İP20, service role); tests write source "synthetic".
 export async function recordForecast(payload: Record<string, unknown>) {

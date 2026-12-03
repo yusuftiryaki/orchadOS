@@ -40,7 +40,9 @@ select tables_are(
     -- Robot bridge: the robot unit and its Auth user; missions, their events and commands;
     -- track chunks and the robot's last state; coverage results.
     'robot', 'robot_mission', 'robot_mission_event', 'robot_mission_command', 'robot_track_chunk', 'robot_state',
-    'robot_mission_coverage'
+    'robot_mission_coverage',
+    -- Terrain layer (IP23).
+    'terrain_summary'
   ],
   'public has exactly the MVP tables'
 );

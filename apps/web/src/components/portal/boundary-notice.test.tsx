@@ -114,6 +114,31 @@ const report = {
   dimensions: null,
 } as unknown as ParcelReport;
 
+describe("owner terrain line in the parcel report", () => {
+  const terrain = {
+    version: "terrain-v1",
+    elevation_m: 810,
+    slope_pct: 6.5,
+    slope_class: "moderate",
+    direction: "SE",
+    relief_m: 4.5,
+    runoff: null,
+  } as const;
+
+  it("appears without a published visit", () => {
+    const html = renderToStaticMarkup(<ParcelReportView report={{ ...report, terrain }} />);
+    expect(html).toContain('data-testid="terrain-line"');
+    expect(html).toContain("Bahçenizin yüksekliği yaklaşık 810 m.");
+  });
+
+  it("is absent when terrain is null", () => {
+    for (const terrain of [null, undefined]) {
+      const html = renderToStaticMarkup(<ParcelReportView report={{ ...report, terrain }} />);
+      expect(html).not.toContain('data-testid="terrain-line"');
+    }
+  });
+});
+
 describe("boundary notice", () => {
   it("the portal map carries the short form", () => {
     const html = renderToStaticMarkup(
