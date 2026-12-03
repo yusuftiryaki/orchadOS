@@ -13,6 +13,7 @@ import math
 import numpy as np
 import pytest
 
+from orchados_pipeline.terrain import grid
 from orchados_pipeline.terrain.indicators import Grids, compute
 from orchados_pipeline.terrain.params import PARAMS
 
@@ -160,6 +161,25 @@ def test_gem_nan_share():
     assert values["canopy"]["data_suspect"] is False
 
 
+def with_gem_of(g: Grids, other: Grids) -> Grids:
+    """g with the GEM grids of other (GLO stays g's)."""
+    for name in ("gem_dtm", "gem_dsm", "gem_p5", "gem_p95"):
+        setattr(g, name, getattr(other, name))
+    return g
+
+
+def test_aspect_agreement_only_above_1deg():
+    # GEM faces NW, GLO NE: 90° apart. Above 1° the directions must agree; below, they are
+    # not compared.
+    for slope, status in ((1.6, "unreliable"), (0.8, "ok")):
+        g = with_gem_of(scene(plane(slope, 45)), scene(plane(slope, 315)))
+        values, _ = compute(g, PARAMS)
+        assert values["slope_deg"]["status"] == "ok"
+        assert values["aspect_deg"]["gem"] == pytest.approx(315, abs=1)
+        assert values["aspect_deg"]["glo"] == pytest.approx(45, abs=1)
+        assert values["aspect_deg"]["status"] == status, slope
+
+
 def test_a_few_nan_cells_keep_the_parcel_ok():
     g = scene(plane(1.6, 315))
     g.gem_dtm[MID, MID] = np.nan
@@ -167,11 +187,11 @@ def test_a_few_nan_cells_keep_the_parcel_ok():
     assert values["slope_deg"]["status"] == "ok"
 
 
-def valley(parcel=CENTRE7):
+def valley(parcel=CENTRE7, rim_m: float = 240.0):
     """A valley coming from the north to the parcel centre, turning south-east there.
 
-    The ground falls towards the channel (5 %) and along it (2 %). Beyond ~300 m from the
-    parcel the ground falls away, which closes the catchment at ~10 ha.
+    The ground falls towards the channel (5 %) and along it (2 %). Beyond rim_m from the
+    parcel centre the ground falls away, which closes the catchment (~10 ha at 240 m).
     """
     r0, c0, r1, c1 = parcel
     cr, cc = (r0 + r1 - 1) / 2, (c0 + c1 - 1) / 2  # centre cell (row, col)
@@ -194,7 +214,7 @@ def valley(parcel=CENTRE7):
         z = 500.0 - 0.02 * t + 0.05 * d
         # The rim: beyond 240 m from the centre (except downstream) the ground falls away.
         r = np.hypot(dx, dy)
-        z -= 0.2 * np.clip(r - 240.0, 0, None) * (along < 0.7 * r)
+        z -= 0.2 * np.clip(r - rim_m, 0, None) * (along < 0.7 * r)
         return z
 
     return f
@@ -210,8 +230,72 @@ def test_runoff_path_from_upslope_valley():
     assert "flow_line" in kinds and "entry" in kinds and "exit" in kinds
 
 
-def test_no_runoff_path_on_a_plane():
-    values, _ = compute(scene(plane(1.6, 315)), PARAMS)
+def ridge(rows_above: int):
+    """Ground falling at 1.6° both ways from an east-west ridge rows_above 15 m rows north of
+    the parcel's upper edge."""
+    t = math.tan(math.radians(1.6))
+    y_ridge = (N - CENTRE7[0] + rows_above) * CELL
+    return lambda x, y: 480.0 - t * np.abs(y - y_ridge)
+
+
+def test_no_runoff_path_below_a_ridge():
+    # GEM's ridge is 45 m above the parcel, GLO's 300 m: water enters from the north, but from
+    # a sliver of ground. Zero against under 0.5 ha counts as agreement.
+    values, _ = compute(with_gem_of(scene(ridge(21)), scene(ridge(3))), PARAMS)
+    up = values["upslope_area_ha"]
+    assert up["gem"] == 0
+    assert 0 < up["glo"] < 0.5
+    assert up["status"] == "ok"
+    assert values["runoff"] is not None
+    assert values["runoff_path"] is False
+
+
+def upslope_15m(z: np.ndarray, mask: np.ndarray) -> float:
+    """The old 15 m upslope area (ha) of a surface, for comparison."""
+    acc = grid.flow_accumulation(grid.fill_depressions(z))
+    return (float(acc[mask].max()) - int(mask.sum())) * CELL * CELL / 1e4
+
+
+def test_upslope_agreement_at_30m():
+    # GLO is a plane falling south. GEM adds a ditch with a berm below it, across the slope
+    # north of the parcel (one 15 m row each, aligned to the 30 m grid): the ditch takes the
+    # flow of 40 columns to the parcel's column. The pair averages out over 2x2 cells.
+    g = scene(plane(1.6, 180))
+    ditch, c_a, c_b = 170, 160, 200
+    depth = np.linspace(0.25, 0.40, c_b - c_a)
+    g.gem_dtm[ditch, c_a:c_b] -= depth
+    g.gem_dtm[ditch + 1, c_a:c_b] += depth
+    # At 15 m the two sources would disagree by far more than 2x.
+    up15_gem, up15_glo = upslope_15m(g.gem_dtm, g.parcel), upslope_15m(g.glo, g.parcel)
+    assert up15_gem > 10 * up15_glo
+    values, geometry = compute(g, PARAMS)
+    up = values["upslope_area_ha"]
+    assert up["status"] == "ok"
+    assert up["gem"] == pytest.approx(up["glo"], rel=0.05)
+    assert min(up["gem"], up["glo"]) >= PARAMS["runoff_min_upslope_ha"]
+    assert values["upslope_ratio"] == pytest.approx(up["gem"] / values["area_ha"], rel=1e-3)
+    # The flow line stays on 15 m GEM: it comes down the ditch's outlet column.
+    assert values["runoff"] == {"in": "N", "out": "S"}
+    assert values["runoff_path"] is True
+    lines = [f for f in geometry["features"] if f["properties"]["kind"] == "flow_line"]
+    assert max(f["properties"]["accumulation_ha"] for f in lines) > 10 * up["gem"]
+
+
+def test_upslope_disagreement_is_unreliable():
+    # GLO sees the whole valley (~10 ha); GEM's rim closes much nearer the parcel.
+    g = with_gem_of(scene(valley()), scene(valley(rim_m=120.0)))
+    values, _ = compute(g, PARAMS)
+    up = values["upslope_area_ha"]
+    assert up["glo"] > PARAMS["agree_upslope_ratio"] * up["gem"]
+    assert up["status"] == "unreliable"
+    assert values["runoff"] is not None
+    assert values["runoff_path"] is False
+
+
+def test_upslope_of_a_small_parcel_is_too_small():
+    values, _ = compute(scene(valley(), parcel=block(MID - 2, MID - 2, 4)), PARAMS)
+    assert isinstance(values["upslope_area_ha"]["gem"], float)
+    assert values["upslope_area_ha"]["status"] == "too_small"
     assert values["runoff_path"] is False
 
 

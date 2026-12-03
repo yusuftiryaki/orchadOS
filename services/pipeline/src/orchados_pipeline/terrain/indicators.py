@@ -12,7 +12,12 @@ Rules (terrain-v1):
   min_parcel_cells, else `unreliable` when the two sources disagree, when more than
   max_nan_share of the parcel's GEM cells are missing, or when GEM's canopy is suspect.
 - Context indicators (TPI, upslope area) are computed for every parcel; they are `unreliable`
-  only when the sources disagree.
+  when the sources disagree. Upslope area is `too_small` below min_parcel_cells, like the
+  in-parcel indicators.
+- Upslope area is compared on the 30 m grid (upslope_cell_m): GEM-15 as the mean of 2x2 cells
+  against GLO-30's own grid. At 15 m GEM's micro-relief (field edges, roads) concentrates D8
+  flow that bilinear GLO-30 cannot, so the two never agreed there. Flow lines and the runoff
+  directions stay on the 15 m GEM grid.
 - GEM no-data cells are filled with GLO-30 shifted by the regional offset before any terrain
   operation, so the hole does not become a step.
 """
@@ -36,6 +41,8 @@ FLOW_LINE_REACH_M = 500.0
 MAX_FLOW_LINES = 40
 # A cell belongs to a pit when filling raises it by more than this (metres).
 PIT_EPS_M = 1e-6
+# Two upslope areas both below this agree (zero against a sliver is agreement), hectares.
+UPSLOPE_AGREE_FLOOR_HA = 0.5
 
 
 @dataclass
@@ -92,6 +99,12 @@ def _fill_nan(a: np.ndarray, filler: np.ndarray | None = None) -> np.ndarray:
     if np.isnan(a).any():
         a = np.where(np.isnan(a), np.nanmedian(a) if (~np.isnan(a)).any() else 0.0, a)
     return a
+
+
+def _block_mean(a: np.ndarray, k: int, shape: tuple[int, int]) -> np.ndarray:
+    """The mean of k x k blocks of a from its upper left corner, cropped to shape."""
+    h, w = shape
+    return a[: h * k, : w * k].reshape(h, k, w, k).mean(axis=(1, 3))
 
 
 def _component(mask: np.ndarray, start: tuple[int, int]) -> list[tuple[int, int]]:
@@ -254,20 +267,29 @@ def compute(g: Grids, params: dict) -> tuple[dict, dict]:
         disk = (rr - cr) ** 2 + (cc_grid - cc) ** 2 <= radius_cells**2
         lower_share = float((gem[disk] < elev_gem).mean())
 
-    # --- Water: priority-flood and D8 on both sources (15 m).
+    # --- Water: priority-flood and D8 on GEM (15 m: flow lines, runoff, pit) and GLO (pit).
     filled_gem = grid.fill_depressions(gem)
     filled_glo = grid.fill_depressions(glo)
     flow = _Flow(filled_gem)
-    acc_glo = grid.flow_accumulation(filled_glo)
 
-    def upslope(acc: np.ndarray) -> float | None:
-        return max(0.0, float(acc[mask].max()) - cells) * cell_area / 1e4 if cells else None
+    # Upslope area of both sources on the 30 m grid: GEM's 2x2 mean against GLO-30's own.
+    up_cell = float(p["upslope_cell_m"])
+    if up_cell != 2 * cell:
+        raise ValueError(f"upslope_cell_m {up_cell:g} is not the GLO-30 grid ({2 * cell:g} m)")
+    gem30 = _block_mean(gem, 2, glo30.shape)
 
-    up_gem, up_glo = upslope(flow.acc_grid), upslope(acc_glo)
-    up_agree = up_gem is not None
+    def upslope(z30: np.ndarray) -> float | None:
+        if not cells_glo:
+            return None
+        acc = grid.flow_accumulation(grid.fill_depressions(z30))
+        return max(0.0, float(acc[mask30].max()) - cells_glo) * up_cell**2 / 1e4
+
+    up_gem, up_glo = upslope(gem30), upslope(glo30)
+    up_agree = up_gem is not None and up_glo is not None
     if up_agree:
         lo, hi = sorted((up_gem, up_glo))
-        up_agree = hi <= p["agree_upslope_ratio"] * lo
+        up_agree = hi < UPSLOPE_AGREE_FLOOR_HA or hi <= p["agree_upslope_ratio"] * lo
+    up_least = min(up_gem, up_glo) if up_agree else None
     up_ratio = up_gem / area_ha if up_gem is not None and area_ha else None
 
     # --- Pit: the deepest fill in the parcel and its depression; GLO must confirm.
@@ -378,13 +400,14 @@ def compute(g: Grids, params: dict) -> tuple[dict, dict]:
                 _point("pit", [c + 0.5, r + 0.5], depth_m=_num(pit_depth), area_m2=_num(pit_area))
             )
 
-    up_status = OK if up_agree else UNRELIABLE
+    up_status = _status(small=small, unreliable=not up_agree)
     runoff_path = bool(
         runoff is not None
         and up_status == OK
+        and up_least is not None
         and (
-            up_gem >= p["runoff_min_upslope_ha"]
-            or up_gem >= p["runoff_min_upslope_ratio"] * area_ha
+            up_least >= p["runoff_min_upslope_ha"]
+            or up_least >= p["runoff_min_upslope_ratio"] * area_ha
         )
     )
 

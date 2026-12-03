@@ -22,6 +22,8 @@ PARAMS: dict = {
     "agree_tpi_m": 1.0,
     "agree_relief_m": 1.0,
     "agree_upslope_ratio": 2.0,
+    # Upslope area is compared on this grid: GEM-15 2x2 mean against GLO-30's own grid.
+    "upslope_cell_m": 30,
     "canopy_offset_dev_m": 0.75,
     "canopy_texture_m": 1.5,
     # Slope and aspect.
@@ -38,8 +40,8 @@ PARAMS: dict = {
     "sink_glo_min_depth_m": 0.5,
     # Water.
     "flow_line_min_ha": 1.0,
-    "runoff_min_upslope_ha": 5,
-    "runoff_min_upslope_ratio": 5,
+    "runoff_min_upslope_ha": 2,
+    "runoff_min_upslope_ratio": 2,
     # GEM no-data.
     "max_nan_share": 0.25,
 }
