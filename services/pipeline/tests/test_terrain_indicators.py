@@ -238,6 +238,18 @@ def ridge(rows_above: int):
     return lambda x, y: 480.0 - t * np.abs(y - y_ridge)
 
 
+def test_plane_sheet_flow_sets_runoff_path():
+    # On a long uniform slope D8 gathers a 30 m strip whose accumulation grows with the uphill
+    # length inside the window (~1.5 km here): sheet flow alone opens the owner's sentence.
+    values, _ = compute(scene(plane(1.6, 315)), PARAMS)
+    up = values["upslope_area_ha"]
+    assert up["status"] == "ok"
+    assert up["gem"] == pytest.approx(8.28, abs=0.1)
+    assert up["glo"] == pytest.approx(8.28, abs=0.1)
+    assert values["runoff"] == {"in": "SE", "out": "NW"}
+    assert values["runoff_path"] is True
+
+
 def test_no_runoff_path_below_a_ridge():
     # GEM's ridge is 45 m above the parcel, GLO's 300 m: water enters from the north, but from
     # a sliver of ground. Zero against under 0.5 ha counts as agreement.

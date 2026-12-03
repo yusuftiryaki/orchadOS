@@ -22,6 +22,8 @@ PARAMS: dict = {
     "agree_tpi_m": 1.0,
     "agree_relief_m": 1.0,
     "agree_upslope_ratio": 2.0,
+    # Two upslope areas both below this agree (zero against a sliver is agreement).
+    "agree_upslope_floor_ha": 0.5,
     # Upslope area is compared on this grid: GEM-15 2x2 mean against GLO-30's own grid.
     "upslope_cell_m": 30,
     "canopy_offset_dev_m": 0.75,

@@ -41,8 +41,6 @@ FLOW_LINE_REACH_M = 500.0
 MAX_FLOW_LINES = 40
 # A cell belongs to a pit when filling raises it by more than this (metres).
 PIT_EPS_M = 1e-6
-# Two upslope areas both below this agree (zero against a sliver is agreement), hectares.
-UPSLOPE_AGREE_FLOOR_HA = 0.5
 
 
 @dataclass
@@ -288,7 +286,7 @@ def compute(g: Grids, params: dict) -> tuple[dict, dict]:
     up_agree = up_gem is not None and up_glo is not None
     if up_agree:
         lo, hi = sorted((up_gem, up_glo))
-        up_agree = hi < UPSLOPE_AGREE_FLOOR_HA or hi <= p["agree_upslope_ratio"] * lo
+        up_agree = hi < p["agree_upslope_floor_ha"] or hi <= p["agree_upslope_ratio"] * lo
     up_least = min(up_gem, up_glo) if up_agree else None
     up_ratio = up_gem / area_ha if up_gem is not None and area_ha else None
 

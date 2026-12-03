@@ -97,7 +97,7 @@ Her gösterge `ok`, `unreliable` ya da `too_small` olur; `canopy_bias_suspect` i
 - **Sahibe** (karar: işletme, 2 Aralık 2026; biçim ve metin 10.8):
   - Kot, eğim, suyun akış yönü ve parsel içi kot farkı gösterilir. Eğim yüzde ve sözle ("%3, hafif eğimli"), suyun yönü haritada okla.
   - Koşul güvenilirliktir: uyuşma var, taç şüphesi yok ya da PPK doğruladı. Tutmazsa satır hiç çıkmaz. Parsel başına uzman onayı aranmaz.
-  - "Yukarıdan gelen su" `runoff_path` olan parselde, alan dönümle ("yukarıdaki yaklaşık 100 dönümün yağmur suyu bahçenizden geçiyor"); dönüm iki kaynağın 30 m değerinin küçüğüdür. Zarar ya da yarar demez.
+  - "Yukarıdan gelen su" `runoff_path` olan parselde, alan dönümle ("yukarıdaki yaklaşık 100 dönümün yağmur suyu bahçenizden geçiyor"); dönüm iki kaynağın 30 m değerinin küçüğüdür. Uzun, düzgün bir yamaçta da yukarıdan inen yüzey suyu bu satırı açar; sayı, 3 km'lik pencere içindeki yukarı uzunluğa bağlıdır. Zarar ya da yarar demez.
   - Göreli konum ("çevresinden alçak"), çukur, yüzdelik sıralar, ham akış sayıları ve "don riski" gösterilmez; akış çizgisi ve yukarıdaki alan sahibin haritasına çizilmez.
   - Yer: parsel sayfasında sabit "Arazi" satırı ve envanter raporunda tek satır; kaynak satırıyla.
   - Satır yetkisi: sahip `terrain_summary`'yi doğrudan okumaz; sahibe yalnız bu alanları döndüren bir okuma fonksiyonu açılır (§6).
