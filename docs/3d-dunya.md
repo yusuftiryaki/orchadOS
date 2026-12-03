@@ -83,7 +83,7 @@ flowchart LR
 | Kim | Dünya bulutu satırı | Dosya |
 | --- | --- | --- |
 | Sahip, hissedar, demo ziyaretçisi | Yayımlanmış ziyaretlerinin bulutu (`asset_parcel_reader_kinds`, `asset_select`) | İmzalanır (`authz.parcel_reader_media_object`); demoda herkese açık `demo-media` aynası, `demo_hit('sign')` sayacıyla |
-| Kurum personeli | Hepsi, incelemedeki ziyaretler dahil | Hepsi; uzman panelinde ve ofis çalışma alanında personel imzasıyla (§9) |
+| Kurum personeli | Hepsi, incelemedeki ziyaretler dahil | Hepsi; uzman panelinde, ofis çalışma alanında ve uzman ile ops gezisinde personel imzasıyla (§9, §9.7) |
 | Başkası | Hiçbiri | Hiçbiri |
 
 Ham `point_cloud`, yörünge ve GNSS kayıtları yalnız personele açıktır; bu değişmedi. pgTAP: `supabase/tests/79_world_cloud.test.sql`.
@@ -178,6 +178,15 @@ Sahibin dünyasıyla aynı bileşendir (`world-view.tsx`, `world-scene.ts`). Far
 | `apps/web/src/components/expert/lidar-block.tsx` | Ağaç incelemesindeki LiDAR bloğu ve öneri kabulü |
 | `apps/web/src/components/office/tree-attribute-editor.tsx` | Ofiste öneri sütunu, uyuşmayanları seçme, önerileri uygulama |
 | `apps/web/src/app/uzman/actions.ts`, `app/ofis/parsel/[parcelId]/envanter/duzenle/actions.ts` | Öneri kabulü (`setTreeAttributes`) ve personel imzası eylemleri |
+
+### 9.7 Personel gezisi
+
+**Karar (3 Aralık 2026, sahip; [tasarım](superpowers/specs/2026-12-03-uzman-gezi-design.md)):** Uzman, öneride bulunabilmek için sahibin gördüğü her görseli görür. Uzman ve ops, sahibin gezisini (`Tour`, `audience: "staff"`) `/uzman/parsel/<parsel>/gezi` ve `/operasyon/parsel/<parsel>/gezi` adreslerinde açar. Gezideki "3D dünya" düğmesi sahibinki gibi haritadan inişle (su akışıyla) açılır; dünya, ekrandaki ziyaretin en yeni bulutudur.
+
+- **Ziyaretler:** Yayımlanmış ziyaretlerle birlikte uzman kuyruğundakiler (`processed`, `in_review`); dünyanın denetim seçicisinde bunların yanında "(incelemede)" yazar. LiDAR kaydı kapısı personeli bağlamaz (§5): incelemedeki kaydın bulutu da görünür. Kayıt bandı ve büyüklük sınıfı kipi gezide yoktur; onlar §9.4'teki personel dünyasındadır.
+- **İmza:** `signStaffTourImages` ve `signStaffTourWorld` (`lib/portal/tour-sign.ts`). Görüntü başına sınır (istek başına 50 kimlik) ve süre (15 dakika) sahibinkiyle aynıdır. İmza personel imzası olarak tutulur: imzalayıcı kapsamı `staff:<kullanıcı>`, önbellek sahip imzasından ayrıdır. Demo sayacı ve demo aynası kullanılmaz; sahibin kotasından düşmez. Sunucu yalnız parselin listelenen ziyaretlerindeki panoramaları ve `world_cloud` asset'lerini imzalar.
+- **Yetki:** Yeni tablo ya da migration yok. Personel bu satırları ve dosyaları zaten okuyordu; satır yetkisi personeli kendi kurumuyla sınırlar (başka kurumun uzmanına gezi 404, imza `null`). Sahibin yolu değişmedi: personel kipini istese bile incelemedeki ziyaret ona dönmez.
+- **Test:** entegrasyon `tests/integration/staff-tour.test.ts`, birim `src/lib/portal/tour-view.test.ts` ve `src/components/portal/tour-staff.test.tsx`, tarayıcı `tests/e2e/staff-tour.spec.ts`.
 
 ### 9.6 Sonraki işler
 

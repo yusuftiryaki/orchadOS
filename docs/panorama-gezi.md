@@ -1,6 +1,6 @@
 # Panorama görüntüleyicileri ve 360° gezi
 
-Bu belge web uygulamasındaki üç panorama görüntüleyicisini anlatır: ofis üçgenleme aracı, uzmanın envanter onayı ve sahip portalındaki 360° gezi. Her birinin nerede kullanıldığını, kimin açabildiğini, görüntülerin nasıl yüklendiğini ve gezinmenin nasıl çalıştığını açıklar. Sonda test matrisi, bulunan hatalar ve performans ölçümleri yer alır.
+Bu belge web uygulamasındaki üç panorama görüntüleyicisini anlatır: ofis üçgenleme aracı, uzmanın envanter onayı ve 360° gezi (sahip portalında; aynı gezi uzman ve ops için personel kipinde). Her birinin nerede kullanıldığını, kimin açabildiğini, görüntülerin nasıl yüklendiğini ve gezinmenin nasıl çalıştığını açıklar. Sonda test matrisi, bulunan hatalar ve performans ölçümleri yer alır.
 
 Panorama biçimi ve yön kuralı için kaynak `services/pipeline/README.md` ("Panorama yan dosyası") ve `docs/arayuzler.md`'dir. Kısaca: eşdikdörtgen görüntünün orta sütunu `heading_deg` yönüne bakar, yaw sağa doğru artar, üst satır zenittir.
 
@@ -17,12 +17,14 @@ Panorama biçimi ve yön kuralı için kaynak `services/pipeline/README.md` ("Pa
 | Gezi görüntüleyicisi | `src/components/portal/tour-viewer.tsx` | Gezideki tek görüntüleyici; ok ve ağaç işaretçileri, bakış yönü bildirimi; zemin diski ve zemine tıklayarak yürüme, ↑/↓ ile adım, yürüme geçişi, pusula; ağaca odaklanma, çift tıklamayla yakınlaştırma, "Genel görünüm" düğmesi; görüntünün üstündeki katmanlar (tam ekranda da görünür) |
 | Street View gezinmesi (saf) | `src/lib/portal/tour-nav.ts` | Zemin noktası ile küre arasında çeviri, zemindeki oklar (`chevronPolygon`) ve disk (`groundDisc`), zemine tıklamanın hedefi (`groundTarget`), ↑/↓ hedefi (`stepTarget`), pusula yönünü koruma (`keepHeading`), geçişin biçimi (`walkMotion`, `walkScale`) |
 | 3D dünya | `src/components/portal/world-view.tsx`, `world-scene.ts`, `src/lib/world/` | Ziyaretin dünya bulutu varsa "3D dünya" düğmesi; panoramadan buluta geçiş, ölçüler, geri dönüş. Dünya açıkken görüntüleyici sürükleme, tekerlek ve klavyeyi almaz (`interactive`). Ayrıntı: [3d-dunya.md](3d-dunya.md) |
-| Ağaç paneli | `src/components/portal/tour-tree-panel.tsx` | Odaklanılan ağacın kodu, sınıfı ve uzaklığı; soldaki ve sağdaki ağaç, ağaç karnesi, genel görünüm |
+| Ağaç paneli | `src/components/portal/tour-tree-panel.tsx` | Odaklanılan ağacın kodu, sınıfı ve uzaklığı; soldaki ve sağdaki ağaç, ağaç karnesi (personel gezisinde uzmanın ağaç incelemesi, ops'ta bağlantı yok), genel görünüm |
+| Ziyaret seçici | `src/components/portal/tour-visit-picker.tsx` | Zaman yolculuğu seçicisi; personel gezisinde incelemedeki ziyaretlerin "(İncelemede)" etiketi ve "Bu ziyaret henüz yayımlanmadı" uyarısı |
 | Yakınlaştırma hesabı (saf) | `src/lib/panorama/zoom.ts` | Yakınlaştırma düzeyi ile görüş alanı arasında çeviri; ağacı çerçeveleyen yakınlaştırma; çift tıklama adımı; soldaki ve sağdaki ağaç |
 | Gezi | `src/components/portal/tour.tsx` | Durum: hangi panorama, hangi ziyaret, imzalı adresler, yeniden deneme, adres çubuğu, adım düğmeleri, harita |
-| Gezi mantığı (saf) | `src/lib/portal/tour-view.ts`, `src/lib/portal/tour.ts` | Açılış noktası, komşular (oklar), imzalanacak ve önceden indirilecek görüntüler, görüntü seçimi ve geri düşüş, pusula yönü, adres |
+| Gezi mantığı (saf) | `src/lib/portal/tour-view.ts`, `src/lib/portal/tour.ts` | Açılış noktası (`?ziyaret=` dahil), komşular (oklar), imzalanacak ve önceden indirilecek görüntüler, görüntü seçimi ve geri düşüş, pusula yönü, adres; sahip ve personel kipi (`tourMode`), personel gezisinin adresi (`staffTourHref`) |
 | İlk imza | `src/lib/portal/tour-sign.ts`, `src/app/portal/parsel/[parcelId]/gezi/page.tsx` | Sayfa, açılış panoramasının görüntülerini ve komşularının önizlemelerini sunucuda imzalar; gezi bir sunucu turu beklemeden yüklemeye başlar |
 | Sonraki imzalar | `src/app/portal/parsel/[parcelId]/gezi/actions.ts` | `signTourImagesAction`: yürünen panoramalar için |
+| Personel gezisi | `src/components/staff/staff-tour-page.tsx`, `src/app/uzman/parsel/[parcelId]/gezi/`, `src/app/operasyon/parsel/[parcelId]/gezi/` | Uzman ve ops sayfası; `getTour(..., { audience: "staff" })`, personel imzası (`signStaffTourImages`, `signStaffTourImagesAction`, `signStaffTourWorldAction`) |
 | Yer tutucu | `src/components/portal/tour-placeholder.ts` | Görüntü yoksa tarayıcıda çizilen gökyüzü, zemin ve pusula harfleri (son 8 yön önbellekte) |
 | Ofis adresleri | `src/lib/office/panoramas.ts` | `/ofis/panorama/<set>/<panorama>/<2k\|4k>`; yerel klasör ya da depodan imzalı yönlendirme |
 
@@ -35,8 +37,19 @@ PSV ve three.js yalnızca görüntüleyici açıldığında yüklenir (`loadPhot
 | 360° gezi | `/portal/parsel/<parsel>/gezi` | Parselin sahibi ve hissedarı (`owner`, `viewer`), self-servis müşteri (kendi parselleri), demo ziyaretçisi | Yayımlanmış ziyaretlerin panoramaları; 15 dakikalık imzalı URL; demoda herkese açık `demo-media` aynası (`docs/demo-turu.md` §11.6) |
 | Ofis üçgenleme aracı | `/ofis/parsel/<parsel>/envanter/duzenle` | `ops`, `field_staff` | `/ofis/panorama/...`: yerel klasör (geliştirme, `LOCAL_PANORAMA_DIR`) ya da depodan imzalı yönlendirme |
 | Envanter onayı | `/uzman/envanter/<oturum>` | `expert` | `/uzman/envanter/<oturum>/panorama/...` |
+| Uzman gezisi | `/uzman/parsel/<parsel>/gezi` | `expert` (kendi kurumunun parselleri) | Yayımlanmış ve incelemedeki (`processed`, `in_review`) ziyaretlerin panoramaları; personel imzası, 15 dakikalık URL |
+| Ops gezisi | `/operasyon/parsel/<parsel>/gezi` | `ops` (kendi kurumunun parselleri) | Uzman gezisiyle aynı |
 
 Uzman ve ops portal gezisini açamaz ("Bu bölüme erişiminiz yok"). Başka bir parselin gezisi, portal rolü olan kullanıcıya 404 döner. İmza eylemi de yalnızca parselin yayımlanmış ziyaretlerindeki panoramaları imzalar; geri kalan kimlikler için `null` döner.
+
+**Uzman ve ops gezisi (3 Aralık 2026, [tasarım](superpowers/specs/2026-12-03-uzman-gezi-design.md)):** Sahibin gezisiyle aynı bileşendir (`Tour`, `audience: "staff"`): panorama gezinmesi, harita, zaman yolculuğu, ağaç işaretçileri, 3D dünya, haritadan iniş ve su akışı. Farkları:
+
+- **Ziyaretler:** Seçicide yayımlanmış ziyaretlerle birlikte uzman kuyruğundaki ziyaretler (`processed`, `in_review`) listelenir; bunların yanında "(İncelemede)" yazar. Ekrandaki ziyaret yayımlanmamışsa haritanın altında "Bu ziyaret henüz yayımlanmadı" uyarısı çıkar: sahip bu ziyareti görmez, sınıflar ve bulgu metinleri taslak olabilir. 3D dünyanın denetim seçicisinde de "(incelemede)" yazar.
+- **Sahibe özel eylemler yok:** Soru, hizmet talebi ve izleyici daveti sahibin ağaç karnesinde ve parsel sayfasındadır; personel gezisi oraya bağlanmaz. Odaklanılan ağacın bağlantısı uzmanda "Ağacı incele"dir (ekrandaki ziyaretin incelemesinde o ağaç, `/uzman/ziyaret/<ziyaret>?agac=<ağaç>`); ops'ta ağaç bağlantısı yoktur.
+- **İmza:** Personel imzası (`signStaffTourImages`, `signStaffTourWorld`): görüntü başına sınır (istek başına 50 kimlik) ve süre (15 dakika) sahibinkiyle aynıdır; imzalayıcı kapsamı `staff:<kullanıcı>` olduğundan önbellek sahip imzasından ayrıdır. Demo sayacı (`demo_hit`) ve demo aynası kullanılmaz; sahibin ya da demo oturumunun kotasından düşmez. Satır yetkisi personeli kendi kurumuyla sınırlar: başka kurumun uzmanına gezi 404, imza `null` döner.
+- **Adres:** `?ziyaret=<ziyaret>` o ziyareti, `?agac=<ağaç>` ağaca en yakın panoramayı, `?panorama=<asset>` o panoramayı açar.
+- **Giriş noktaları:** uzmanın ve ops'un parsel sayfasında "Bahçe gezisi"; uzman ziyaret incelemesinin başlığında "Bu ziyareti gezide aç"; ağaç incelemesinde "Gezide bu ağaca git".
+- **Sahip yolu değişmedi:** `getTour` öntanımlı olarak sahip kipindedir ve yalnız yayımlanmış ziyaretleri listeler. Sahip, personel kipini istese de satır yetkisi incelemedeki ziyareti döndürmez (`tests/integration/staff-tour.test.ts`).
 
 ### 1.3 Görüntü yükleme
 
@@ -98,6 +111,7 @@ Birim testleri (Vitest) saf mantığı sınar. Tarayıcı testleri (Playwright) 
 | Senaryo | Test |
 | --- | --- |
 | Gezi temiz açılır, konsolda hata yoktur, önizleme yüklenir, adres değişmez | `demo-tour.spec.ts` › 360° tour viewer › loads cleanly… |
+| Uzman ve ops gezisi: parsel sayfasından açılır, incelemedeki ziyaret etiketli ve uyarılı, imzalı görüntü, 3D dünya; inceleme ekranının giriş düğmeleri; ops'ta ağaç karnesi yok | `staff-tour.spec.ts` |
 | Erişilebilir adlar: görüntüleyici bölgesi, Türkçe araç çubuğu düğmeleri, "Yürü" düğmeleri (≥ 44 px) | aynı |
 | Ok işaretçisi sayısı adım düğmeleriyle aynıdır; ağaç işaretçileri vardır | aynı |
 | Klavye: odak dışındayken ok tuşu çevirmez, odaktayken çevirir; PageUp yakınlaştırır | aynı |

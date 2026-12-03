@@ -340,19 +340,17 @@ export function Tour({
 
   const markers = useMemo<TourMarker[]>(() => {
     // Chevrons lying on the ground at the visitor's feet, as in Street View.
-    const arrows = neighbours.map(
-      (n): TourMarker => ({
-        kind: "polygon",
-        id: `pano:${n.panorama.id}`,
-        points: chevronPolygon(n.yawDeg, cameraHeightM),
-        fill: "#fff",
-        stroke: "#000",
-        strokeWidth: 2,
-        className: styles.chevron,
-        tooltip: `${tt.arrow} (${Math.round(n.distanceM)} m)`,
-        attributes: { "data-arrow": n.panorama.id },
-      }),
-    );
+    const arrows = neighbours.map((n): TourMarker => ({
+      kind: "polygon",
+      id: `pano:${n.panorama.id}`,
+      points: chevronPolygon(n.yawDeg, cameraHeightM),
+      fill: "#fff",
+      stroke: "#000",
+      strokeWidth: 2,
+      className: styles.chevron,
+      tooltip: `${tt.arrow} (${Math.round(n.distanceM)} m)`,
+      attributes: { "data-arrow": n.panorama.id },
+    }));
     const treeIcons = trees.map((m) => {
       const isFocused = m.tree.id === focus.treeId;
       return {
