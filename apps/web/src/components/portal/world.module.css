@@ -517,21 +517,23 @@
   flex-direction: column;
   align-items: stretch;
   gap: var(--space-1);
-  max-height: 45%;
+  max-height: 42%;
   pointer-events: none;
 }
 
 .replayWind {
   display: flex;
+  flex: none;
   justify-content: flex-end;
-  min-height: 0;
 }
 
-.replayWind > * {
+/* Over replay.module.css .wind (absolute, top left of the map). */
+.replayWind > div {
   position: static;
 }
 
 .replayBar {
+  flex: 1 1 auto;
   overflow: auto;
   min-height: 0;
   border-radius: var(--radius);

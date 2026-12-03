@@ -884,7 +884,7 @@ export default function WorldView({
           </div>
         </section>
       )}
-      {status === "world" && weed && weedOn && !tree && (
+      {status === "world" && weed && weedOn && !tree && !replayOpen && (
         // Bottom left, on its own: in the bar it made the bar tall, and tree
         // labels keep out of the chrome (walking, every label was hidden).
         // Not under the tree panel, which takes the same corner.
@@ -932,7 +932,8 @@ export default function WorldView({
               />
             </div>
           )}
-          {!tree && helpOpen && (
+          {/* The replay bar takes the bottom: the caption and its "?" wait. */}
+          {!tree && helpOpen && !replayOpen && (
             <div className={styles.caption} data-testid="world-caption">
               <button
                 type="button"
@@ -950,7 +951,7 @@ export default function WorldView({
               </p>
             </div>
           )}
-          {!tree && !helpOpen && (
+          {!tree && !helpOpen && !replayOpen && (
             <button
               type="button"
               className={styles.help}

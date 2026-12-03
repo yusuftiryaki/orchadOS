@@ -1303,10 +1303,14 @@ test.describe("3D world", () => {
     const shot = () =>
       canvas.screenshot({
         animations: "disabled",
-        mask: [page.locator("[data-world-chrome]"), page.getByTestId("world-labels")],
+        mask: [
+          page.locator("[data-world-chrome]"),
+          page.getByTestId("world-labels").locator("button"),
+        ],
       });
     await page.waitForTimeout(1500);
     const before = await shot();
+    await test.info().attach("before", { body: before, contentType: "image/png" });
 
     const open = page.getByTestId("world-replay-open");
     await expect(open).toHaveText("Geçmişi canlandır");
@@ -1341,7 +1345,9 @@ test.describe("3D world", () => {
     // The arrow keys move the scrubber, not the walk.
     await expect(world).toHaveAttribute("data-nav", "orbit");
     // The night hour of a frost changes the scene.
-    expect((await shot()).equals(before)).toBe(false);
+    const during = await shot();
+    await test.info().attach("during", { body: during, contentType: "image/png" });
+    expect(during.equals(before)).toBe(false);
 
     // Closing: the button takes the focus back and the scene is as before.
     await page.getByTestId("replay-close").click();

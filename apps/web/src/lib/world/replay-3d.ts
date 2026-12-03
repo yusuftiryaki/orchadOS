@@ -30,8 +30,8 @@ const SKY_KEYS: readonly [number, Rgb][] = [
 
 // Brightness of the points and their tint at key sun heights.
 const LIGHT_KEYS: readonly [number, number, Rgb][] = [
-  [-12, 0.28, [0.72, 0.8, 1]],
-  [-4, 0.42, [0.82, 0.82, 1]],
+  [-12, 0.38, [0.7, 0.8, 1]],
+  [-4, 0.5, [0.82, 0.82, 1]],
   [2, 0.72, [1, 0.8, 0.62]],
   [12, 0.92, [1, 0.93, 0.85]],
   [25, 1, [1, 1, 1]],

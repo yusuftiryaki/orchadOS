@@ -403,7 +403,7 @@ const RAIN_RGB = [0.78, 0.86, 0.95] as const;
 // WATER_RADIUS_M of where one stands or looks.
 const WATER_LIFT_M = 0.04;
 const WATER_RADIUS_M = 25;
-const WATER_RGB = 0xbfe6ff;
+const WATER_RGB = 0xd8f2ff;
 // Rain falls around a point this far in front of the camera at most (from
 // above: among the trees, not only next to the lens).
 const RAIN_AHEAD_M = 25;
@@ -858,7 +858,7 @@ export class WorldScene {
     );
     const material = new THREE.PointsMaterial({
       color: WATER_RGB,
-      size: 0.14,
+      size: 0.22,
       sizeAttenuation: true,
       transparent: true,
       opacity: 0.9,
