@@ -9,7 +9,7 @@
 -- 92..01), weed_mowing 91500000-..01. One transaction.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(18);
+select plan(20);
 
 select testing.reset_to_seed();
 
@@ -191,6 +191,22 @@ select set_config('request.jwt.claims', '{"role": "service_role"}', true);
 create temporary table c2 on commit drop as select pg_temp.claim_robot() as r;
 reset role;
 select is((select r ->> 'downToday' from c2), 'rejected', 'claim: a busy refusal is the whole day, as before');
+
+-- ---------------------------------------------------------------------------
+-- 3. A multi-day job's notice may say how many days
+-- ---------------------------------------------------------------------------
+
+select is(pg_temp.error_of($$ insert into public.notification (org_id, parcel_id, recipient_user_id, channel, template,
+  vars, ref_id) values ('b0000000-0000-4000-8000-000000000001', 'e9800000-0000-4000-8000-0000000000a1',
+  'a0000000-0000-4000-8000-000000000001', 'sms', 'service_scheduled',
+  '{"parcel_name": "B", "date": "2027-05-10", "ref": "H-2026-980001", "path": "/portal/hizmetler/x", "days": 3}',
+  gen_random_uuid()) $$), null, 'notification: days for a multi-day job');
+select ok(pg_temp.error_of($$ insert into public.notification (org_id, parcel_id, recipient_user_id, channel, template,
+  vars, ref_id) values ('b0000000-0000-4000-8000-000000000001', 'e9800000-0000-4000-8000-0000000000a1',
+  'a0000000-0000-4000-8000-000000000001', 'sms', 'service_scheduled',
+  '{"parcel_name": "B", "date": "2027-05-10", "ref": "H-2026-980001", "path": "/p", "days": "many"}',
+  'e9800000-0000-4000-8000-0000000000f1') $$) like '23514 %notification_vars_check%',
+  'notification: days is a number of days, nothing else');
 
 select * from finish();
 rollback;

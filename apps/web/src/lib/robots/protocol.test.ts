@@ -66,15 +66,19 @@ describe("robot protocol v1", () => {
   });
 
   it("reads the optional reason of the planner's pause and resume", () => {
-    expect(parseInstantAction(vector("valid", "instant_action.pause.json"))?.reason).toBeUndefined();
+    expect(
+      parseInstantAction(vector("valid", "instant_action.pause.json"))?.reason,
+    ).toBeUndefined();
     expect(parseInstantAction(vector("valid", "instant_action.pause_evening.json"))).toMatchObject({
       action: "pause",
       reason: "planner_evening",
     });
-    expect(parseInstantAction(vector("valid", "instant_action.resume_morning.json"))).toMatchObject({
-      action: "resume",
-      reason: "planner_morning",
-    });
+    expect(parseInstantAction(vector("valid", "instant_action.resume_morning.json"))).toMatchObject(
+      {
+        action: "resume",
+        reason: "planner_morning",
+      },
+    );
   });
 
   it("computes progress percent", () => {

@@ -12,8 +12,14 @@
 --    clamped to 0..24 h (the robot's clock is not trusted). Null: no estimate
 --    (an old agent) or another reason. public.robot_ack_order reads it.
 -- 3. public.fleet_planner_claim: a robot's `charging` refusal of today is no
---    longer downToday; it comes as `charging` {rejectedAt, readyAt} and the
---    engine keeps the robot off work until it is ready (planner-v1).
+--    longer downToday; it comes as `charging` {rejectedAt, readyAt} on the
+--    planning clock (private.fleet_planning_time) and the engine keeps the
+--    robot off work until it is ready (planner-v1).
+--
+-- 4. public.notification.vars may carry `days` (service_scheduled of a job
+--    over several days, written by private.fleet_commit since
+--    20261208100100_fleet_planner.sql; the check forgot it, so committing a
+--    multi-day job failed the whole apply).
 --
 -- No new table (no demo guard to attach). Error codes as
 -- 20261202120150_robot_rpc.sql: invalid_input 22023 with detail ready_at.
@@ -188,6 +194,24 @@ comment on function public.robot_ack_order(jsonb) is
 -- 3. The planner's input: a charging robot
 -- ---------------------------------------------------------------------------
 
+-- A server time on an org's planning clock: through the latest run that had
+-- started by then (its now_at + the time since it started). A run's now_at is
+-- its start but when p_now is given (tests and the fake fleet move a clock),
+-- so this is p_at itself in production; without a run, p_at.
+create function private.fleet_planning_time(p_org_id uuid, p_at timestamptz)
+returns timestamptz
+language sql
+stable
+set search_path = ''
+as $$
+  select coalesce((
+    select r.now_at + (p_at - r.started_at)
+    from public.plan_run r
+    where r.org_id = p_org_id and r.started_at <= p_at
+    order by r.started_at desc limit 1), p_at);
+$$;
+revoke all on function private.fleet_planning_time(uuid, timestamptz) from public;
+
 create or replace function public.fleet_planner_claim(p_org_id uuid, p_trigger text default 'tick', p_now timestamptz default null)
 returns jsonb
 language plpgsql
@@ -265,16 +289,18 @@ begin
               order by x.ended_at desc limit 1)
       end,
       -- Its latest `charging` refusal of one of today's jobs, on the planning
-      -- clock: the server's times moved by v_now - now() (zero but in tests).
-      -- readyAt is the robot's estimate (robot_mission.ready_at, null for an
-      -- old agent); the engine adds its margin or the model's charge_min.
+      -- clock (private.fleet_planning_time). readyAt is the robot's estimate
+      -- (robot_mission.ready_at, null for an old agent); the engine adds its
+      -- margin or the model's charge_min.
       'charging', (
         select jsonb_build_object(
-          'rejectedAt', private.robot_ts(coalesce(y.finished_at, x.ended_at) + (v_now - now())),
-          'readyAt', private.robot_ts(y.ready_at + (v_now - now())))
+          'rejectedAt', private.robot_ts(t.at),
+          'readyAt', private.robot_ts(t.at + (y.ready_at - y.finished_at)))
         from public.plan_assignment x
         join public.robot_mission y on y.id = x.mission_id
+        cross join lateral (select private.fleet_planning_time(p_org_id, y.finished_at) as at) t
         where x.robot_id = rb.id and x.status = 'failed' and x.end_reason = 'mission_rejected:charging'
+          and y.finished_at is not null
           and x.start_day <= v_today and x.start_day + x.day_count > v_today
         order by x.ended_at desc limit 1),
       'openMission', (
@@ -370,3 +396,14 @@ begin
     'forecast', v_forecast);
 end;
 $$;
+
+-- ---------------------------------------------------------------------------
+-- 4. A multi-day job's notice
+-- ---------------------------------------------------------------------------
+
+alter table public.notification drop constraint notification_vars_check;
+alter table public.notification add constraint notification_vars_check
+  check (jsonb_typeof(vars) = 'object' and (vars - array['parcel_name', 'date', 'path', 'ref', 'days']) = '{}'::jsonb
+    and (not vars ? 'days' or (jsonb_typeof(vars -> 'days') = 'number' and (vars ->> 'days')::numeric between 2 and 14)));
+comment on column public.notification.vars is
+  'parcel_name, date (YYYY-MM-DD), path (portal path), ref (document number), days (service_scheduled of a job over 2..14 days); nothing else.';

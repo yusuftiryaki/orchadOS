@@ -669,7 +669,9 @@ describe("planner-v1: a charging robot", () => {
       mode: "event",
       robots,
       requests: [request("a", { status: "scheduled", scheduledDate: TODAY, earliest: day(-10) })],
-      assignments: [assignment({ requestId: "a", startDay: TODAY, status: "committed", slots, seq: 1 })],
+      assignments: [
+        assignment({ requestId: "a", startDay: TODAY, status: "committed", slots, seq: 1 }),
+      ],
       verdicts: sunny(["p-a"]),
     });
 
@@ -753,7 +755,11 @@ describe("planner-v1: a charging robot", () => {
     const out = plan(base([robot("r-1", { downToday: "rejected" })]));
     expect(out.assignments[0].startDay).not.toBe(TODAY);
     expect(out.warnings).toContainEqual(
-      expect.objectContaining({ code: "robot_rejected", robotId: "r-1", detail: { why: "rejected" } }),
+      expect.objectContaining({
+        code: "robot_rejected",
+        robotId: "r-1",
+        detail: { why: "rejected" },
+      }),
     );
   });
 });
