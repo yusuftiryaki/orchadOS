@@ -164,14 +164,22 @@ begin
     '{}', '{}', '{}', '{}', '{}',
     array(select id from public.notification where parcel_id = any(p_parcel_ids))
   );
+  -- Stock movements hang off their stock only (multi-service fleet).
+  delete from public.chemical_stock_movement
+    where stock_id in (select id from public.chemical_stock where parcel_id = any(p_parcel_ids));
+  get diagnostics n = row_count;
+  if n > 0 then
+    table_name := 'public.chemical_stock_movement'; deleted := n; return next;
+  end if;
   return query select * from testing._delete_by('parcel_id', p_parcel_ids);
   delete from public.parcel where id = any(p_parcel_ids);
   get diagnostics n = row_count;
   table_name := 'public.parcel'; deleted := n; return next;
   delete from storage.objects
     where (bucket_id in ('media', 'demo-media') and (storage.foldername(name))[4] = any(p_parcel_ids::text[]))
-       -- Missed-visit evidence (T07): <org>/<parcel>/<file>.
-       or (bucket_id = 'visit-evidence' and (storage.foldername(name))[2] = any(p_parcel_ids::text[]));
+       -- Missed-visit evidence (T07) and service documents: <org>/<parcel>/<file>.
+       or (bucket_id in ('visit-evidence', 'service-documents')
+           and (storage.foldername(name))[2] = any(p_parcel_ids::text[]));
   get diagnostics n = row_count;
   table_name := 'storage.objects'; deleted := n; return next;
   set local session_replication_role = origin;
@@ -204,7 +212,8 @@ begin
   table_name := 'public.org'; deleted := n; return next;
   delete from storage.objects
     where (bucket_id in ('media', 'demo-media') and (storage.foldername(name))[2] = p_org_id::text)
-       or (bucket_id in ('contract-documents', 'visit-evidence') and (storage.foldername(name))[1] = p_org_id::text);
+       or (bucket_id in ('contract-documents', 'visit-evidence', 'service-documents')
+           and (storage.foldername(name))[1] = p_org_id::text);
   get diagnostics n = row_count;
   table_name := 'storage.objects'; deleted := n; return next;
   set local session_replication_role = origin;

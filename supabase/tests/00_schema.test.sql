@@ -47,7 +47,9 @@ select tables_are(
     -- Fleet planner: stations, the org switch, runs, assignments, warnings.
     'station', 'fleet_planner_org', 'plan_run', 'plan_assignment', 'plan_warning',
     -- Multi-service fleet: attachments.
-    'attachment_model', 'robot_attachment'
+    'attachment_model', 'robot_attachment',
+    -- Multi-service fleet: spraying records.
+    'prescription', 'chemical_stock', 'chemical_stock_movement', 'spray_preparation', 'spray_application'
   ],
   'public has exactly the MVP tables'
 );
