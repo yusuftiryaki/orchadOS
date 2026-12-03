@@ -16,6 +16,13 @@ BAG_RESTART_MIN_S = 2
 BAG_RESTART_MAX_S = 60
 BAG_RESTART_RESET_S = 60
 
+# L2 standby (docs/arayuzler.md, "LiDAR'ın beklemesi")
+STANDBY_AFTER_DISCONNECT_S = 60
+STANDBY_AFTER_SESSION_S = 300  # with the phone connected
+L2_NO_DATA_S = 2  # neither points nor IMU this long: not turning
+L2_RETRY_S = 5  # a command without an effect is repeated this often
+L2_SPIN_UP_S = 40  # points take ~22 s after a start (measured 2 Dec 2026)
+
 # Receiver
 GNSS_SILENT_S = 3
 

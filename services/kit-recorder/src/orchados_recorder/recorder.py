@@ -44,6 +44,7 @@ from .protocol import (
 from .receiver import RECEIVER_INFO, Receiver, Transport
 from .session import Anchor, SessionWriter, TimeStamp, recover_open_sessions, session_dir
 from .ssd import SsdStatus, probe_ssd
+from .standby import MotorControl
 from .thresholds import (
     BAG_RESTART_MAX_S,
     BAG_RESTART_MIN_S,
@@ -89,6 +90,8 @@ class Deps:
     # Called with every NAV-PVT and its receive time (Unix ns): the chrony feed.
     pvt_sink: Callable[[NavPvt, int], None] | None = None
     receiver_timeout_s: float = 1.0
+    # None: the L2 is left alone ([lidar] standby = false).
+    motor: MotorControl | None = None
 
 
 def _version_tuple(version: str) -> tuple[int, int, int]:
@@ -274,7 +277,10 @@ class Recorder:
         self.receiver.retry_configure(timeout_s=self.deps.receiver_timeout_s)
         self.receiver.poll()
         self._count_dropped()
-        self._add_lidar(self.deps.lidar.drain())
+        sample = self.deps.lidar.drain()
+        self._add_lidar(sample)
+        if self.deps.motor is not None:
+            self.deps.motor.update(sample, self.recording)
         if self.recording:
             self.bag_bytes = self.deps.bag.written_bytes(self.writer.lidar_dir)
         snap = self._evaluate(write_test=not self.recording)
@@ -353,6 +359,11 @@ class Recorder:
         except Exception as exc:  # the bag copy must never stop gnss.ubx
             log.warning("cannot publish UBX to the bag: %s", exc)
 
+    def set_connected(self, connected: bool) -> None:
+        """Whether the phone is connected (subscribed to the status)."""
+        if self.deps.motor is not None:
+            self.deps.motor.set_connected(connected, self.clock.now_mono_us())
+
     def _on_pvt(self, pvt: NavPvt, rx_unix_ns: int) -> None:
         if self.deps.pvt_sink is not None:
             try:
@@ -378,6 +389,8 @@ class Recorder:
     def _start(self, cmd: StartSession) -> Result:
         if self.recording:
             return Result.ALREADY_RECORDING
+        if self.deps.motor is not None:
+            self.deps.motor.request(self.clock.now_mono_us())
         self.deps.lidar.apply_mode()
         snap = self._evaluate(write_test=True)
         if not self.ssd.present:

@@ -19,6 +19,11 @@ ubx_topic = "/orchados/gnss_ubx"
 # Command that turns the L2's negative-angle mode on and checks it:
 # exit 0 = on, 3 = off, anything else = unknown. Empty: not checked.
 mode_command = []
+# true: the L2's motor stops while nothing is recorded and no phone is connected
+# (docs/arayuzler.md). false: the L2 is left alone.
+standby = true
+# The L2's UDP address for that command.
+address = "192.168.1.62:6101"
 
 [chrony]
 # chrony's SOCK refclock (refid GNSS); see setup/chrony-orchados.conf.

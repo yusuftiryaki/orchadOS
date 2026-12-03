@@ -125,6 +125,7 @@ def cmd_run(args: argparse.Namespace) -> int:
     from .lidar import BagRecorder, NullLidarMonitor, RosLidarMonitor
     from .receiver import QueuedTransport, SerialTransport
     from .recorder import Deps, Recorder
+    from .standby import MotorControl, UdpMotor
 
     path = Path(args.config)
     if path.exists():
@@ -140,13 +141,19 @@ def cmd_run(args: argparse.Namespace) -> int:
         lidar = NullLidarMonitor()
     transport = QueuedTransport(SerialTransport(config.receiver_port))
     feed = ChronySockFeed(config.chrony_sock)
+    clock = SystemClock()
     deps = Deps(
-        clock=SystemClock(),
+        clock=clock,
         transport=transport,
         lidar=lidar,
         bag=BagRecorder(config.lidar),
         ssd_mount=config.ssd_mount,
         pvt_sink=feed.send,
+        motor=(
+            MotorControl(UdpMotor(config.lidar.address), clock.now_mono_us())
+            if config.lidar.standby
+            else None
+        ),
     )
     recorder = Recorder(deps)
     lock = threading.Lock()
@@ -162,13 +169,17 @@ def cmd_run(args: argparse.Namespace) -> int:
         raise KeyboardInterrupt  # systemctl stop: close the session cleanly
 
     signal.signal(signal.SIGTERM, on_sigterm)
-    threading.Thread(target=pump_loop, name="pump", daemon=True).start()
+    pump = threading.Thread(target=pump_loop, name="pump", daemon=True)
+    pump.start()
     name = device_name(adapter_mac())
     log.info("orchados-recorder %s; SSD %s; BLE name %s", __version__, config.ssd_mount, name)
     try:
         return serve(recorder, lambda: run_server(recorder, name, lock=lock), lock)
     finally:
+        # The pump publishes over ROS and reads the receiver: it ends first, then ROS.
         stop.set()
+        pump.join(timeout=5)
+        lidar.close()
         transport.close()
 
 

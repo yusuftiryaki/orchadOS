@@ -16,7 +16,14 @@ DEFAULT_PATH = Path("/etc/orchados/recorder.toml")
 _SCHEMA = {
     "ssd": {"mount"},
     "receiver": {"port"},
-    "lidar": {"points_topic", "imu_topic", "ubx_topic", "mode_command"},
+    "lidar": {
+        "points_topic",
+        "imu_topic",
+        "ubx_topic",
+        "mode_command",
+        "standby",
+        "address",
+    },
     "chrony": {"sock"},
 }
 
@@ -56,6 +63,15 @@ def load(path: Path) -> Config:
         if not isinstance(mode, list) or not all(isinstance(a, str) for a in mode):
             raise ValueError(f"{path}: [lidar] mode_command must be a list of strings")
         c.lidar.mode_command = list(mode)
+    if "standby" in lidar:
+        if not isinstance(lidar["standby"], bool):
+            raise ValueError(f"{path}: [lidar] standby must be true or false")
+        c.lidar.standby = lidar["standby"]
+    if "address" in lidar:
+        host, _, port = str(lidar["address"]).rpartition(":")
+        if not host or not port.isdigit():
+            raise ValueError(f"{path}: [lidar] address must be ip:port")
+        c.lidar.address = str(lidar["address"])
     chrony = data.get("chrony", {})
     if "sock" in chrony:
         c.chrony_sock = Path(chrony["sock"])
