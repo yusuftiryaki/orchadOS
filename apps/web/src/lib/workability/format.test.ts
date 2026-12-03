@@ -33,13 +33,27 @@ const VALUES: Partial<Record<ReasonCode, [ReasonValues, Record<string, string>]>
   heat: [{ t: 36.4 }, { t: "36" }],
   dry_grass_fire: [{ hour: 8 }, { saat: "08.00" }],
   forecast_stale: [{ ageHours: 25 }, { saat: "25" }],
+  dry_air: [{ dt: 10.44 }, { dt: "10,4" }],
+  rain_after: [
+    { mm: 1.2, hours: 6 },
+    { saat: "6", mm: "1,2" },
+  ],
+  cold: [{ t: 3.6 }, { t: "4" }],
 };
 
 describe("reason texts of 9.8, word for word and in order", () => {
   const section = DOC.slice(DOC.indexOf("### 9.8 "), DOC.indexOf("### 9.9 "));
-  const rows = [...section.matchAll(/^\| `(\w+)` \| [^|]+ \| (.+) \|$/gm)].map(
-    (m) => [m[1], m[2]] as [ReasonCode, string],
-  );
+  // 11.5 adds the spraying codes (workability-v2); its other codes are
+  // planner notes, not engine reasons.
+  const v2 = DOC.slice(DOC.indexOf("### 11.5 "), DOC.indexOf("### 11.6 "));
+  const rowsOf = (text: string) =>
+    [...text.matchAll(/^\| `(\w+)` \| [^|]+ \| (.+) \|$/gm)].map(
+      (m) => [m[1], m[2]] as [ReasonCode, string],
+    );
+  const rows = [
+    ...rowsOf(section),
+    ...rowsOf(v2).filter(([code]) => (REASON_CODES as readonly string[]).includes(code)),
+  ];
 
   it("has every code", () => expect(rows.map((r) => r[0])).toEqual([...REASON_CODES]));
 

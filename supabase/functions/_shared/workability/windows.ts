@@ -31,9 +31,32 @@ export function workWindows(
   const W = PARAMS.windows;
   const { sunrise, sunset } = sunTimes(day, lat, lon);
   const at = (hour: number) => dayStart(day) + hour;
-  const summer = (W[activity].summerMonths as readonly number[]).includes(monthOf(day));
+  const summer = (W[activity].summerMonths as readonly number[]).includes(
+    monthOf(day),
+  );
   const start = sunrise + W[activity].sunriseOffsetMin / 60;
   const end = sunset - W[activity].sunsetOffsetMin / 60;
+  if (activity === "spraying") {
+    return summer
+      ? [
+          workWindow(
+            "spraying_summer_am",
+            start,
+            at(W.spraying.summerMorningEnd),
+          ),
+          workWindow(
+            "spraying_summer_pm",
+            at(W.spraying.summerAfternoonStart),
+            end,
+          ),
+        ]
+      : [workWindow("spraying_day", start, end)];
+  }
+  if (activity === "tillage") {
+    return summer
+      ? [workWindow("tillage_summer_am", start, at(W.tillage.summerMorningEnd))]
+      : [workWindow("tillage_day", start, end)];
+  }
   if (activity === "mowing") {
     return summer
       ? [workWindow("mowing_summer_am", start, at(W.mowing.summerMorningEnd))]

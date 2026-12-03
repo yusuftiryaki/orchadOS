@@ -31,7 +31,9 @@ export function mudVerdict(m: number, mudClass: MudClass): Verdict {
 // The threshold a verdict reached (the reason text).
 export function mudThreshold(verdict: Verdict, mudClass: MudClass): number {
   const limit = P[mudClass];
-  return verdict === "unsuitable" && limit.unsuitable !== null ? limit.unsuitable : limit.risky;
+  return verdict === "unsuitable" && limit.unsuitable !== null
+    ? limit.unsuitable
+    : limit.risky;
 }
 
 // Missing rain never counts as dry: a gap in the last 7 days, fewer than 24 of
@@ -51,7 +53,12 @@ export function mudUnknown(
 export function snowPossible(series: Series, day: number): boolean {
   for (let d = day - PARAMS.snow.previousDays; d <= day; d++) {
     const { mm, mean } = series.day(d);
-    if (mm >= PARAMS.snow.minMm && mean !== null && mean <= PARAMS.snow.maxMeanC) return true;
+    if (
+      mm >= PARAMS.snow.minMm &&
+      mean !== null &&
+      mean <= PARAMS.snow.maxMeanC
+    )
+      return true;
   }
   return false;
 }
