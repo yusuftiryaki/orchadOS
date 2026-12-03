@@ -171,6 +171,8 @@ Sahip kararı (3 Aralık 2026): haritadan inişte parselin çevresinde yağmur s
 - **Kayıt:** `public.terrain_flow_field`, ekleme-yalnız, sınır sürümüne bağlı, `flow-v1`. Yazma yolu `private.record_terrain_flow`, hedefler `private.terrain_flow_targets()`. Okuma `public.parcel_flow_field(parcel)`: parseli okuyabilene, yalnız demo org'unda; başka her parselde boş.
 - **Hat:** `terrain update` arazi satırının yanında akış alanını da yazar. Yalnız akış alanı eksik olan parselleri hesaplar.
 - **Ekran:** İnişte parsele varınca harita üstünde bir tuval açılır, yaklaşık 2 000 damla haritanın dönüşüyle eşzamanlı akar. Duruş süresi akış varken 6 sn'dir. Gösterge: "Yağmur suyunun yolu · yükseklik verisinden, ölçüm değil" ve kaynak atfı. Az hareket tercihinde animasyon yoktur; damla izleri bir kez, durağan çizilir.
+- **Durum:** Yapıldı, yalnız demo (3 Aralık 2026). Tablo, okuma fonksiyonu, hat ve inişteki damlalar canlı.
+- **Gerçek yerde deneme (demo parseli A, kayıt yazmadan):** Izgara 67 × 67 hücre. Hızı sıfırdan büyük 4 479 hücrenin yön dağılımı (8 pusula dilimi): K 1 011, KD 1 040, D 948, GD 385, G 122, GB 77, B 245, KB 651. Yani su ağırlıkla kuzey ve doğuya akar. Birikimi 50'nin üstünde olan hücreler %6,5; hızı sıfır olan hücreler %0,2.
 
 ## 10. Açık kararlar
 
