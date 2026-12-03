@@ -492,6 +492,46 @@ export type Database = {
           },
         ];
       };
+      attachment_model: {
+        Row: {
+          active: boolean;
+          code: string;
+          created_at: string;
+          defaults: NonNullable<Json>;
+          id: string;
+          kind: string;
+          name: string;
+          short_description: string;
+          tank_l: number | null;
+          updated_at: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          active?: boolean;
+          code: string;
+          created_at?: string;
+          defaults?: NonNullable<Json>;
+          id?: string;
+          kind: string;
+          name: string;
+          short_description: string;
+          tank_l?: number | null;
+          updated_at?: string;
+        };
+        Update: {
+          active?: boolean;
+          code?: string;
+          created_at?: string;
+          defaults?: NonNullable<Json>;
+          id?: string;
+          kind?: string;
+          name?: string;
+          short_description?: string;
+          tank_l?: number | null;
+          updated_at?: string;
+        };
+        Relationships: [];
+      };
       audit_event: {
         Row: {
           action: string;
@@ -2987,6 +3027,7 @@ export type Database = {
           price_list_id: string;
           robot_model_id: string | null;
           service_type_id: string;
+          unit: string;
           unit_price_kurus: number;
           updated_at: string;
         };
@@ -2999,6 +3040,7 @@ export type Database = {
           price_list_id: string;
           robot_model_id?: string | null;
           service_type_id: string;
+          unit?: string;
           unit_price_kurus: number;
           updated_at?: string;
         };
@@ -3010,6 +3052,7 @@ export type Database = {
           price_list_id?: string;
           robot_model_id?: string | null;
           service_type_id?: string;
+          unit?: string;
           unit_price_kurus?: number;
           updated_at?: string;
         };
@@ -3677,6 +3720,55 @@ export type Database = {
             isOneToOne: false;
             referencedRelation: "robot_model";
             referencedColumns: ["id"];
+          },
+        ];
+      };
+      robot_attachment: {
+        Row: {
+          attachment_model_id: string;
+          id: string;
+          mounted_at: string;
+          mounted_by: string | null;
+          org_id: string;
+          removed_at: string | null;
+          removed_by: string | null;
+          robot_id: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          attachment_model_id: string;
+          id?: string;
+          mounted_at?: string;
+          mounted_by?: string | null;
+          org_id: string;
+          removed_at?: string | null;
+          removed_by?: string | null;
+          robot_id: string;
+        };
+        Update: {
+          attachment_model_id?: string;
+          id?: string;
+          mounted_at?: string;
+          mounted_by?: string | null;
+          org_id?: string;
+          removed_at?: string | null;
+          removed_by?: string | null;
+          robot_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "robot_attachment_attachment_model_id_fkey";
+            columns: ["attachment_model_id"];
+            isOneToOne: false;
+            referencedRelation: "attachment_model";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "robot_attachment_robot_id_org_id_fkey";
+            columns: ["robot_id", "org_id"];
+            isOneToOne: false;
+            referencedRelation: "robot";
+            referencedColumns: ["id", "org_id"];
           },
         ];
       };
@@ -4521,6 +4613,8 @@ export type Database = {
           ops_note: string | null;
           org_id: string;
           owner_coverage_id: string | null;
+          param_schema_version: number | null;
+          params: NonNullable<Json>;
           parcel_id: string;
           payment_amount_kurus: number | null;
           payment_method: string | null;
@@ -4530,10 +4624,13 @@ export type Database = {
           price_list_id: string | null;
           price_list_version: number | null;
           price_per_donum_kurus: number | null;
+          price_unit: string;
           pricing_rule: string;
           quote_total_kurus: number | null;
           recommended_measurement_id: string | null;
           recommended_weed_height: string | null;
+          rental_end: string | null;
+          rental_start: string | null;
           requested_by: string | null;
           robot_model_id: string | null;
           scheduled_date: string | null;
@@ -4566,6 +4663,8 @@ export type Database = {
           ops_note?: string | null;
           org_id: string;
           owner_coverage_id?: string | null;
+          param_schema_version?: number | null;
+          params?: NonNullable<Json>;
           parcel_id: string;
           payment_amount_kurus?: number | null;
           payment_method?: string | null;
@@ -4575,10 +4674,13 @@ export type Database = {
           price_list_id?: string | null;
           price_list_version?: number | null;
           price_per_donum_kurus?: number | null;
+          price_unit?: string;
           pricing_rule?: string;
           quote_total_kurus?: number | null;
           recommended_measurement_id?: string | null;
           recommended_weed_height?: string | null;
+          rental_end?: string | null;
+          rental_start?: string | null;
           requested_by?: string | null;
           robot_model_id?: string | null;
           scheduled_date?: string | null;
@@ -4610,6 +4712,8 @@ export type Database = {
           ops_note?: string | null;
           org_id?: string;
           owner_coverage_id?: string | null;
+          param_schema_version?: number | null;
+          params?: NonNullable<Json>;
           parcel_id?: string;
           payment_amount_kurus?: number | null;
           payment_method?: string | null;
@@ -4619,10 +4723,13 @@ export type Database = {
           price_list_id?: string | null;
           price_list_version?: number | null;
           price_per_donum_kurus?: number | null;
+          price_unit?: string;
           pricing_rule?: string;
           quote_total_kurus?: number | null;
           recommended_measurement_id?: string | null;
           recommended_weed_height?: string | null;
+          rental_end?: string | null;
+          rental_start?: string | null;
           requested_by?: string | null;
           robot_model_id?: string | null;
           scheduled_date?: string | null;
@@ -4805,10 +4912,14 @@ export type Database = {
           description: string | null;
           id: string;
           name: string;
+          notice_name: string | null;
           observation_max_age_days: number;
           operation_kind: Database["public"]["Enums"]["operation_kind"];
           org_id: string;
+          param_schema: NonNullable<Json>;
           recommend_from_weed_height: string | null;
+          rental_min_minutes: number | null;
+          rental_step_minutes: number | null;
           season_end_day: number;
           season_end_month: number;
           season_start_day: number;
@@ -4816,6 +4927,7 @@ export type Database = {
           sort_order: number;
           updated_at: string;
           updated_by: string | null;
+          work_mode: string;
         };
         ComputedFields: never;
         Insert: {
@@ -4825,10 +4937,14 @@ export type Database = {
           description?: string | null;
           id?: string;
           name: string;
+          notice_name?: string | null;
           observation_max_age_days?: number;
           operation_kind: Database["public"]["Enums"]["operation_kind"];
           org_id: string;
+          param_schema?: NonNullable<Json>;
           recommend_from_weed_height?: string | null;
+          rental_min_minutes?: number | null;
+          rental_step_minutes?: number | null;
           season_end_day: number;
           season_end_month: number;
           season_start_day: number;
@@ -4836,6 +4952,7 @@ export type Database = {
           sort_order?: number;
           updated_at?: string;
           updated_by?: string | null;
+          work_mode?: string;
         };
         Update: {
           active?: boolean;
@@ -4844,10 +4961,14 @@ export type Database = {
           description?: string | null;
           id?: string;
           name?: string;
+          notice_name?: string | null;
           observation_max_age_days?: number;
           operation_kind?: Database["public"]["Enums"]["operation_kind"];
           org_id?: string;
+          param_schema?: NonNullable<Json>;
           recommend_from_weed_height?: string | null;
+          rental_min_minutes?: number | null;
+          rental_step_minutes?: number | null;
           season_end_day?: number;
           season_end_month?: number;
           season_start_day?: number;
@@ -4855,6 +4976,7 @@ export type Database = {
           sort_order?: number;
           updated_at?: string;
           updated_by?: string | null;
+          work_mode?: string;
         };
         Relationships: [
           {
@@ -4868,28 +4990,44 @@ export type Database = {
       };
       service_type_robot_model: {
         Row: {
+          area_rate_m2_h: number | null;
+          attachment_model_id: string | null;
           created_at: string;
           org_id: string;
           robot_model_id: string;
           service_type_id: string;
           sort_order: number;
+          tree_rate_per_h: number | null;
         };
         ComputedFields: never;
         Insert: {
+          area_rate_m2_h?: number | null;
+          attachment_model_id?: string | null;
           created_at?: string;
           org_id: string;
           robot_model_id: string;
           service_type_id: string;
           sort_order?: number;
+          tree_rate_per_h?: number | null;
         };
         Update: {
+          area_rate_m2_h?: number | null;
+          attachment_model_id?: string | null;
           created_at?: string;
           org_id?: string;
           robot_model_id?: string;
           service_type_id?: string;
           sort_order?: number;
+          tree_rate_per_h?: number | null;
         };
         Relationships: [
+          {
+            foreignKeyName: "service_type_robot_model_attachment_model_id_fkey";
+            columns: ["attachment_model_id"];
+            isOneToOne: false;
+            referencedRelation: "attachment_model";
+            referencedColumns: ["id"];
+          },
           {
             foreignKeyName: "service_type_robot_model_robot_model_id_fkey";
             columns: ["robot_model_id"];
@@ -5168,8 +5306,10 @@ export type Database = {
         Row: {
           active: boolean;
           charge_slots: number;
+          chemical_storage: boolean;
           created_at: string;
           created_by: string | null;
+          fill_point: unknown;
           id: string;
           location: unknown;
           name: string;
@@ -5180,8 +5320,10 @@ export type Database = {
         Insert: {
           active?: boolean;
           charge_slots: number;
+          chemical_storage?: boolean;
           created_at?: string;
           created_by?: string | null;
+          fill_point?: unknown;
           id?: string;
           location: unknown;
           name: string;
@@ -5191,8 +5333,10 @@ export type Database = {
         Update: {
           active?: boolean;
           charge_slots?: number;
+          chemical_storage?: boolean;
           created_at?: string;
           created_by?: string | null;
+          fill_point?: unknown;
           id?: string;
           location?: unknown;
           name?: string;
@@ -6309,6 +6453,7 @@ export type Database = {
         Args: {
           p_early_performance?: boolean;
           p_note: string;
+          p_params?: Json;
           p_parcel_id: string;
           p_robot_model_id?: string;
           p_service_type_id: string;
@@ -7596,6 +7741,9 @@ export type Database = {
         Args: {
           p_active?: boolean;
           p_charge_slots: number;
+          p_chemical_storage?: boolean;
+          p_fill_lat?: number;
+          p_fill_lon?: number;
           p_lat: number;
           p_lon: number;
           p_name: string;
@@ -7724,6 +7872,10 @@ export type Database = {
         Returns: Database["public"]["Enums"]["parcel_status"];
       };
       ops_set_robot_active: { Args: { p_active: boolean; p_robot_id: string }; Returns: undefined };
+      ops_set_robot_attachment: {
+        Args: { p_attachment_model_id: string; p_robot_id: string };
+        Returns: undefined;
+      };
       ops_set_robot_home_station: {
         Args: { p_robot_id: string; p_station_id: string };
         Returns: undefined;
@@ -8344,14 +8496,19 @@ export type Database = {
           in_season: boolean;
           measurement_id: string;
           minimum_fee_kurus: number;
+          notice_name: string;
           observed_at: string;
           open_request_id: string;
           open_request_number: string;
           open_request_status: string;
+          param_schema: Json;
           parcel_id: string;
           parcel_name: string;
           price_list_version: number;
           price_per_donum_kurus: number;
+          price_unit: string;
+          rental_min_minutes: number;
+          rental_step_minutes: number;
           robot_model_code: string;
           robot_model_id: string;
           robot_model_name: string;
@@ -8365,6 +8522,7 @@ export type Database = {
           state: string;
           vat_rate_bp: number;
           weed_height: string;
+          work_mode: string;
         }[];
       };
       service_register_contract_document: {
@@ -8593,7 +8751,8 @@ export type Database = {
         | "service_scheduled"
         | "service_completed"
         | "service_cancelled"
-        | "service_postponed";
+        | "service_postponed"
+        | "service_unavailable";
       operation_kind:
         | "mowing"
         | "spraying"
@@ -8883,6 +9042,7 @@ export const Constants = {
         "service_completed",
         "service_cancelled",
         "service_postponed",
+        "service_unavailable",
       ],
       operation_kind: [
         "mowing",

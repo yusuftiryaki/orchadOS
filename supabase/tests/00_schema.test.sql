@@ -45,7 +45,9 @@ select tables_are(
     'terrain_summary',
     'terrain_flow_field',
     -- Fleet planner: stations, the org switch, runs, assignments, warnings.
-    'station', 'fleet_planner_org', 'plan_run', 'plan_assignment', 'plan_warning'
+    'station', 'fleet_planner_org', 'plan_run', 'plan_assignment', 'plan_warning',
+    -- Multi-service fleet: attachments.
+    'attachment_model', 'robot_attachment'
   ],
   'public has exactly the MVP tables'
 );
@@ -93,7 +95,7 @@ select is(
 select is(
   (select count(*) from information_schema.tables t
    where t.table_schema = 'public' and t.table_type = 'BASE TABLE'
-     and t.table_name not in ('org', 'metric_definition', 'fruit_species', 'robot_model',
+     and t.table_name not in ('org', 'metric_definition', 'fruit_species', 'robot_model', 'attachment_model',
                               'weather_cell', 'weather_daily', 'weather_normal', 'weather_hourly')
      and not exists (select 1 from information_schema.columns c
                      where c.table_schema = 'public' and c.table_name = t.table_name and c.column_name = 'org_id')),

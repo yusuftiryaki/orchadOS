@@ -342,20 +342,22 @@ insert into public.org_billing_setting (
 -- every fruit species.
 insert into public.service_type (
   id, org_id, code, name, description, operation_kind, season_start_month, season_start_day, season_end_month,
-  season_end_day, recommend_from_weed_height, observation_max_age_days, sort_order
+  season_end_day, recommend_from_weed_height, observation_max_age_days, sort_order, notice_name
 ) values (
   '91500000-0000-4000-8000-000000000001', 'b0000000-0000-4000-8000-000000000001', 'weed_mowing', 'Yabani ot biçme',
   'orchadOS ot biçme hizmeti: parseldeki yabani otları otonom robotumuz MARABA-I biçer. Öncesi ve sonrası fotoğrafları parsel kaydına eklenir.',
-  'mowing', 3, 1, 6, 30, 'medium', 60, 10
+  'mowing', 3, 1, 6, 30, 'medium', 60, 10, 'ot biçme'
 );
 insert into public.service_type_season (org_id, service_type_id, species, season_start_month, season_start_day,
   season_end_month, season_end_day)
 select 'b0000000-0000-4000-8000-000000000001', '91500000-0000-4000-8000-000000000001', f.code, 3, 1, 6, 30
 from public.fruit_species f;
 -- The robot models that can do it (robot_model is seeded by its migration).
-insert into public.service_type_robot_model (org_id, service_type_id, robot_model_id, sort_order)
+-- Its work rate (multi-service fleet: per service and model; MARABA-I's
+-- mowing figure).
+insert into public.service_type_robot_model (org_id, service_type_id, robot_model_id, sort_order, area_rate_m2_h)
 values ('b0000000-0000-4000-8000-000000000001', '91500000-0000-4000-8000-000000000001',
-  '91600000-0000-4000-8000-000000000001', 10);
+  '91600000-0000-4000-8000-000000000001', 10, 600);
 
 -- Launch price list (docs/fiyatlandirma.md, decided 28 October 2026). The
 -- packages include the first-year inventory visit (informational, frozen into
