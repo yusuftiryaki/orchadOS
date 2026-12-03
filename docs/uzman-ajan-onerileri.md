@@ -1284,6 +1284,8 @@ Ayrıca planlama anındaki motor çıktısı (sınıf, nedenler, M, tahmin koşu
 - Sınıf yok, **ziyaret tetikleyicisi** var: akış çizgisi parselden geçiyor ve yukarıdan gelen alan ≥ 5 ha ya da parsel alanının ≥ 5 katıysa `runoff_check` (`runoff_min_upslope_ha = 5`, `runoff_min_upslope_ratio = 5`). Pilot parseli bu kuralla işaretlenir, demo parseli A işaretlenmez.
 - `runoff_check`'li parselde akış çizgisinin parsele girdiği ve çıktığı nokta ile parselin en alçak noktası personelin haritasında işaretlenir; ziyarette oraya bakılır (10.7).
 
+**Değiştir (işletme, 3 Aralık 2026):** Saha sorusu kalmadığı için kural bir ziyaret tetikleyicisi değil, sahibe yazılan olgu cümlesinin (`runoff_path`, 10.8) koşuludur. Eşik **2 ha ya da parsel alanının 2 katı** (`runoff_min_upslope_ha = 2`, `runoff_min_upslope_ratio = 2`), iki kaynağın küçüğüyle. Yukarı alan iki kaynakta da **30 m'de** hesaplanır (`upslope_cell_m = 30`; GEM-15 2×2 ortalama, GLO-30 kendi ızgarası) ve ikisi en çok 2 kat ayrışabilir (ikisi de 0,5 ha altındaysa uyuşur). 15 m'de GEM'in ince pürüzü akışı topluyordu: pilot parselinde 15 m'de 12,3 / 2,4 ha, 30 m'de 3,8 / 3,2 ha. Pilot parseli yine işaretlenir, demo parseli A işaretlenmez (30 m'de 0 / 2,3 ha, uyuşmuyor).
+
 **Güven:** Tetikleyici olarak kullanmak: **orta–yüksek**. 5 ha ve 5 kat: **düşük**.
 
 **Gerçek uzmana soru:** Kıraç bahçeye yukarıdan gelen yağmur suyu ağaca yarar mı, zarar mı?
@@ -1329,7 +1331,7 @@ Ayrıca planlama anındaki motor çıktısı (sınıf, nedenler, M, tahmin koşu
 | Eğim | Evet | Uyuşma var, taç şüphesi yok ya da PPK doğruladı. Yüzde ve sözle ("%3, hafif eğimli"); derece yazılmaz |
 | Akış yönü | Evet | Aynı koşul. Haritada ok ve sözle ("su kuzeyden girip güneydoğu köşeden çıkıyor"); sekiz yön |
 | Parsel içi kot farkı | Evet | Aynı koşul; 0,5 m'ye yuvarlanır |
-| Yukarıdan gelen su | Evet, iki kaynak uyuşursa | `runoff_check` koşulu ve iki kaynağın yukarıdaki alanda uyuşması (`runoff_path`); alan **dönüm** olarak ("yukarıdaki yaklaşık 100 dönümün yağmur suyu bahçenizden geçiyor"). Zarar ya da yarar demez. **Değiştir (işletme, 2 Aralık 2026):** saha sorusu olmadığı için sahada görülme şartı kalktı |
+| Yukarıdan gelen su | Evet, iki kaynak uyuşursa | `runoff_check` koşulu ve iki kaynağın yukarıdaki alanda uyuşması (`runoff_path`); alan **dönüm** olarak ("yukarıdaki yaklaşık 100 dönümün yağmur suyu bahçenizden geçiyor"). Zarar ya da yarar demez. **Değiştir (işletme, 2 Aralık 2026):** saha sorusu olmadığı için sahada görülme şartı kalktı. **Değiştir (işletme, 3 Aralık 2026):** alan iki kaynağın 30 m değerinin küçüğüdür; eşik 2 ha ya da parselin 2 katı (10.5) |
 | Göreli konum, "çevresinden alçak", alçak alan payı | **Hayır** | Sahibe "donlu tarla" diye okunur; yapacağı bir iş vermez |
 | Kapalı çukur | **Hayır** | Personel görmediyse hiç; gördüyse uzman bulgusu olarak |
 | Yüzdelik sıra, ham akış birikimi, "don riski" etiketi | **Hayır** | |

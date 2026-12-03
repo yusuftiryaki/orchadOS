@@ -59,7 +59,7 @@ Her parsel için, parselin geçerli sınır sürümüyle. Hücrenin parselde say
 | `lower_share_1km` | 1 km yarıçap içinde parselin ortalama kotundan alçak alanın payı | GEM |
 | `low_point`, `high_point` | Parselin en alçak ve en yüksek hücresinin konumu (ops haritasında) | GEM |
 | `pit` | Kapalı çukur: çukur doldurmanın (priority-flood) parselde yükselttiği en çok miktar, çukurun alanı ve konumu | GEM; GLO-30 ya da PPK teyidi |
-| `upslope_area_ha`, `upslope_ratio` | Parsele dışarıdan su getiren alan (D8 akış birikimi, doldurulmuş yüzeyde; parselin en büyük birikimi eksi kendi alanı) ve bunun parsel alanına oranı | GEM; GLO-30 yanında |
+| `upslope_area_ha`, `upslope_ratio` | Parsele dışarıdan su getiren alan (D8 akış birikimi, doldurulmuş yüzeyde, 30 m ızgarada; parselin en büyük birikimi eksi kendi alanı) ve GEM değerinin parsel alanına oranı | İkisi, 30 m'de: GEM 2×2 ortalama, GLO-30 kendi ızgarası |
 | `flow_lines` | Parselden geçen, birikimi 1 ha'yı aşan akış çizgileri, parsele giriş ve çıkış noktalarıyla (GeoJSON) | GEM |
 | `canopy_m` | GEM'in o yıl gördüğü taç: parselde `dsm − dtm` ortancası ve hücre içi `dsm_percentile_95 − dsm_percentile_5` ortalaması | GEM |
 
@@ -70,7 +70,7 @@ Her parsel için, parselin geçerli sınır sürümüyle. Hücrenin parselde say
 | `slope_class` (`flat`, `gentle`, `moderate`, `steep`, yüzde sınırlarıyla) | Personelin parseli tek kelimeyle görmesi (10.2) |
 | `relative_position` (`low`, `mid`, `high`, `lower_share_1km`'den) ve `tpi_low` işareti | Geç don uyarısında hangi parsele önce gidileceği (10.3) |
 | `pit_reported` | Çukur, derinlik ve alan eşiğini geçerse, taç şüphesi yoksa ve GLO-30 ya da PPK teyit ediyorsa; yoksa "ölçüm sınırının altında" (10.4) |
-| `runoff_path` | Akış çizgisi parselden geçiyor, yukarıdan gelen alan eşiği aşıyor (10.5) ve iki kaynak bu alanda uyuşuyor: sahibe "yukarıdan gelen su" satırı |
+| `runoff_path` | Akış çizgisi parselden geçiyor, iki kaynak yukarıdan gelen alanda uyuşuyor ve küçüğü eşiği aşıyor (10.5): sahibe "yukarıdan gelen su" satırı |
 
 Ek: `elevation_m`, hava verisindeki `private.parcel_weather_cell(...).elevation_diff_m`'i doldurur. Bugün parselde yükseklik olmadığı için hep boştur ([veri-modeli.md](veri-modeli.md) "Hava verisi (İP19)"). Parselin ERA5-Land hücresinden ne kadar yüksek ya da alçak olduğu böylece bilinir. Arazi göstergesi hava değerini düzeltmez.
 
@@ -78,9 +78,10 @@ Ek: `elevation_m`, hava verisindeki `private.parcel_weather_cell(...).elevation_
 
 Her gösterge `ok`, `unreliable` ya da `too_small` olur; `canopy_bias_suspect` işareti ayrıca taşınır. Sayısal sınırlar ajan önerisindedir (10.1), sürümün parametresidir (`calibrated: false`).
 
-- **Küçük parsel:** GEM'de 20 hücreden az (~0,45 ha) parselde parsel içi göstergeler (eğim, yön, kot farkı, çukur) `too_small` olur. Bağlam göstergeleri (`tpi_500_m`, `lower_share_1km`, `upslope_area_ha`) yine hesaplanır.
+- **Küçük parsel:** GEM'de 20 hücreden az (~0,45 ha) parselde parsel içi göstergeler (eğim, yön, kot farkı, çukur) `too_small` olur; `upslope_area_ha` da (30 m'de birkaç hücre kalır), değerleri yine yazılır. Bağlam göstergeleri (`tpi_500_m`, `lower_share_1km`) yine hesaplanır.
 - **Parsel içi göstergeler GEM'den** hesaplanır; GLO-30 parselde yalnız karşılaştırma içindir (1 ha'ya ~11 hücresi düşer).
-- **Uyuşma** her gösterge için ayrı denetlenir: eğim, yön (iki eğim de belirginse), TPI ve parsel içi kot farkı. Tutmayan gösterge `unreliable` olur ve iki değer yan yana gösterilir; GLO-30 değeri "doğru" diye yerine konmaz.
+- **Uyuşma** her gösterge için ayrı denetlenir: eğim, yön (iki eğim de belirginse), TPI, parsel içi kot farkı ve yukarı alan (en çok 2 kat; ikisi de 0,5 ha altındaysa uyuşur). Tutmayan gösterge `unreliable` olur ve iki değer yan yana gösterilir; GLO-30 değeri "doğru" diye yerine konmaz.
+- **Yukarı alan 30 m'de karşılaştırılır** (GEM-15 2×2 ortalama, GLO-30 kendi ızgarası); 15 m'de GEM'in ince pürüzü (tarla kenarı, yol) akışı topluyordu, iki kaynak hiç uyuşmuyordu (§8). Akış çizgisi ve suyun giriş ve çıkış yönü 15 m GEM'den kalır.
 - **Taç şüphesi** iki yoldan açılır:
   - Envanterde yetişkin ağaç (verimli ya da yaşlı sınıf) çoğunluktaysa, PPK'lı tarama gelene kadar.
   - Veriden: parselde GEM − GLO-30 farkı, 3 km pencerenin ortancasından belirgin biçimde ayrılıyorsa (ilk deneme: 0,75 m) ve hücre içi doku taç görüyorsa (p95 − p5 ≥ 1,5 m). İlk iki parselden çıkarıldı.
@@ -96,7 +97,7 @@ Her gösterge `ok`, `unreliable` ya da `too_small` olur; `canopy_bias_suspect` i
 - **Sahibe** (karar: işletme, 2 Aralık 2026; biçim ve metin 10.8):
   - Kot, eğim, suyun akış yönü ve parsel içi kot farkı gösterilir. Eğim yüzde ve sözle ("%3, hafif eğimli"), suyun yönü haritada okla.
   - Koşul güvenilirliktir: uyuşma var, taç şüphesi yok ya da PPK doğruladı. Tutmazsa satır hiç çıkmaz. Parsel başına uzman onayı aranmaz.
-  - "Yukarıdan gelen su" `runoff_path` olan parselde, alan dönümle ("yukarıdaki yaklaşık 100 dönümün yağmur suyu bahçenizden geçiyor"). Zarar ya da yarar demez.
+  - "Yukarıdan gelen su" `runoff_path` olan parselde, alan dönümle ("yukarıdaki yaklaşık 100 dönümün yağmur suyu bahçenizden geçiyor"); dönüm iki kaynağın 30 m değerinin küçüğüdür. Zarar ya da yarar demez.
   - Göreli konum ("çevresinden alçak"), çukur, yüzdelik sıralar, ham akış sayıları ve "don riski" gösterilmez; akış çizgisi ve yukarıdaki alan sahibin haritasına çizilmez.
   - Yer: parsel sayfasında sabit "Arazi" satırı ve envanter raporunda tek satır; kaynak satırıyla.
   - Satır yetkisi: sahip `terrain_summary`'yi doğrudan okumaz; sahibe yalnız bu alanları döndüren bir okuma fonksiyonu açılır (§6).
@@ -140,11 +141,12 @@ Her gösterge `ok`, `unreliable` ya da `too_small` olur; `canopy_bias_suspect` i
 | `tpi_500_m`, GEM / GLO-30 | −1,5 / −1,8 m | −1,0 / −1,0 m |
 | `lower_share_1km` | %38 | %40 |
 | Kapalı çukur derinliği | 0,9 m | 0,15 m |
-| `upslope_area_ha` | 0 | ~10 ha |
-| `terrain-v1` ile | eğim ve yön `unreliable`, taç şüphesi; çukur raporlanmaz; `relative_position` `mid` | eğim ve yön `ok`; `relative_position` `mid`; `runoff_path` |
+| `upslope_area_ha`, 15 m, GEM / GLO-30 | 1,3 / 2,6 ha | 12,3 / 2,4 ha |
+| `upslope_area_ha`, 30 m, GEM / GLO-30 (3 Aralık 2026) | 0 / 2,3 ha | 3,8 / 3,2 ha |
+| `terrain-v1` ile | eğim, yön ve yukarı alan `unreliable`, taç şüphesi; çukur raporlanmaz; `relative_position` `mid` | eğim, yön ve yukarı alan `ok`; `relative_position` `mid`; `runoff_path` (sahibe ~30 dönüm) |
 
 - **Demo parseli A:** Uzun eksen boyunca kesitte GEM'in çıplak arazisi, ağaç bloğunda yüzeyle birlikte ~2 m kabarıyor: taç araziye karışmış. Eğim, yön ve çukur bu yüzden sahte. 700 m'lik kesitte gerçek eğim %1'in altında.
-- **Pilot parseli:** İki kaynak uyuşuyor. GEM bu parselde neredeyse hiç taç görmüyor. Kuzeydeki ~10 ha'nın yüzey suyu bir akış çizgisiyle parselin içinden geçiyor; iki parseldeki en dikkate değer arazi bulgusu bu.
+- **Pilot parseli:** İki kaynak uyuşuyor. GEM bu parselde neredeyse hiç taç görmüyor. Bir akış çizgisi parsele güneyden girip kuzeyden çıkıyor; iki parseldeki en dikkate değer arazi bulgusu bu. Yukarıdaki alan 15 m'de GEM'de 12,3, GLO-30'da 2,4 ha çıkıyordu: GEM'in 15 m'lik yüzeyindeki tarla kenarı ve yol pürüzü D8 akışını topluyor, 15 m'ye ara değerlenen GLO-30 ise düzlemsel kalıyor. 30 m'de iki kaynak uyuşuyor (3,8 / 3,2 ha).
 - **Bölge:** Geniş, hafif eğimli bir düzlük (6×7 km'de kot 449–531 m). İki parsel de çevresinden biraz alçak ama 1 km içinin ~%40'ından yüksek. Bu, soğuk havanın toplandığı bir çukur görüntüsü değil; ama §1'deki nedenle "risk yok" kanıtı da değil.
 - **Fark haritası:** Bölgedeki GEM − GLO-30 farkında tarla biçimli lekeler var. Lekeler hücre içi dokusu (taç) yüksek yerlerde biraz daha büyük, ama ilişki zayıf (r = 0,18). Taç karışmasından mı, GLO-30'un eskiliğinden mi geldikleri ayrılamadı.
 
