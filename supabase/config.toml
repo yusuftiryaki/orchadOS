@@ -453,6 +453,11 @@ ORCHADOS_DEMO_MODE = "dev"
 [functions.invite-user]
 verify_jwt = true
 
+# Robot accounts for the ops robots screen (register, reset_password); see
+# the function's header.
+[functions.robot-account]
+verify_jwt = true
+
 # Sends the notification queue; called by pg_cron (pg_net) with the service
 # role key. See the function's header.
 [functions.send-notifications]

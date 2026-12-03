@@ -47,3 +47,21 @@ PARAMS: dict = {
     # GEM no-data.
     "max_nan_share": 0.25,
 }
+
+# The flow-v1 parameter set of the water-flow field (docs/arazi-katmani.md 9a). Not calibrated.
+FLOW: dict = {
+    "version": "flow-v1",
+    "calibrated": False,
+    # A 30 m grid over a square of this side around the parcel centroid.
+    "cell_m": 30,
+    "size_m": 2000,
+    # Below this slope the direction comes from the D8 receiver of the flats-resolved fill.
+    "flat_slope_deg": 0.05,
+    # speed = min(100, round(slope_pct * speed_per_pct)).
+    # acc = min(100, round(acc_scale * log10(accumulated cells))).
+    "speed_per_pct": 20,
+    "acc_scale": 25,
+}
+
+# What a flow_summary row carries in `params`.
+FLOW_ROW_PARAMS_KEYS = ("calibrated", "cell_m", "size_m")

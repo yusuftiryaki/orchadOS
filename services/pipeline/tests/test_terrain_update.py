@@ -61,8 +61,9 @@ def test_bad_boundary_is_a_value_error():
 
 
 class FakeDb:
-    def __init__(self, parcels):
+    def __init__(self, parcels, flow_parcels=()):
         self.parcels, self.recorded = parcels, []
+        self.flow_parcels, self.flows = list(flow_parcels), []
 
     def connect(self, target):
         return self
@@ -72,6 +73,13 @@ class FakeDb:
 
     def record(self, conn, payload, dry_run=False):
         self.recorded.append((payload, dry_run))
+        return {"inserted": 1, "skipped": 0}
+
+    def flow_targets(self, conn):
+        return self.flow_parcels
+
+    def record_flow(self, conn, payload, dry_run=False):
+        self.flows.append((payload, dry_run))
         return {"inserted": 1, "skipped": 0}
 
 
@@ -86,6 +94,8 @@ def test_update_continues_after_a_failed_parcel(monkeypatch):
     monkeypatch.setattr(tdb, "connect", fake.connect)
     monkeypatch.setattr(tdb, "targets", fake.targets)
     monkeypatch.setattr(tdb, "record", fake.record)
+    monkeypatch.setattr(tdb, "flow_targets", fake.flow_targets)
+    monkeypatch.setattr(tdb, "record_flow", fake.record_flow)
     calls = []
 
     def load(ring, params):
@@ -130,3 +140,67 @@ def test_db_prefers_terrain_url(monkeypatch):
 
     assert os.environ["WEATHER_DB_URL"] == "postgres://t"
     assert "$ter$" in tdb.record_sql({"summaries": []}, True)
+
+
+def test_update_writes_flow_for_flow_targets(monkeypatch):
+    only_flow = "44444444-4444-4444-8444-444444444444"
+    fake = FakeDb(
+        [{"parcel_id": PID, "boundary_id": BID, "boundary": BOUNDARY}],
+        [
+            {"parcel_id": PID, "boundary_id": BID, "boundary": BOUNDARY},
+            {"parcel_id": only_flow, "boundary_id": BID, "boundary": BOUNDARY},
+        ],
+    )
+    for name in ("connect", "targets", "record", "flow_targets", "record_flow"):
+        monkeypatch.setattr(tdb, name, getattr(fake, name))
+    calls = []
+
+    def load(ring, params):
+        calls.append(ring)
+        return fake_load(ring, params)
+
+    log: list[str] = []
+    assert tu.update("local", log=log.append, load=load) == 0
+    # One load per parcel, although PID is in both lists.
+    assert len(calls) == 2
+    assert len(fake.recorded) == 1
+    ids = [p["flows"][0]["parcel_id"] for p, _ in fake.flows]
+    assert ids == [PID, only_flow]
+    item = fake.flows[0][0]["flows"][0]
+    assert item["method"] == "terrain_flow" and item["method_version"] == "flow-v1"
+    assert item["params"] == {"calibrated": False, "cell_m": 30, "size_m": 2000}
+    assert item["field"]["cols"] == item["field"]["rows"] == 67
+    text = "\n".join(log)
+    assert PID not in text and only_flow not in text and "37.2" not in text
+
+
+def test_flow_failure_counts_and_does_not_stop_others(monkeypatch):
+    other = "55555555-5555-4555-8555-555555555555"
+    fake = FakeDb(
+        [],
+        [
+            {"parcel_id": PID, "boundary_id": BID, "boundary": BOUNDARY},
+            {"parcel_id": other, "boundary_id": BID, "boundary": BOUNDARY},
+        ],
+    )
+    for name in ("connect", "targets", "record", "flow_targets", "record_flow"):
+        monkeypatch.setattr(tdb, name, getattr(fake, name))
+    n = []
+
+    def boom(*a, **k):
+        n.append(1)
+        if len(n) == 1:
+            raise ValueError("secret 37.2")
+        return {"bbox": [0, 0, 1, 1], "cols": 1, "rows": 1, "dir": [0], "speed": [0], "acc": [0]}
+
+    monkeypatch.setattr(tu, "build_field", boom)
+    log: list[str] = []
+    assert tu.update("local", log=log.append, load=fake_load) == 1
+    assert [p["flows"][0]["parcel_id"] for p, _ in fake.flows] == [other]
+    assert "error: parcel 1: flow: ValueError" in "\n".join(log)
+    assert "37.2" not in "\n".join(log)
+
+
+def test_flow_record_sql_tag():
+    sql = tdb.record_flow_sql({"flows": []}, True)
+    assert "$flw$" in sql and "record_terrain_flow" in sql and sql.rstrip().endswith("rollback;")
