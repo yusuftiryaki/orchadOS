@@ -5,7 +5,7 @@
 export const opsRobotsText = {
   nav: "Robotlar",
   title: "Robotlar",
-  lead: "Kayıtlı robotlar, son görülmeleri ve görev durumları. Robotun hesabı önceden oluşturulmuş olmalıdır; burada robot olarak kaydedilir.",
+  lead: "Kayıtlı robotlar, son görülmeleri ve görev durumları. Robot kaydedilirken hesabı da açılır.",
   count: (n: string) => `${n} robot`,
   empty: "Henüz kayıtlı robot yok.",
   columns: {
@@ -34,28 +34,71 @@ export const opsRobotsText = {
   disable: "Pasifleştir",
   enable: "Etkinleştir",
   notices: {
-    registered: "Robot kaydedildi.",
     active_changed: "Robotun durumu güncellendi.",
   } as Record<string, string>,
   register: {
     title: "Robot kaydet",
-    lead: "Robotun e-posta ile oluşturulmuş hesabını robot olarak kaydeder. Hesap başka bir rolde ya da başka bir robotta kullanılamaz.",
-    email: "Robot hesabının e-postası",
+    lead: "Robotu kaydeder ve robotun kendi hesabını açar. Hesabın e-postasını ve parolasını sistem üretir; kayıttan sonra robotun ortam dosyası (robot.env) bir kez gösterilir.",
     name: "Ad",
     model: "Robot modeli",
     manufacturer: "Üretici",
     serialNumber: "Seri numarası",
     submit: "Robotu kaydet",
+    pending: "Kaydediliyor…",
+    another: "Başka bir robot kaydet",
+  },
+  // The robot's robot.env, shown once after registering or a new password
+  // (robot-account Edge Function).
+  env: {
+    registered: (name: string) => `${name} kaydedildi.`,
+    reset: (name: string) => `${name} için yeni parola üretildi.`,
+    title: "Robotun ortam dosyası (robot.env)",
+    once: 'Bu bilgiler bir daha gösterilmez. Şimdi kopyalayın; kaybederseniz robot satırındaki "Parolayı yenile" ile yeni parola üretin.',
+    // ~/robot.env also holds MARABA_JOYSTICK_MAC; the agent reads the file
+    // only when robot.service starts (maraba docs/deployment.md, Adım 11).
+    apply:
+      "Robottaki ~/robot.env dosyasında yalnız ORCHADOS_* satırlarını ekleyin ya da değiştirin, öteki satırları (MARABA_JOYSTICK_MAC) koruyun; sonra robotta sudo systemctl restart robot çalıştırın. Görevdeki robot duraklatılmış gelir; talep sayfasında Sürdür'e basın.",
+    copy: "Kopyala",
+    copied: "Kopyalandı",
+    copyFailed: "Kopyalanamadı. Metni seçip elle kopyalayın.",
+    label: "robot.env içeriği",
+  },
+  reset: {
+    button: "Parolayı yenile",
+    title: (name: string) => `${name}: parolayı yenile`,
+    body: "Robotun hesabına yeni bir parola üretilir ve robotun bütün oturumları kapanır: eski parolayla oturum açılamaz, açık oturum yenilenemez. Yeni robot.env değerlerini robota yazıp robotu yeniden başlatın; robot ancak onlarla yeniden bağlanır.",
+    warning:
+      "Görevdeki robot da bağlantısını kaybeder (en geç bir saat içinde) ve yeni robot.env robota yazılana kadar orchadOS'a hiçbir şey göndermez: işini çevrimdışı sürdürür, durumunu ve izini saklar, ama ekranda bir şey görünmez ve komut alamaz. Hesabın ele geçirildiğinden şüpheleniyorsanız önce robotu pasifleştirin (hemen keser; açık görevi varsa önce talep sayfasında \"Görevi robotsuz kapat\"), sonra parolayı yenileyin, yeni robot.env'i robota yazın ve robotu etkinleştirin.",
+    confirm: "Yeni parola üret",
+    cancel: "Vazgeç",
+    close: "Kapat",
   },
   errors: {
-    email: "Bu e-postayla bir hesap bulunamadı.",
-    email_in_use: "Bu hesap zaten bir robot ya da başka bir rolde kullanılıyor.",
     robot_model: "Robot modeli geçerli değil.",
+    name: "Ad 1–80 karakter olmalı.",
+    manufacturer: "Üretici 1–80 karakter olmalı.",
+    serial_number:
+      "Seri numarası 1–80 karakter olmalı ve bu üretici ile modelde daha önce kaydedilmemiş olmalı.",
+    forbidden: "Bu işlem için bu işletmede operasyon yetkiniz yok.",
+    not_found: "Robot bulunamadı. Sayfayı yenileyin.",
+    account_unavailable:
+      "Robot hesabı şu an açılamıyor. Biraz sonra yeniden deneyin; sürerse teknik ekibe haber verin.",
     // ops_set_robot_active: invalid_status / robot_busy.
     robot_busy:
       'Robotun açık bir görevi var; pasifleştirilirse görevi kapatamaz. Görev bitsin ya da talep sayfasından iptal edin. Robot yanıt vermiyorsa talep sayfasında görevi "Görevi robotsuz kapat" ile kapatın, sonra pasifleştirin.',
     generic: "Kaydedilemedi. Alanları kontrol edip yeniden deneyin.",
-  } as Record<"email" | "email_in_use" | "robot_model" | "robot_busy" | "generic", string>,
+  } as Record<
+    | "robot_model"
+    | "name"
+    | "manufacturer"
+    | "serial_number"
+    | "forbidden"
+    | "not_found"
+    | "account_unavailable"
+    | "robot_busy"
+    | "generic",
+    string
+  >,
 
   // Service request: dispatch form (aside).
   dispatch: {
@@ -153,7 +196,11 @@ export const opsRobotsText = {
     mission: {
       busy: "Robot başka bir görevle meşguldü.",
       robot_busy: "Robot başka bir görevle meşguldü.",
+      // No longer sent (agents before the undock on order); kept for old missions.
       docked: "Robot istasyonda; görev ancak istasyondan çıkmışken başlar.",
+      charging: "Robot istasyonda şarj oluyordu; şarjı dolunca yeniden gönderin.",
+      undock_failed:
+        "Robot istasyondan çıkamadı. Robotu ve istasyonu kontrol edip yeniden gönderin.",
       site_invalid: "Robot saha dosyasını geçersiz buldu (sınır, ağaçlar ya da geçilmez bölgeler).",
       reload_failed: "Robot saha haritasını yükleyemedi.",
       map_timeout: "Robotun saha haritası zamanında hazır olmadı.",

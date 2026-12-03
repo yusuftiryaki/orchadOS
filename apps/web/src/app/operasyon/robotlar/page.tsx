@@ -1,9 +1,11 @@
 import { ActionForm } from "@/components/back-office/action-form";
 import { Notice } from "@/components/operations/field";
+import robotStyles from "@/components/robots/robot-account.module.css";
+import { RobotRegisterForm } from "@/components/robots/robot-register-form";
+import { RobotResetPassword } from "@/components/robots/robot-reset-password";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
-import { Field, Input, Select } from "@/components/ui/field";
 import { PageHeader } from "@/components/ui/page-header";
 import { Panel } from "@/components/ui/panel";
 import { Table, cell } from "@/components/ui/table";
@@ -12,10 +14,13 @@ import { formatDateTime, formatNumber } from "@/lib/i18n";
 import { opsRobotsText as R } from "@/lib/i18n/messages/ops-robots";
 import { isStale, listRobotModels, listRobots } from "@/lib/robots/data";
 import { createClient } from "@/lib/supabase/server";
-import { setRobotActiveAction, registerRobotAction } from "./actions";
+import { setRobotActiveAction } from "./actions";
 
-// Robots of the org: last state and connection, registration of a robot
-// account, switching a robot off or on.
+// Robots of the org: last state and connection, registering a robot (its
+// account is opened by the robot-account Edge Function), a new password,
+// switching a robot off or on. The robot's password never reaches this
+// server-rendered page: the client components show it from the action's
+// answer.
 export default async function Page({
   searchParams,
 }: {
@@ -67,13 +72,16 @@ export default async function Page({
                     {r.missionState ? (R.missionState[r.missionState] ?? r.missionState) : "—"}
                   </td>
                   <td>
-                    <ActionForm action={setRobotActiveAction} inline>
-                      <input type="hidden" name="robot_id" value={r.id} />
-                      <input type="hidden" name="active" value={String(!r.active)} />
-                      <Button type="submit" size="sm" variant="secondary">
-                        {r.active ? R.disable : R.enable}
-                      </Button>
-                    </ActionForm>
+                    <div className={robotStyles.row}>
+                      <ActionForm action={setRobotActiveAction} inline>
+                        <input type="hidden" name="robot_id" value={r.id} />
+                        <input type="hidden" name="active" value={String(!r.active)} />
+                        <Button type="submit" size="sm" variant="secondary">
+                          {r.active ? R.disable : R.enable}
+                        </Button>
+                      </ActionForm>
+                      <RobotResetPassword robotId={r.id} name={r.name} />
+                    </div>
                   </td>
                 </tr>
               ))}
@@ -83,30 +91,7 @@ export default async function Page({
       )}
 
       <Panel title={R.register.title} description={R.register.lead}>
-        <ActionForm action={registerRobotAction} testId="robot-register">
-          <Field id="robot-email" label={R.register.email}>
-            <Input name="email" type="email" required />
-          </Field>
-          <Field id="robot-name" label={R.register.name}>
-            <Input name="name" required maxLength={80} />
-          </Field>
-          <Field id="robot-model" label={R.register.model}>
-            <Select name="robot_model_id" required>
-              {models.map((m) => (
-                <option key={m.id} value={m.id}>
-                  {m.name}
-                </option>
-              ))}
-            </Select>
-          </Field>
-          <Field id="robot-manufacturer" label={R.register.manufacturer}>
-            <Input name="manufacturer" required />
-          </Field>
-          <Field id="robot-serial" label={R.register.serialNumber}>
-            <Input name="serial_number" required />
-          </Field>
-          <Button type="submit">{R.register.submit}</Button>
-        </ActionForm>
+        <RobotRegisterForm models={models} />
       </Panel>
     </main>
   );

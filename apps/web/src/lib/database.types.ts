@@ -7125,6 +7125,7 @@ export type Database = {
         Returns: undefined;
       };
       ops_retry_notification: { Args: { p_id: string }; Returns: undefined };
+      ops_robot_account: { Args: { p_robot_id: string }; Returns: string };
       ops_robot_command: {
         Args: { p_action: Database["public"]["Enums"]["robot_action"]; p_mission_id: string };
         Returns: string;
@@ -7203,6 +7204,7 @@ export type Database = {
           can_show_owner: boolean;
           coverage_failed: boolean;
           coverage_id: string;
+          coverage_retry_pending: boolean;
           covered_area_m2: number;
           covered_geojson: Json;
           mission_id: string;
