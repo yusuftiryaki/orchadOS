@@ -626,13 +626,13 @@ Tasarım, göstergeler ve sahibe gösterim: [arazi-katmani.md](arazi-katmani.md)
 | `cells`, `cells_glo`, `area_ha`, `regional_offset_m` | Parseldeki GEM ve GLO hücre sayısı, alan, GEM − GLO bölgesel sapma |
 | `elevation_m` | `{gem, glo}` |
 | `relief_p5_p95_m`, `slope_deg`, `aspect_deg`, `tpi_150_m`, `tpi_500_m`, `upslope_area_ha` | `{gem, glo, status}`; `slope_deg` ayrıca `p90` |
-| `lower_share_1km`, `upslope_ratio` | Bağlam göstergeleri |
+| `lower_share_1km`, `upslope_ratio` | Bağlam göstergeleri; `upslope_ratio` GEM yukarı alanının parsel alanına oranıdır |
 | `pit` | `{depth_m, area_m2, status}` |
 | `runoff` | `{in, out}` (8 yön kodu) ya da null |
 | `canopy` | `{dsm_minus_dtm_m, texture_m, data_suspect}` |
 | `slope_class`, `direction`, `relative_position`, `tpi_low`, `pit_reported`, `runoff_path` | Sınıflar; `slope_class`: `flat`, `gentle`, `moderate`, `steep`; yön: `N`, `NE`, `E`, `SE`, `S`, `SW`, `W`, `NW` |
 
-**Sahibe koşullar (`parcel_terrain`):** `values.slope_deg.status = ok`, parsel düz değilse `values.aspect_deg.status = ok` (iki kaynağın uyuşmadığı yön gösterilmez), `values.canopy.data_suspect` yanlış ve parselin etkin ağaçlarının yarısından fazlası `productive` ya da `old` değil. Aksi halde satır yok ve "güvenilmez" yazısı yok. Yuvarlama: kot 10 m (GLO-30), eğim yüzde 0,5, yükseklik farkı 0,5 m, yukarıdan gelen alan dönüm (1 ha = 10 dönüm) olarak 10'a. `direction`, sınıf `flat` ise boştur. `runoff` yalnız `runoff_path` doğruysa. Sınıf `values.slope_class`'tan okunur, yeniden hesaplanmaz. Sınır yeniden çizilirse yalnız en yeni sınırın satırı okunur; eskiler kalır.
+**Sahibe koşullar (`parcel_terrain`):** `values.slope_deg.status = ok`, `values.relief_p5_p95_m.status = ok` (parsel içi kot farkında da iki kaynak uyuşmalı), parsel düz değilse `values.aspect_deg.status = ok` (iki kaynağın uyuşmadığı yön gösterilmez), `values.canopy.data_suspect` yanlış ve parselin etkin ağaçlarının yarısından fazlası `productive` ya da `old` değil. Aksi halde satır yok ve "güvenilmez" yazısı yok. Yuvarlama: kot 10 m (GLO-30), eğim yüzde 0,5, yükseklik farkı 0,5 m, yukarıdan gelen alan dönüm (1 ha = 10 dönüm) olarak 10'a. `direction`, sınıf `flat` ise boştur. `runoff` yalnız `runoff_path` doğruysa. Sınıf `values.slope_class`'tan okunur, yeniden hesaplanmaz. Sınır yeniden çizilirse yalnız en yeni sınırın satırı okunur; eskiler kalır.
 
 ## Hava verisi (İP19)
 

@@ -1,6 +1,6 @@
 # Arazi katmanı (`terrain-v1`): tasarım notu
 
-2 Aralık 2026 · Yusuf · Durum: taslak, İP yok
+2 Aralık 2026 · Yusuf · Durum: İP23, ilk sürüm yapıldı (3 Aralık 2026)
 
 Parselin arazisini açık yükseklik verisinden ölçen bir katman. Parsel başına kot, eğim, eğimin baktığı yön, çevresine göre konum, kapalı çukur ve parsele yukarıdan su getiren alan çıkarır. Bunlar yorum değil, geometridir. Personel hepsini görür; sahip yalnız yorumsuz olanları (kot, eğim, suyun yönü) görür.
 
@@ -10,7 +10,13 @@ Göstergelerin fıstıkta neye yaradığı, eşikler ve sahibe metin [uzman-ajan
 | --- | --- |
 | Kaynakların denenmesi (GEM-15, Copernicus GLO-30) | Yapıldı, iki gerçek parselde (§8). Betik repoda değil |
 | Göstergeler, uyum kuralı, tanımlayıcı sınıflar | Bu not ve ajan önerisi (bölüm 10) |
-| Tablo, hat komutu, ops ekranı | Yok |
+| Tablo ve fonksiyonlar (`terrain_summary`, `record_terrain`, `parcel_terrain`) | Yapıldı; sözleşme [veri-modeli.md](veri-modeli.md) "Arazi katmanı (İP23)" |
+| Hat komutu (`terrain compute\|load\|update`) | Yapıldı (§7) |
+| Ops parsel sayfasındaki "Arazi" kutusu | Yapıldı: göstergeler, iki kaynak, güvenilirlik. Harita yok |
+| Sahibin parsel sayfasındaki "Arazi" satırı | Yapıldı (`parcel_terrain`) |
+| Haritalar (ops'ta akış çizgisi ve noktalar, sahipte suyun yönü oku) | Sonra |
+| PPK kaynağı (`ppk_ground`) | Sonra; şimdilik yalnız `combined` |
+| Envanter raporundaki tek satır | Sonra |
 | "Don riski", "su birikmesi riski" sınıfları | Bu sürümde yok; önce sahada iz (§9) |
 | Sahibe gösterim | Karar verildi (işletme, 2 Aralık 2026): kot, eğim, suyun yönü; §5 |
 
@@ -98,7 +104,7 @@ Her gösterge `ok`, `unreliable` ya da `too_small` olur; `canopy_bias_suspect` i
 
 ## 6. Veri modeli önerisi
 
-Tartışma için; önce [veri-modeli.md](veri-modeli.md)'ye girer.
+Öneri olarak yazıldı. Yapılan sözleşme [veri-modeli.md](veri-modeli.md) "Arazi katmanı (İP23)" bölümündedir ve bu öneriden ayrıldığı yerde o geçerlidir. İlk sürümde `source` yalnız `combined` (GEM-15 ve GLO-30 birlikte); `session_id` sütunu yok, PPK kaynağıyla gelir.
 
 - `public.terrain_summary`:
   - `parcel_id`, `org_id`, `boundary_id` (hesaplanan sınır sürümü)
@@ -113,7 +119,7 @@ Tartışma için; önce [veri-modeli.md](veri-modeli.md)'ye girer.
 
 ## 7. Hat
 
-- `orchados-pipeline terrain fetch|compute|load|update`, `uv sync --extra satellite` (rasterio) ile.
+- `orchados-pipeline terrain compute|load|update`, `uv sync --extra satellite` (rasterio) ile.
 - Parselin çevresindeki pencere, iki kaynağın COG'larından blok blok okunur; dosyanın tamamı indirilmez.
 - **Gizlilik:** İstek yalnız 1°×1°'lik dosyanın ve bloğun adresidir. Parsel sınırı ya da kimliği gönderilmez. Bir blok bir bahçeden çok daha geniştir.
 - Arazi değişmediği için hesap parsel başına bir kez yapılır. Sınır yeni sürüm aldığında ya da kaynak yeni sürüm çıkardığında yinelenir. `ppk_ground` her taramanın işlenmesinde (`orchados-pipeline run`) bir adım olur. Zamanlanmış iş gerekmez; uydu kaynakları `satellite-data` iş akışına adım olarak eklenebilir.
