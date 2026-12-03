@@ -8,6 +8,7 @@ import {
   linkServicePhotoAction,
   recordServicePaymentAction,
   scheduleServiceAction,
+  setServiceQuoteAction,
   unlinkServicePhotoAction,
   uploadServicePhotoAction,
 } from "@/app/operasyon/hizmet/actions";
@@ -31,7 +32,10 @@ import { Table, cell } from "@/components/ui/table";
 import { requireSection } from "@/lib/auth/session";
 import { bpToPercent } from "@/lib/back-office/validation";
 import { formatKurus, formatDonum } from "@/lib/billing/money";
+import { plannerEnabled, requestAssignment } from "@/lib/fleet-planner/data";
+import { planHref, slotRange } from "@/lib/fleet-planner/view";
 import { formatNumber } from "@/lib/i18n";
+import { fleetPlannerText } from "@/lib/i18n/messages/fleet-planner";
 import { opsRobotsText } from "@/lib/i18n/messages/ops-robots";
 import { opsServicesText } from "@/lib/i18n/messages/ops-services";
 import { createMediaSigner } from "@/lib/media/signer";
@@ -68,6 +72,7 @@ import styles from "../service.module.css";
 
 const S = opsServicesText;
 const R = opsRobotsText;
+const P = fleetPlannerText;
 const NONE = "—";
 
 // Kuruş → the TL value of an amount field ("9000,00").
@@ -99,14 +104,28 @@ export default async function Page({
   const activity = schedulable ? serviceActivity(r.service_type?.operation_kind) : null;
   // Robot bridge: mowing goes to a robot (spec §5.8).
   const mowing = r.service_type?.operation_kind === "mowing";
-  const [linkable, workDays, robotView, coverage] = await Promise.all([
+  const [linkable, workDays, robotView, coverage, planner] = await Promise.all([
     scheduled ? linkableVisitAssets(supabase, r.parcel_id) : { visitDay: null, assets: [] },
     activity ? loadWorkDays(supabase, r.parcel_id, activity) : undefined,
     mowing ? getRequestMission(supabase, r.id) : null,
     // The coverage of the last done mission: shown here, and to the owner
     // when ops ticks the box on closing (spec §5.8).
     mowing ? getServiceCoverage(supabase, r.id) : null,
+    // Fleet planner: whether the org plans by itself, and the request's open
+    // assignment (the manual path below stays as it is).
+    plannerEnabled(supabase, r.org_id),
   ]);
+  const assignment = planner && mowing ? await requestAssignment(supabase, r.id) : null;
+  const assignmentRobot = assignment?.robotId
+    ? (await supabase.from("robot").select("name").eq("id", assignment.robotId).maybeSingle()).data
+        ?.name
+    : null;
+  // Owner decision 7: the planner commits only a request with an amount.
+  const quoteNeeded =
+    planner &&
+    r.status === "requested" &&
+    r.estimate_total_kurus == null &&
+    r.quote_total_kurus == null;
   const coveragePct =
     coverage?.ratio != null ? formatNumber(coveragePercent(coverage.ratio)) : null;
   const mission = robotView?.mission ?? null;
@@ -258,6 +277,43 @@ export default async function Page({
           ]}
         />
       </Panel>
+
+      {planner && mowing && open && (
+        <Panel
+          title={P.request.title}
+          testId="service-plan-assignment"
+          actions={<Link href={planHref.plan(r.org_id)}>{P.request.link}</Link>}
+        >
+          {assignment ? (
+            <Facts
+              rows={[
+                [
+                  P.request.day,
+                  assignment.dayCount > 1
+                    ? `${day(assignment.startDay)} (${P.reason.days(formatNumber(assignment.dayCount))})`
+                    : day(assignment.startDay),
+                ],
+                [
+                  P.request.time,
+                  assignment.slots ? assignment.slots.map(slotRange).join(", ") : NONE,
+                ],
+                [P.request.robot, assignmentRobot ?? P.grid.noRobot],
+                [
+                  P.request.status,
+                  <span key="status" className={styles.badges}>
+                    <Badge tone={assignment.status === "proposed" ? "info" : "success"}>
+                      {P.status[assignment.status] ?? assignment.status}
+                    </Badge>
+                    {assignment.locked && <Badge>{P.locked}</Badge>}
+                  </span>,
+                ],
+              ]}
+            />
+          ) : (
+            <p className={styles.hint}>{P.request.noneWaiting}</p>
+          )}
+        </Panel>
+      )}
 
       {robotView && mission && (
         <Panel title={R.mission.title} testId="service-robot-mission">
@@ -441,6 +497,20 @@ export default async function Page({
 
   const actions = (
     <>
+      {quoteNeeded && (
+        <Panel title={P.request.quoteTitle} testId="service-plan-quote">
+          <p className={styles.hint}>{P.request.quoteLead}</p>
+          <ActionForm action={setServiceQuoteAction} testId="service-plan-quote-form">
+            <input type="hidden" name="request_id" value={r.id} />
+            <Field label={P.request.quoteLabel}>
+              <input id="service-plan-quote" name="quote_total" inputMode="decimal" required />
+            </Field>
+            <div className={ops.actions}>
+              <Button type="submit">{P.request.quoteSubmit}</Button>
+            </div>
+          </ActionForm>
+        </Panel>
+      )}
       {schedulable && (
         <Panel title={scheduled ? S.rescheduleTitle : S.scheduleTitle}>
           <p className={styles.hint}>{S.scheduleHint}</p>

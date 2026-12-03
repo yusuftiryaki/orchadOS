@@ -5,6 +5,7 @@ import { redirect } from "next/navigation";
 import { requireSection } from "@/lib/auth/session";
 import type { BoFormState } from "@/lib/back-office/form-state";
 import { formReader } from "@/lib/back-office/validation";
+import { fleetErrorText } from "@/lib/fleet-planner/view";
 import { supabaseEnv } from "@/lib/env";
 import { opsRobotsText } from "@/lib/i18n/messages/ops-robots";
 import { opsOrgs } from "@/lib/operations/data";
@@ -113,4 +114,24 @@ export async function setRobotActiveAction(
   });
   if (error) return failure(error);
   done("active_changed");
+}
+
+// Fleet planner: the station the robot lives at (empty: none, not planned).
+export async function setRobotHomeStationAction(
+  _prev: BoFormState,
+  form: FormData,
+): Promise<BoFormState> {
+  await requireSection("operasyon");
+  const supabase = await createClient();
+  const read = formReader(form);
+  const id = read("robot_id");
+  const station = read("station_id");
+  if (!isUuid(id) || (station && !isUuid(station))) return { error: E.generic };
+  const { error } = await supabase.rpc("ops_set_robot_home_station", {
+    p_robot_id: id,
+    // Null: no home station (the generated type has no null for it).
+    p_station_id: (station || null) as string,
+  });
+  if (error) return { error: fleetErrorText(error) };
+  done("home_station_saved");
 }

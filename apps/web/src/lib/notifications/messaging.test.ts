@@ -296,6 +296,7 @@ const EVERY_TEMPLATE: Record<Template, string | null> = {
   service_scheduled: "H-2026-000001",
   service_completed: "H-2026-000001",
   service_cancelled: "H-2026-000001",
+  service_postponed: "H-2026-000001",
 };
 
 describe("service messages carry no promotion", () => {
@@ -403,6 +404,25 @@ describe("service requests (IP15, H06 service messages)", () => {
       /^orchadOS: bahçenizde ot biçme talebiniz \(H-2026-000003\) iptal edildi/,
     );
     for (const out of [done, cancelled]) expect(out.ok && out.body).not.toMatch(/TL|₺/);
+  });
+
+  it("scheduled over several days: the first day and the estimated number of days", () => {
+    expect(renderNotification("service_scheduled", { ...vars, days: 3 }, BASE)).toEqual({
+      ok: true,
+      body: "orchadOS: Kuzey adlı bahçenizde ot biçme işi (H-2026-000003) 14 Nisan günü başlayacak şekilde (tahmini 3 gün) planlandı. Bir gün öncesine kadar ücretsiz iptal edebilirsiniz: https://portal.example.test/portal/hizmetler/r1",
+    });
+    expect(renderNotification("service_scheduled", { ...vars, days: 0 }, BASE)).toEqual({
+      ok: false,
+      error: "invalid_vars",
+    });
+  });
+
+  it("postponed: no day (the new day comes again one day before), no amount", () => {
+    const out = renderNotification("service_postponed", { ...vars, date: undefined }, BASE);
+    expect(out).toEqual({
+      ok: true,
+      body: "orchadOS: Kuzey adlı bahçenizde ot biçme işi (H-2026-000003) ertelendi. Yeni günü bir gün önceden bildireceğiz: https://portal.example.test/portal/hizmetler/r1",
+    });
   });
 
   it("needs an H- number, the day when scheduled and a portal path", () => {

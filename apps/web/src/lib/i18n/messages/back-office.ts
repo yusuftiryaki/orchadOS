@@ -28,6 +28,7 @@ const notices: Record<BoNotice, string> = {
   price_list_published: "Fiyat listesi yayımlandı; artık değiştirilemez.",
   draft_deleted: "Taslak silindi.",
   settings_saved: "Ayarlar kaydedildi.",
+  fleet_planner_saved: "Filo planlayıcısı ayarı kaydedildi.",
   service_prices_saved: "Hizmet fiyatları taslağa kaydedildi.",
   garden_linked: "Bahçe müşterinin eski parseline bağlandı.",
   garden_unlinked: "Parsel bağı kaldırıldı; bahçe aktivasyonda yeni parsel olarak açılır.",

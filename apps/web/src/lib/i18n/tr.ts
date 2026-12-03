@@ -2413,6 +2413,7 @@ export const tr = {
       service_scheduled: "Hizmet günü bildirimi",
       service_completed: "Hizmet tamamlandı",
       service_cancelled: "Hizmet talebi iptal edildi",
+      service_postponed: "Hizmet işi ertelendi",
     } as Record<string, string>,
     channel: {
       sms: "SMS",

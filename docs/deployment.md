@@ -141,6 +141,18 @@ select grid_lat, grid_lon, max(issued_at) as issued_at, count(*) as runs
 
 Kapatmak için GitHub secret'ı (yoksa sonraki dağıtım yeniden yazar) ve Vault'taki `weather_forecast_url` silinir; kayıtlı koşular kalır.
 
+## Filo planlayıcısı (filo Aşama 2)
+
+Tasarım: [superpowers/specs/2026-12-03-filo-planlayici-design.md](superpowers/specs/2026-12-03-filo-planlayici-design.md), veri [veri-modeli.md](veri-modeli.md) "Filo planlayıcısı". `pg_cron` işi `fleet-planner` 10 dakikada bir `private.dispatch_fleet_planner()` ile `fleet-planner` Edge Function'ını çağırır; planlayıcının tetikleyicileri de aynı adrese `event` gönderir. Hiçbir org'da anahtar (`fleet_planner_enabled`) açık değilse iş hiçbir şey göndermez.
+
+**Kurulum (elle, planlayıcı bir org'da açılmadan önce):** Vault'ta `fleet_planner_url` = `https://<ref>.supabase.co/functions/v1/fleet-planner`; `orchados_cron_secret` zaten var ve Edge `ORCHADOS_CRON_SECRET` ile aynı olmalı. Fonksiyonun başka secret'ı yok (`SUPABASE_URL` ve servis anahtarı platformdan gelir). Vault adresi yokken anahtar açılabilir ama planlayıcı çalışmaz: ops ekranı "Şimdi planla"da bunu söyler.
+
+```sql
+select vault.create_secret('https://<ref>.supabase.co/functions/v1/fleet-planner', 'fleet_planner_url');
+```
+
+Denetim: `select trigger, mode, status, started_at, result_summary from public.plan_run order by started_at desc limit 10;`. Kapatmak için ops ekranından anahtar kapatılır (atamalar kalır, elle yol çalışır); Vault adresi silinirse hiçbir org planlanmaz.
+
 ## Ödeme ve kayıt (İP12)
 
 Tasarım: [musteri-yonetimi.md](musteri-yonetimi.md) §7, §8, §13–§15. Kart ödemesi iyzico Checkout Form ile, üç Edge Function üzerinden yürür: `payments` (başlatma, iade, mutabakat), `payment-callback` (iyzico'nun tarayıcıyı geri gönderdiği adres) ve `payment-webhook`. Üçünde de `verify_jwt = false`; kimlik kodda doğrulanır (müşteri ve ops JWT'si `/auth/v1/user` ile, mutabakat `x-orchados-cron-secret` başlığıyla, webhook imzayla). `deploy-db` ve `deploy-db-pilot` `supabase/functions` altındaki bütün fonksiyonları dağıtır. Kart verisi sistemimize hiç gelmez; alıcı bilgisi yalnızca iyzico isteği sırasında bellekte durur, loglanmaz ve olay kayıtlarına yazılmaz.

@@ -114,6 +114,17 @@ export async function listRobotOffers(
   return (data ?? []).map(robotOfferOf);
 }
 
+// Whether the parcel's org plans robots with the fleet planner: then a request
+// names no robot model (portal_fleet_planner_enabled).
+export async function fleetPlannerEnabled(supabase: Client, parcelId: string): Promise<boolean> {
+  if (!isUuid(parcelId)) return false;
+  const { data, error } = await supabase.rpc("portal_fleet_planner_enabled", {
+    p_parcel_id: parcelId,
+  });
+  if (error) throw error;
+  return data === true;
+}
+
 export async function findServiceOffer(
   supabase: Client,
   parcelId: string,
