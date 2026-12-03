@@ -25,13 +25,13 @@ const pctOf = (deg: unknown) => {
 };
 
 function StatusBadge({ status }: { status: unknown }) {
-  const label = typeof status === "string" && status !== "ok" ? (X.statuses as Rec)[status] : null;
   if (typeof status !== "string" || status === "ok") return null;
+  const label = (X.statuses as Record<string, string>)[status];
   return (
     <>
       {" "}
       <Badge tone="warning" testId="terrain-status">
-        {typeof label === "string" ? label : status}
+        {label ?? status}
       </Badge>
     </>
   );
@@ -106,14 +106,7 @@ export function TerrainPanel({ terrain }: { terrain: OpsTerrain | null }) {
       L.canopy,
       <>
         {fmt(canopy.dsm_minus_dtm_m, 1, " m")}, {fmt(canopy.texture_m, 1, " m")}
-        {canopy.data_suspect === true && (
-          <>
-            {" "}
-            <Badge tone="warning" testId="terrain-status">
-              {X.statuses.unreliable}
-            </Badge>
-          </>
-        )}
+        {canopy.data_suspect === true && <StatusBadge status="unreliable" />}
       </>,
     ],
     [L.position, str(v.relative_position) ?? DASH],
@@ -122,6 +115,9 @@ export function TerrainPanel({ terrain }: { terrain: OpsTerrain | null }) {
   return (
     <Panel title={terrainText.title} testId="parcel-terrain">
       <Facts rows={rows} />
+      <p className="muted" data-testid="terrain-sources">
+        {X.sources}
+      </p>
       <p className="muted" data-testid="terrain-method">
         {terrain.methodVersion} · {formatDate(terrain.computedAt)}
       </p>

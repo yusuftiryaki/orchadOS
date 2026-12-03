@@ -109,7 +109,11 @@ export default async function Page({
     parcelServiceRequests(supabase, parcelId),
     getRobotNote(supabase, parcelId),
     // IP23: the terrain summary of the newest boundary.
-    loadOpsTerrain(supabase, parcelId),
+    // Informational: a failed load hides the panel's data, not the page.
+    loadOpsTerrain(supabase, parcelId).catch((error: unknown) => {
+      console.error("loadOpsTerrain failed", error);
+      return null;
+    }),
     loadFruitSpecies(supabase),
     // IP22: the worker pruning link card (ops of the parcel's org).
     loadPruningLinks(supabase, parcelId),

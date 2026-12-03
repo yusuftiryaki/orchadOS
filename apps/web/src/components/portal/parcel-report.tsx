@@ -221,6 +221,10 @@ export function ParcelReportView({
         </EmptyState>
       )}
 
+      {/* Fixed parcel-level row: shown without a published visit too; with a
+          visit it sits in the details, before the weather box. */}
+      {!latest && report.terrain && <TerrainLineView terrain={report.terrain} />}
+
       {hasMap && (
         <section id="harita" className={styles.group} aria-labelledby="harita-baslik">
           <div className={styles.groupHead}>

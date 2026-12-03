@@ -35,6 +35,7 @@ export const terrainText = {
     none: "Bu parsel için arazi özeti yok.",
     empty: "Arazi hesaplanmadı",
     emptyBody: "Arazi hesabı çalışınca yükseklik, eğim ve su yolu burada görünür.",
+    sources: "GEM-15 2022–2024 · Copernicus GLO-30 2011–2015",
     gem: "GEM-15",
     glo: "GLO-30",
     statuses: { unreliable: "güvenilmez", too_small: "parsel küçük" },
