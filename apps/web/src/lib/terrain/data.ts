@@ -53,9 +53,21 @@ export async function loadOpsTerrain(
   });
 }
 
-// The flow field of the descent's raindrops (docs/arazi-katmani.md §9a), null
-// for every real parcel and on any error or unexpected shape: an extra of the
-// tour, a failure hides the drops, never the tour.
+// The staff row's canopy flag (values.canopy.data_suspect): the canopy may be
+// mixed into the elevation, so Kot and Eğim inside the parcel are not reliable.
+export function canopySuspect(terrain: OpsTerrain | null): boolean {
+  const canopy = terrain?.values.canopy;
+  return (
+    typeof canopy === "object" &&
+    canopy !== null &&
+    (canopy as Record<string, unknown>).data_suspect === true
+  );
+}
+
+// The parcel's terrain field (docs/arazi-katmani.md §9a): the descent's
+// raindrops and the maps' Kot, Eğim and Su yolu layers. Null when the parcel
+// has none and on any error or unexpected shape: an extra, a failure hides the
+// drops and layers, never the page.
 export async function loadFlowField(supabase: Client, parcelId: string): Promise<FlowField | null> {
   try {
     const { data, error } = await supabase.rpc("parcel_flow_field", { p_parcel_id: parcelId });

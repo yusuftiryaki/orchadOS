@@ -1,8 +1,8 @@
 import { z } from "zod";
 import type { Position } from "@/lib/map/geo";
 
-// The descent's raindrops (İP23, docs/arazi-katmani.md §9a): the flow field of
-// public.parcel_flow_field and the particle motion over it (in place: the frame
+// The descent's raindrops and the map's water layer (İP23, docs/arazi-katmani.md
+// §9a): the terrain field of public.parcel_flow_field and the particle motion over it (in place: the frame
 // loop allocates nothing per drop). Positions are lon/lat, never screen pixels:
 // the canvas projects them every frame, so the drops stay on the ground
 // whatever the camera does.
@@ -17,6 +17,12 @@ export interface FlowField {
   dir: number[];
   speed: number[];
   acc: number[];
+  // flow-v2 only (the Kot and Eğim layers, lib/terrain/layers.ts): elevation in
+  // dm above the field's lowest cell (0–20000), that cell in metres, slope in
+  // percent × 10 (0–1000). Same order and length as dir.
+  elev?: number[];
+  elev_min_m?: number;
+  slope?: number[];
 }
 
 export interface Particle {
@@ -44,23 +50,48 @@ const EARTH_CIRCUMFERENCE_M = 40_075_016.7;
 
 const int = (max: number) => z.array(z.number().int().min(0).max(max));
 
-const flowFieldSchema = z
-  .object({
-    bbox: z.tuple([z.number(), z.number(), z.number(), z.number()]),
-    cols: z.number().int().min(1).max(100),
-    rows: z.number().int().min(1).max(100),
-    dir: int(359),
-    speed: int(100),
-    acc: int(100),
-  })
-  .refine(({ bbox: [w, s, e, n] }) => w < e && s < n)
-  .refine(({ cols, rows, dir, speed, acc }) =>
-    [dir, speed, acc].every((a) => a.length === cols * rows),
-  );
+const flowShape = {
+  bbox: z.tuple([z.number(), z.number(), z.number(), z.number()]),
+  cols: z.number().int().min(1).max(100),
+  rows: z.number().int().min(1).max(100),
+  dir: int(359),
+  speed: int(100),
+  acc: int(100),
+};
 
-const flowAnswerSchema = z.object({ version: z.literal("flow-v1"), field: flowFieldSchema });
+// Every grid array has cols × rows values.
+const GRID_KEYS = ["dir", "speed", "acc", "elev", "slope"] as const;
 
-// parcel_flow_field's answer; null for "no field" (every real parcel) and for
+function fieldSchema<T extends z.ZodRawShape>(shape: T) {
+  return z
+    .object(shape)
+    .refine((f) => {
+      const [w, s, e, n] = (f as { bbox: [number, number, number, number] }).bbox;
+      return w < e && s < n;
+    })
+    .refine((f) => {
+      const grid = f as Record<string, unknown> & { cols: number; rows: number };
+      return GRID_KEYS.every((k) => {
+        const a = grid[k];
+        return a === undefined || (a as unknown[]).length === grid.cols * grid.rows;
+      });
+    });
+}
+
+const flowAnswerSchema = z.discriminatedUnion("version", [
+  z.object({ version: z.literal("flow-v1"), field: fieldSchema(flowShape) }),
+  z.object({
+    version: z.literal("flow-v2"),
+    field: fieldSchema({
+      ...flowShape,
+      elev: int(20000),
+      elev_min_m: z.number(),
+      slope: int(1000),
+    }),
+  }),
+]);
+
+// parcel_flow_field's answer (flow-v1 or flow-v2); null for "no field" and for
 // anything unexpected.
 export function parseFlowField(value: unknown): FlowField | null {
   const parsed = flowAnswerSchema.safeParse(value);
