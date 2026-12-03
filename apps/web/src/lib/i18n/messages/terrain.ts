@@ -29,6 +29,11 @@ export const terrainText = {
     W: ["batıya", "batıdan"],
     NW: ["kuzeybatıya", "kuzeybatıdan"],
   },
+  // The raindrops on the demo descent (docs/arazi-katmani.md §9a).
+  flow: {
+    legendTitle: "Yağmur suyunun yolu",
+    note: "Yükseklik verisinden çizildi, ölçüm değil. Kaynak: Google GEM-15.",
+  },
   ops: {
     title: "Arazi katmanı",
     method: (version: string, at: string) => `${version}, hesaplandı ${at}; kalibre edilmedi.`,

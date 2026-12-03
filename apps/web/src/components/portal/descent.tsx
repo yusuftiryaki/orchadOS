@@ -10,9 +10,11 @@ import { prefersReducedMotion } from "@/lib/map/motion";
 import { MAP_COLORS } from "@/lib/map/tree-style";
 import type { WeedLayer } from "@/lib/satellite/types";
 import { WEED_COLORS, weedFeatures } from "@/lib/satellite/weed";
+import type { FlowField } from "@/lib/terrain/flow";
 import {
   arrivalZoom,
   centreOf,
+  DWELL_FLOW_MS,
   DWELL_LAYER_MS,
   DWELL_MS,
   FLY_MS,
@@ -22,11 +24,14 @@ import {
   START_ZOOM,
   startCentre,
 } from "@/lib/world/descent";
+import { FlowLegend } from "./flow-legend";
+import FlowParticles from "./flow-particles";
 import styles from "./world.module.css";
 import { WeedLegend } from "./weed-legend";
 
 // From the country's satellite view down to the orchard (İP21, docs/uydu-izleme.md §5):
-// flies to the boundary, shows the weed layer when the parcel has one, then
+// flies to the boundary, shows the weed layer and the raindrops (İP23,
+// docs/arazi-katmani.md §9a) when the parcel has them, then
 // hands over to the 3D world, which loads under it meanwhile. "Geç" hands over
 // at once, Escape and "Vazgeç" go back to the panorama. With reduced motion there is no
 // flight; without a map it hands over directly.
@@ -38,6 +43,7 @@ export default function Descent({
   boundary,
   bounds,
   weed,
+  flow,
   ready,
   onArrive,
   onDone,
@@ -47,6 +53,8 @@ export default function Descent({
   boundary: PolygonGeometry | null;
   bounds: Bounds;
   weed: WeedLayer | null;
+  // The raindrops' flow field; null for every real parcel.
+  flow: FlowField | null;
   // What comes next (the 3D world, opening underneath since onArrive) is there.
   ready: boolean;
   onArrive: () => void;
@@ -158,9 +166,10 @@ export default function Descent({
   useEffect(() => {
     if (!arrived) return;
     arrive.current();
-    const id = setTimeout(() => setDwelt(true), weed ? DWELL_LAYER_MS : DWELL_MS);
+    const dwell = flow ? DWELL_FLOW_MS : weed ? DWELL_LAYER_MS : DWELL_MS;
+    const id = setTimeout(() => setDwelt(true), dwell);
     return () => clearTimeout(id);
-  }, [arrived, weed]);
+  }, [arrived, weed, flow]);
   useEffect(() => {
     if (dwelt && ready) done.current();
   }, [dwelt, ready]);
@@ -186,6 +195,8 @@ export default function Descent({
       data-arrived={arrived}
     >
       <div ref={containerRef} className={styles.descentMap} />
+      {/* Drops while the orchard is on screen; unmounting stops their frame loop. */}
+      {arrived && flow && <FlowParticles mapRef={state.mapRef} field={flow} />}
       <div className={styles.bar}>
         <button
           type="button"
@@ -204,9 +215,10 @@ export default function Descent({
           {T.skip}
         </button>
       </div>
-      {arrived && weed && (
+      {arrived && (weed || flow) && (
         <div className={styles.descentLegend}>
-          <WeedLegend layer={weed} />
+          {weed && <WeedLegend layer={weed} />}
+          {flow && <FlowLegend />}
         </div>
       )}
       <p className={styles.note} role="status">

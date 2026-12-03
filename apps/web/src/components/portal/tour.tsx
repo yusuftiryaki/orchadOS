@@ -645,6 +645,7 @@ export function Tour({
                       boundary={data.boundary}
                       bounds={data.bounds}
                       weed={data.weed}
+                      flow={data.flow}
                       ready={world?.ready ?? false}
                       onArrive={openBelow}
                       onDone={() => {

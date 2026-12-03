@@ -16,7 +16,8 @@ import { createMediaSigner, type PublicMirror } from "@/lib/media/signer";
 import { fetchLatestAssessments, listParcels, type ParcelSummary } from "@/lib/parcels";
 import { loadOwnWork } from "@/lib/services/data";
 import { seasonOf } from "@/lib/expert/season";
-import { loadOwnerTerrain } from "@/lib/terrain/data";
+import { loadFlowField, loadOwnerTerrain } from "@/lib/terrain/data";
+import type { FlowField } from "@/lib/terrain/flow";
 import type { OwnerTerrain } from "@/lib/terrain/types";
 import type { WeatherBox } from "@/lib/weather/box";
 import { loadVisitWeather, WEATHER_VISIT_KINDS } from "@/lib/weather/data";
@@ -1101,6 +1102,8 @@ export interface TourData {
   bounds: Bounds | null;
   // The satellite weed layer (İP21); only demo parcels have one.
   weed: WeedLayer | null;
+  // The descent's raindrops (İP23, docs/arazi-katmani.md §9a); demo parcels only.
+  flow: FlowField | null;
 }
 
 export async function getTour(supabase: Client, parcelId: string): Promise<TourData | null> {
@@ -1143,6 +1146,12 @@ export async function getTour(supabase: Client, parcelId: string): Promise<TourD
     ];
   });
 
+  // Extras of the tour, both null for a real parcel and on any error.
+  const [weed, flow] = await Promise.all([
+    loadWeedLayer(supabase, parcelId),
+    loadFlowField(supabase, parcelId),
+  ]);
+
   const trees: TourTree[] = report.slots.features
     .filter((f) => f.properties.tree)
     .map((f) => ({
@@ -1160,7 +1169,8 @@ export async function getTour(supabase: Client, parcelId: string): Promise<TourD
     trees,
     boundary: report.boundary?.geometry ?? null,
     bounds: report.bounds,
-    weed: await loadWeedLayer(supabase, parcelId),
+    weed,
+    flow,
   };
 }
 

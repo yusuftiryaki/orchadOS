@@ -14,6 +14,8 @@ export const HOLD_MAX_MS = 3500;
 // How long the orchard (and its weed layer) is shown before the 3D world opens.
 export const DWELL_MS = 1600;
 export const DWELL_LAYER_MS = 3200;
+// With the raindrops (docs/arazi-katmani.md §9a), with or without a weed layer.
+export const DWELL_FLOW_MS = 6000;
 // The flight ends here even over a small parcel: the satellite imagery has
 // 10 m pixels (docs/uydu-izleme.md §5), closer in it is only a blur. At
 // zoom 16 a 20-dönüm parcel is about 150 px across.
