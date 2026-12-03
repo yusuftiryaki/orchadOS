@@ -9,6 +9,8 @@ never the boundary. Tests inject `opener` and `geoid` and never touch the networ
 from __future__ import annotations
 
 import math
+import numbers
+from contextlib import contextmanager
 
 import numpy as np
 
@@ -73,10 +75,15 @@ def _deps():
     return rasterio, Affine
 
 
+@contextmanager
 def _open(opener, url: str):
+    """Opens a tile; any error while opening or reading it becomes TerrainError(url)."""
     try:
-        return opener("/vsicurl/" + url)
-    except Exception as e:  # rasterio.errors.RasterioIOError and GDAL variants
+        with opener("/vsicurl/" + url) as ds:
+            yield ds
+    except TerrainError:
+        raise
+    except Exception as e:  # rasterio.errors.RasterioIOError, WarpOperationError, ...
         raise TerrainError(url) from e
 
 
@@ -197,7 +204,7 @@ def to_lonlat(fc: dict, transform, crs: str) -> dict:
     from rasterio.warp import transform as warp
 
     def conv(c):
-        if c and isinstance(c[0], (int, float)):
+        if c and isinstance(c[0], numbers.Real):
             px, py = transform @ (c[0], c[1])
             (lon,), (lat,) = warp(crs, "EPSG:4326", [px], [py])
             return [round(lon, 6), round(lat, 6)]

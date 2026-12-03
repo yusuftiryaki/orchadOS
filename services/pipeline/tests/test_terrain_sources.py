@@ -1,9 +1,10 @@
+import re
+
 import numpy as np
 import pytest
 
 pytest.importorskip("rasterio")
 
-import rasterio  # noqa: E402
 from rasterio.io import MemoryFile  # noqa: E402
 from rasterio.transform import Affine, from_origin  # noqa: E402
 from rasterio.warp import transform as warp  # noqa: E402
@@ -12,14 +13,25 @@ from orchados_pipeline.terrain import sources  # noqa: E402
 from orchados_pipeline.terrain.params import PARAMS  # noqa: E402
 
 SHIFT = -1.11
-LON0, LAT0 = 38.0, 37.0
+# A parcel straddling the lon 38.0 tile edge, at lat 37.5: with the 3 km margin the window
+# stays inside the lat 37 row, so the tiles are exactly (37, 37) and (37, 38).
+LON0, LAT0 = 38.0, 37.5
+RING = [
+    (LON0 - 0.004, LAT0 - 0.003),
+    (LON0 + 0.004, LAT0 - 0.003),
+    (LON0 + 0.004, LAT0 + 0.003),
+    (LON0 - 0.004, LAT0 + 0.003),
+]
+HALF = 0.04  # degrees: the fake tiles cover the window (3 km is about 0.03 degrees)
+SENTINEL = -9999.0
 
 
 def plane(x, y):
-    return 500.0 + 0.01 * (x - 400000.0) + 0.02 * (y - 4100000.0)
+    """The height in EPSG:32637 coordinates."""
+    return 500.0 + 0.01 * (x - 400000.0) + 0.02 * (y - 4150000.0)
 
 
-def _mem(arr, transform, crs):
+def _mem(arr, transform, crs, nodata=None):
     mf = MemoryFile()
     with mf.open(
         driver="GTiff",
@@ -29,67 +41,119 @@ def _mem(arr, transform, crs):
         dtype="float32",
         crs=crs,
         transform=transform,
-        nodata=None,
+        nodata=nodata,
     ) as ds:
         ds.write(arr.astype("float32"))
     return mf
 
 
-def _gem(x0, x1, y0, y1, bands):
+def _utm37(crs, xs, ys):
+    gx, gy = np.meshgrid(xs, ys)
+    x, y = warp(crs, "EPSG:32637", gx.ravel().tolist(), gy.ravel().tolist())
+    return np.array(x).reshape(gx.shape), np.array(y).reshape(gx.shape)
+
+
+def _gem(x0, x1, y0, y1, bands, crs="EPSG:32637", nodata=None, hole=None):
+    """A tile with the plane. `hole` = (row0, row1, col0, col1) filled with the nodata value."""
     xs = np.arange(x0, x1, 15.0) + 7.5
     ys = np.arange(y1, y0, -15.0) - 7.5
-    z = plane(xs[None, :], ys[:, None])
-    arr = np.stack([z] * bands)
-    return _mem(arr, from_origin(x0, y1, 15, 15), "EPSG:32637")
+    xx, yy = _utm37(crs, xs, ys)
+    z = plane(xx, yy)
+    if hole:
+        r0, r1, c0, c1 = hole
+        z[r0:r1, c0:c1] = nodata
+    return _mem(np.stack([z] * bands), from_origin(x0, y1, 15, 15), crs, nodata)
 
 
 def _glo(lon0, lon1, lat0, lat1):
     px = 1 / 3600
     lons = np.arange(lon0, lon1, px) + px / 2
     lats = np.arange(lat1, lat0, -px) - px / 2
-    gx, gy = np.meshgrid(lons, lats)
-    xx, yy = warp("EPSG:4326", "EPSG:32637", gx.ravel().tolist(), gy.ravel().tolist())
-    xx, yy = np.array(xx).reshape(gx.shape), np.array(yy).reshape(gx.shape)
-    arr = (plane(xx, yy) - 3.7)[None]
-    return _mem(arr, from_origin(lon0, lat1, px, px), "EPSG:4326")
+    xx, yy = _utm37("EPSG:4326", lons, lats)
+    return _mem((plane(xx, yy) - 3.7)[None], from_origin(lon0, lat1, px, px), "EPSG:4326")
 
 
-@pytest.fixture
-def fake():
-    xs, ys = warp(
-        "EPSG:4326",
-        "EPSG:32637",
-        [LON0 - 0.03, LON0, LON0 + 0.03],
-        [LAT0 - 0.03, LAT0, LAT0 + 0.03],
-    )
-    split = float(np.floor(xs[1] / 15) * 15)
-    x0, x1, y0, y1 = float(xs[0]) // 15 * 15, float(xs[2]) // 15 * 15 + 15, ys[0], ys[2]
-    y0, y1 = y0 // 15 * 15, y1 // 15 * 15 + 15
+def _make_fake(gem37_crs="EPSG:32637", dtm38_hole=False):
+    """Fake opener serving the tiles (37, 37) and (37, 38) keyed on the (lat, lon) in the URL.
+
+    The tile edge is the meridian 38.0 (a slanted line in UTM 37); each GEM tile reaches 60 m
+    over it so no sliver is left. GLO tiles are cut exactly at lon 38.0.
+    """
+    ex, _ = warp("EPSG:4326", "EPSG:32637", [LON0] * 2, [LAT0 - HALF, LAT0 + HALF])
+    xw, xe = warp("EPSG:4326", "EPSG:32637", [LON0 - HALF, LON0 + HALF], [LAT0, LAT0])[0]
+    _, ys = warp("EPSG:4326", "EPSG:32637", [LON0] * 2, [LAT0 - HALF, LAT0 + HALF])
+    y0, y1 = ys[0] // 15 * 15 - 15, ys[1] // 15 * 15 + 30
+    x0, x1 = xw // 15 * 15 - 15, xe // 15 * 15 + 30
+    lo, hi = min(ex) // 15 * 15 - 60, max(ex) // 15 * 15 + 75
+    # The west tile may sit in another UTM zone (bilinear path); its grid is in that zone.
+    if gem37_crs != "EPSG:32637":
+        # Pad: a rotated grid needs a larger rectangle to cover the same area.
+        wx0, wy0 = warp("EPSG:32637", gem37_crs, [x0 - 600], [y0 - 600])
+        wx1, wy1 = warp("EPSG:32637", gem37_crs, [hi + 600], [y1 + 600])
+        w_ext = (
+            wx0[0] // 15 * 15,
+            wx1[0] // 15 * 15 + 15,
+            wy0[0] // 15 * 15,
+            wy1[0] // 15 * 15 + 15,
+        )
+    else:
+        w_ext = (x0, hi, y0, y1)
+    # Hole: a block of sentinel values inside the east tile but away from the parcel.
+    hole = None
+    if dtm38_hole:
+        rows = round((y1 - y0) / 15)
+        hole = (rows // 2 - 15, rows // 2 + 15, 60, 100)
     files = {
-        ("dtm", 37): _gem(x0, split, y0, y1, 1),
-        ("dtm", 38): _gem(split, x1, y0, y1, 1),
-        ("dsm", 37): _gem(x0, split, y0, y1, 5),
-        ("dsm", 38): _gem(split, x1, y0, y1, 5),
-        ("glo", 37): _glo(LON0 - 0.03, LON0, LAT0 - 0.03, LAT0 + 0.03),
-        ("glo", 38): _glo(LON0, LON0 + 0.03, LAT0 - 0.03, LAT0 + 0.03),
+        ("dtm", 37): _gem(*w_ext[:2], *w_ext[2:], 1, crs=gem37_crs),
+        ("dsm", 37): _gem(*w_ext[:2], *w_ext[2:], 5, crs=gem37_crs),
+        ("dtm", 38): _gem(lo, x1, y0, y1, 1, nodata=SENTINEL if dtm38_hole else None, hole=hole),
+        ("dsm", 38): _gem(lo, x1, y0, y1, 5),
+        ("glo", 37): _glo(LON0 - HALF, LON0, LAT0 - HALF, LAT0 + HALF),
+        ("glo", 38): _glo(LON0, LON0 + HALF, LAT0 - HALF, LAT0 + HALF),
     }
-    # The GEM tiles are split by UTM x here; both tiles are asked for since the window crosses
-    # lon 38.0, and each tile name maps to its half.
     opened = []
 
     def opener(path):
         assert path.startswith("/vsicurl/")
-        opened.append(path)
+        opened.append(path[len("/vsicurl/") :])
         if "copernicus" in path:
-            key = ("glo", 37 if "E037" in path else 38)
+            m = re.search(r"_N(\d+)_00_E(\d+)_00_DEM\.tif$", path)
+            key = ("glo", int(m.group(2)))
+            assert int(m.group(1)) == 37, path
         else:
-            kind = "dtm" if "/dtm/" in path else "dsm"
-            key = (kind, 37 if "/w37s37/" in path else 38)
+            m = re.search(r"/w(\d+)s(\d+)/(dtm|dsm)/zall/mosaic\.tif$", path)
+            key = (m.group(3), int(m.group(1)))
+            assert int(m.group(2)) == 37, path
         return files[key].open()
 
     opener.opened = opened
-    opener.files = files
     return opener
+
+
+EXPECTED_URLS = {
+    sources.gem_url("dtm", 37, 37),
+    sources.gem_url("dsm", 37, 37),
+    sources.glo_url(37, 37),
+    sources.gem_url("dtm", 37, 38),
+    sources.gem_url("dsm", 37, 38),
+    sources.glo_url(37, 38),
+}
+
+
+def _check_parcel(grids, t15, tol_gem=0.01):
+    p = grids.parcel
+    assert p.sum() > 20 and grids.parcel30.sum() > 5
+    for a in (grids.gem_dtm, grids.gem_dsm, grids.gem_p5, grids.gem_p95, grids.glo):
+        assert not np.isnan(a[p]).any()
+    rows, cols = np.nonzero(p)
+    xs, ys = t15 @ (cols + 0.5, rows + 0.5)
+    expect = plane(np.asarray(xs), np.asarray(ys))
+    assert np.abs(grids.gem_dtm[p] - expect).max() < tol_gem
+    assert np.abs(grids.gem_dsm[p] - expect).max() < tol_gem
+    assert np.abs(grids.glo[p] - (expect - 3.7 + SHIFT)).max() < 0.2
+    # The seam: columns on both sides of lon 38.0 are inside the parcel.
+    lon = np.asarray(warp("EPSG:32637", "EPSG:4326", list(xs), list(ys))[0])
+    assert (lon < LON0).any() and (lon > LON0).any()
 
 
 def test_urls():
@@ -113,35 +177,48 @@ def test_open_failure_names_url():
     def bad(path):
         raise OSError("nope")
 
-    ring = [(LON0 - 0.001, LAT0), (LON0 + 0.001, LAT0), (LON0, LAT0 + 0.001)]
     with pytest.raises(sources.TerrainError, match="dtm"):
-        sources.load(ring, PARAMS, opener=bad, geoid=lambda lon, lat: 0.0)
+        sources.load(RING, PARAMS, opener=bad, geoid=lambda lon, lat: 0.0)
 
 
-def test_load_mosaics_two_tiles_without_seam(fake):
-    ring = [
-        (LON0 - 0.004, LAT0 - 0.003),
-        (LON0 + 0.004, LAT0 - 0.003),
-        (LON0 + 0.004, LAT0 + 0.003),
-        (LON0 - 0.004, LAT0 + 0.003),
-    ]
-    grids, t15, crs = sources.load(ring, PARAMS, opener=fake, geoid=lambda lon, lat: SHIFT)
+def test_read_failure_names_url():
+    class Boom:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            return False
+
+        @property
+        def crs(self):
+            raise RuntimeError("HTTP timeout")
+
+    with pytest.raises(sources.TerrainError, match="w37s37/dtm"):
+        sources.load(RING, PARAMS, opener=lambda path: Boom(), geoid=lambda lon, lat: 0.0)
+
+
+def test_load_mosaics_two_tiles_without_seam():
+    fake = _make_fake()
+    grids, t15, crs = sources.load(RING, PARAMS, opener=fake, geoid=lambda lon, lat: SHIFT)
     assert crs == "EPSG:32637"
     assert t15.a == 15 and t15.e == -15 and t15.c % 15 == 0 and t15.f % 15 == 0
     h, w = grids.gem_dtm.shape
     assert h % 2 == 0 and w % 2 == 0
     assert grids.glo30.shape == (h // 2, w // 2) == grids.parcel30.shape
-    assert grids.parcel.sum() > 20 and grids.parcel30.sum() > 5
-    p = grids.parcel
-    for a in (grids.gem_dtm, grids.gem_dsm, grids.gem_p5, grids.gem_p95, grids.glo):
-        assert not np.isnan(a[p]).any()
-    rows, cols = np.nonzero(p)
-    xs, ys = t15 @ (cols + 0.5, rows + 0.5)
-    expect = plane(np.asarray(xs), np.asarray(ys))
-    assert np.abs(grids.gem_dtm[p] - expect).max() < 0.01
-    assert np.abs(grids.glo[p] - (expect - 3.7 + SHIFT)).max() < 0.2
-    # Both tiles were read.
-    assert any("/w38s37/" in o for o in fake.opened) and any("/w37s37/" in o for o in fake.opened)
+    assert set(fake.opened) == EXPECTED_URLS and len(fake.opened) == 6
+    _check_parcel(grids, t15)
+
+
+def test_load_other_utm_zone_tile_and_nodata_sentinel():
+    # The west GEM tile is in EPSG:32636 (bilinear path); the east dtm tile has a block of
+    # -9999 declared as nodata, away from the parcel.
+    fake = _make_fake(gem37_crs="EPSG:32636", dtm38_hole=True)
+    grids, t15, _ = sources.load(RING, PARAMS, opener=fake, geoid=lambda lon, lat: SHIFT)
+    assert set(fake.opened) == EXPECTED_URLS
+    _check_parcel(grids, t15, tol_gem=0.15)
+    finite = grids.gem_dtm[np.isfinite(grids.gem_dtm)]
+    assert finite.min() > 0  # no sentinel (or sentinel-blended value) anywhere in the window
+    assert np.isnan(grids.gem_dtm).any()  # the hole stays a hole
 
 
 def test_to_lonlat_roundtrip():
@@ -164,7 +241,5 @@ def test_to_lonlat_roundtrip():
     out = sources.to_lonlat(fc, t, "EPSG:32637")
     lon, lat = out["features"][0]["geometry"]["coordinates"]
     (bx,), (by,) = warp("EPSG:4326", "EPSG:32637", [lon], [lat])
-    back = (bx, by)
-    assert back == pytest.approx((420030.0, 4099955.0), abs=0.2)
+    assert (bx, by) == pytest.approx((420030.0, 4099955.0), abs=0.2)
     assert len(out["features"][1]["geometry"]["coordinates"]) == 2
-    assert rasterio  # keep import used
