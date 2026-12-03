@@ -19,8 +19,10 @@ import { ApprovalBadge, findingKindLabel } from "./labels";
 import { SEVERITY_TONES } from "./colors";
 import { PortalMap, type MapCell, type MapCoverage, type MapSelection } from "./portal-map";
 import { TerrainLegend, TerrainToggles } from "@/components/map/terrain-layers";
+import { ReplayBar } from "@/components/replay/replay-bar";
+import { replayPlace, type ReplayFrame } from "@/lib/replay/frame";
 import type { FlowField } from "@/lib/terrain/flow";
-import { TERRAIN_LAYERS, type TerrainLayer } from "@/lib/terrain/layers";
+import { hasTerrain, TERRAIN_LAYERS, type TerrainLayer } from "@/lib/terrain/layers";
 import { Badge, ClassDot } from "@/components/ui/badge";
 import { ButtonLink } from "@/components/ui/button";
 import { Field, Select } from "@/components/ui/field";
@@ -84,6 +86,9 @@ export function HealthMap({
     initialFinding ? { kind: "finding", id: initialFinding.id } : null,
   );
   const panelRef = useRef<HTMLElement>(null);
+  // İP24: the frame under the replay's playhead (null: closed).
+  const [replayFrame, setReplayFrame] = useState<ReplayFrame | null>(null);
+  const place = useMemo(() => replayPlace(bounds, terrain?.bbox ?? null), [bounds, terrain]);
 
   const visit = visits.find((v) => v.id === visitId) ?? null;
   // "Changed" compares the selected visit (else the latest) with the one before.
@@ -225,10 +230,19 @@ export function HealthMap({
           coverage={coverageLayer}
           terrainField={terrain}
           terrainLayers={terrainLayers}
+          replayFrame={replayFrame}
           className={styles.map}
           // "Changed only" may leave nothing to draw; that is not an empty parcel.
           emptyText={slots.features.length === 0 ? t.map.noTrees : null}
         />
+        <div className={styles.noPrint}>
+          <ReplayBar
+            parcelId={parcelId}
+            place={place}
+            onFrame={setReplayFrame}
+            hasLight={Boolean(terrain && hasTerrain(terrain))}
+          />
+        </div>
       </div>
       <div className={styles.legendArea}>
         <p className={styles.mapHint}>{t.portal.map.filterHint}</p>

@@ -1,0 +1,59 @@
+// Geçmişi canlandırma (İP24, docs/gecmisi-canlandirma.md): the replay bar on
+// the owner's health map and the staff's parcel map. Owner copy: no risk
+// word, no advice; the disclaimer and the frost note word for word from the
+// design. Every time is local (Europe/Istanbul, UTC+3) and says so.
+// Arguments arrive formatted (lib/replay/format.ts).
+
+export const replayText = {
+  open: "Geçmişi canlandır",
+  close: "Canlandırmayı kapat",
+  title: "Geçmişi canlandır",
+  intro:
+    "Bir zaman aralığı seçin (en çok 7 gün); saatlik hava bahçenizin arazisi üstünde saat saat oynar.",
+  from: "Başlangıç",
+  to: "Bitiş",
+  timeZone: "Saatler Türkiye saatidir (UTC+3).",
+  show: "Göster",
+  loading: "Saatlik hava yükleniyor…",
+  error: "Saatlik hava okunamadı. Biraz sonra yeniden deneyin.",
+  noData: "Bu tarihler için saatlik hava verisi henüz yok.",
+  tooLong: "En çok 7 günlük bir aralık seçilebilir; bitiş buna göre kısaltıldı.",
+  play: "Oynat",
+  pause: "Duraklat",
+  speed: "Hız",
+  speeds: { 1: "1 saat/sn", 3: "3 saat/sn" },
+  scrubber: "Oynatma imleci",
+  scrubberHelp: "Sol ve sağ ok bir saat, Shift ile bir gün ilerletir.",
+  reducedMotion: "Hareket azaltma açık: oynatma kendiliğinden başlamaz, imleci elle sürün.",
+  events: "Hazır olaylar",
+  eventsNone: "Son iki yılda öneri yok.",
+  eventKinds: {
+    late_frost: "Geç don",
+    downpour: "Sağanak",
+    hot: "Sıcak gün",
+  },
+  eventPeak: {
+    late_frost: (t: string) => `en düşük ${t} °C`,
+    downpour: (mm: string) => `${mm} mm`,
+    hot: (t: string) => `en yüksek ${t} °C`,
+  },
+  // The readout under the chart: "4 Nisan 2025 05:00 · −1,8 °C · yağış yok · rüzgâr KB 2 m/sn".
+  noRain: "yağış yok",
+  rain: (mm: string) => `yağış ${mm} mm`,
+  wind: (compass: string, ms: string) => `rüzgâr ${compass} ${ms} m/sn`,
+  calm: "rüzgâr sakin",
+  noHour: "bu saat için veri yok",
+  chartLabel: (from: string, to: string) =>
+    `Saatlik sıcaklık ve yağış, ${from} – ${to} (Türkiye saati)`,
+  windLabel: (compass: string, ms: string) => `Rüzgâr ${compass} yönünden, ${ms} m/sn`,
+  legend: {
+    light: "Işık: o saatin güneşiyle arazinin gölgesi; gece koyulaşır.",
+    rain: "Damlalar: o saatin yağışı (az, orta, yoğun); su yolunun yönünde akar.",
+    frost: "Açık mavi ton: hava 0 °C'nin altında; −2 °C ve altında daha belirgin.",
+  },
+  source:
+    "ERA5-Land saatlik hava verisi (Copernicus), yaklaşık 9 km'lik hücre ortalaması; bahçenizde ölçülmedi.",
+  sourceSynthetic: "Sentetik deneme verisi; gerçek hava değildir.",
+  frostNote: "Hava sıcaklığı; yaprak ve çiçekteki sıcaklık farklı olabilir.",
+  preliminary: "Son günlerin değerleri ön veridir; kesin veri gelince değişebilir.",
+};

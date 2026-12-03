@@ -3,12 +3,14 @@
 import { useEffect, useRef, type RefObject } from "react";
 import { prefersReducedMotion } from "@/lib/map/motion";
 import {
+  FLOW_PARTICLES,
   type FlowField,
   flowColor,
   type Particle,
   pxPerMetreAt,
   seedParticles,
   step,
+  STREAMLINES,
   type Streamline,
   streamlines,
   visibleCells,
@@ -42,12 +44,16 @@ const MAX_DT_FRAMES = 3;
 const MAX_DPR = 2;
 
 // Starts the drops (or, with reduced motion, draws the static paths once) and
-// returns the function that stops them and clears the canvas.
+// returns the function that stops them and clears the canvas. `count` and
+// `speed` scale the rain (the replay, İP24: lib/replay/weather.ts RAIN_DROPS);
+// with reduced motion the static paths scale with `count`.
 export function startFlow({
   canvas,
   map,
   field,
   reduced = false,
+  count = FLOW_PARTICLES,
+  speed = 1,
   raf = (cb) => window.requestAnimationFrame(cb),
   caf = (id) => window.cancelAnimationFrame(id),
   rng = Math.random,
@@ -57,6 +63,8 @@ export function startFlow({
   map: FlowMap;
   field: FlowField;
   reduced?: boolean;
+  count?: number;
+  speed?: number;
   raf?: (cb: FrameRequestCallback) => number;
   caf?: (id: number) => void;
   rng?: () => number;
@@ -125,7 +133,9 @@ export function startFlow({
   let last: number | null = null;
   const tick = (now: number) => {
     if (stopped) return;
-    const dt = last === null ? 1 : Math.min(MAX_DT_FRAMES, Math.max(0, (now - last) / (1000 / 60)));
+    const dt =
+      speed *
+      (last === null ? 1 : Math.min(MAX_DT_FRAMES, Math.max(0, (now - last) / (1000 / 60))));
     last = now;
     if (dirty) {
       ctx.clearRect(0, 0, width, height);
@@ -190,10 +200,11 @@ export function startFlow({
   cells = inView();
   if (reduced) {
     const pxPerMetre = pxPerMetreAt(map.getZoom(), midLat);
-    lines = streamlines(field, rng, pxPerMetre, undefined, undefined, cells);
+    const n = Math.round((STREAMLINES * count) / FLOW_PARTICLES);
+    lines = streamlines(field, rng, pxPerMetre, n, undefined, cells);
     drawLines();
   } else {
-    particles = seedParticles(field, rng, undefined, cells);
+    particles = seedParticles(field, rng, count, cells);
     frame = raf(tick);
   }
   return stop;
