@@ -9,8 +9,7 @@ import type { CellForecast } from "./types.ts";
 
 // Why a job is held: no usable forecast (G1), wind (G2), rain during the job
 // (G3), rain after it (G4), wet leaves (G6).
-export type DispatchHold =
-  "forecast_missing" | "wind" | "rain" | "rain_after" | "wet_vegetation";
+export type DispatchHold = "forecast_missing" | "wind" | "rain" | "rain_after" | "wet_vegetation";
 
 export interface DispatchCheck {
   ok: boolean;

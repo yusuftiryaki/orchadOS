@@ -78,17 +78,11 @@ export class Series {
     }
   }
 
-  private interpolate(
-    step: Step,
-    hour: number,
-    key: "t" | "rh" | "w",
-  ): number | null {
+  private interpolate(step: Step, hour: number, key: "t" | "rh" | "w"): number | null {
     if (hour === step.start) return step[key];
     const next = this.next.get(step);
     if (!next) return null;
-    return exact(
-      step[key] + ((next[key] - step[key]) * (hour - step.start)) / step.h,
-    );
+    return exact(step[key] + ((next[key] - step[key]) * (hour - step.start)) / step.h);
   }
 
   // The temperature of a six-hour step for the frost rule; without a minimum,
@@ -105,15 +99,7 @@ export class Series {
     const rh = this.interpolate(step, hour, "rh");
     const w = this.interpolate(step, hour, "w");
     if (t === null || rh === null || w === null) return null;
-    return {
-      res: step.h,
-      t,
-      rh,
-      w,
-      p: step.p,
-      fog: step.fog,
-      stepStart: step.start,
-    };
+    return { res: step.h, t, rh, w, p: step.p, fog: step.fog, stepStart: step.start };
   }
 
   // Rain of an hour known hourly (a one-hour step, else the recent series).
@@ -139,8 +125,7 @@ export class Series {
     }
     if (!step) return null;
     const t = this.interpolate(step, hour, "t");
-    if (step.h === 6)
-      return { t, frostT: Math.min(this.frostT(step), t ?? Infinity) };
+    if (step.h === 6) return { t, frostT: Math.min(this.frostT(step), t ?? Infinity) };
     return { t, frostT: step.t };
   }
 
@@ -149,8 +134,7 @@ export class Series {
     let max = 0;
     for (const s of this.steps) {
       const end = s.start + s.h;
-      if (s.h === 6 && end <= hour && end >= hour - back)
-        max = Math.max(max, s.p);
+      if (s.h === 6 && end <= hour && end >= hour - back) max = Math.max(max, s.p);
     }
     return max;
   }
@@ -191,17 +175,14 @@ export class Series {
       const temp = this.temp(h);
       if (temp && temp.t !== null) temps.push(temp.t);
     }
-    const mean = temps.length
-      ? exact(temps.reduce((a, b) => a + b, 0) / temps.length)
-      : null;
+    const mean = temps.length ? exact(temps.reduce((a, b) => a + b, 0) / temps.length) : null;
     return { ...this.rainBetween(from, from + 24), mean };
   }
 
   // How many of the `count` days before today have rain data.
   knownPastDays(count: number): number {
     let n = 0;
-    for (let d = this.today - count; d < this.today; d++)
-      if (this.past.has(d)) n++;
+    for (let d = this.today - count; d < this.today; d++) if (this.past.has(d)) n++;
     return n;
   }
 }

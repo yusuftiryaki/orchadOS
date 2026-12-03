@@ -10,14 +10,7 @@
 
 export const PARAMS_SCHEMA = "orchados.params/1";
 
-export const FIELD_TYPES = [
-  "number",
-  "text",
-  "choice",
-  "row_list",
-  "date",
-  "time",
-] as const;
+export const FIELD_TYPES = ["number", "text", "choice", "row_list", "date", "time"] as const;
 export type FieldType = (typeof FIELD_TYPES)[number];
 
 export interface ParamOption {
@@ -51,22 +44,13 @@ export interface ParamSchema {
 }
 
 export type ParamErrorCode =
-  | "schema"
-  | "unknown"
-  | "required"
-  | "type"
-  | "min"
-  | "max"
-  | "step"
-  | "length"
-  | "option";
+  "schema" | "unknown" | "required" | "type" | "min" | "max" | "step" | "length" | "option";
 
 export type ParamValue = number | string | number[];
 export type Params = Record<string, ParamValue>;
 
 export type CheckResult =
-  | { ok: true; params: Params }
-  | { ok: false; field: string; code: ParamErrorCode };
+  { ok: true; params: Params } | { ok: false; field: string; code: ParamErrorCode };
 
 export const TEXT_MAX_DEFAULT = 200;
 export const ROW_LIST_MAX = 200;
@@ -90,49 +74,26 @@ function isObject(v: unknown): v is Record<string, unknown> {
 export function schemaProblem(schema: unknown): string | null {
   if (!isObject(schema)) return "schema";
   if (schema.schema !== PARAMS_SCHEMA) return "schema";
-  if (!Number.isInteger(schema.version) || (schema.version as number) < 1)
-    return "version";
-  if (!Array.isArray(schema.fields) || schema.fields.length > 20)
-    return "fields";
+  if (!Number.isInteger(schema.version) || (schema.version as number) < 1) return "version";
+  if (!Array.isArray(schema.fields) || schema.fields.length > 20) return "fields";
   const keys = new Set<string>();
   for (const f of schema.fields as unknown[]) {
-    if (
-      !isObject(f) ||
-      typeof f.key !== "string" ||
-      !KEY.test(f.key) ||
-      keys.has(f.key)
-    )
+    if (!isObject(f) || typeof f.key !== "string" || !KEY.test(f.key) || keys.has(f.key))
       return "key";
     keys.add(f.key);
     if (!FIELD_TYPES.includes(f.type as FieldType)) return `${f.key}.type`;
-    if (
-      typeof f.label !== "string" ||
-      f.label.trim().length === 0 ||
-      f.label.length > 80
-    )
+    if (typeof f.label !== "string" || f.label.trim().length === 0 || f.label.length > 80)
       return `${f.key}.label`;
     for (const n of ["min", "max", "step"] as const)
-      if (
-        f[n] !== undefined &&
-        (typeof f[n] !== "number" || !Number.isFinite(f[n]))
-      )
+      if (f[n] !== undefined && (typeof f[n] !== "number" || !Number.isFinite(f[n])))
         return `${f.key}.${n}`;
     if (f.step !== undefined && (f.step as number) <= 0) return `${f.key}.step`;
-    if (
-      f.min !== undefined &&
-      f.max !== undefined &&
-      (f.min as number) > (f.max as number)
-    )
+    if (f.min !== undefined && f.max !== undefined && (f.min as number) > (f.max as number))
       return `${f.key}.max`;
     if (f.type === "choice") {
-      if (!Array.isArray(f.options) || f.options.length === 0)
-        return `${f.key}.options`;
+      if (!Array.isArray(f.options) || f.options.length === 0) return `${f.key}.options`;
       for (const o of f.options as unknown[])
-        if (
-          !isObject(o) ||
-          typeof o.value !== "string" ||
-          typeof o.label !== "string"
-        )
+        if (!isObject(o) || typeof o.value !== "string" || typeof o.label !== "string")
           return `${f.key}.options`;
     }
     if (
@@ -151,11 +112,7 @@ function validDate(s: string): boolean {
   if (!m) return false;
   const [y, mo, d] = [Number(m[1]), Number(m[2]), Number(m[3])];
   const t = new Date(Date.UTC(y, mo - 1, d));
-  return (
-    t.getUTCFullYear() === y &&
-    t.getUTCMonth() === mo - 1 &&
-    t.getUTCDate() === d
-  );
+  return t.getUTCFullYear() === y && t.getUTCMonth() === mo - 1 && t.getUTCDate() === d;
 }
 
 function onStep(value: number, base: number, step: number): boolean {
@@ -165,38 +122,28 @@ function onStep(value: number, base: number, step: number): boolean {
 
 // Rounds a number to the step's decimals (0.30000000000000004 -> 0.3).
 function tidy(value: number, step: number | undefined): number {
-  const decimals =
-    step === undefined
-      ? 6
-      : Math.min(6, (String(step).split(".")[1] ?? "").length);
+  const decimals = step === undefined ? 6 : Math.min(6, (String(step).split(".")[1] ?? "").length);
   return Number(value.toFixed(decimals));
 }
 
-function checkField(
-  f: ParamField,
-  raw: unknown,
-): { value: ParamValue } | { code: ParamErrorCode } {
+function checkField(f: ParamField, raw: unknown): { value: ParamValue } | { code: ParamErrorCode } {
   switch (f.type) {
     case "number": {
-      if (typeof raw !== "number" || !Number.isFinite(raw))
-        return { code: "type" };
+      if (typeof raw !== "number" || !Number.isFinite(raw)) return { code: "type" };
       if (f.min !== undefined && raw < f.min - EPS) return { code: "min" };
       if (f.max !== undefined && raw > f.max + EPS) return { code: "max" };
-      if (f.step !== undefined && !onStep(raw, f.min ?? 0, f.step))
-        return { code: "step" };
+      if (f.step !== undefined && !onStep(raw, f.min ?? 0, f.step)) return { code: "step" };
       return { value: tidy(raw, f.step) };
     }
     case "text": {
       if (typeof raw !== "string") return { code: "type" };
       const s = raw.trim();
-      if (s.length > (f.max_length ?? TEXT_MAX_DEFAULT))
-        return { code: "length" };
+      if (s.length > (f.max_length ?? TEXT_MAX_DEFAULT)) return { code: "length" };
       return { value: s };
     }
     case "choice": {
       if (typeof raw !== "string") return { code: "type" };
-      if (!(f.options ?? []).some((o) => o.value === raw))
-        return { code: "option" };
+      if (!(f.options ?? []).some((o) => o.value === raw)) return { code: "option" };
       return { value: raw };
     }
     case "row_list": {
@@ -216,8 +163,7 @@ function checkField(
       const m = TIME.exec(raw);
       if (!m) return { code: "type" };
       const minutes = Number(m[1]) * 60 + Number(m[2]);
-      if (f.step !== undefined && !onStep(minutes, 0, f.step))
-        return { code: "step" };
+      if (f.step !== undefined && !onStep(minutes, 0, f.step)) return { code: "step" };
       return { value: raw };
     }
   }
@@ -242,8 +188,7 @@ export function checkParams(schema: ParamSchema, params: unknown): CheckResult {
   if (params === null || params === undefined) params = {};
   if (!isObject(params)) return fail("params", "type");
   const known = new Set(schema.fields.map((f) => f.key));
-  for (const key of Object.keys(params).sort())
-    if (!known.has(key)) return fail(key, "unknown");
+  for (const key of Object.keys(params).sort()) if (!known.has(key)) return fail(key, "unknown");
   const out: Params = {};
   for (const f of schema.fields) {
     const raw = params[f.key];

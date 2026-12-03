@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   handleFleetPlanner,
+  multiServiceInputs,
   verdictsFrom,
   type PlannerDeps,
 } from "../../../../../supabase/functions/_shared/planner/handler.ts";
@@ -108,7 +109,7 @@ describe("fleet-planner Edge Function", () => {
     // The rerun is an event run.
     expect(calls[3].args).toEqual({ p_org_id: ORG, p_trigger: "event" });
     expect(calls[2].args.p_run_id).toBe("run-1");
-    expect(calls[2].args.p_result).toMatchObject({ methodVersion: "planner-v1", assignments: [] });
+    expect(calls[2].args.p_result).toMatchObject({ methodVersion: "planner-v2", assignments: [] });
   });
 
   it("stops when the claim is skipped, and closes a run that failed", async () => {
@@ -151,5 +152,45 @@ describe("verdicts from work_forecast", () => {
     expect(Object.keys(out)).toEqual(["p1"]);
     expect(out.p1["2027-05-11"]).toBe("suitable");
     expect(Object.keys(out.p1)).toHaveLength(10);
+  });
+});
+
+describe("multi-service inputs", () => {
+  const now = "2027-05-10T05:00:00Z";
+  const forecast = (w: number) => ({
+    parcels: [{ parcel_id: "p-s", lat: 37.07, lon: 37.38, cell: "c" }],
+    cells: { c: makeCell({ now, base: { w } }) },
+  });
+  const request = {
+    id: "s",
+    parcelId: "p-s",
+    activity: "spraying",
+    spray: { prescription: "approved" },
+  } as unknown as (typeof emptyInput)["requests"][number];
+  const assignment = {
+    id: "a",
+    requestId: "s",
+    robotId: "r",
+    startDay: "2027-05-10",
+    dayCount: 1,
+    slots: [{ day: "2027-05-10", start: "2027-05-10T06:00:00Z", end: "2027-05-10T08:00:00Z" }],
+    seq: 1,
+    status: "committed",
+    locked: false,
+    missionId: null,
+  } as unknown as (typeof emptyInput)["assignments"][number];
+  const input = { ...emptyInput, requests: [request], assignments: [assignment] } as never;
+
+  it("gives spraying verdicts for spraying parcels only", () => {
+    const out = multiServiceInputs(input, forecast(4.5));
+    expect(Object.keys(out.verdictsBy ?? {})).toEqual(["spraying"]);
+    expect(out.verdictsBy?.spraying?.["p-s"]?.["2027-05-11"]).toBe("unsuitable");
+    expect(verdictsFrom(forecast(4.5), now)["p-s"]["2027-05-11"]).toBe("suitable");
+  });
+
+  it("holds today's spraying when the hours of the job are windy", () => {
+    expect(multiServiceInputs(input, forecast(4.5)).sprayHolds).toEqual({ s: ["wind"] });
+    expect(multiServiceInputs(input, forecast(1.5)).sprayHolds).toEqual({});
+    expect(multiServiceInputs(input, undefined).sprayHolds).toEqual({ s: ["forecast_missing"] });
   });
 });

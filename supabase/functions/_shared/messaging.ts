@@ -56,11 +56,7 @@ export type ServiceTemplate =
   // offers a new time).
   | "service_unavailable";
 export type Template =
-  | ReportTemplate
-  | VisitTemplate
-  | AccountTemplate
-  | InviteTemplate
-  | ServiceTemplate;
+  ReportTemplate | VisitTemplate | AccountTemplate | InviteTemplate | ServiceTemplate;
 
 export interface TemplateVars {
   parcel_name?: unknown;
@@ -182,10 +178,7 @@ export function portalLink(baseUrl: string, path: string): string | null {
 
 // Base URL + a fixed site path (the KVKK notice, the notice for people in the
 // garden), same origin as the portal.
-export function siteLink(
-  baseUrl: string,
-  path: "/kvkk" | "/bahcede-bulunanlar",
-): string | null {
+export function siteLink(baseUrl: string, path: "/kvkk" | "/bahcede-bulunanlar"): string | null {
   let base: URL;
   try {
     base = new URL(baseUrl);
@@ -196,8 +189,7 @@ export function siteLink(
   return base.origin + path;
 }
 
-export type RenderResult =
-  { ok: true; body: string } | { ok: false; error: string };
+export type RenderResult = { ok: true; body: string } | { ok: false; error: string };
 
 export function renderNotification(
   template: string,
@@ -205,12 +197,8 @@ export function renderNotification(
   portalBaseUrl: string,
 ): RenderResult {
   if (template === "viewer_invited") {
-    const parcel =
-      typeof vars.parcel_name === "string" ? vars.parcel_name.trim() : "";
-    const link =
-      typeof vars.path === "string"
-        ? portalLink(portalBaseUrl, vars.path)
-        : null;
+    const parcel = typeof vars.parcel_name === "string" ? vars.parcel_name.trim() : "";
+    const link = typeof vars.path === "string" ? portalLink(portalBaseUrl, vars.path) : null;
     const notice = siteLink(portalBaseUrl, "/kvkk");
     if (!parcel) return { ok: false, error: "invalid_vars" };
     if (!link || !notice) return { ok: false, error: "invalid_link" };
@@ -220,13 +208,9 @@ export function renderNotification(
     };
   }
   if (template === "visit_scheduled") {
-    const parcel =
-      typeof vars.parcel_name === "string" ? vars.parcel_name.trim() : "";
+    const parcel = typeof vars.parcel_name === "string" ? vars.parcel_name.trim() : "";
     const day = typeof vars.date === "string" ? formatDayTr(vars.date) : null;
-    const link =
-      typeof vars.path === "string"
-        ? portalLink(portalBaseUrl, vars.path)
-        : null;
+    const link = typeof vars.path === "string" ? portalLink(portalBaseUrl, vars.path) : null;
     const notice = siteLink(portalBaseUrl, "/bahcede-bulunanlar");
     if (!day) return { ok: false, error: "invalid_vars" };
     if (!link || !notice) return { ok: false, error: "invalid_link" };
@@ -243,17 +227,12 @@ export function renderNotification(
     template === "service_postponed" ||
     template === "service_unavailable"
   ) {
-    const parcel =
-      typeof vars.parcel_name === "string" ? vars.parcel_name.trim() : "";
-    const link =
-      typeof vars.path === "string"
-        ? portalLink(portalBaseUrl, vars.path)
-        : null;
+    const parcel = typeof vars.parcel_name === "string" ? vars.parcel_name.trim() : "";
+    const link = typeof vars.path === "string" ? portalLink(portalBaseUrl, vars.path) : null;
     const gardenOf = parcel ? `${parcel} adlı bahçenizde` : "bahçenizde";
     if (!link) return { ok: false, error: "invalid_link" };
     const ref = typeof vars.ref === "string" ? vars.ref.trim() : "";
-    if (!/^H-\d{4}-\d{6}$/.test(ref))
-      return { ok: false, error: "invalid_vars" };
+    if (!/^H-\d{4}-\d{6}$/.test(ref)) return { ok: false, error: "invalid_vars" };
     const day = typeof vars.date === "string" ? formatDayTr(vars.date) : null;
     const service = typeof vars.service === "string" ? vars.service.trim() : "";
     if (vars.service !== undefined && !SERVICE_NAME.test(service))
@@ -268,15 +247,10 @@ export function renderNotification(
     }
     if (template === "service_scheduled") {
       if (!day) return { ok: false, error: "invalid_vars" };
-      const days =
-        typeof vars.days === "number" && Number.isInteger(vars.days)
-          ? vars.days
-          : 1;
+      const days = typeof vars.days === "number" && Number.isInteger(vars.days) ? vars.days : 1;
       if (days < 1 || days > 14) return { ok: false, error: "invalid_vars" };
       const start =
-        days > 1
-          ? `${day} günü başlayacak şekilde (tahmini ${days} gün)`
-          : `${day} günü için`;
+        days > 1 ? `${day} günü başlayacak şekilde (tahmini ${days} gün)` : `${day} günü için`;
       return {
         ok: true,
         body: `orchadOS: ${gardenOf} ${what} işi (${ref}) ${start} planlandı. Bir gün öncesine kadar ücretsiz iptal edebilirsiniz: ${link}`,
@@ -301,26 +275,18 @@ export function renderNotification(
   }
   if (isAccountTemplate(template)) {
     const ref = typeof vars.ref === "string" ? vars.ref.trim() : "";
-    const refOk = new RegExp(
-      `^${ACCOUNT_REF_PREFIX[template]}-\\d{4}-\\d{6}$`,
-    ).test(ref);
-    const link =
-      typeof vars.path === "string"
-        ? portalLink(portalBaseUrl, vars.path)
-        : null;
+    const refOk = new RegExp(`^${ACCOUNT_REF_PREFIX[template]}-\\d{4}-\\d{6}$`).test(ref);
+    const link = typeof vars.path === "string" ? portalLink(portalBaseUrl, vars.path) : null;
     // Optional for garden messages; nothing else uses it.
-    const parcel =
-      typeof vars.parcel_name === "string" ? vars.parcel_name.trim() : "";
+    const parcel = typeof vars.parcel_name === "string" ? vars.parcel_name.trim() : "";
     if (!refOk) return { ok: false, error: "invalid_vars" };
     if (!link) return { ok: false, error: "invalid_link" };
     return { ok: true, body: renderAccount(template, ref, link, parcel) };
   }
 
-  const parcel =
-    typeof vars.parcel_name === "string" ? vars.parcel_name.trim() : "";
+  const parcel = typeof vars.parcel_name === "string" ? vars.parcel_name.trim() : "";
   const day = typeof vars.date === "string" ? formatDayTr(vars.date) : null;
-  const link =
-    typeof vars.path === "string" ? portalLink(portalBaseUrl, vars.path) : null;
+  const link = typeof vars.path === "string" ? portalLink(portalBaseUrl, vars.path) : null;
   if (!parcel || !day) return { ok: false, error: "invalid_vars" };
   if (!link) return { ok: false, error: "invalid_link" };
 
@@ -356,14 +322,9 @@ export function retryDelayMs(attempt: number): number {
   return Math.min(BASE_DELAY_MS * 4 ** (n - 1), MAX_DELAY_MS);
 }
 
-export type RetryDecision =
-  { outcome: "retry"; retryAt: Date } | { outcome: "failed" };
+export type RetryDecision = { outcome: "retry"; retryAt: Date } | { outcome: "failed" };
 
-export function decideRetry(
-  attempt: number,
-  permanent: boolean,
-  now: Date,
-): RetryDecision {
+export function decideRetry(attempt: number, permanent: boolean, now: Date): RetryDecision {
   if (permanent || attempt >= MAX_ATTEMPTS) return { outcome: "failed" };
   return {
     outcome: "retry",

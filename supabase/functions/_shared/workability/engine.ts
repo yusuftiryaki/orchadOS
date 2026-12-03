@@ -1,28 +1,9 @@
-import {
-  mudThreshold,
-  mudUnknown,
-  mudVerdict,
-  snowPossible,
-  wetness,
-} from "./mud.ts";
+import { mudThreshold, mudUnknown, mudVerdict, snowPossible, wetness } from "./mud.ts";
 import { PARAMS } from "./params.ts";
-import {
-  assessHour,
-  curedGrass,
-  deltaT,
-  frostBlocked,
-  type HourResult,
-} from "./rules.ts";
+import { assessHour, curedGrass, deltaT, frostBlocked, type HourResult } from "./rules.ts";
 import { Series } from "./series.ts";
 import { sunTimes, type SunTimes } from "./sun.ts";
-import {
-  dayOfHour,
-  dayStart,
-  dayString,
-  exact,
-  localHour,
-  toHour,
-} from "./time.ts";
+import { dayOfHour, dayStart, dayString, exact, localHour, toHour } from "./time.ts";
 import {
   REASON_CODES,
   type Confidence,
@@ -61,10 +42,7 @@ interface Run {
 const NO_RUN: Run = { from: 0, length: 0 };
 
 // The longest run of consecutive hours that pass; the earliest of equals.
-function longestRun(
-  hours: HourResult[],
-  pass: (h: HourResult) => boolean,
-): Run {
+function longestRun(hours: HourResult[], pass: (h: HourResult) => boolean): Run {
   let best = NO_RUN;
   let run = NO_RUN;
   for (const h of hours) {
@@ -125,11 +103,7 @@ function assessWindow(
   const okRun = longestRun(hours, (h) => h.cls === "ok");
   const usableRun = longestRun(hours, (h) => h.cls !== "blocked");
   const base: Verdict =
-    okRun.length >= need.ok
-      ? "suitable"
-      : usableRun.length >= need.min
-        ? "risky"
-        : "unsuitable";
+    okRun.length >= need.ok ? "suitable" : usableRun.length >= need.min ? "risky" : "unsuitable";
 
   // Rain up to the start of the window; on a window that has begun, up to the
   // first hour that still counts.
@@ -170,13 +144,9 @@ function compareWindows(a: WindowResult, b: WindowResult): number {
   );
 }
 
-function rangeOf(
-  w: WindowResult,
-  activity: EngineInput["activity"],
-): HourRange | null {
+function rangeOf(w: WindowResult, activity: EngineInput["activity"]): HourRange | null {
   if (w.verdict === "unsuitable") return null;
-  const run =
-    w.okRun.length >= PARAMS.crewHours[activity].ok ? w.okRun : w.usableRun;
+  const run = w.okRun.length >= PARAMS.crewHours[activity].ok ? w.okRun : w.usableRun;
   const from = localHour(run.from);
   return { window: w.window.key, from, to: from + run.length };
 }
@@ -204,12 +174,7 @@ function rainTotal(hours: HourResult[]): number {
   return exact(mm);
 }
 
-function reasonValues(
-  ctx: Context,
-  code: ReasonCode,
-  w: WindowResult,
-  day: number,
-): ReasonValues {
+function reasonValues(ctx: Context, code: ReasonCode, w: WindowResult, day: number): ReasonValues {
   const flagged = w.hours.filter((h) => h.codes[code]);
   switch (code) {
     case "mud":
@@ -254,12 +219,7 @@ const LEVEL_RANK: Record<ReasonLevel, number> = {
 };
 
 // 9.6 step 6. A code is blocking when it makes the day unsuitable.
-function reasonsOf(
-  ctx: Context,
-  w: WindowResult,
-  day: number,
-  coarse: boolean,
-): Reason[] {
+function reasonsOf(ctx: Context, w: WindowResult, day: number, coarse: boolean): Reason[] {
   const levels = new Map<ReasonCode, ReasonLevel>();
   if (w.verdict !== "suitable") {
     if (w.mud.verdict !== "suitable")
@@ -268,8 +228,7 @@ function reasonsOf(
       for (const code of REASON_CODES) {
         const cls = h.codes[code];
         if (!cls) continue;
-        if (w.base === "unsuitable" && cls === "blocked")
-          levels.set(code, "blocking");
+        if (w.base === "unsuitable" && cls === "blocked") levels.set(code, "blocking");
         else if (!levels.has(code)) levels.set(code, "risk");
       }
     }
@@ -308,17 +267,10 @@ function missingDay(today: number, offset: number): DayAssessment {
   };
 }
 
-function assessDay(
-  ctx: Context,
-  offset: number,
-  lat: number,
-  lon: number,
-): DayAssessment {
+function assessDay(ctx: Context, offset: number, lat: number, lon: number): DayAssessment {
   const day = ctx.today + offset;
   const { activity } = ctx.input;
-  const cured =
-    (activity === "mowing" || activity === "tillage") &&
-    curedGrass(ctx.series, day);
+  const cured = (activity === "mowing" || activity === "tillage") && curedGrass(ctx.series, day);
   const windows = workWindows(activity, day, lat, lon);
   const sun = activity === "spraying" ? sunTimes(day, lat, lon) : null;
   // A window that is over says nothing while another is still ahead.
