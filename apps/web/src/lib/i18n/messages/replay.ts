@@ -1,5 +1,5 @@
 // Geçmişi canlandırma (İP24, docs/gecmisi-canlandirma.md): the replay bar on
-// the owner's health map and the staff's parcel map. Owner copy: no risk
+// the owner's health map and the staff's parcel map, and in the 3D world. Owner copy: no risk
 // word, no advice; the disclaimer and the frost note word for word from the
 // design. Staff see neutral wording ("bahçenin", "bahçede ölçülmedi"). Every
 // time is local (Europe/Istanbul, UTC+3) and says so. Arguments arrive
@@ -67,6 +67,26 @@ export const replayText = {
       "ERA5-Land saatlik hava verisi (Copernicus), yaklaşık 9 km'lik hücre ortalaması; bahçenizde ölçülmedi.",
     staff:
       "ERA5-Land saatlik hava verisi (Copernicus), yaklaşık 9 km'lik hücre ortalaması; bahçede ölçülmedi.",
+  },
+  // The 3D world (İP24 Faz 2): the same bar under the world, its own intro,
+  // legend and the note that the scene is the visit's scan.
+  world: {
+    intro: {
+      owner:
+        "Bir zaman aralığı seçin (en çok 7 gün); saatlik hava bahçenizin 3D taraması içinde saat saat oynar.",
+      staff:
+        "Bir zaman aralığı seçin (en çok 7 gün); saatlik hava bahçenin 3D taraması içinde saat saat oynar.",
+    },
+    legend: {
+      light: "Işık: gökyüzü ve noktalar o saatin güneşine göre; gece koyulaşır.",
+      rain: "Yağmur: o saatin yağışı (az, orta, yoğun); zemindeki parlak noktalar taramadaki eğimle aşağı akar.",
+      frost:
+        "Açık mavi-beyaz ton: hava 0 °C'nin altında; −2 °C ve altında daha belirgin, yere yakın daha güçlü.",
+      wind: "Rüzgâr: taçlar rüzgârın yönünde ve hızıyla hafifçe salınır.",
+    },
+    scene: "Sahne bu ziyaretin taramasıdır; o tarihteki bahçenin görüntüsü değildir.",
+    reducedMotion:
+      "Hareket azaltma açık: oynatma kendiliğinden başlamaz, imleci elle sürün; yağmur ve salınım gösterilmez.",
   },
   sourceSynthetic: "Sentetik deneme verisi; gerçek hava değildir.",
   frostNote: "Hava sıcaklığı; yaprak ve çiçekteki sıcaklık farklı olabilir.",

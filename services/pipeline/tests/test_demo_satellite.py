@@ -33,3 +33,14 @@ def test_the_step_comes_after_the_registry():
 def test_insert_counts_read_the_record_satellite_result():
     out = f'{sqlgen.SATELLITE_MARK}{{"inserted": 10, "skipped": 0}}\n'
     assert insert_counts(out) == {"public.satellite_observation": 10}
+
+
+def test_verify_accepts_real_weed_layer_on_the_real_place():
+    from orchados_pipeline.demo.verify import weed_problems
+
+    cells = [[37.0, 36.0, 1], [37.0, 36.0, 2], [37.0, 36.0, 3]]
+    real_a = {"source": "sentinel2_l2a", "cells": cells}
+    synthetic = {"source": "synthetic", "cells": cells}
+    assert weed_problems({"weed_layers": {"A": real_a, "B": synthetic}}) == []
+    found = weed_problems({"weed_layers": {"A": synthetic, "B": real_a}})
+    assert found == ["weed layer B: sentinel2_l2a, levels [1, 2, 3]"]
