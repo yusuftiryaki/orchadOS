@@ -4,6 +4,7 @@
 **v0.2 (28 Ekim 2026):** Bölüm 7, "Kapsamlı" paketin 6 ziyaretlik takvimi ve yeni ay–mevsim eşlemesi. İşletme talimatıyla uzman ajanın kararı nihai kabul edildi ve `methodology-v0.2` olarak uygulandı; yine bir ziraat mühendisinin görüşü değildir.
 **weather-v1 (27 Kasım 2026):** Bölüm 8, hava verisinin (İP19) eşikleri ve gösterimi. Uzman ajan kararı; henüz uygulanmadı, bir ziraat mühendisi tarafından doğrulanmadı.
 **workability-v1 (29 Kasım 2026):** Bölüm 9, hava tahmininden çalışma takvimi (İP20). Uzman ajan kararı; henüz uygulanmadı, bir ziraat mühendisi tarafından doğrulanmadı.
+**terrain-v1 (2 Aralık 2026):** Bölüm 10, arazi katmanı (yükseklik verisinden parsel göstergeleri). Uzman ajan önerisi, 10.10'daki soruları bir bahçe sahibi ajanının cevaplarıyla düzeltildi (10.11); işletme talimatıyla ajanların kararı nihai kabul edildi. Henüz uygulanmadı; bir ziraat mühendisi tarafından doğrulanmadı, sahada ölçülmedi.
 **Tarih:** 27 Ekim 2026 · **Dayanak:** `docs/metodoloji.md` (methodology-v0), `docs/MVP.md`, `docs/mvp-denetimi.md`
 
 **Nasıl okunur:**
@@ -23,6 +24,7 @@
 7. [Metodoloji v0.2: "Kapsamlı" paketin 6 ziyaretlik takvimi](#7-metodoloji-v02-kapsamlı-paketin-6-ziyaretlik-takvimi)
 8. [Hava verisi (İP19): eşikler ve gösterim](#8-hava-verisi-i̇p19-eşikler-ve-gösterim)
 9. [Çalışma takvimi için hava tahmini (İP20): `workability-v1`](#9-çalışma-takvimi-için-hava-tahmini-i̇p20-workability-v1)
+10. [Arazi katmanı: `terrain-v1`](#10-arazi-katmanı-terrain-v1)
 
 ---
 
@@ -633,6 +635,10 @@ Aşağıdaki her satır bir SVG'ye dönüşür. "Mesafe" ağacın gövdesine ola
 22. (Çalışma takvimi, bölüm 9) Ot hangi haftada sararır; kuru otta tırpanı hangi hava koşulunda durdurursunuz?
 23. (Çalışma takvimi, bölüm 9) Yağmurdan kaç saat sonra yaprak kuru sayılır ve ot biçilir; kırağı ve çiy kaçta kalkar?
 24. (Çalışma takvimi, bölüm 9) Hangi rüzgârda ve sıcakta iş bırakılır; ekip kaç gün önceden bağlanır?
+25. (Arazi, bölüm 10) Geç don zararı bahçenin alçak kısmında belirgin olarak daha mı çok oluyor? Kaç metre kot farkı bunu fark ettirir?
+26. (Arazi, bölüm 10) Kış yağmurundan sonra fıstık bahçesinde su kaç gün göllenirse ağaç zarar görür? Kök boğazı çürüklüğünü bahçenin çukurunda ya da su yolunda gördünüz mü?
+27. (Arazi, bölüm 10) Kıraç bahçeye yukarıdan gelen yağmur suyu ağaca yarar mı, zarar mı (erozyon)?
+28. (Arazi, bölüm 10) Pilot bahçelerde suyu ya da soğuk havayı tutan set, duvar, çit, yol hendeği var mı? Diğer arazi soruları: bölüm 10.10.
 
 ---
 
@@ -1177,3 +1183,214 @@ Ayrıca planlama anındaki motor çıktısı (sınıf, nedenler, M, tahmin koşu
 5. Hangi rüzgârda fotoğraf çekmeyi bırakırsınız; grid ortalama rüzgârı (hamle hariç) sahadakiyle nasıl ilişkili?
 6. Biçme ve tarama için sıcak sınırınız kaç derece; öğle arası ne kadar?
 7. Ekip ve ATV kaç gün önceden bağlanır; tahmin kaç gün sonrasına kadar plan değiştirmeye değer?
+
+---
+
+## 10. Arazi katmanı: `terrain-v1`
+
+**Tarih:** 2 Aralık 2026 · **Durum:** Uzman ajan kararı; bir ziraat mühendisi tarafından doğrulanmadı, sahada ölçülmedi. Parametre seti: `terrain-v1`. · **Dayanak:** [arazi-katmani.md](arazi-katmani.md) (tasarım notu, taslak), bölüm 8.3 (don günü), bölüm 1.1'de 4.5 (`frost_damage_scale`), bölüm 3 (envanter raporu), bölüm 9.3 ve 9.9 (çamur, zemin kaydı), [MVP.md](MVP.md) (sahibe yalnız uzman onaylı sonuç).
+
+**Genel ilke.** Arazi katmanı bir **geometri ölçümüdür**, bahçe hakkında yargı değildir:
+- Kaynaklar uydudan türetilmiş yükseklik modelleridir: GEM-15 (15 m, 2022–2024, deneysel) ve Copernicus GLO-30 (30 m, 2011–2015). Bahçede ölçülmedi. Hava verisi gibi ayrı bir sınıftır (8.8): "ölçtük" denmez, "yükseklik verisine göre" denir.
+- **Bu ölçek suyu ve soğuk havayı yönlendiren küçük yapıları göremez:** set, duvar, çit ya da sık ağaç sırası, teras, yol hendeği, menfez, sürüm izi. Fıstık bahçesinde don ve su sorunlarını çoğu zaman tam bu yapılar belirler. Gösterge bu yüzden bir **soru üretir**, cevabı sahada ölçülür.
+- **Ağaçlı parselde "çıplak arazi" modeli ağacı tam ayıklayamaz.** Demo parseli A'da GEM-15 DTM yetişkin ağaç bloğunun üstünde ~2 m kabarıyor. GLO-30 zaten yüzey modelidir (ağaç dahil). İki kaynağın uyuşması doğruluğu kanıtlamaz; ikisi aynı taçtan aynı yönde etkilenebilir.
+- Arazi yıldan yıla değişmez. Hesap parsel ve kaynak sürümü başına bir kez yapılır; uzman da parsele bir kez bakar.
+- "Don riski", "su birikmesi riski", "drenaj gerekli" sınıfları bu sürümde **yoktur**. Eşik koymak için bölgede ölçülmüş ilişki yok (10.3–10.5); önce sahada iz toplanır (10.7). Sıcaklık kaydedici kurulmaz (işletme kararı, 2 Aralık 2026); soğuk hava yorumu ancak sahada görülen don hasarıyla (4.5) sınanır.
+
+### 10.1 Güvenilirlik kuralları
+
+**Öneri:**
+- **Parsel içi göstergeler** (eğim, yön, parsel içi kot farkı, kapalı çukur) yalnız GEM-15'ten ve parselde en az **20 piksel** varsa hesaplanır (`min_parcel_pixels = 20`, ≈0,45 ha). GLO-30 parsel içinde yalnız karşılaştırma içindir; 1 ha'lık parsele ancak 11 pikseli düşer.
+- **Uyuşma kuralı** (her gösterge ayrı): eğim farkı ≤ 1° (`agree_slope_deg = 1.0`); iki eğim de ≥ 1° ise yön farkı ≤ 45° (`agree_aspect_deg = 45`); TPI farkı ≤ 1 m (`agree_tpi_m = 1.0`); parsel içi kot farkında fark ≤ 1 m (`agree_relief_m = 1.0`). Tutmazsa gösterge `unreliable`. Mutlak kot karşılaştırılmaz (iki kaynağın düşey datumu ve dönemi farklı olabilir).
+- **Taç şüphesi** (`canopy_bias_suspect`): parselde yetişkin ağaç varsa (envanterde verimli ya da yaşlı sınıf çoğunluktaysa) parsel içi GEM göstergeleri, saha doğrulaması gelene kadar "taç etkisi olası" işaretini taşır.
+- **Saha doğrulaması bizde var:** tarama kitinin PPK'lı yörüngesi sıra sıra zemin kotunu santimetre düzeyinde verir (anten yüksekliği bilinen araba ya da ATV). Taranmış parselde parsel içi eğim ve kot farkı bu yörüngeden de hesaplanmalı; GEM ile farkı 0,5 m'yi aşarsa (`ppk_check_m = 0.5`) yörünge değeri esas alınır. İP16 LiDAR'ının zemin noktaları ikinci, daha sık kaynaktır.
+- **Parsel içi kot farkı** en yüksek eksi en düşük değil, %95 ile %5 yüzdelik arasındaki farktır (`relief_p5_p95_m`). Tek pikselin gürültüsünü ve köşedeki ağaç kabarmasını keser.
+
+**Gerekçe:** Demo parselinde GEM 2,5°, GLO 0,7° eğim veriyor; gerçek eğim %1'in (≈0,6°) altında. Bu kurallarla A parselinin eğimi `unreliable` ve taç şüpheli çıkar, pilot parselininki (1,6° ve aynı yön) geçer. Saha doğrulaması için yeni bir iş gerekmez; yörünge her taramada zaten üretiliyor.
+
+**Güven:** Kuralların biçimi: **orta–yüksek**. Sayısal sınırlar (20 piksel, 1°, 45°, 1 m): **düşük–orta**; GEM-15'in düşey doğruluğunu bilmiyoruz. PPK yörüngesinin öncelikli olması: **yüksek**.
+
+**Gerçek uzmana soru:** Pilot parsellerde sahada eğim ölçüldü mü (nivo, kot projesi, sulama projesi)? Varsa bu değerlerle karşılaştıralım.
+
+### 10.2 Kot, eğim ve yön
+
+**Agronomik soru:**
+- **Kot:** bölge iklimi ve hava hücresiyle fark (8.3'teki `elevation_note_m`). 449–531 m'lik düzlükte bahçeler arasında kot tek başına bir şey söylemez.
+- **Eğim:** ilkbahar ve sonbahar sağanağında yüzey akışı ve erozyon. Kıraç bahçede sürüm yaygındır; eğim yönünde sürülmüş çıplak toprak en çok taşınır. Kıraç bahçede ağaç dibine açılan çanak ve su hasadı işlerinde de eğim belirleyicidir. (Deneyim, kaynak yok.)
+- **Yön:** güneye bakan yamaç ilkbaharda daha erken ısınır, uyanma öne kayabilir; yazın daha kurudur. Bu ancak belirgin eğimde (birkaç derece) önemlidir. Hafif eğimde yönün tek kullanımı **suyun hangi yana aktığıdır**.
+
+**Söyleyemez:** Set, hendek ve sürüm izi gibi yerel dik yerler; tekerleğin kayacağı nokta; toprağın derinliği ve geçirgenliği. Parsel ortalama eğimi, içindeki 20 m'lik dik şeridi göstermez.
+
+**Öneri:**
+- Eğim derece ve yüzde olarak saklanır; personel ve sahip ekranında **yüzde** (çiftçinin dili), uzman panelinde ikisi.
+- Personel için eğim sınıfı (`slope_class`): `flat` < %2, `gentle` %2–5, `moderate` %5–10, `steep` ≥ %10. **Değiştir (10.11/6):** ilk taslakta %2–6, %6–12, %12; bahçe sahibi eğim yönünde sürümü %5'ten sonra sorun, %8–10'dan sonra açık oyuntu sayıyor. Sahibe metindeki sözler: `flat` "düz", `gentle` "hafif eğimli", `moderate` "eğimli", `steep` "dik".
+- Yön: eğim < 0,5° ise "düz, yön yok" (`flat_slope_deg = 0.5`); 0,5–6° arasında yalnız "akış yönü" olarak; ≥ 6° (≈ %10) ise güneşlenme yönü olarak da (`aspect_min_slope_deg = 6`). **Değiştir (10.11/7):** ilk taslakta 3°; bahçe sahibine göre yön ancak %10–15'ten dik yamaçta çiçeklenmeyi değiştirir, düzlükte değiştirmez.
+- Erişim (ATV, robot, iş makinesi) için **eşik önermiyorum.** Robotun eğim sınırı ölçülmedi (9.1'deki ilkeyle aynı) ve 15 m veri yerel dikliği göstermez. Ops'a yalnız parselin en dik %10'unun eğimi (`slope_p90`) bilgi olarak gösterilir.
+
+**Gerekçe:** Bölgedeki parsellerin çoğu `flat` ya da `gentle` çıkacak; sınıf ancak yamaç bahçelerini ayırır. 3°'nin altındaki eğim gelen güneşi birkaç yüzdeden fazla değiştirmez; "kuzeye bakan bahçe" demek orada yanıltır.
+
+**Güven:** Eğim sınıfları: **orta**. 3° yön eşiği: **orta**. Erişim eşiği önermemek: **yüksek**.
+
+**Gerçek uzmana soru:** Kaç yüzde eğimden sonra eğim yönünde sürümü sorun sayarsınız? Gaziantep'te güney yamaçtaki fıstık kuzeydekinden kaç gün önce çiçeklenir?
+
+### 10.3 Göreli konum (TPI, alçak alan payı) ve geç don
+
+**Agronomik soru:** Açık ve durgun gecelerde soğuyan hava yamaçtan aşağı süzülür, alçak yerde ve onu tutan engelin önünde birikir. FAO'nun don koruma kitabı alçak yerlerden ve soğuk hava akışını tıkayan araziden kaçınmayı önerir, "yerel ölçümün yerini hiçbir şey tutmaz" der (Snyder ve de Melo-Abreu, 2005, FAO). Fıstıkta asıl risk çiçeklenmedeki dondur. Laboratuvar çalışmasında İran çeşitlerinin çiçek gözleri sıkı salkımda yaklaşık −8 °C, tam çiçekte ve sonrasında yaklaşık −4 °C'de ağır zarar görmüş (Pakkish ve ark., 2011, Journal of Biological and Environmental Sciences 5(15)). Uzun ve Kırmızı için bu değerleri bulamadım. Sahada zarar tacın altında ve bahçenin çukur yerinde yoğunlaşır (4.5).
+
+**Söyleyemez:**
+- **Kaç derece daha soğuk olduğunu.** Çevresinden 1–1,5 m alçak olmanın geç don gecesinde kaç derece fark ettiğine dair bölgede ölçüm yok. Fark rüzgâra, bulutluluğa, çevredeki engellere ve bahçenin kendi sıralarına bağlıdır.
+- **Sapmanın yönünü.** Parselin taçlı olması kotunu yükseltir (TPI'yi az gösterir); çevredeki taçlı bahçeler çevre ortalamasını yükseltir (TPI'yi çok gösterir). Fıstık bahçeleriyle çevrili bir parselde hangisinin ağır bastığı bilinmez.
+- Soğuk havanın çıkışını tıkayan set, duvar ve sık sırayı.
+
+**Öneri:**
+- **"Don riski" sınıfı ve eşiği önermiyorum.** Metreyi dereceye çevirecek tek bir ölçümümüz yok.
+- Personel için **tanımlayıcı konum sınıfı** (`relative_position`), 1 km içinde parselden alçak alanın payına göre: ≤ %20 `low`, ≥ %80 `high`, arası `mid` (`position_low_share = 0.20`, `position_high_share = 0.80`). Ayrıca TPI500 ≤ −3 m ise "çevresinden belirgin alçak" işareti (`tpi_low_m = -3`). **Değiştir (10.11/1):** ilk taslakta −2 m; bahçe sahibine göre geniş düzlükte 1–2 m bahçeler arasında ayırt edici değil, don cebi 3–5 m'den derin, kapalı ya da çıkışı tutulmuş yerdir. İki parsel de bu kurallarla `mid` ve işaretsiz çıkar.
+- Bu sınıf yalnız **geç don uyarısında hangi parsele önce gidileceğini** belirler (10.6). Sahibe gösterilmez.
+
+**Gerekçe:** Yüzdelik pay, bölgenin genel eğiminden etkilenmez ve "orta konum" demek bir sayıdan daha az yanlış anlaşılır. TPI'nin metre değeri düz bölgede küçük kalır; −2 m, iki kaynağın gürültüsünün ve taç etkisinin rahatça üstündedir. TPI yöntemi: Weiss (2001), ESRI kullanıcı konferansı posteri.
+
+**Güven:** Don riski eşiği koymamak: **yüksek**. Konum sınırları (%20, %80, −2 m): **düşük**.
+
+**Gerçek uzmana soru:** Geç don zararını bahçenin alçak kısmında daha çok görüyor musunuz? Çevresinden 1–2 m alçak olmak fark eder mi, yoksa ancak belirgin çukurda mı?
+
+### 10.4 Kapalı çukur
+
+**Agronomik soru:** Kış yağmurundan sonra göllenen yer. Fıstık ıslak toprağa duyarlıdır: uzun süre doymuş toprak kök boğulmasına ve Phytophthora kök ve kök boğazı çürüklüğüne zemin hazırlar; hastalık drenajı kötü ağır topraklarda artar (UC IPM, Pistachio Pest Management Guidelines; California'nın sulu bahçelerinden, aktarımı belirsiz). Damla sulamalı bahçede çukurdaki ağaç fazladan su da alır. Kıraç bahçede ağaç kışın uykudadır; uyku döneminde kısa göllenme daha az zarar verir (genel meyve ağacı bilgisi, fıstık için kaynak bulamadım). Çukur aynı zamanda soğuk hava cebidir.
+
+**Söyleyemez:** 1 m'den sığ çukuru (gürültü ve taç kabarması), toprağın suyu ne kadar hızlı çektiğini, taban suyunu, çukurun bir hendekle boşaltılıp boşaltılmadığını.
+
+**Öneri:**
+- Çukur yalnız derinliği ≥ 1,0 m (`sink_min_depth_m = 1.0`) ve alanı ≥ 675 m² (`sink_min_area_m2 = 675`, 3 GEM pikseli) ise, taç şüphesi yoksa ve GLO-30 ya da PPK yörüngesi teyit ediyorsa raporlanır. Aksi halde "ölçüm sınırının altında" yazılır; sayı uzman panelinde kalır.
+- Demo parseli A'nın 0,9 m'lik çukuru bu kurala göre raporlanmaz; pilot parselinin 0,15 m'si de.
+- Raporlanan çukur, personele kış ve uyanma ziyaretlerinde su birikintisi sorusunu ve çukurdaki ağaçların gövde dibine bakmayı açar (10.7).
+
+**Gerekçe:** Taçlı bahçede DTM'nin kabarması, kabarmanın kenarında sahte çukur üretir; A parseli bunun örneği. Yanlış "çukur" ölçümü yanlış bir kök sorunu arayışına yol açar.
+
+**Güven:** 1 m sınırı: **düşük–orta** (GEM-15'in düşey gürültüsü bilinmiyor). Teyit şartı: **yüksek**.
+
+**Gerçek uzmana soru:** Kış yağmurundan sonra su kaç gün göllenirse fıstık zarar görür? Kıraç ve sulu bahçede fark var mı?
+
+### 10.5 Yukarıdan gelen su ve akış çizgisi
+
+**Agronomik soru:**
+- **Erozyon:** Çıplak, sürülmüş kıraç toprakta sağanak, akış çizgisi boyunca oyuntu açar, ağaç dibini oyar ya da toprak yığar.
+- **Ek su:** Kıraç bahçede yukarıdan gelen su bir kazanç da olabilir; yöre çiftçisi akış yolundaki ağacın daha gür olduğunu bilir. (Deneyim, kaynak yok.)
+- **Göllenme:** Akış çizgisi parsel içinde düzleşir ya da bir sete takılırsa su birikir (10.4).
+- **Soğuk hava yolu:** Soğuk hava da kabaca suyun yolunu izler. Pilot parselinden geçen ~10 ha'lık akış çizgisi bir don yolu da olabilir.
+
+**Söyleyemez:** Düzlükte D8 akış yönü kararsızdır; yol, hendek, tarla seti ve menfez suyu tamamen başka yöne çevirebilir. Yukarıdaki alanın ne kadarının gerçekten akış verdiği bilinmez: toprak, bitki örtüsü, asfalt.
+
+**Öneri:**
+- Sınıf yok, **ziyaret tetikleyicisi** var: akış çizgisi parselden geçiyor ve yukarıdan gelen alan ≥ 5 ha ya da parsel alanının ≥ 5 katıysa `runoff_check` (`runoff_min_upslope_ha = 5`, `runoff_min_upslope_ratio = 5`). Pilot parseli bu kuralla işaretlenir, demo parseli A işaretlenmez.
+- `runoff_check`'li parselde akış çizgisinin parsele girdiği ve çıktığı nokta ile parselin en alçak noktası personelin haritasında işaretlenir; ziyarette oraya bakılır (10.7).
+
+**Güven:** Tetikleyici olarak kullanmak: **orta–yüksek**. 5 ha ve 5 kat: **düşük**.
+
+**Gerçek uzmana soru:** Kıraç bahçeye yukarıdan gelen yağmur suyu ağaca yarar mı, zarar mı?
+
+### 10.6 Mevcut veriyle birleştirme
+
+**Öneri:**
+1. **Hava verisi (İP19):** Hava hücresiyle rakım farkı (`elevation_diff_m`, 8.3) parselin `terrain-v1` ortalama kotundan hesaplansın. Arazi göstergesi hava değerini **düzeltmez**: rakım düşüşü don gecesinde terstir (8.3).
+2. **Geç don uyarısı (8.3):** Uyarı (`late_frost_alert_tmin_c`) çıktığında dona bağlı ek ziyaret (bölüm 5 madde 13) için sıra: önce `relative_position = low`, `tpi_low` işaretli ya da raporlanmış çukuru olan parseller, sonra `runoff_check`'liler, sonra diğerleri. Bu bir öncelik sırasıdır; uyarıyı ya da don olasılığını değiştirmez.
+3. **Don hasarı (`frost_damage_scale`):** Ek ya da ilkbahar ziyaretinde ağaçların kotu bilinir (PPK yörüngesi, LiDAR). Ölçek her ağaçta zaten girildiği için ek iş yoktur. İki sezon sonra uzman panelinde "parselin en alçak ve en yüksek üçte birinde don hasarı" karşılaştırması gösterilsin. Bu, arazinin don ile ilişkisini **bizim bahçelerde ölçen** ilk veri olur.
+4. **Yağış (İP19) ve akış:** `runoff_check`'li parselde, iki ziyaret arasında günlük yağışı ≥ 20 mm olan bir gün varsa (`runoff_rain_mm = 20`), bir sonraki ziyarette akış izi sorusu zorunlu olur (10.7). ERA5-Land sağanak tepesini düşük gösterir; bu sınır temkinli tarafta.
+5. **Gövde dibi ve kök boğazı:** Çukurdaki ve akış çizgisindeki ağaçlar uzman panelinde ayrı renkle; zamklanma ve kabuk koyulaşması bulgusunda uzman konumu görür. Otomatik bağ kurulmaz.
+6. **Çamur (9.3):** 9.9'daki `drainage` (`fast`/`normal`/`slow`) parsel düzeltmesi araziden **otomatik verilmez**; zemin cevapları biriktikçe uzman verir, arazi göstergesi yalnız yanında durur.
+
+**Gerekçe:** Arazinin işe yaradığı yer bugün "nereye bakalım" sorusudur. Yorumu, saha izleri toplandıktan sonra pilot uzmanı yapar.
+
+**Güven:** Birleştirmenin biçimi: **orta–yüksek**. 20 mm: **düşük**.
+
+**Gerçek uzmana soru:** Akış izine bakmak için en uygun ziyaret kış mı, Mart sonu mu?
+
+### 10.7 Saha protokolü: akış izi
+
+**Uygulanmaz (işletme kararı, 2 Aralık 2026):** saha sorusu eklenmez; katman uydu kaynaklarına ve iki kaynağın uyumuna dayanır. Aşağıdaki öneri kayıt için duruyor.
+
+**Kenar kaydı (envanter ziyareti ya da parselin ilk ziyareti, bir kez; 10.11/9):** Her kenar için ne var (`none`, `wire_fence`, `stone_pile`, `earth_bank`, `wall`, `hedge`, `road`, `ditch`), yaklaşık yüksekliği, kesintisiz mi; suyun bahçeye girdiği nokta, menfez ya da hendek ağzı, komşuda dolgu ya da tesviye. Fotoğraf ve konumla (`edge_features`). Alçak kenara özellikle bakılır: suyu ya da soğuk havayı tutuyor mu? 15 m'lik verinin göremediğini kapatan tek kayıt budur.
+
+**Akış izi (personel parsel sorusu; `runoff_check`'li parselde her zaman):** Oyuntu ve su yolu için Mart sonu ziyareti, **ilk sürümden önce** yakalanırsa; sürüm yapılmışsa kış ziyareti. Göllenme için kış ziyareti, tercihen büyük bir yağmurdan sonraki hafta (10.11/8).
+- "Bahçede su yolu, toprak oyuntusu ya da toprak birikintisi var mı?" (`runoff_trace_present`, evet/hayır; evetse fotoğraf ve konum).
+- "Su birikmiş ya da yeni çekilmiş yer var mı?" (`standing_water_present`; ince çatlak kil kaymağı, yosunlu yüzey de sayılır).
+- Personel işaretli noktada şunlara bakar: oyuntu ve yarıntı; ağaç dibinde oyulma ya da toprak yığılması; açığa çıkmış kök; sürüklenmiş ot ve çöp çizgisi; kil kaymağı; yıkılmış set; suyu yönlendiren yol hendeği, menfez, komşudan gelen su yolu. Gördüğü yapı (set, duvar, hendek) aynı yere not olarak girilir.
+
+**Gerekçe:** Bu iki soru, arazi göstergesinin bizim bahçelerde bir anlamı olup olmadığını ilk kez gösterir. Sıcaklık kaydedici kurulmaz (işletme kararı, 2 Aralık 2026).
+
+**Güven:** Protokolün biçimi: **yüksek**.
+
+### 10.8 Sahibe gösterim
+
+**Karar (işletme, 2 Aralık 2026):** Eğim ve kot gibi yorumsuz bilgiler sahibe gösterilir. Parsel başına uzman onayı aranmaz; koşul güvenilirliktir. Metin bahçe sahibi ajanının cevaplarıyla yazıldı (10.11/10–11).
+
+| Gösterge | Sahibe | Koşul ve biçim |
+| --- | --- | --- |
+| Ortalama kot | Evet | 10 m'ye yuvarlanır ("yaklaşık 480 m") |
+| Eğim | Evet | Uyuşma var, taç şüphesi yok ya da PPK doğruladı. Yüzde ve sözle ("%3, hafif eğimli"); derece yazılmaz |
+| Akış yönü | Evet | Aynı koşul. Haritada ok ve sözle ("su kuzeyden girip güneydoğu köşeden çıkıyor"); sekiz yön |
+| Parsel içi kot farkı | Evet | Aynı koşul; 0,5 m'ye yuvarlanır |
+| Yukarıdan gelen su | Evet, iki kaynak uyuşursa | `runoff_check` koşulu ve iki kaynağın yukarıdaki alanda uyuşması (`runoff_path`); alan **dönüm** olarak ("yukarıdaki yaklaşık 100 dönümün yağmur suyu bahçenizden geçiyor"). Zarar ya da yarar demez. **Değiştir (işletme, 2 Aralık 2026):** saha sorusu olmadığı için sahada görülme şartı kalktı |
+| Göreli konum, "çevresinden alçak", alçak alan payı | **Hayır** | Sahibe "donlu tarla" diye okunur; yapacağı bir iş vermez |
+| Kapalı çukur | **Hayır** | Personel görmediyse hiç; gördüyse uzman bulgusu olarak |
+| Yüzdelik sıra, ham akış birikimi, "don riski" etiketi | **Hayır** | |
+
+- Koşul tutmazsa satır gösterilmez; "güvenilmez" sahibe yazılmaz.
+- Yer: parsel sayfasında sabit "Arazi" satırı ve envanter raporunda (bölüm 3) tek satır.
+- Kaynak satırı her zaman altında durur.
+
+**Metin:**
+
+> **Arazi** · Bahçenizin yüksekliği yaklaşık 480 m. Arazi kuzeybatıya doğru hafif eğimli (%3); bahçenin en yüksek ve en alçak yeri arasında yaklaşık 3 m fark var. Yağmur suyu kuzeyden girip güneydoğu köşeden çıkıyor; yukarıdaki yaklaşık 100 dönümün suyu bahçenizden geçiyor.
+> *Kaynak: Google GEM-15 ve Copernicus GLO-30 uydu yükseklik verileri. Değerler yaklaşıktır, bahçenizde ölçülmedi. Set, duvar ve hendek gibi küçük yapılar bu verilerde görünmez.*
+
+**Gerekçe:** Eğim, kot ve suyun yönü sahibin bildiği ya da gözüyle sınayabileceği olgulardır; yanlışsa sahip düzeltir. Bahçe sahibine göre su yolu bu katmanın en değerli bilgisidir; sahibin çoğu zaman bildiği bir şeyi doğrular. Saha teyidi olmadığı için yalnız iki kaynak uyuşunca ve nötr dille yazılır. "Alçak", "çukur" ve "don" sözleri ise satışta, kirada, kredide araziye leke gibi yapışır. Öneri dili ("sürmeyin", "set yapın") yalnız kanıta dayanan bulguda olur (metodoloji bölüm 8).
+
+**Güven:** Tablo: **orta–yüksek**. Metinler: **orta** (pilot sahiplerle denenmeli).
+
+### 10.9 Belgelerdeki eksikler ve tasarım notuna karşılıklar (ana ajan için)
+
+1. **Ek göstergeler** (`arazi-katmani.md`'de hesaplanmalı): `relief_p5_p95_m`; eğimin yüzdesi; `slope_p90`; `canopy_bias_suspect`; parsel içinde GEM DSM − DTM medyanı (taç kalmış mı sorusuna ikinci bakış; yetişkin bahçede ~0 çıkması DTM'nin taçı tutmuş olabileceğini gösterir, güven düşük); parselin en alçak ve en yüksek noktasının konumu (personelin bakacağı yer); akış çizgisinin parsele giriş ve çıkış noktaları, yukarıdan gelen alanın parsel alanına oranı; raporlanan çukurun alanı ve konumu.
+2. **PPK yörüngesinden zemin kotu** ayrı bir kaynak olarak (`ppk_ground`) tasarıma girmeli: parsel içi eğim ve kot farkının doğrulaması. İP16 LiDAR zemin noktaları sonraki adım.
+3. **Kaynak tarihleri ve sürüm:** Her gösterge kaynağını, kaynağın dönemini (GEM 2022–2024, GLO 2011–2015) ve `terrain-v1`'i taşımalı. Arazi düzeltmesi ya da yeni set sonrası değişiklik bu verilerde yoktur.
+4. **Düşey datum:** GLO-30 EGM2008, GEM-15 EGM96 jeoidine göredir (katalog; Gaziantep'te fark ~1,1 m). Bölgede iki kaynak arasında yine +3,7 m sabit fark var; mutlak kot karşılaştırılmasın (10.1).
+5. **Hava verisi:** `parcel_weather_summary`'deki `elevation_diff_m` parsel kotunu `terrain-v1`'den almalı (10.6).
+6. **Yeni parsel soruları:** `runoff_trace_present`, `standing_water_present` (kış ve uyanma protokolü, `metric_definition`'a). Bulgu listesinde **erozyon ve su birikmesi türü yok**; ilk sezonun izleri görülünce ayrı kararla (`erosion`, `waterlogging`) ele alınabilir.
+7. **Sahibe gösterim** (10.8): parsel başına uzman onayı gerekmez (işletme kararı). Akış yönü oku sahibin haritasında olur; akış çizgisinin kendisi, yukarıdaki alan ve çukur (İP21 inişi dahil) çizilmez.
+8. **Kenar kaydı** (`edge_features`, 10.7): uygulanmaz (işletme kararı, saha sorusu yok).
+
+### 10.10 Pilot uzmana sorular
+
+Cevaplar 10.11'de (bahçe sahibi ajanı). Gerçek bir uzmanla görüşülürse diye duruyor; kabul için şart değil.
+
+1. Geç don zararını bahçenin alçak kısmında belirgin olarak daha çok görüyor musunuz (evet/hayır)? *Hayırsa göreli konum don önceliğinden çıkar (10.6/2).*
+2. Çevresinden kaç metre alçak olmak don için fark eder: 1–2 m mi, 5 m'den fazla mı? *`tpi_low_m` (−2 m) bu cevapla değişir.*
+3. Uzun ve Kırmızı'da tam çiçekte kaç derecede, kaç saat sürerse zarar görürsünüz? *8.3'teki geç don uyarı eşiğini belirler.*
+4. Kış yağmurundan sonra su kaç gün göllenirse fıstık zarar görür; kıraç ve sulu bahçede fark var mı? *Çukurun raporlanma derinliğini ve `standing_water_present`'ın mevsimini değiştirir.*
+5. Kök boğazı çürüklüğünü ya da kök boğulmasını bahçenin çukurunda veya su yolunda gördünüz mü (evet/hayır)? *Evetse çukur ve akış çizgisi gövde dibi bulgusunda uzman paneline otomatik bağlanır (10.6/5).*
+6. Kıraç bahçeye yukarıdan gelen yağmur suyu ağaca yarar mı, zarar mı, ikisi mi? *`runoff_check` metninin yönünü (kazanç mı, erozyon mu) belirler.*
+7. Kaç yüzde eğimden sonra eğim yönünde sürümü sorun sayarsınız? *`slope_class` sınırlarını değiştirir.*
+8. Güney yamaçtaki fıstık kuzeydekinden kaç gün önce çiçeklenir; kaç derece eğimden sonra fark eder? *`aspect_min_slope_deg` (3°) bu cevapla değişir.*
+9. Akış izine bakmak için en uygun ziyaret kış mı, Mart sonu mu? *Akış izi sorularının hangi protokole gireceğini belirler.*
+10. Pilot bahçelerde suyu ya da soğuk havayı tutan set, duvar, sık çit, yol hendeği ya da menfez var mı (evet/hayır)? *Evetse 15 m'lik göstergeler o parselde personel notu olmadan kullanılmaz.*
+11. Sahibe "bahçeniz çevresinden alçakta" demek işe yarar mı, kaygı mı yaratır? *Göreli konumun sahibe hiç gösterilip gösterilmeyeceğini belirler (10.8).*
+
+### 10.11 Bahçe sahibi ajanının cevapları (2 Aralık 2026)
+
+10.10'daki sorular, Gaziantep'te kırk yıllık bir fıstık üreticisi personasıyla çalıştırılan ikinci bir ajana (`.claude/agents/bahce-sahibi.md`) soruldu. Ajan bu bölümün önerilerini okumadan cevapladı. İşletme talimatı: ajanların cevabı nihai kabul edilir. Gerçek bir bahçeyi görmediği için belirli bir parsel hakkında cevap vermez; yöre için cevap verir.
+
+| # | Cevap | Etkisi |
+| --- | --- | --- |
+| 1 | Evet, alçak yeri don daha çok vurur; ama geniş düzlükte çevresinden 1–2 m alçak olmak ayırt edici değil. Don cebi 3–5 m'den derin, kapalı ya da çıkışı set, duvar, yol dolgusuyla tutulmuş yerdir. Büyük, soğuk hava kütlesiyle gelen donda (Nisan 2025) kot farkı önemsizleşir | `tpi_low_m` −2 → −3 (10.3); kenar kaydı (10.7) |
+| 2 | Tam çiçekte −2 ile −4 °C (yarım saat–1 saat −2…−3 °C'de zarar başlar), küçük meyvede −1 ile −2 °C; en riskli pencere 1–20 Nisan, zararlı geç don Mart sonu–Nisan sonu. Süre için ölçüm yok | 8.3'teki `late_frost_alert_tmin_c = 2` (grid) ve `late_frost_window` ile uyumlu; değişiklik yok. Don sonrası ziyarette hasar alçak ve yüksek köşede ayrı bakılır (10.6/3) |
+| 3 | Kış uykusunda 2–3 gün duran su genelde zarar vermez; bir haftadan uzun ya da her yağmurda tekrar eden göllenme risk; uyanmadan sonra 2–3 gün bile kötü. Sulu bahçe kıraçtan risklidir | `standing_water_present` kış ziyaretinde; personel sahibe "su kaç gün durdu?" diye sorar |
+| 4 | Kök boğazı sorunu çoğunlukla sulu bahçede: damla altı, ağır toprak, suyun toplandığı köşe. Kıraçta su yolundaki ağaç çoğu yıl daha iyi büyür | Gövde dibi bakışı (10.6/5) önce sulu parsellerde; teşhis değil, "dipte belirti var, fotoğraf" |
+| 5 | İkisi de: olağan yağmurda yarar, sağanakta oyuntu ve toprak kaybı. Sahipler suyu kontrollü içeri almak ister: çanak, eğime dik sürüm, karık, kenar seti, kenar hendeği | `runoff_check` metni nötr ("su yolu"), zarar demez (10.8) |
+| 6 | Eğim yönünde sürüm %5'ten sonra sorun, %8–10'dan sonra açık oyuntu; %3'te ancak uzun parselde ya da su yolu varsa iz | `slope_class` %2/%5/%10 (10.2) |
+| 7 | Güney yamaç ancak %10–15'ten dik yamaçta 2–5 gün önce açar; düzlükte yön fark etmez | `aspect_min_slope_deg` 3 → 6 (10.2) |
+| 8 | Oyuntu ve su yolu için Mart sonu, ilk sürümden önce; sürüm yapıldıysa kış. Göllenme için kış, büyük yağmurdan sonraki hafta | Akış izi protokolü (10.7) |
+| 9 | Yörede sınırda taş yığını ve toprak set yaygın; yol kenarında hendek yaygın; menfez ve sık çit az; tel çit çoğaldı ama suyu ve havayı tutmaz; bu düzlükte teras yok denecek kadar az | İlk ziyarette kenar kaydı (`edge_features`, 10.7) |
+| 10 | "Çevresinden alçakta" tek başına kaygı verir, işe yaramaz. Eğimi yüzde ve sözle ("%3, hafif eğimli"), kotu yakın bir şeye göre, suyun yönünü haritada okla, alanı dönümle görmek ister | Sahibe gösterim (10.8) |
+| 11 | En işe yarayan su yolu (sahada görülmüşse), sonra eğim ve yönü. Doğrulanmamış çukur, yüzdelik sıra, ham akış sayısı ve "don riski" etiketi gösterilmez | Sahibe gösterim (10.8) |
+
+**Kaynaklar** (ajanın verdiği; sayıların çoğu gözlem ya da tahmin): Kilis İl Tarım ve Orman Müdürlüğü, Antep fıstığı yetiştiriciliği dokümanı (çukurda soğuk hava uyarısı, sayı yok); Ankara Üniversitesi Açık Ders, fıstığın iklim istekleri (çiçeklenme Nisan'ın son iki haftası); Journal of Nuts (2021), dört İran çeşidinde evreye göre kritik sıcaklık (tam çiçek −4 °C, laboratuvar); UC ANR sunumu (fıstıkta kritik sıcaklıklar büyük ölçüde bilinmiyor); Bitki Koruma Bülteni, Nizip ve Birecik'te kök çürüklüğü etmenleri. Kaynaksız: göllenme gün sayısı, sürüm eğim eşikleri, güney yamaçta erken çiçeklenme, don cebi için 3–5 m, yöredeki set ve hendek yaygınlığı.
+
