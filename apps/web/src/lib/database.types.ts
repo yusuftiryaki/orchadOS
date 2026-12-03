@@ -1058,6 +1058,45 @@ export type Database = {
           },
         ];
       };
+      fleet_planner_org: {
+        Row: {
+          fleet_planner_enabled: boolean;
+          org_id: string;
+          poke_reason: string | null;
+          poked_at: string | null;
+          rerun_requested: boolean;
+          updated_at: string;
+          updated_by: string | null;
+        };
+        ComputedFields: never;
+        Insert: {
+          fleet_planner_enabled?: boolean;
+          org_id: string;
+          poke_reason?: string | null;
+          poked_at?: string | null;
+          rerun_requested?: boolean;
+          updated_at?: string;
+          updated_by?: string | null;
+        };
+        Update: {
+          fleet_planner_enabled?: boolean;
+          org_id?: string;
+          poke_reason?: string | null;
+          poked_at?: string | null;
+          rerun_requested?: boolean;
+          updated_at?: string;
+          updated_by?: string | null;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "fleet_planner_org_org_id_fkey";
+            columns: ["org_id"];
+            isOneToOne: true;
+            referencedRelation: "org";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
       followup_request: {
         Row: {
           coverage_report_id: string | null;
@@ -2592,6 +2631,237 @@ export type Database = {
           },
         ];
       };
+      plan_assignment: {
+        Row: {
+          committed_at: string | null;
+          created_at: string;
+          created_by: string | null;
+          day_count: number;
+          end_reason: string | null;
+          ended_at: string | null;
+          id: string;
+          locked: boolean;
+          locked_at: string | null;
+          locked_by: string | null;
+          mission_id: string | null;
+          org_id: string;
+          parcel_id: string;
+          postponed_from: string | null;
+          reason: NonNullable<Json>;
+          replaces_id: string | null;
+          robot_id: string | null;
+          run_id: string | null;
+          seq: number | null;
+          service_request_id: string;
+          slots: Json | null;
+          start_day: string;
+          status: Database["public"]["Enums"]["plan_assignment_status"];
+        };
+        ComputedFields: never;
+        Insert: {
+          committed_at?: string | null;
+          created_at?: string;
+          created_by?: string | null;
+          day_count?: number;
+          end_reason?: string | null;
+          ended_at?: string | null;
+          id?: string;
+          locked?: boolean;
+          locked_at?: string | null;
+          locked_by?: string | null;
+          mission_id?: string | null;
+          org_id: string;
+          parcel_id: string;
+          postponed_from?: string | null;
+          reason?: NonNullable<Json>;
+          replaces_id?: string | null;
+          robot_id?: string | null;
+          run_id?: string | null;
+          seq?: number | null;
+          service_request_id: string;
+          slots?: Json | null;
+          start_day: string;
+          status?: Database["public"]["Enums"]["plan_assignment_status"];
+        };
+        Update: {
+          committed_at?: string | null;
+          created_at?: string;
+          created_by?: string | null;
+          day_count?: number;
+          end_reason?: string | null;
+          ended_at?: string | null;
+          id?: string;
+          locked?: boolean;
+          locked_at?: string | null;
+          locked_by?: string | null;
+          mission_id?: string | null;
+          org_id?: string;
+          parcel_id?: string;
+          postponed_from?: string | null;
+          reason?: NonNullable<Json>;
+          replaces_id?: string | null;
+          robot_id?: string | null;
+          run_id?: string | null;
+          seq?: number | null;
+          service_request_id?: string;
+          slots?: Json | null;
+          start_day?: string;
+          status?: Database["public"]["Enums"]["plan_assignment_status"];
+        };
+        Relationships: [
+          {
+            foreignKeyName: "plan_assignment_mission_id_fkey";
+            columns: ["mission_id"];
+            isOneToOne: false;
+            referencedRelation: "robot_mission";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "plan_assignment_replaces_id_fkey";
+            columns: ["replaces_id"];
+            isOneToOne: false;
+            referencedRelation: "plan_assignment";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "plan_assignment_robot_id_org_id_fkey";
+            columns: ["robot_id", "org_id"];
+            isOneToOne: false;
+            referencedRelation: "robot";
+            referencedColumns: ["id", "org_id"];
+          },
+          {
+            foreignKeyName: "plan_assignment_run_id_org_id_fkey";
+            columns: ["run_id", "org_id"];
+            isOneToOne: false;
+            referencedRelation: "plan_run";
+            referencedColumns: ["id", "org_id"];
+          },
+          {
+            foreignKeyName: "plan_assignment_service_request_id_parcel_id_org_id_fkey";
+            columns: ["service_request_id", "parcel_id", "org_id"];
+            isOneToOne: false;
+            referencedRelation: "service_request";
+            referencedColumns: ["id", "parcel_id", "org_id"];
+          },
+        ];
+      };
+      plan_run: {
+        Row: {
+          commit_day: string | null;
+          error: string | null;
+          finished_at: string | null;
+          id: string;
+          input_summary: NonNullable<Json>;
+          method_version: string;
+          mode: string;
+          now_at: string;
+          org_id: string;
+          reason: string | null;
+          result_summary: NonNullable<Json>;
+          started_at: string;
+          status: string;
+          trigger: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          commit_day?: string | null;
+          error?: string | null;
+          finished_at?: string | null;
+          id?: string;
+          input_summary?: NonNullable<Json>;
+          method_version?: string;
+          mode: string;
+          now_at: string;
+          org_id: string;
+          reason?: string | null;
+          result_summary?: NonNullable<Json>;
+          started_at?: string;
+          status?: string;
+          trigger: string;
+        };
+        Update: {
+          commit_day?: string | null;
+          error?: string | null;
+          finished_at?: string | null;
+          id?: string;
+          input_summary?: NonNullable<Json>;
+          method_version?: string;
+          mode?: string;
+          now_at?: string;
+          org_id?: string;
+          reason?: string | null;
+          result_summary?: NonNullable<Json>;
+          started_at?: string;
+          status?: string;
+          trigger?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "plan_run_org_id_fkey";
+            columns: ["org_id"];
+            isOneToOne: false;
+            referencedRelation: "org";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      plan_warning: {
+        Row: {
+          code: string;
+          created_at: string;
+          detail: NonNullable<Json>;
+          id: number;
+          org_id: string;
+          robot_id: string | null;
+          run_id: string;
+          service_request_id: string | null;
+        };
+        ComputedFields: never;
+        Insert: {
+          code: string;
+          created_at?: string;
+          detail?: NonNullable<Json>;
+          id?: never;
+          org_id: string;
+          robot_id?: string | null;
+          run_id: string;
+          service_request_id?: string | null;
+        };
+        Update: {
+          code?: string;
+          created_at?: string;
+          detail?: NonNullable<Json>;
+          id?: never;
+          org_id?: string;
+          robot_id?: string | null;
+          run_id?: string;
+          service_request_id?: string | null;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "plan_warning_robot_id_fkey";
+            columns: ["robot_id"];
+            isOneToOne: false;
+            referencedRelation: "robot";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "plan_warning_run_id_org_id_fkey";
+            columns: ["run_id", "org_id"];
+            isOneToOne: false;
+            referencedRelation: "plan_run";
+            referencedColumns: ["id", "org_id"];
+          },
+          {
+            foreignKeyName: "plan_warning_service_request_id_fkey";
+            columns: ["service_request_id"];
+            isOneToOne: false;
+            referencedRelation: "service_request";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
       price_list: {
         Row: {
           created_at: string;
@@ -3352,6 +3622,7 @@ export type Database = {
           created_at: string;
           created_by: string | null;
           device_id: string;
+          home_station_id: string | null;
           id: string;
           name: string;
           org_id: string;
@@ -3365,6 +3636,7 @@ export type Database = {
           created_at?: string;
           created_by?: string | null;
           device_id: string;
+          home_station_id?: string | null;
           id?: string;
           name: string;
           org_id: string;
@@ -3377,6 +3649,7 @@ export type Database = {
           created_at?: string;
           created_by?: string | null;
           device_id?: string;
+          home_station_id?: string | null;
           id?: string;
           name?: string;
           org_id?: string;
@@ -3389,6 +3662,13 @@ export type Database = {
             columns: ["device_id", "org_id"];
             isOneToOne: false;
             referencedRelation: "device";
+            referencedColumns: ["id", "org_id"];
+          },
+          {
+            foreignKeyName: "robot_home_station_fk";
+            columns: ["home_station_id", "org_id"];
+            isOneToOne: false;
+            referencedRelation: "station";
             referencedColumns: ["id", "org_id"];
           },
           {
@@ -3644,42 +3924,57 @@ export type Database = {
       robot_model: {
         Row: {
           active: boolean;
+          battery_work_min: number | null;
           capabilities: string[];
+          charge_min: number | null;
           code: string;
           created_at: string;
           id: string;
           image_path: string | null;
+          mow_rate_m2_h: number | null;
           name: string;
           operator_org_id: string | null;
+          range_km: number | null;
           short_description: string;
           sort_order: number;
+          travel_kmh: number | null;
           updated_at: string;
         };
         ComputedFields: never;
         Insert: {
           active?: boolean;
+          battery_work_min?: number | null;
           capabilities?: string[];
+          charge_min?: number | null;
           code: string;
           created_at?: string;
           id?: string;
           image_path?: string | null;
+          mow_rate_m2_h?: number | null;
           name: string;
           operator_org_id?: string | null;
+          range_km?: number | null;
           short_description: string;
           sort_order?: number;
+          travel_kmh?: number | null;
           updated_at?: string;
         };
         Update: {
           active?: boolean;
+          battery_work_min?: number | null;
           capabilities?: string[];
+          charge_min?: number | null;
           code?: string;
           created_at?: string;
           id?: string;
           image_path?: string | null;
+          mow_rate_m2_h?: number | null;
           name?: string;
           operator_org_id?: string | null;
+          range_km?: number | null;
           short_description?: string;
           sort_order?: number;
+          travel_kmh?: number | null;
           updated_at?: string;
         };
         Relationships: [
@@ -4869,6 +5164,51 @@ export type Database = {
           },
         ];
       };
+      station: {
+        Row: {
+          active: boolean;
+          charge_slots: number;
+          created_at: string;
+          created_by: string | null;
+          id: string;
+          location: unknown;
+          name: string;
+          org_id: string;
+          updated_at: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          active?: boolean;
+          charge_slots: number;
+          created_at?: string;
+          created_by?: string | null;
+          id?: string;
+          location: unknown;
+          name: string;
+          org_id: string;
+          updated_at?: string;
+        };
+        Update: {
+          active?: boolean;
+          charge_slots?: number;
+          created_at?: string;
+          created_by?: string | null;
+          id?: string;
+          location?: unknown;
+          name?: string;
+          org_id?: string;
+          updated_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "station_org_id_fkey";
+            columns: ["org_id"];
+            isOneToOne: false;
+            referencedRelation: "org";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
       terrain_flow_field: {
         Row: {
           boundary_id: string;
@@ -6039,6 +6379,13 @@ export type Database = {
       demo_purge_audit_log: { Args: { p_user_ids: string[] }; Returns: number };
       demo_start: { Args: { p_ip_hash: string; p_user_id: string }; Returns: Json };
       demo_undeletable_count: { Args: Record<PropertyKey, never>; Returns: number };
+      fleet_planner_apply: { Args: { p_result: Json; p_run_id: string }; Returns: Json };
+      fleet_planner_claim: {
+        Args: { p_now?: string; p_org_id: string; p_trigger?: string };
+        Returns: Json;
+      };
+      fleet_planner_fail: { Args: { p_error: string; p_run_id: string }; Returns: undefined };
+      fleet_planner_orgs: { Args: Record<PropertyKey, never>; Returns: string[] };
       forecast_claim_targets: {
         Args: { p_limit?: number };
         Returns: {
@@ -6723,6 +7070,7 @@ export type Database = {
         Args: { p_asset_id: string; p_id: string; p_phase: string };
         Returns: undefined;
       };
+      ops_lock_plan_assignment: { Args: { p_id: string; p_locked: boolean }; Returns: undefined };
       ops_media_suppressions: {
         Args: { p_parcel_id?: string; p_session_id?: string };
         Returns: {
@@ -6741,6 +7089,10 @@ export type Database = {
           target_table: string;
           uri: string;
         }[];
+      };
+      ops_move_plan_assignment: {
+        Args: { p_day: string; p_id: string; p_robot_id?: string };
+        Returns: string;
       };
       ops_notifications: {
         Args: { p_limit?: number; p_status?: string };
@@ -7190,6 +7542,7 @@ export type Database = {
         Args: { p_action: Database["public"]["Enums"]["robot_action"]; p_mission_id: string };
         Returns: string;
       };
+      ops_run_fleet_planner: { Args: { p_org_id: string }; Returns: boolean };
       ops_save_billing_setting: {
         Args: { p_org_id: string; p_settings: Json };
         Returns: undefined;
@@ -7238,6 +7591,18 @@ export type Database = {
       ops_save_staff_profile: {
         Args: { p_full_name: string; p_org_id: string; p_title: string; p_user_id: string };
         Returns: undefined;
+      };
+      ops_save_station: {
+        Args: {
+          p_active?: boolean;
+          p_charge_slots: number;
+          p_lat: number;
+          p_lon: number;
+          p_name: string;
+          p_org_id: string;
+          p_station_id: string;
+        };
+        Returns: string;
       };
       ops_schedule_garden_removal: {
         Args: {
@@ -7336,6 +7701,10 @@ export type Database = {
           village: string;
         }[];
       };
+      ops_set_fleet_planner_enabled: {
+        Args: { p_enabled: boolean; p_org_id: string };
+        Returns: undefined;
+      };
       ops_set_kvkk_request_status: {
         Args: { p_request_id: string; p_status: string };
         Returns: undefined;
@@ -7355,6 +7724,14 @@ export type Database = {
         Returns: Database["public"]["Enums"]["parcel_status"];
       };
       ops_set_robot_active: { Args: { p_active: boolean; p_robot_id: string }; Returns: undefined };
+      ops_set_robot_home_station: {
+        Args: { p_robot_id: string; p_station_id: string };
+        Returns: undefined;
+      };
+      ops_set_service_quote: {
+        Args: { p_id: string; p_quote_total_kurus: number };
+        Returns: undefined;
+      };
       ops_staff: {
         Args: { p_org_id: string };
         Returns: {
@@ -7688,6 +8065,7 @@ export type Database = {
         }[];
       };
       portal_file_kvkk_request: { Args: { p_message: string; p_type: string }; Returns: string };
+      portal_fleet_planner_enabled: { Args: { p_parcel_id: string }; Returns: boolean };
       portal_kvkk_form_enabled: { Args: Record<PropertyKey, never>; Returns: boolean };
       portal_notice_status: { Args: Record<PropertyKey, never>; Returns: Json };
       portal_panorama_frames: {
@@ -8214,7 +8592,8 @@ export type Database = {
         | "garden_transfer_reports"
         | "service_scheduled"
         | "service_completed"
-        | "service_cancelled";
+        | "service_cancelled"
+        | "service_postponed";
       operation_kind:
         | "mowing"
         | "spraying"
@@ -8234,6 +8613,7 @@ export type Database = {
       payment_status:
         "initiated" | "pending_review" | "succeeded" | "failed" | "expired" | "voided";
       performer_kind: "crew" | "robot";
+      plan_assignment_status: "proposed" | "committed" | "dispatched" | "done" | "failed" | "moved";
       price_list_status: "draft" | "published";
       question_author_role: "owner" | "viewer" | "expert" | "ops";
       quote_status: "issued" | "accepted" | "declined" | "superseded" | "expired" | "cancelled";
@@ -8502,6 +8882,7 @@ export const Constants = {
         "service_scheduled",
         "service_completed",
         "service_cancelled",
+        "service_postponed",
       ],
       operation_kind: [
         "mowing",
@@ -8527,6 +8908,7 @@ export const Constants = {
       payment_provider: ["iyzico", "manual", "fake"],
       payment_status: ["initiated", "pending_review", "succeeded", "failed", "expired", "voided"],
       performer_kind: ["crew", "robot"],
+      plan_assignment_status: ["proposed", "committed", "dispatched", "done", "failed", "moved"],
       price_list_status: ["draft", "published"],
       question_author_role: ["owner", "viewer", "expert", "ops"],
       quote_status: ["issued", "accepted", "declined", "superseded", "expired", "cancelled"],

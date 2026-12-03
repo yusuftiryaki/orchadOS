@@ -623,7 +623,12 @@ class Planner {
         this.skipped.add(request.id);
         continue;
       }
-      free.push({ request, from: null, keepDay: null });
+      // A scheduled request whose job failed may keep its day on another robot.
+      const told =
+        request.status === "scheduled" && request.scheduledDate
+          ? parseDay(request.scheduledDate)
+          : null;
+      free.push({ request, from: null, keepDay: told });
     }
 
     this.layKept(kept);
@@ -771,7 +776,8 @@ class Planner {
       return;
     }
     r.placed.from = from;
-    if (keepDay !== null && r.day === keepDay) r.placed.status = "committed";
+    if (keepDay !== null && r.day === keepDay && request.status === "scheduled")
+      r.placed.status = "committed";
     r.placed.reason = this.reasonOf(request, r.placed, r.pass, r.rejected);
     if (r.day > parseDay(request.deadline))
       this.warn("deadline_missed", request.id, null, {
@@ -865,6 +871,7 @@ class Planner {
     return {
       methodVersion: METHOD_VERSION,
       assignments,
+      consideredRequestIds: input.requests.map((r) => r.id).filter((id) => !this.skipped.has(id)),
       commitRequestIds,
       ...today,
       warnings: this.warnings,

@@ -168,6 +168,9 @@ export interface PlannedAssignment {
 export interface PlannerOutput {
   methodVersion: string;
   assignments: PlannedAssignment[];
+  // Requests this run planned (not left alone): an open assignment of one of
+  // them that is not in `assignments` is no longer planned.
+  consideredRequestIds: string[];
   // Assignment ids to commit (tomorrow's; existing or new by request id).
   commitRequestIds: string[];
   // Request ids whose assignment to dispatch now.
