@@ -158,6 +158,20 @@ Doğrulama uydu kaynaklarının birbiriyle uyumuna ve taramalarda zaten üretile
 - **Taç karışması ve eğim:** PPK yörüngesi ve LiDAR zemini parsel içi eğimi ve kot farkını cm düzeyinde verir. İlk taramalardan sonra §4'ün sınırları bununla düzeltilir.
 - **Don:** Sıcaklık kaydedici kurulmaz (işletme kararı, 2 Aralık 2026). Arazinin donla ilişkisi, ziyaretlerde zaten girilen don hasarı ölçeğinden (`frost_damage_scale`) sınanır: iki sezon sonra parselin alçak ve yüksek kısmındaki hasar karşılaştırılır (ajan önerisi 10.6/3). Ağaçların kotu PPK yörüngesinden ya da LiDAR'dan bilinir.
 
+## 9a. Su akışı canlandırması (demo ve sunum)
+
+Sahip kararı (3 Aralık 2026): haritadan inişte parselin çevresinde yağmur suyunun yolu, akan damlalarla gösterilir. Yalnız demo org'unun gerçek yerdeki parselinde (demo parseli A); gerçek parsellerde kapalıdır.
+
+- **Ne gösterir:** Suyun eğim yönünde nereden gelip nereye gittiğini. Damlalar dik yerde hızlı, düzde yavaş akar; akış çizgilerinde toplanır ve parlaklaşır. Miktar, derinlik ya da süre göstermez. Hidrolik hesap değildir.
+- **Veri:** Arazi penceresinden parselin ortasında 2 km'lik kare, 30 m'lik ızgara (GEM-15 2×2 ortalaması, çukurları doldurulmuş; yukarı alanla aynı yüzey). Her hücrede:
+  - akış yönü (kuzeyden saat yönünde derece; eğim düzse D8'in yönü);
+  - hız (eğim yüzdesinden, 0–100);
+  - akış birikimi (logaritmik, 0–100).
+- **Biçim:** Izgara EPSG:4326'da düzenlidir (kutunun batı, güney, doğu, kuzey sınırı; sütun ve satır sayısı); kuzeyden başlar. Yön hatası 1°'nin altındadır.
+- **Kayıt:** `public.terrain_flow_field`, ekleme-yalnız, sınır sürümüne bağlı, `flow-v1`. Yazma yolu `private.record_terrain_flow`, hedefler `private.terrain_flow_targets()`. Okuma `public.parcel_flow_field(parcel)`: parseli okuyabilene, yalnız demo org'unda; başka her parselde boş.
+- **Hat:** `terrain update` arazi satırının yanında akış alanını da yazar. Yalnız akış alanı eksik olan parselleri hesaplar.
+- **Ekran:** İnişte parsele varınca harita üstünde bir tuval açılır, yaklaşık 2 000 damla haritanın dönüşüyle eşzamanlı akar. Duruş süresi akış varken 6 sn'dir. Gösterge: "Yağmur suyunun yolu · yükseklik verisinden, ölçüm değil" ve kaynak atfı. Az hareket tercihinde animasyon yoktur; damla izleri bir kez, durağan çizilir.
+
 ## 10. Açık kararlar
 
 1. Güvenilirlik sınırları (20 hücre, uyuşma eşikleri, taç şüphesi testi, PPK farkı) yeterli mi? İlk PPK ve LiDAR verisini bekler.
