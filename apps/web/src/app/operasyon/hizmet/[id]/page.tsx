@@ -11,8 +11,10 @@ import {
   setServiceQuoteAction,
   unlinkServicePhotoAction,
   uploadServicePhotoAction,
+  reviewPrescriptionAction,
 } from "@/app/operasyon/hizmet/actions";
 import { ActionForm } from "@/components/back-office/action-form";
+import { jobRecordRows, serviceParamRows } from "@/components/services/job-sections";
 import { Facts, day, money, when } from "@/components/back-office/parts";
 import { Field, Notice } from "@/components/operations/field";
 import { ServiceDateField } from "@/components/operations/service-date-field";
@@ -63,6 +65,7 @@ import {
   listDispatchRobots,
 } from "@/lib/robots/data";
 import { coveragePercent } from "@/lib/services/coverage";
+import { getMultiServiceDetail } from "@/lib/services/job";
 import { isUuid } from "@/lib/supabase/query";
 import { createClient } from "@/lib/supabase/server";
 import { loadWorkDays } from "@/lib/workability/data";
@@ -101,21 +104,39 @@ export default async function Page({
   const schedulable = r.status === "requested" || scheduled;
   // IP20: the forecast of the job's days; undefined when the rule engine has no
   // activity for the service.
-  const activity = schedulable ? serviceActivity(r.service_type?.operation_kind) : null;
-  // Robot bridge: mowing goes to a robot (spec §5.8).
-  const mowing = r.service_type?.operation_kind === "mowing";
+  const kind = r.service_type?.operation_kind;
+  const activity = schedulable
+    ? kind === "spraying" || kind === "tillage"
+      ? kind
+      : serviceActivity(kind)
+    : null;
+  // Robot bridge: robot services go to a robot (spec §5.8; multi-service:
+  // spraying, tillage and the harvest helper too). Coverage is of area work.
+  const mowing = ["mowing", "spraying", "tillage", "harvest"].includes(kind ?? "");
+  const areaWork = kind === "mowing" || kind === "spraying";
   const [linkable, workDays, robotView, coverage, planner] = await Promise.all([
     scheduled ? linkableVisitAssets(supabase, r.parcel_id) : { visitDay: null, assets: [] },
     activity ? loadWorkDays(supabase, r.parcel_id, activity) : undefined,
     mowing ? getRequestMission(supabase, r.id) : null,
     // The coverage of the last done mission: shown here, and to the owner
     // when ops ticks the box on closing (spec §5.8).
-    mowing ? getServiceCoverage(supabase, r.id) : null,
+    areaWork ? getServiceCoverage(supabase, r.id) : null,
     // Fleet planner: whether the org plans by itself, and the request's open
     // assignment (the manual path below stays as it is).
     plannerEnabled(supabase, r.org_id),
   ]);
   const assignment = planner && mowing ? await requestAssignment(supabase, r.id) : null;
+  // Multi-service fleet: the request's own fields, prescription and job record.
+  const multi = await getMultiServiceDetail(supabase, r.id);
+  const currentRx = multi?.prescriptions.find((x) => x.id === multi.prescriptionId) ?? null;
+  const rxUrl = currentRx
+    ? (
+        await supabase.storage
+          .from("service-documents")
+          .createSignedUrl(currentRx.document_path, 600)
+      ).data?.signedUrl
+    : null;
+  const recordRows = multi ? jobRecordRows(multi.record) : [];
   const assignmentRobot = assignment?.robotId
     ? (await supabase.from("robot").select("name").eq("id", assignment.robotId).maybeSingle()).data
         ?.name
@@ -190,6 +211,7 @@ export default async function Page({
             ],
             [S.createdAt, when(r.created_at)],
             [S.season, String(r.season_year)],
+            ...(multi ? serviceParamRows(multi) : []),
             [S.windowLabel, S.window[r.preferred_window] ?? r.preferred_window],
             [
               S.weedObserved,
@@ -463,6 +485,108 @@ export default async function Page({
           </>
         )}
       </Panel>
+
+      {multi?.operationKind === "spraying" && (
+        <Panel
+          title={S.prescription.title}
+          description={S.prescription.lead}
+          testId="service-prescription"
+        >
+          {currentRx ? (
+            <Stack>
+              <Facts
+                rows={[
+                  [
+                    S.prescription.title,
+                    <Badge
+                      key="s"
+                      tone={
+                        currentRx.status === "approved"
+                          ? "success"
+                          : currentRx.status === "rejected"
+                            ? "danger"
+                            : "info"
+                      }
+                    >
+                      {currentRx.status}
+                    </Badge>,
+                  ],
+                  [
+                    S.prescription.product,
+                    `${currentRx.product_name} (${currentRx.registration_no})`,
+                  ],
+                  [
+                    S.prescription.dose,
+                    `${currentRx.dose_per_donum} ${currentRx.dose_unit} / dönüm`,
+                  ],
+                  [S.prescription.water, `${currentRx.water_l_per_donum} L / dönüm`],
+                  [S.prescription.target, currentRx.target_pest],
+                  [S.prescription.phi, `${currentRx.phi_days} gün`],
+                  [S.prescription.rei, `${currentRx.rei_hours} saat`],
+                  [S.prescription.prescribedOn, day(currentRx.prescribed_on)],
+                  [S.prescription.validDays, `${currentRx.valid_days} gün`],
+                  ...(currentRx.reject_reason
+                    ? ([[S.prescription.rejectReason, currentRx.reject_reason]] as [
+                        string,
+                        string,
+                      ][])
+                    : []),
+                ]}
+              />
+              <p>
+                {rxUrl ? (
+                  <a
+                    href={rxUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    data-testid="service-prescription-document"
+                  >
+                    {S.prescription.document}
+                  </a>
+                ) : (
+                  S.prescription.noDocument
+                )}
+              </p>
+              {currentRx.status === "pending" && (
+                <>
+                  <ActionForm
+                    action={reviewPrescriptionAction}
+                    testId="service-prescription-approve"
+                    inline
+                  >
+                    <input type="hidden" name="request_id" value={r.id} />
+                    <input type="hidden" name="prescription_id" value={currentRx.id} />
+                    <input type="hidden" name="decision" value="approve" />
+                    <Button type="submit">{S.prescription.approve}</Button>
+                  </ActionForm>
+                  <ActionForm
+                    action={reviewPrescriptionAction}
+                    testId="service-prescription-reject"
+                  >
+                    <input type="hidden" name="request_id" value={r.id} />
+                    <input type="hidden" name="prescription_id" value={currentRx.id} />
+                    <input type="hidden" name="decision" value="reject" />
+                    <Field label={S.prescription.reason}>
+                      <textarea name="reason" rows={2} maxLength={500} required />
+                    </Field>
+                    <Button type="submit" variant="secondary">
+                      {S.prescription.reject}
+                    </Button>
+                  </ActionForm>
+                </>
+              )}
+            </Stack>
+          ) : (
+            <Notice>{S.prescription.none}</Notice>
+          )}
+        </Panel>
+      )}
+
+      {recordRows.length > 0 && (
+        <Panel title={S.prescription.record} testId="service-job-record">
+          <Facts rows={recordRows} />
+        </Panel>
+      )}
 
       <Panel plain title={S.historyTitle} testId="service-history">
         <Table>

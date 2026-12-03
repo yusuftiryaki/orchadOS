@@ -2,12 +2,15 @@
 // redirect puts into the URL (`?bilgi=` / `?hata=`). Only known codes are
 // read back (servicesText.notices / .errors).
 
-type Result = { bilgi?: string; hata?: string };
+// alan / neden: a parameter's key and what is wrong with it (?hata=params).
+type Result = { bilgi?: string; hata?: string; alan?: string; neden?: string };
 
 function withResult(path: string, result?: Result): string {
   const params = new URLSearchParams();
   if (result?.bilgi) params.set("bilgi", result.bilgi);
   if (result?.hata) params.set("hata", result.hata);
+  if (result?.alan) params.set("alan", result.alan);
+  if (result?.neden) params.set("neden", result.neden);
   const query = params.toString();
   return query ? `${path}${path.includes("?") ? "&" : "?"}${query}` : path;
 }

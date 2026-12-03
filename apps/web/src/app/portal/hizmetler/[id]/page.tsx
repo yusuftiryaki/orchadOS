@@ -13,6 +13,11 @@ import {
 } from "@/components/portal-billing/workspace";
 import { NumberedTitle } from "@/components/portal-billing/numbered-title";
 import layout from "@/components/portal/page.module.css";
+import {
+  JobRecordSection,
+  PrescriptionSection,
+  serviceParamRows,
+} from "@/components/services/job-sections";
 import { RobotBadge } from "@/components/services/robot-badge";
 import styles from "@/components/services/services.module.css";
 import { Alert } from "@/components/ui/alert";
@@ -31,6 +36,7 @@ import { istanbulToday } from "@/lib/portal-billing/gardens";
 import { coveragePercent, outerRing } from "@/lib/services/coverage";
 import { getOwnerCoverage, getServiceRequest, type ProofPhoto } from "@/lib/services/data";
 import { formatTl, longDate, vatPercent } from "@/lib/services/format";
+import { getMultiServiceDetail } from "@/lib/services/job";
 import {
   REASON_MAX,
   canCancel,
@@ -41,7 +47,7 @@ import {
 } from "@/lib/services/requests";
 import { serviceHref } from "@/lib/services/urls";
 import { createClient } from "@/lib/supabase/server";
-import { cancelServiceRequestAction } from "../actions";
+import { cancelServiceRequestAction, submitPrescriptionAction } from "../actions";
 
 const D = S.detail;
 const F = S.form;
@@ -66,7 +72,10 @@ export default async function ServiceRequestPage({
     scope: user.id,
     ...(await demoMediaOptions(user)),
   });
-  const detail = await getServiceRequest(supabase, id, signer);
+  const [detail, multi] = await Promise.all([
+    getServiceRequest(supabase, id, signer),
+    getMultiServiceDetail(supabase, id),
+  ]);
   if (!detail) notFound();
   const { request: r, events, photos } = detail;
   const today = istanbulToday();
@@ -240,7 +249,10 @@ export default async function ServiceRequestPage({
                       ],
                     ] as [string, React.ReactNode][])
                   : []),
-                [D.window, S.window[r.preferred_window]],
+                ...(multi ? serviceParamRows(multi) : []),
+                ...(multi?.workMode === "hourly_rental"
+                  ? []
+                  : ([[D.window, S.window[r.preferred_window]]] as [string, string][])),
                 [D.note, r.customer_note],
                 ...(r.status === "pre_request"
                   ? []
@@ -260,6 +272,17 @@ export default async function ServiceRequestPage({
             />
           </div>
         </Section>
+
+        {multi?.operationKind === "spraying" && (
+          <PrescriptionSection
+            detail={multi}
+            requestId={r.id}
+            canSubmit={!user.demo && (r.status === "pre_request" || r.status === "requested")}
+            action={submitPrescriptionAction}
+            today={today}
+          />
+        )}
+        {multi && <JobRecordSection record={multi.record} />}
 
         {(done || photos.length > 0) && (
           <Section

@@ -210,6 +210,7 @@ export const servicesText = {
   },
 
   notices: {
+    recete_gonderildi: "Reçeteniz gönderildi. Onaylandığında iş planlanır.",
     talep_alindi:
       "Talebiniz alındı. Tutarı ve iş gününü onayladığımızda size SMS ile bildireceğiz.",
     on_talep_alindi:
@@ -243,7 +244,99 @@ export const servicesText = {
       "İş günü geldiği için talep portaldan iptal edilemez. İş günü için bizi arayın.",
     forbidden: "Bu işlemi yalnızca bahçenin sahibi yapabilir.",
     write_failed: "Kaydedilemedi. Bağlantınızı kontrol edip yeniden deneyin; sürerse bizi arayın.",
+    params: "Hizmetin bilgilerinden biri eksik ya da hatalı. Kontrol edip yeniden gönderin.",
+    withdrawal_period:
+      "Seçtiğiniz gün cayma süresinin içinde. Daha sonraki bir gün seçin ya da işin cayma süresinde yapılmasını istediğinizi işaretleyin.",
+    prescription_document:
+      "Reçete belgesi yüklenemedi. PDF ya da fotoğraf (JPG, PNG, WEBP), en fazla 10 MB olmalı.",
+    prescription_fields:
+      "Reçetenin bilgilerinden biri eksik ya da hatalı. Kontrol edip yeniden gönderin.",
   } as Record<string, string>,
+
+  // Multi-service fleet: the service's own fields (orchados.params/1) and the
+  // spraying prescription.
+  params: {
+    title: "Hizmetin ayrıntıları",
+    optional: "isteğe bağlı",
+    rowsHint: "Sıra numaralarını virgülle ayırın, ör. 1, 4, 7.",
+    // field label, then what is wrong.
+    error: (label: string, why: string) => `${label}: ${why}`,
+    why: {
+      required: "boş bırakılamaz",
+      type: "biçimi hatalı",
+      min: "çok küçük",
+      max: "çok büyük",
+      step: "izin verilen adımda değil",
+      length: "çok uzun",
+      option: "seçeneklerden biri olmalı",
+      unknown: "bu hizmette yok",
+      schema: "hizmetin tanımı hatalı (bizi arayın)",
+      order: "bitiş başlangıçtan sonra olmalı",
+      min_duration: "kiralama en az süreden kısa",
+      hours: "07.00 ile 19.00 arasında olmalı",
+      too_far: "en çok 90 gün sonrası seçilebilir",
+    } as Record<string, string>,
+    hourly: "Saatlik ücret",
+    hourlyValue: (amount: string) => `${amount} / saat, KDV hariç`,
+    hourlyNote: (min: string, step: string) =>
+      `Tutar seçtiğiniz saatlere göre hesaplanır. En az ${min}, ${step} adımlarla.`,
+    rentalNote:
+      "Robot seçtiğiniz saatlerde bahçenizin girişinde hazır olur. Kumandayı yalnız bu saatler içinde kabul eder; süre bitmeden 15 dakika önce sesli uyarı verir ve sonra istasyona kendisi döner.",
+    sprayNote:
+      "İlaçlama için kendi ziraat mühendisinizin yazdığı e-reçeteyi talepten sonra talep sayfasında yükleyeceksiniz. Reçeteyi biz yazmayız; onaylanmadan iş planlanmaz.",
+    yes: "Var",
+    none: "Yok",
+  },
+  prescription: {
+    title: "İlaç reçetesi",
+    lead: "Kendi ziraat mühendisinizin yazdığı e-reçeteyi (PDF ya da fotoğraf) ve bilgilerini girin. Operasyon ekibimiz belgeyle karşılaştırıp onaylar. Reçeteyi değerlendirmeyiz, doz önermeyiz.",
+    status: {
+      none: "Reçete yüklenmedi",
+      pending: "İnceleniyor",
+      approved: "Onaylandı",
+      rejected: "Reddedildi",
+    } as Record<string, string>,
+    rejected: (reason: string) => `Gerekçe: ${reason}`,
+    replace: "Yeni reçete yükle",
+    document: "Reçete belgesi",
+    documentHint: "PDF, JPG, PNG ya da WEBP; en fazla 10 MB. Belge yalnız bizde ve sizde görünür.",
+    product: "Ürün adı",
+    registration: "Ruhsat numarası",
+    dose: "Doz (dönüm başına)",
+    doseUnit: "Birim",
+    water: "Su (dönüm başına, litre)",
+    target: "Hedef zararlı ya da hastalık",
+    phi: "Hasattan önce bekleme süresi (gün)",
+    rei: "Bahçeye yeniden girme süresi (saat)",
+    prescribedOn: "Reçete tarihi",
+    validDays: "Geçerlilik (gün)",
+    submit: "Reçeteyi gönder",
+    units: { ml: "ml", l: "litre", g: "gram", kg: "kg" } as Record<string, string>,
+  },
+  record: {
+    title: "İş kaydı",
+    application: "Uygulama kaydı",
+    product: "Ürün",
+    amount: "Atılan ürün",
+    mix: "Karışım",
+    area: "Alan",
+    time: "Uygulama",
+    phiUntil: "Hasat bu tarihten sonra",
+    reiUntil: "Bahçeye giriş bu saatten sonra",
+    rental: "Kiralama kaydı",
+    window: "Pencere",
+    remote: "Kumandanın kullanıldığı süre",
+    distance: "Gidilen yol",
+    stops: "Duruşlar",
+    trees: "İşlenen ağaçlar",
+    treesValue: (done: number, total: number) => `${done} / ${total}`,
+    skipped: "Atlanan ağaçlar",
+    skipReason: {
+      obstacle: "engel",
+      trunk_not_found: "gövde bulunamadı",
+      soil_hard: "toprak sert",
+    } as Record<string, string>,
+  },
 
   // The robot badge and its card (components/services/robot-badge.tsx).
   robot: {

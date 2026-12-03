@@ -126,7 +126,7 @@ describe("demo visitor at the action layer", () => {
       entries(serviceActions)
         .map(([n]) => n)
         .sort(),
-    ).toEqual(["cancelServiceRequestAction", "requestServiceAction"]);
+    ).toEqual(["cancelServiceRequestAction", "requestServiceAction", "submitPrescriptionAction"]);
   });
 
   it.each(entries(parcelActions))("%s refuses with demo_read_only", async (_name, action) => {

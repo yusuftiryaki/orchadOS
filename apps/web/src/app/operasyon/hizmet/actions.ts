@@ -423,3 +423,26 @@ export async function robotCloseMissionAction(
   if (error) return { error: robotErrorText(serviceFailureOf(error), "close", formatDate) };
   done(serviceHref.request(mission.service_request_id, "robot_mission_closed"));
 }
+
+// Multi-service fleet: ops approves the request's pending prescription after
+// comparing it with its document, or rejects it with a reason (final).
+export async function reviewPrescriptionAction(
+  _prev: BoFormState,
+  form: FormData,
+): Promise<BoFormState> {
+  const supabase = await context();
+  const id = requestId(form);
+  const read = formReader(form);
+  const prescription = read("prescription_id");
+  if (!id || !isUuid(prescription)) return notFound;
+  const approve = read("decision") === "approve";
+  const reason = read("reason").trim();
+  if (!approve && (reason.length === 0 || reason.length > 500))
+    return fail({ error: "invalid_input", field: "reason" });
+  const { error } = await supabase.rpc("ops_review_prescription", {
+    p_id: prescription,
+    p_approve: approve,
+    ...(approve ? {} : { p_reason: reason }),
+  });
+  return settle(id, error, approve ? "prescription_approved" : "prescription_rejected");
+}

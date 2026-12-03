@@ -486,6 +486,9 @@ export const SERVICE_NOTICES = [
   "robot_command_sent",
   "robot_mission_closed",
   "quote_saved",
+  // Multi-service fleet.
+  "prescription_approved",
+  "prescription_rejected",
 ] as const;
 export type ServiceNotice = (typeof SERVICE_NOTICES)[number];
 
