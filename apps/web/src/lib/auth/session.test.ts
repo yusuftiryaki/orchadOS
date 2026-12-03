@@ -129,3 +129,27 @@ describe("session gate", () => {
     await expect(requireSection("operasyon")).rejects.toThrow("forbidden");
   });
 });
+
+describe("requireAnySection", () => {
+  beforeEach(() => {
+    state.claims = { sub: "u4", app_metadata: { provider: "email" } };
+    state.info = null;
+  });
+
+  it.each([["expert"], ["ops"]])("lets %s through the staff tour's sections", async (role) => {
+    state.roles = { orgRoles: [role], parcelRoles: [], customer: false };
+    const { requireAnySection } = await load();
+    const user = await requireAnySection(["uzman", "operasyon"]);
+    expect(user.id).toBe("u4");
+  });
+
+  it.each([
+    ["field_staff", { orgRoles: ["field_staff"], parcelRoles: [], customer: false }],
+    ["a viewer", { orgRoles: [], parcelRoles: ["viewer"], customer: false }],
+    ["an owner", { orgRoles: [], parcelRoles: ["owner"], customer: false }],
+  ])("refuses %s", async (_name, roles) => {
+    state.roles = roles;
+    const { requireAnySection } = await load();
+    await expect(requireAnySection(["uzman", "operasyon"])).rejects.toThrow("forbidden");
+  });
+});

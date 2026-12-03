@@ -34,6 +34,7 @@ import { decideLidarRegistrationAction } from "@/components/staff/actions";
 import { StaffWorldButton } from "@/components/staff/staff-world";
 import { signStaffWorldAction } from "@/app/uzman/actions";
 import type { StaffWorld, TreeLidar } from "@/lib/lidar/staff";
+import { staffTourHref } from "@/lib/portal/tour-view";
 
 export interface ReviewMessages {
   error: string | null;
@@ -201,6 +202,13 @@ export function ReviewView({
                 decide={canDecideLidar ? decideLidarRegistrationAction : undefined}
               />
             )}
+            <ButtonLink
+              variant="secondary"
+              href={staffTourHref("uzman", s.parcelId, { visitId: s.id })}
+              data-testid="staff-tour-visit"
+            >
+              {t.staffTour.openVisit}
+            </ButtonLink>
             <ButtonLink variant="secondary" href={summaryHref(s.id)}>
               {r.summaryLink}
             </ButtonLink>
@@ -323,6 +331,17 @@ export function ReviewView({
                   <DecisionState tree={selected} />
                 </div>
                 <nav className={styles.treeNav} aria-label={r.treeNav}>
+                  <ButtonLink
+                    variant="secondary"
+                    size="sm"
+                    href={staffTourHref("uzman", s.parcelId, {
+                      visitId: s.id,
+                      treeId: selected.id,
+                    })}
+                    data-testid="staff-tour-tree"
+                  >
+                    {t.staffTour.openTree}
+                  </ButtonLink>
                   {previous && (
                     <ButtonLink
                       variant="secondary"

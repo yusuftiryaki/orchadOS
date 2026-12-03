@@ -1,6 +1,6 @@
 # Uzman için bahçe gezisi: panorama, 3D dünya, haritadan iniş
 
-3 Aralık 2026 · Durum: tasarım (sahip yetkisiyle ana ajan kararı)
+3 Aralık 2026 · Durum: uygulandı (`claude/uzman-gezi`; plan: [2026-12-03-uzman-gezi.md](../plans/2026-12-03-uzman-gezi.md))
 
 ## Amaç
 

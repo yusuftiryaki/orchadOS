@@ -7,6 +7,10 @@ import {
   signTourImagesAction,
   signTourWorldAction,
 } from "@/app/portal/parsel/[parcelId]/gezi/actions";
+import {
+  signStaffTourImagesAction,
+  signStaffTourWorldAction,
+} from "@/lib/portal/staff-tour-actions";
 import { DemoNotice } from "@/components/demo/demo-notice";
 import { formatDate, formatMeasure, t } from "@/lib/i18n";
 import { demoText } from "@/lib/i18n/messages/demo";
@@ -44,14 +48,19 @@ import {
   preloadUrls,
   tourNeighbours,
   tourSearch,
+  tourMode,
+  worldTreeLinkOf,
+  markerAction,
   tourStart,
   type ImageKind,
   type SignedImages,
+  type TourSection,
 } from "@/lib/portal/tour-view";
 import { arSupported } from "@/lib/world/ar";
 import { PortalMap } from "./portal-map";
 import { placeholderPanorama } from "./tour-placeholder";
 import { TourTreePanel } from "./tour-tree-panel";
+import { TourVisitPicker } from "./tour-visit-picker";
 import {
   TOUR_DEFAULT_PITCH,
   TOUR_DEFAULT_ZOOM,
@@ -96,6 +105,13 @@ const OrchardArOverlay = dynamic(() => import("./orchard-ar-overlay"), { ssr: fa
 // panel lists the values and the panorama shows them drawn on the tree.
 // When it has a 3D world cloud, a button turns the panorama into the 3D
 // world (world-view.tsx) and back.
+//
+// The staff tour (audience "staff": the expert's and ops' gezi pages) is the
+// same viewer over the visits in review too: they are labelled in the picker,
+// the visit on screen says when it is not published, images are signed with
+// the staff member's permissions (tour-sign.ts signStaffTourImages), and a
+// tree leads to the expert's review instead of the owner's tree card
+// (lib/portal/tour-view.ts tourMode).
 
 const tt = t.portal.tour;
 // PortalMap rebuilds the whole map when `findings` changes identity, and its
@@ -107,19 +123,38 @@ export interface TourStart {
   panoramaId: string | null;
   // Turn towards this point when the tour opens (e.g. the tree to look at).
   lookAt: Position | null;
+  // The visit to open (staff tour, ?ziyaret=).
+  visitId?: string | null;
 }
 
 export function Tour({
   data,
   start,
   images,
+  audience = "owner",
+  section = null,
 }: {
   data: TourData;
   start: TourStart;
   // The first panorama's images, signed by the page.
   images: SignedTourImages | null;
+  // Owner (portal) or staff (expert, ops) tour.
+  audience?: "owner" | "staff";
+  // The staff section the tour opened in (its tree links).
+  section?: TourSection | null;
 }) {
   const router = useRouter();
+  const mode = useMemo(
+    () =>
+      tourMode(audience, data.parcel.id, section, {
+        card: tt.openCard,
+        review: t.staffTour.reviewTree,
+        inventory: t.staffTour.openInventory,
+      }),
+    [audience, data.parcel.id, section],
+  );
+  const signImages = audience === "staff" ? signStaffTourImagesAction : signTourImagesAction;
+  const signWorldOf = audience === "staff" ? signStaffTourWorldAction : signTourWorldAction;
   const search = useSearchParams();
   const visits = data.visits;
   // The address wins over the page's props: Back restores the page as first
@@ -215,14 +250,14 @@ export function Tour({
     const missing = idsToSign(current, ahead, fresh).filter((id) => !requested.current.has(id));
     if (missing.length === 0) return;
     for (const id of missing) requested.current.add(id);
-    signTourImagesAction(data.parcel.id, missing)
+    signImages(data.parcel.id, missing)
       .catch(() => ({ urls: Object.fromEntries(missing.map((id) => [id, null])), capped: false }))
       .then((result) => {
         for (const id of missing) requested.current.delete(id);
         setSigned((s) => addSigned(s, result.urls, Date.now()));
         if (result.capped) setCapped(true);
       });
-  }, [current, ahead, signed, data.parcel.id]);
+  }, [current, ahead, signed, data.parcel.id, signImages]);
 
   const choice = chooseImage(current, signed, bad);
   let image: string | null;
@@ -241,6 +276,16 @@ export function Tour({
   }
 
   const tourVisit = visits[visitIndex] ?? null;
+  // Where a tree leads: the owner's tree card, the expert's screen of the
+  // tree in the visit on screen, or nowhere (ops).
+  const screenVisit = tourVisit?.visit ?? null;
+  const treeLink = useCallback(
+    (treeId: string) => mode.treeLink(treeId, screenVisit),
+    [mode, screenVisit],
+  );
+  // The 3D world switches visits by itself: its link follows the visit it
+  // shows, not the panorama's.
+  const worldTreeLink = useMemo(() => worldTreeLinkOf(mode, visits), [mode, visits]);
   const cameraHeightM = tourVisit?.cameraHeightM ?? DEFAULT_CAMERA_HEIGHT_M;
   // Trees around the current panorama, nearest first.
   const trees = useMemo(
@@ -266,11 +311,14 @@ export function Tour({
     () =>
       visits.map((v) => ({
         id: v.visit.id,
-        label: formatDate(v.visit.time),
+        label:
+          mode.showsReview && v.inReview
+            ? t.staffTour.visitOption(formatDate(v.visit.time), true)
+            : formatDate(v.visit.time),
         assetId: v.worldAssetId,
         crowns: v.crowns,
       })),
-    [visits],
+    [visits, mode.showsReview],
   );
   // Every visit's panorama viewpoints: rings in the 3D world to fly down into.
   const worldViewpoints = useMemo<Record<string, WorldViewpoint[]>>(
@@ -317,14 +365,14 @@ export function Tour({
         pitchDeg: m.pitchDeg,
         html: `<div class="${styles.treeMarker}" data-tree="${escapeHtml(m.tree.code)}"${isFocused ? ' data-focused="true"' : ""}><span class="${styles.treeDot}" data-class="${m.tree.state}" style="background:${MARKER_COLORS[m.tree.state]}"></span>${escapeHtml(m.tree.code)}</div>`,
         tooltip: escapeHtml(
-          `${isFocused ? tt.treeMarkerCard(m.tree.code) : tt.treeMarker(m.tree.code)} (${t.portal.classes[m.tree.state]})`,
+          `${markerAction(m.tree.code, isFocused ? treeLink(m.tree.id) : null)} (${t.portal.classes[m.tree.state]})`,
         ),
         size: 28,
       };
     });
     // The crown drawing under the markers, so they stay clickable.
     return [...crownMarkers, ...arrows, ...treeIcons];
-  }, [neighbours, trees, focus.treeId, crownMarkers, cameraHeightM]);
+  }, [neighbours, trees, focus.treeId, crownMarkers, cameraHeightM, treeLink]);
 
   // Preload towards where the visitor looks (in 45° steps, not every frame).
   const viewSector = Math.round(viewYaw / 45) * 45;
@@ -365,19 +413,11 @@ export function Tour({
     [],
   );
 
-  const treeHref = useCallback(
-    (treeId: string) => `/portal/parsel/${data.parcel.id}/agac/${treeId}`,
-    [data.parcel.id],
-  );
-  // The 3D world signs clouds as the owner and links trees to their card.
+  // The 3D world signs clouds as the tour's audience and links trees as above.
   const parcelId = data.parcel.id;
   const signWorld = useCallback(
-    (assetId: string) => signTourWorldAction(parcelId, assetId),
-    [parcelId],
-  );
-  const worldTreeLink = useCallback(
-    (treeId: string) => ({ href: treeHref(treeId), label: tt.openCard }),
-    [treeHref],
+    (assetId: string) => signWorldOf(parcelId, assetId),
+    [parcelId, signWorldOf],
   );
 
   const focusTree = useCallback((treeId: string | null) => {
@@ -480,11 +520,13 @@ export function Tour({
         if (n) walk(n);
       } else if (type === "tree") {
         // First tap zooms on the tree; a tap on the focused tree opens its card.
-        if (key === focus.treeId) router.push(treeHref(key));
-        else focusTree(key);
+        if (key === focus.treeId) {
+          const link = treeLink(key);
+          if (link) router.push(link.href);
+        } else focusTree(key);
       }
     },
-    [neighbours, walk, router, treeHref, focus.treeId, focusTree],
+    [neighbours, walk, router, treeLink, focus.treeId, focusTree],
   );
 
   const stepTree = useCallback(
@@ -660,7 +702,7 @@ export function Tour({
                 <OrchardArOverlay
                   trees={data.trees}
                   crowns={tourVisit?.crowns ?? NO_CROWNS}
-                  treeHref={treeHref}
+                  treeLink={treeLink}
                   onClose={() => setOrchardAr(false)}
                 />
               ) : (
@@ -670,7 +712,7 @@ export function Tour({
                       tree={focused.tree}
                       distanceM={focused.distanceM}
                       crown={crown}
-                      href={treeHref(focused.tree.id)}
+                      link={treeLink(focused.tree.id)}
                       canStep={trees.length > 1}
                       onStep={stepTree}
                       onClose={() => focusTree(null)}
@@ -749,22 +791,12 @@ export function Tour({
             label={tt.mapHint}
             view={view}
           />
-          {visits.length > 1 && (
-            <label className={styles.small}>
-              {tt.timeTravel}{" "}
-              <select
-                value={visitIndex}
-                onChange={(e) => changeVisit(Number(e.target.value))}
-                data-testid="tour-visit"
-              >
-                {visits.map((v, i) => (
-                  <option key={v.visit.id} value={i}>
-                    {formatDate(v.visit.time)}
-                  </option>
-                ))}
-              </select>
-            </label>
-          )}
+          <TourVisitPicker
+            visits={visits}
+            index={visitIndex}
+            onChange={changeVisit}
+            showsReview={mode.showsReview}
+          />
           {farNote && (
             <p className={`muted ${styles.small}`} data-testid="tour-far">
               {farNote}
