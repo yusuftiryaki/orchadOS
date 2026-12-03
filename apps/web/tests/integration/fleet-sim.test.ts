@@ -54,7 +54,9 @@ async function otherOrgCounts() {
     DB_URL,
     `select (select count(*) from public.service_request where org_id <> '${SIM_ORG_ID}') || ',' ||
        (select count(*) from public.robot where org_id <> '${SIM_ORG_ID}') || ',' ||
-       (select count(*) from public.parcel where org_id <> '${SIM_ORG_ID}');`,
+       (select count(*) from public.parcel where org_id <> '${SIM_ORG_ID}') || ',' ||
+       (select count(*) from public.fleet_planner_org
+         where org_id <> '${SIM_ORG_ID}' and fleet_planner_enabled);`,
   );
 }
 
@@ -109,12 +111,13 @@ describe("fleet-sim", () => {
         (r) => r.status === "requested" && r.early_performance_requested && r.quote_total_kurus,
       ),
     ).toBe(true);
-    // Only this org has the planner on.
+    // The planner is on for this org; no other org's switch changed (above).
     const { data: on } = await admin
       .from("fleet_planner_org")
-      .select("org_id")
-      .eq("fleet_planner_enabled", true);
-    expect(on!.map((x) => x.org_id)).toEqual([SIM_ORG_ID]);
+      .select("fleet_planner_enabled")
+      .eq("org_id", SIM_ORG_ID)
+      .single();
+    expect(on!.fleet_planner_enabled).toBe(true);
   });
 
   it("plans tonight, dispatches in the morning and the fake robots finish orders", async () => {
