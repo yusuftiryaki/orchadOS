@@ -116,7 +116,8 @@ create policy terrain_flow_field_select on public.terrain_flow_field for select 
 -- Payload: {"flows": [{parcel_id, boundary_id, field, method, method_version,
 --   params, computed_at?}]}
 -- As record_terrain: the org comes from the parcel, the boundary must be one of
--- that parcel, a demo parcel is taken only on a real place, a field already
+-- that parcel, only a demo parcel on a real place is taken (the feature is
+-- demo-only, owner decision 3 Dec 2026), a field already
 -- recorded for (parcel, boundary, version) is skipped.
 -- Returns {inserted, skipped}. Errors: invalid_input (detail: the field).
 create function private.record_terrain_flow(p_payload jsonb)
@@ -154,9 +155,9 @@ begin
     v_parcel := (v_item ->> 'parcel_id')::uuid;
     select p.org_id into v_org from public.parcel p where p.id = v_parcel;
     perform private.weather_require(v_org is not null, v_path || '.parcel_id');
-    -- A made-up demo parcel has no terrain; one on a real place does.
+    -- Demo-only: a real parcel gets no flow field, and a made-up demo parcel has no terrain.
     perform private.weather_require(
-      not private.is_demo_org(v_org) or private.is_demo_real_place(v_parcel), v_path || '.parcel_id');
+      private.is_demo_org(v_org) and private.is_demo_real_place(v_parcel), v_path || '.parcel_id');
     perform private.weather_require(
       coalesce(v_item ->> 'boundary_id', '') ~* '^[0-9a-f]{8}-([0-9a-f]{4}-){3}[0-9a-f]{12}$', v_path || '.boundary_id');
     v_boundary := (v_item ->> 'boundary_id')::uuid;
@@ -194,8 +195,8 @@ comment on function private.record_terrain_flow(jsonb) is
 -- 4. Targets
 -- ---------------------------------------------------------------------------
 
--- The same selection as terrain_targets, for parcels without a flow field of the
--- version for their newest boundary.
+-- Demo parcels on a real place (the feature is demo-only), without a flow field of
+-- the version for their newest boundary.
 create function private.terrain_flow_targets(p_version text default 'flow-v1')
 returns table (parcel_id uuid, boundary_id uuid, boundary jsonb)
 language sql
@@ -207,13 +208,14 @@ as $$
   cross join lateral (
     select x.id, x.geom from public.boundary x where x.parcel_id = p.id order by x.version desc limit 1) b
   where p.status <> 'passive'
-    and (not private.is_demo_org(p.org_id) or private.is_demo_real_place(p.id))
+    and private.is_demo_org(p.org_id)
+    and private.is_demo_real_place(p.id)
     and not exists (
       select 1 from public.terrain_flow_field t where t.boundary_id = b.id and t.method_version = p_version)
   order by p.id;
 $$;
 comment on function private.terrain_flow_targets(text) is
-  'İP23: parcels the flow loader computes (newest boundary without a row of the version; not passive, not demo unless on a real place).';
+  'İP23: parcels the flow loader computes (newest boundary without a row of the version; not passive; demo org on a real place only).';
 
 -- ---------------------------------------------------------------------------
 -- 5. The demo's read

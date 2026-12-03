@@ -1,11 +1,11 @@
 -- İP23 water-flow field for the demo (20261204100000_terrain_flow_field;
 -- docs/arazi-katmani.md §9a): privileges, record_terrain_flow (insert once, wrong
--- boundary, made-up demo parcel, field shape), insert-only, terrain_flow_targets
--- and parcel_flow_field (demo real place, real parcel, another org).
+-- boundary, real or made-up demo parcel rejected, field shape), insert-only,
+-- terrain_flow_targets (demo real place only) and parcel_flow_field.
 -- Seed: org b0..01, owner a0..01, parcel c0..01 with boundary v1 c1..01 and v2 c1..02.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(16);
+select plan(19);
 
 select testing.reset_to_seed();
 
@@ -32,8 +32,8 @@ $$;
 create function pg_temp.flow(p_fields jsonb default '{}', p_field jsonb default '{}') returns jsonb language sql immutable
 as $$
   select jsonb_build_object(
-    'parcel_id', 'c0000000-0000-4000-8000-000000000001',
-    'boundary_id', 'c1000000-0000-4000-8000-000000000002',
+    'parcel_id', 'd1410000-0000-4000-8000-000000000089',
+    'boundary_id', 'd1420000-0000-4000-8000-000000000089',
     'field', pg_temp.field(p_field),
     'method', 'terrain_flow', 'method_version', 'flow-v1',
     'params', '{"calibrated": false, "cell_m": 30, "size_m": 2000}'::jsonb,
@@ -79,9 +79,31 @@ select ok(not has_table_privilege('authenticated', 'public.terrain_flow_field', 
 
 -- Targets and record ------------------------------------------------------------------------
 
-select ok(exists (select 1 from private.terrain_flow_targets() where parcel_id = 'c0000000-0000-4000-8000-000000000001'
-  and boundary_id = 'c1000000-0000-4000-8000-000000000002' and boundary ->> 'type' = 'Polygon'),
-  'terrain_flow_targets lists a parcel without a row (newest boundary)');
+-- A made-up demo parcel (real_location false) first; the feature is demo-only.
+insert into public.org (id, name, kind) values ('d1400000-0000-4000-8000-000000000089', 'pgTAP demo 89', 'other');
+insert into public.parcel (id, org_id, name) values
+  ('d1410000-0000-4000-8000-000000000089', 'd1400000-0000-4000-8000-000000000089', 'Demo 89 made');
+insert into public.boundary (id, parcel_id, org_id, version, geom, source) values
+  ('d1420000-0000-4000-8000-000000000089', 'd1410000-0000-4000-8000-000000000089', 'd1400000-0000-4000-8000-000000000089', 1,
+   extensions.st_geomfromtext('POLYGON((37.799 36.806,37.800 36.806,37.800 36.807,37.799 36.807,37.799 36.806))', 4326),
+   'owner_declared');
+insert into private.demo_org (org_id, enabled, loaded_at) values ('d1400000-0000-4000-8000-000000000089', false, now());
+insert into private.demo_parcel (parcel_id, org_id, sort_order) values
+  ('d1410000-0000-4000-8000-000000000089', 'd1400000-0000-4000-8000-000000000089', 1);
+
+select ok(not exists (select 1 from private.terrain_flow_targets() where parcel_id = 'c0000000-0000-4000-8000-000000000001'),
+  'terrain_flow_targets: a real parcel is not a flow target');
+select ok(not exists (select 1 from private.terrain_flow_targets() where parcel_id = 'd1410000-0000-4000-8000-000000000089'),
+  'terrain_flow_targets: a made-up demo parcel is not a flow target');
+select is(pg_temp.rec_error(pg_temp.flow()),
+  '22023 invalid_input / flows[0].parcel_id', 'a made-up demo parcel is rejected');
+select is(pg_temp.rec_error(pg_temp.flow('{"parcel_id": "c0000000-0000-4000-8000-000000000001", "boundary_id": "c1000000-0000-4000-8000-000000000002"}')),
+  '22023 invalid_input / flows[0].parcel_id', 'a real parcel is rejected');
+update private.demo_parcel set real_location = true where parcel_id = 'd1410000-0000-4000-8000-000000000089';
+
+select ok(exists (select 1 from private.terrain_flow_targets() where parcel_id = 'd1410000-0000-4000-8000-000000000089'
+  and boundary_id = 'd1420000-0000-4000-8000-000000000089' and boundary ->> 'type' = 'Polygon'),
+  'terrain_flow_targets lists a demo real-place parcel without a row (newest boundary)');
 select is(pg_temp.rec(pg_temp.flow()), '{"inserted": 1, "skipped": 0}'::jsonb, 'record_terrain_flow inserts once');
 select is(pg_temp.rec(pg_temp.flow()), '{"inserted": 0, "skipped": 1}'::jsonb, 'record_terrain_flow skips a repeat');
 select is(pg_temp.rec_error(pg_temp.flow('{"boundary_id": "c1000000-0000-4000-8000-0000000000ff"}')),
@@ -94,38 +116,22 @@ select is(pg_temp.error_of($$update public.terrain_flow_field set method = 'x'$$
   and pg_temp.error_of($$delete from public.terrain_flow_field$$) like '%insert-only%', true,
   'terrain_flow_field refuses update and delete');
 
-select ok(not exists (select 1 from private.terrain_flow_targets() where parcel_id = 'c0000000-0000-4000-8000-000000000001'),
+select ok(not exists (select 1 from private.terrain_flow_targets() where parcel_id = 'd1410000-0000-4000-8000-000000000089'),
   'terrain_flow_targets drops the parcel after record');
 insert into public.boundary (org_id, parcel_id, version, geom, source)
-select org_id, parcel_id, 3, geom, 'owner_declared' from public.boundary where id = 'c1000000-0000-4000-8000-000000000002';
-select ok(exists (select 1 from private.terrain_flow_targets() where parcel_id = 'c0000000-0000-4000-8000-000000000001'
-  and boundary_id = (select id from public.boundary where parcel_id = 'c0000000-0000-4000-8000-000000000001' and version = 3)),
+select org_id, parcel_id, 3, geom, 'owner_declared' from public.boundary where id = 'd1420000-0000-4000-8000-000000000089';
+select ok(exists (select 1 from private.terrain_flow_targets() where parcel_id = 'd1410000-0000-4000-8000-000000000089'
+  and boundary_id = (select id from public.boundary where parcel_id = 'd1410000-0000-4000-8000-000000000089' and version = 3)),
   'a new boundary version lists the parcel again');
-
--- A made-up demo parcel, then the same on a real place.
-insert into public.org (id, name, kind) values ('d1400000-0000-4000-8000-000000000089', 'pgTAP demo 89', 'other');
-insert into public.parcel (id, org_id, name) values
-  ('d1410000-0000-4000-8000-000000000089', 'd1400000-0000-4000-8000-000000000089', 'Demo 89 made');
-insert into public.boundary (id, parcel_id, org_id, version, geom, source) values
-  ('d1420000-0000-4000-8000-000000000089', 'd1410000-0000-4000-8000-000000000089', 'd1400000-0000-4000-8000-000000000089', 1,
-   extensions.st_geomfromtext('POLYGON((37.799 36.806,37.800 36.806,37.800 36.807,37.799 36.807,37.799 36.806))', 4326),
-   'owner_declared');
-insert into private.demo_org (org_id, enabled, loaded_at) values ('d1400000-0000-4000-8000-000000000089', false, now());
-insert into private.demo_parcel (parcel_id, org_id, sort_order) values
-  ('d1410000-0000-4000-8000-000000000089', 'd1400000-0000-4000-8000-000000000089', 1);
-select is(pg_temp.rec_error(pg_temp.flow('{"parcel_id": "d1410000-0000-4000-8000-000000000089", "boundary_id": "d1420000-0000-4000-8000-000000000089"}')),
-  '22023 invalid_input / flows[0].parcel_id', 'a made-up demo parcel is rejected');
-update private.demo_parcel set real_location = true where parcel_id = 'd1410000-0000-4000-8000-000000000089';
-select pg_temp.rec(pg_temp.flow('{"parcel_id": "d1410000-0000-4000-8000-000000000089", "boundary_id": "d1420000-0000-4000-8000-000000000089"}'));
 
 -- parcel_flow_field -------------------------------------------------------------------------
 
--- The owner of the seed parcel has a row on boundary v2, but it is a real parcel: null.
+-- The owner of the seed parcel: a real parcel, null.
 select is(pg_temp.read_as('a0000000-0000-4000-8000-000000000001', 'c0000000-0000-4000-8000-000000000001'), 'null',
   'parcel_flow_field is null for a real parcel');
--- Demo parcel: the newest boundary's row only (a v2 row of the demo parcel must not win).
+-- Demo parcel: the newest boundary's row only (the older v1 row must not win).
 insert into public.boundary (id, parcel_id, org_id, version, geom, source)
-select 'd1420000-0000-4000-8000-00000000008a', parcel_id, org_id, 2, geom, 'owner_declared'
+select 'd1420000-0000-4000-8000-00000000008a', parcel_id, org_id, 4, geom, 'owner_declared'
 from public.boundary where id = 'd1420000-0000-4000-8000-000000000089';
 select pg_temp.rec(pg_temp.flow('{"parcel_id": "d1410000-0000-4000-8000-000000000089", "boundary_id": "d1420000-0000-4000-8000-00000000008a"}',
   '{"dir": [1, 2, 3, 4, 5, 6]}'));

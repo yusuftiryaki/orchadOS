@@ -192,11 +192,11 @@ describe("terrain layer", () => {
   // The demo path (a field for a demo org's parcel) is covered by pgTAP
   // (supabase/tests/91_terrain_flow.test.sql): the portal fixture is a real org.
   it("loadFlowField is null for a real parcel, even for its owner and staff", async () => {
-    // A stored field (synthetic 2 × 2 grid) is still not served for a real org.
+    // A real parcel cannot even store a field (demo-only); nothing is served.
     const b1 = (
       await admin.from("boundary").select("id").eq("parcel_id", A).eq("version", 1).single()
     ).data!.id;
-    expect(
+    expect(() =>
       recordTerrainFlow({
         flows: [
           {
@@ -216,7 +216,7 @@ describe("terrain layer", () => {
           },
         ],
       }),
-    ).toEqual({ inserted: 1, skipped: 0 });
+    ).toThrow();
     const { data, error } = await owner.rpc("parcel_flow_field", { p_parcel_id: A });
     expect(error).toBeNull();
     expect(data).toBeNull();
