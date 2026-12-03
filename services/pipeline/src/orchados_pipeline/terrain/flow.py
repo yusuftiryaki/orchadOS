@@ -96,8 +96,12 @@ def build_field(grids: Grids, transform, crs: str, ring_lonlat, flow_params: dic
     rn = np.clip(row, 0, z.shape[0] - 1)
     cn = np.clip(col, 0, z.shape[1] - 1)
     z_sq = z[rn, cn]
-    z_min = float(np.min(z_sq))
-    elev = np.minimum(20000, np.rint((z_sq - z_min) * 10.0)).astype(int)
+    if not np.isfinite(z_sq).any():
+        raise ValueError("no elevation in the flow field square")
+    # NaN cells (no data) sit at the square's lowest value: never a NaN cast.
+    z_min = float(np.nanmin(z_sq))
+    elev_dm = np.nan_to_num(np.rint((z_sq - z_min) * 10.0), nan=0.0)
+    elev = np.clip(elev_dm, 0, 20000).astype(int)
     slope_pct_sq = np.nan_to_num(slope_pct[rn, cn], nan=0.0)
     slope10 = np.clip(np.rint(slope_pct_sq * 10.0), 0, 1000).astype(int)
 

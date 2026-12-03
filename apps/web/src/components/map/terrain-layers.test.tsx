@@ -1,8 +1,16 @@
+import type { Map as MapLibreMap } from "maplibre-gl";
 import { renderToStaticMarkup } from "react-dom/server";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { terrainText } from "@/lib/i18n/messages/terrain";
 import type { FlowField } from "@/lib/terrain/flow";
-import { availableLayers, TerrainLegend, TerrainToggles } from "./terrain-layers";
+import { ownerTerrainField } from "@/lib/terrain/layers";
+import {
+  availableLayers,
+  TERRAIN_SOURCES,
+  TerrainLegend,
+  TerrainToggles,
+  tryAddTerrain,
+} from "./terrain-layers";
 
 // Synthetic fields only; no DOM, no map.
 const V1: FlowField = {
@@ -47,19 +55,98 @@ describe("TerrainToggles", () => {
   });
 });
 
+describe("owner field", () => {
+  it("without the owner's terrain line only Su yolu: no Kot, no Eğim, no Kot legend", () => {
+    const owner = ownerTerrainField(V2, false);
+    const toggles = renderToStaticMarkup(
+      <TerrainToggles field={owner} active={[]} onToggle={noop} />,
+    );
+    expect(toggles).toContain("layer-terrain-water");
+    expect(toggles).not.toContain("layer-terrain-elevation");
+    expect(toggles).not.toContain("layer-terrain-slope");
+    // ?katman=kot,egim on the URL draws nothing either.
+    const legend = renderToStaticMarkup(
+      <TerrainLegend field={owner} active={["elevation", "slope"]} />,
+    );
+    expect(legend).toBe("");
+  });
+
+  it("with the owner's terrain line all three", () => {
+    expect(availableLayers(ownerTerrainField(V2, true))).toEqual(["elevation", "slope", "water"]);
+  });
+});
+
+// A map double: records sources and layers; addLayer throws when told to.
+function fakeMap(failOn?: string) {
+  const sources = new Set<string>();
+  const layers = new Set<string>();
+  const map = {
+    getLayer: (id: string) => (layers.has(id) ? {} : undefined),
+    getSource: (id: string) => (sources.has(id) ? {} : undefined),
+    addSource: (id: string) => void sources.add(id),
+    addLayer: (layer: { id: string }) => {
+      if (layer.id === failOn) throw new Error("boom");
+      layers.add(layer.id);
+    },
+    removeLayer: (id: string) => void layers.delete(id),
+    removeSource: (id: string) => void sources.delete(id),
+  };
+  return { map: map as unknown as MapLibreMap, sources, layers };
+}
+
+describe("tryAddTerrain", () => {
+  it("adds the water layer of a field", () => {
+    const { map, sources, layers } = fakeMap();
+    expect(tryAddTerrain(map, V1)).toBe(true);
+    expect([...sources]).toEqual(["terrain-water"]);
+    expect([...layers]).toEqual(["terrain-water"]);
+  });
+
+  it("a failure halfway removes what was added", () => {
+    const { map, sources, layers } = fakeMap("terrain-water");
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    expect(tryAddTerrain(map, V1)).toBe(false);
+    expect(error).toHaveBeenCalled();
+    error.mockRestore();
+    expect(sources.size).toBe(0);
+    expect(layers.size).toBe(0);
+  });
+
+  it("every terrain source is an overlay of the host maps", () => {
+    expect([...TERRAIN_SOURCES].sort()).toEqual(
+      ["terrain-contours", "terrain-elevation", "terrain-slope", "terrain-water"].sort(),
+    );
+  });
+});
+
 describe("TerrainLegend", () => {
   it("nothing while every layer is off", () => {
     expect(renderToStaticMarkup(<TerrainLegend field={V2} active={[]} />)).toBe("");
   });
 
-  it("Kot: range in metres and the contour step; always the source note", () => {
+  it("Kot: the 2 km square's range in whole metres and the contour step; always the source note", () => {
     const html = renderToStaticMarkup(<TerrainLegend field={V2} active={["elevation"]} />);
-    expect(html).toContain("481");
-    expect(html).toContain("494");
+    // 481.3 .. 493.8 m.
+    expect(html).toContain("Çevredeki 2 km&#x27;lik alanda yaklaşık 481 m (açık) – 494 m (koyu)");
+    expect(html).not.toContain("481,3");
+    expect(html).not.toContain("493,8");
     expect(html).toContain(T.contourStep("1"));
     expect(html).toContain(T.note);
     expect(T.note).toContain("ölçüm değil");
     expect(T.note).toContain("GEM-15");
+  });
+
+  it("staff: the canopy note only when the row flags it and Kot or Eğim is on", () => {
+    const note = "terrain-canopy-note";
+    const on = (active: Parameters<typeof TerrainLegend>[0]["active"], suspect: boolean) =>
+      renderToStaticMarkup(<TerrainLegend field={V2} active={active} canopySuspect={suspect} />);
+    expect(on(["elevation"], true)).toContain(note);
+    expect(on(["slope"], true)).toContain(T.canopySuspect);
+    expect(on(["elevation"], false)).not.toContain(note);
+    expect(on(["water"], true)).not.toContain(note);
+    expect(T.canopySuspect).toBe(
+      "Bu parselde ağaç tacı yükseklik verisine karışmış olabilir; parsel içindeki kot ve eğim güvenilir değil.",
+    );
   });
 
   it("Eğim: the four class words with their percent ranges", () => {

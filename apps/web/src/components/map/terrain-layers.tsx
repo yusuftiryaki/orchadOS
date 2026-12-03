@@ -43,6 +43,10 @@ const SOURCES = {
   water: "terrain-water",
 } as const;
 
+// The host maps' overlaySources: a terrain source failing to load is not a
+// basemap failure (classifyMapError).
+export const TERRAIN_SOURCES: readonly string[] = Object.values(SOURCES);
+
 // MapLibre layer ids of each terrain layer.
 const LAYER_IDS: Record<TerrainLayer, string[]> = {
   elevation: ["terrain-elevation", "terrain-contours"],
@@ -159,6 +163,23 @@ function removeTerrain(map: MapLibreMap) {
   for (const id of Object.values(SOURCES)) if (map.getSource(id)) map.removeSource(id);
 }
 
+// Adds the terrain; on a failure removes whatever was half added and returns
+// false. An extra of the map: a failure hides the layers, never the map.
+export function tryAddTerrain(map: MapLibreMap, field: FlowField): boolean {
+  try {
+    addTerrain(map, field);
+    return true;
+  } catch (error) {
+    console.error(error);
+    try {
+      removeTerrain(map);
+    } catch {
+      // Nothing more to clean up.
+    }
+    return false;
+  }
+}
+
 // Adds the terrain to the map once it is ready and shows the active layers.
 export function useTerrainLayers(
   mapRef: RefObject<MapLibreMap | null>,
@@ -169,13 +190,7 @@ export function useTerrainLayers(
   useEffect(() => {
     const map = mapRef.current;
     if (!ready || !map || !field) return;
-    try {
-      addTerrain(map, field);
-    } catch (error) {
-      // An extra of the map: a failure hides the layers, never the map.
-      console.error(error);
-      return;
-    }
+    if (!tryAddTerrain(map, field)) return;
     return () => {
       // The map may already be gone (unmount removes it first).
       try {
@@ -249,9 +264,12 @@ export function TerrainToggles({
 export function TerrainLegend({
   field,
   active,
+  canopySuspect = false,
 }: {
   field: FlowField | null;
   active: readonly TerrainLayer[];
+  // Staff only: the terrain summary flags the canopy (values.canopy.data_suspect).
+  canopySuspect?: boolean;
 }) {
   const shown = availableLayers(field).filter((l) => active.includes(l));
   if (!field || shown.length === 0) return null;
@@ -286,6 +304,11 @@ export function TerrainLegend({
             {T.waterLegend}
           </span>
         </div>
+      )}
+      {canopySuspect && (shown.includes("elevation") || shown.includes("slope")) && (
+        <span className={styles.note} data-testid="terrain-canopy-note">
+          {T.canopySuspect}
+        </span>
       )}
       <span className={styles.note}>{T.note}</span>
     </div>

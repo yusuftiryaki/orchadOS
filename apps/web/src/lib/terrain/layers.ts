@@ -32,8 +32,15 @@ export const LAYER_OPACITY = 0.6;
 export const FLOW_LINE_ACC = 50;
 // slope_class_pct of terrain-v1 (services/pipeline terrain/params.py), percent.
 export const SLOPE_CLASS_PCT = [2, 5, 10] as const;
-// At most this many contour levels; above it the interval grows.
+// At most this many contour levels across the parcel's surroundings
+// (CONTOUR_RADIUS_M); above it the interval grows. MAX_FIELD_CONTOURS bounds
+// the levels drawn over the whole field (work per level is the whole grid).
 const MAX_CONTOURS = 150;
+const MAX_FIELD_CONTOURS = 500;
+// The contour interval follows the relief within this radius of the field's
+// centre (the parcel), not the whole 2 km square.
+const CONTOUR_RADIUS_M = 500;
+const METRES_PER_DEG = 111_320;
 const CONTOUR_STEPS_M = [1, 2, 5, 10, 20, 50, 100];
 const MAJOR_EVERY = 5;
 
@@ -47,6 +54,17 @@ export interface TerrainField extends FlowField {
 
 export function hasTerrain(f: FlowField): f is TerrainField {
   return Array.isArray(f.elev) && Array.isArray(f.slope) && typeof f.elev_min_m === "number";
+}
+
+// The owner's field (docs/arazi-katmani.md §5): Kot and Eğim only when the
+// owner's terrain line exists (public.parcel_terrain). parcel_terrain hides the
+// line when the canopy is suspect, the slope or relief is not ok, or most trees
+// are productive or old; then a mature orchard's canopy bump could read as a
+// hill or a closed contour ring. Su yolu stays whenever there is a field.
+export function ownerTerrainField(f: FlowField | null, hasOwnerLine: boolean): FlowField | null {
+  if (!f || hasOwnerLine || !hasTerrain(f)) return f;
+  const { bbox, cols, rows, dir, speed, acc } = f;
+  return { bbox, cols, rows, dir, speed, acc };
 }
 
 // Light beige → dark brown, each stop darker than the one before.
@@ -127,15 +145,45 @@ export function imageCorners(f: FlowField): [Position, Position, Position, Posit
   ];
 }
 
+// The field's (the 2 km square's) lowest and highest cell, whole metres: the
+// legend never reads as the orchard's own range (the owner line rounds to 10 m).
 export function elevationRange(f: TerrainField): { minM: number; maxM: number } {
   const top = Math.max(...f.elev);
-  return { minM: f.elev_min_m, maxM: Math.round((f.elev_min_m + top / 10) * 10) / 10 };
+  return { minM: Math.round(f.elev_min_m), maxM: Math.round(f.elev_min_m + top / 10) };
 }
 
-// 1 m, or the next step that keeps the field under MAX_CONTOURS lines.
+// Elevation difference (m) of the cells within `radiusM` of the field's centre.
+export function centralRelief(f: TerrainField, radiusM = CONTOUR_RADIUS_M): number {
+  const [w, s, e, n] = f.bbox;
+  const latC = (s + n) / 2;
+  const kx = METRES_PER_DEG * Math.cos((latC * Math.PI) / 180);
+  const lonC = (w + e) / 2;
+  let lo = Infinity;
+  let hi = -Infinity;
+  for (let r = 0; r < f.rows; r++) {
+    const dy = (n - ((r + 0.5) / f.rows) * (n - s) - latC) * METRES_PER_DEG;
+    for (let c = 0; c < f.cols; c++) {
+      const dx = (w + ((c + 0.5) / f.cols) * (e - w) - lonC) * kx;
+      if (dx * dx + dy * dy > radiusM * radiusM) continue;
+      const v = f.elev[r * f.cols + c]!;
+      if (v < lo) lo = v;
+      if (v > hi) hi = v;
+    }
+  }
+  // A field coarser than the radius: no cell inside, use the whole field.
+  if (lo > hi) return Math.max(...f.elev) / 10;
+  return (hi - lo) / 10;
+}
+
+// 1 m, or the next step that keeps the parcel's surroundings (CONTOUR_RADIUS_M)
+// under MAX_CONTOURS lines and the whole field under MAX_FIELD_CONTOURS.
 export function contourInterval(f: TerrainField): number {
-  const reliefM = Math.max(...f.elev) / 10;
-  return CONTOUR_STEPS_M.find((m) => reliefM / m <= MAX_CONTOURS) ?? 100;
+  const reliefM = centralRelief(f);
+  const totalM = Math.max(...f.elev) / 10;
+  return (
+    CONTOUR_STEPS_M.find((m) => reliefM / m <= MAX_CONTOURS && totalM / m <= MAX_FIELD_CONTOURS) ??
+    100
+  );
 }
 
 export interface ContourProps {

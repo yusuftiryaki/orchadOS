@@ -42,7 +42,11 @@ export const terrainText = {
     slope: "Eğim",
     water: "Su yolu",
     contourStep: (step: string) => `Eş yükselti çizgileri ${step} m arayla.`,
-    elevationRange: (low: string, high: string) => `Yaklaşık ${low} m (açık) – ${high} m (koyu).`,
+    elevationRange: (low: string, high: string) =>
+      `Çevredeki 2 km'lik alanda yaklaşık ${low} m (açık) – ${high} m (koyu).`,
+    // Staff map only: the terrain_summary row says the canopy is suspect.
+    canopySuspect:
+      "Bu parselde ağaç tacı yükseklik verisine karışmış olabilir; parsel içindeki kot ve eğim güvenilir değil.",
     slopeClasses: {
       flat: "düz (%0–2)",
       gentle: "hafif eğimli (%2–5)",

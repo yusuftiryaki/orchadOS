@@ -53,6 +53,17 @@ export async function loadOpsTerrain(
   });
 }
 
+// The staff row's canopy flag (values.canopy.data_suspect): the canopy may be
+// mixed into the elevation, so Kot and Eğim inside the parcel are not reliable.
+export function canopySuspect(terrain: OpsTerrain | null): boolean {
+  const canopy = terrain?.values.canopy;
+  return (
+    typeof canopy === "object" &&
+    canopy !== null &&
+    (canopy as Record<string, unknown>).data_suspect === true
+  );
+}
+
 // The parcel's terrain field (docs/arazi-katmani.md §9a): the descent's
 // raindrops and the maps' Kot, Eğim and Su yolu layers. Null when the parcel
 // has none and on any error or unexpected shape: an extra, a failure hides the

@@ -8,8 +8,10 @@ import {
   elevationRange,
   elevationRgba,
   flowLines,
+  centralRelief,
   hasTerrain,
   imageCorners,
+  ownerTerrainField,
   parseTerrainLayers,
   SLOPE_COLORS,
   slopeClassOf,
@@ -48,6 +50,24 @@ describe("hasTerrain", () => {
     expect(hasTerrain(field(2, 2))).toBe(true);
     const v1: FlowField = { ...field(2, 2), elev: undefined, slope: undefined };
     expect(hasTerrain(v1)).toBe(false);
+  });
+});
+
+describe("ownerTerrainField", () => {
+  it("drops elevation and slope without the owner's terrain line, keeps the water", () => {
+    const f = field(2, 2);
+    const stripped = ownerTerrainField(f, false)!;
+    expect(hasTerrain(stripped)).toBe(false);
+    expect(stripped).toEqual({
+      bbox: f.bbox,
+      cols: 2,
+      rows: 2,
+      dir: f.dir,
+      speed: f.speed,
+      acc: f.acc,
+    });
+    expect(ownerTerrainField(f, true)).toBe(f);
+    expect(ownerTerrainField(null, true)).toBeNull();
   });
 });
 
@@ -115,8 +135,13 @@ describe("rasters", () => {
     ]);
   });
 
-  it("elevation range in metres", () => {
+  it("elevation range in whole metres", () => {
     expect(elevationRange(eastward(3, 2, 125))).toEqual({ minM: 480, maxM: 505 });
+    // 481.3 .. 493.8 m: no decimals.
+    expect(elevationRange(field(2, 1, { elev_min_m: 481.3, elev: [0, 125] }))).toEqual({
+      minM: 481,
+      maxM: 494,
+    });
   });
 });
 
@@ -126,6 +151,33 @@ describe("contours", () => {
     // 400 m of relief: 1 m would be 400 lines.
     expect(contourInterval(eastward(3, 1, 2000))).toBe(5);
     expect(contourInterval(field(2, 2))).toBe(1);
+  });
+
+  // A ~2 km square of 21 x 21 cells (~100 m each): flat within 500 m of the
+  // centre (6 cells), `edgeDm` outside it; `centreDm` across the 500 m.
+  function square(edgeDm: number, centreDm = 0): TerrainField {
+    const n = 21;
+    const elev = Array.from({ length: n * n }, (_, i) => {
+      const dr = Math.floor(i / n) - 10;
+      const dc = (i % n) - 10;
+      return Math.hypot(dr, dc) <= 6 ? (dc + 10) * (centreDm / 10) : edgeDm;
+    });
+    return field(n, n, { bbox: [37.0, 37.0, 37.0225, 37.018], elev });
+  }
+
+  it("the interval follows the relief within 500 m of the parcel, not the whole square", () => {
+    // 300 m of relief in the square, none at the parcel: 1 m (was 2 m).
+    expect(centralRelief(square(3000))).toBe(0);
+    expect(contourInterval(square(3000))).toBe(1);
+    // 200 m of relief around the parcel itself: 2 m.
+    expect(centralRelief(square(3000, 2000))).toBe(200);
+    expect(contourInterval(square(3000, 2000))).toBe(2);
+  });
+
+  it("the whole square stays under the line cap", () => {
+    // 1000 m of relief in the square: 1 m would be 1000 lines over the field.
+    expect(contourInterval(square(10000))).toBe(2);
+    expect(contours(square(10000), 2).features.length).toBeLessThanOrEqual(500);
   });
 
   it("an eastward plane gives north-south lines at whole metres", () => {

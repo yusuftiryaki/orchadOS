@@ -19,12 +19,15 @@ export function ParcelExplorer({
   slots,
   bounds,
   terrain = null,
+  canopySuspect = false,
 }: {
   boundary: PolygonGeometry | null;
   slots: FeatureCollection<PointGeometry, SlotProperties>;
   bounds: Bounds | null;
   // İP23 Faz 2: the parcel's terrain field (Kot, Eğim, Su yolu); null hides them.
   terrain?: FlowField | null;
+  // The staff terrain row flags the canopy (values.canopy.data_suspect).
+  canopySuspect?: boolean;
 }) {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [terrainLayers, setTerrainLayers] = useState<TerrainLayer[]>([]);
@@ -65,7 +68,7 @@ export function ParcelExplorer({
             <TerrainToggles field={terrain} active={terrainLayers} onToggle={toggleTerrain} />
           </fieldset>
         )}
-        <TerrainLegend field={terrain} active={terrainLayers} />
+        <TerrainLegend field={terrain} active={terrainLayers} canopySuspect={canopySuspect} />
         {legend.length > 0 && (
           <ul className={styles.legend} aria-label={t.parcel.legend}>
             {legend.map(({ state, count }) => (

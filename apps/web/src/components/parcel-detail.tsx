@@ -4,7 +4,7 @@ import { PageHeader } from "@/components/ui/page-header";
 import type { Section } from "@/lib/auth/roles";
 import { t } from "@/lib/i18n";
 import { getParcelMap } from "@/lib/parcels";
-import { loadFlowField } from "@/lib/terrain/data";
+import { canopySuspect, loadFlowField, loadOpsTerrain } from "@/lib/terrain/data";
 import { hasPistachioMethodology, speciesName } from "@/lib/species";
 import { createClient } from "@/lib/supabase/server";
 import { ParcelExplorer } from "./parcel-explorer";
@@ -25,10 +25,16 @@ export async function ParcelDetail({
   headerActions?: React.ReactNode;
 }) {
   const supabase = await createClient();
-  const [data, terrain] = await Promise.all([
+  const [data, terrain, summary] = await Promise.all([
     getParcelMap(supabase, parcelId),
     // İP23 Faz 2: the map's terrain layers; null hides them.
     loadFlowField(supabase, parcelId),
+    // The staff's terrain row: a suspect canopy adds a note under the legend.
+    // Informational: a failed load drops the note, not the page.
+    loadOpsTerrain(supabase, parcelId).catch((error: unknown) => {
+      console.error("loadOpsTerrain failed", error);
+      return null;
+    }),
   ]);
   // Not visible under RLS looks the same as not existing.
   if (!data) notFound();
@@ -71,6 +77,7 @@ export async function ParcelDetail({
         slots={data.slots}
         bounds={data.bounds}
         terrain={terrain}
+        canopySuspect={canopySuspect(summary)}
       />
     </main>
   );

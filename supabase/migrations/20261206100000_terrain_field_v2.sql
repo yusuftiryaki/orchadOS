@@ -245,7 +245,10 @@ begin
     and (p_version is null or t.method_version = p_version)
     and t.method_version in ('flow-v1', 'flow-v2')
     and t.boundary_id = (select x.id from public.boundary x where x.parcel_id = p_parcel_id order by x.version desc limit 1)
-  order by t.method_version desc, t.computed_at desc, t.created_at desc, t.id
+  -- Newest version by an explicit rank, not by text: 'flow-v10' would sort
+  -- before 'flow-v2'. A new version adds its rank here.
+  order by case t.method_version when 'flow-v2' then 2 when 'flow-v1' then 1 else 0 end desc,
+    t.computed_at desc, t.created_at desc, t.id
   limit 1;
   if v_row.field is null then
     return null;

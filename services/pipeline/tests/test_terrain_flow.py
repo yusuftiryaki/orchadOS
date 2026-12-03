@@ -154,3 +154,26 @@ def test_window_edge_takes_nearest_elevation():
     # Outside the window: the nearest window cell's values, not zero.
     assert (slope[:20, :20] > 0).all()
     assert (elev[:20, :20] > 0).all()
+
+
+def test_nan_cell_never_breaks_elevation(monkeypatch):
+    # A no-data cell in the surface: the minimum skips it and it is never cast as NaN.
+    real = grid.fill_depressions
+
+    def with_hole(z):
+        out = real(z).copy()
+        out[out.shape[0] // 2, out.shape[1] // 2] = np.nan
+        return out
+
+    monkeypatch.setattr(grid, "fill_depressions", with_hole)
+    f = field_of(plane(3.0, 90.0))
+    assert np.isfinite(f["elev_min_m"])
+    assert min(f["elev"]) == 0 and max(f["elev"]) <= 20000
+    assert 900 < max(f["elev"]) < 1200
+    assert all(isinstance(v, int) for v in f["elev"])
+
+
+def test_all_nan_surface_is_a_value_error(monkeypatch):
+    monkeypatch.setattr(grid, "fill_depressions", lambda z: np.full(np.shape(z), np.nan))
+    with pytest.raises(ValueError, match="no elevation"):
+        field_of(plane(3.0, 90.0))

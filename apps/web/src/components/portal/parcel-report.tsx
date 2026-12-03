@@ -42,6 +42,7 @@ import { ViewersCard } from "./viewers-card";
 import { PruningLinkCard } from "@/components/pruning/pruning-link-card";
 import type { PruningLinkRow } from "@/lib/pruning/link-data";
 import type { FlowField } from "@/lib/terrain/flow";
+import { ownerTerrainField } from "@/lib/terrain/layers";
 import { TerrainLineView } from "./terrain-line";
 import { WeatherBoxView } from "./weather-box";
 import layout from "./page.module.css";
@@ -249,7 +250,7 @@ export function ParcelReportView({
             initialChanged={mapOptions?.changed}
             initialLayers={mapOptions?.layers}
             footer={!noticeOnCard ? <BoundaryNotice /> : null}
-            terrain={terrainField}
+            terrain={ownerTerrainField(terrainField, report.terrain != null)}
           />
         </section>
       )}

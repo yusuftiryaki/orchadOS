@@ -4,7 +4,7 @@ import type { GeoJSONSource, Map as MapLibreMap } from "maplibre-gl";
 import { useEffect, useRef } from "react";
 import { MapStatus } from "@/components/map/map-status";
 import mapStyles from "@/components/map/map.module.css";
-import { useTerrainLayers } from "@/components/map/terrain-layers";
+import { TERRAIN_SOURCES, useTerrainLayers } from "@/components/map/terrain-layers";
 import { useMapLibre } from "@/components/map/use-maplibre";
 import { t } from "@/lib/i18n";
 import { slotFeatures } from "@/lib/map/features";
@@ -147,6 +147,7 @@ export function PortalMap({
         "slots",
         "coverage-trees",
         "findings",
+        ...TERRAIN_SOURCES,
       ],
       options: () => ({
         bounds: bounds ?? undefined,
