@@ -542,8 +542,8 @@ select is(
   (select row(status, work_width_m, accepted_at is not null)::text from public.robot_mission where id = pg_temp.id('m3')),
   row('running'::public.robot_mission_status, 1.0::real, true)::text, 'ack: a late ack still stores the width');
 
--- Duplicate names within a kind: the repeat gets the zone's Z-<id>, which no
--- real name is; a repeat whose 8-character prefix collides gets the full id.
+-- Keep-outs are named Z-<first 8 of the id>, never by their name (20261203100000);
+-- a repeated prefix gets the zone's (Z-<id>), and when that repeats too, the full id.
 insert into public.zone (id, org_id, parcel_id, kind, name, geom)
 select v.id::uuid, 'b0000000-0000-4000-8000-000000000001', pg_temp.id('p1'), 'no_go', v.name,
   extensions.st_geomfromtext(format('POLYGON((%1$s 37.0601, %2$s 37.0601, %2$s 37.06012, %1$s 37.0601))',
@@ -552,14 +552,15 @@ from (values
   ('e8800000-0000-4000-8000-000000000301', 'A', 37.38201),
   ('e8800001-0000-4000-8000-000000000302', 'A', 37.38205),
   ('e8800001-0000-4000-8000-000000000303', 'A', 37.38209),
-  ('e8800000-0000-4000-8000-000000000304', 'A (2)', 37.38213)
+  ('e8800001-0000-4000-8000-000000000304', 'A (2)', 37.38213)
 ) v(id, name, x);
 select is(
   (select jsonb_agg(f -> 'properties' ->> 'name' order by o)
    from jsonb_array_elements(private.robot_site(pg_temp.id('p1'), 'A', 0.5) -> 'features') with ordinality x(f, o)
    where f -> 'properties' ->> 'kind' = 'keepout'),
-  '["A", "A (Z-e8800001)", "A (Z-e8800001-0000-4000-8000-000000000303)", "A (2)"]'::jsonb,
-  'robot_site: a repeated name gets the zone''s Z-<id>');
+  '["Z-e8800000", "Z-e8800001", "Z-e8800001 (Z-e8800001)",
+    "Z-e8800001 (Z-e8800001-0000-4000-8000-000000000304)"]'::jsonb,
+  'robot_site: a repeated prefix gets the zone''s Z-<id>, then the full id');
 select is(
   (select count(distinct f -> 'properties' ->> 'name')::int
    from jsonb_array_elements(private.robot_site(pg_temp.id('p1'), 'A', 0.5) -> 'features') f

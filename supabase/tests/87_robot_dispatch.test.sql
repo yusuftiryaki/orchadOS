@@ -473,10 +473,10 @@ select is(
   jsonb_build_array(
     jsonb_build_object('kind', 'area', 'name', 'A'),
     jsonb_build_object('kind', 'obstacle', 'name', 'Z-e8700000', 'radius_m', 1.0),
-    jsonb_build_object('kind', 'keepout', 'name', 'Depo'),
-    jsonb_build_object('kind', 'keepout', 'name', 'Depo (Z-e8700000)'),
+    jsonb_build_object('kind', 'keepout', 'name', 'Z-e8700000'),
+    jsonb_build_object('kind', 'keepout', 'name', 'Z-e8700000 (Z-e8700000)'),
     jsonb_build_object('kind', 'poi', 'name', 'Z-e8700000', 'label', 'gate')),
-  'robot_site: a point well is an obstacle (1 m), keepout names are unique, fences are left out');
+  'robot_site: a point well is an obstacle (1 m), keepouts are named by id and unique, fences are left out');
 select is(
   (select count(distinct f -> 'properties' ->> 'name')::int
    from jsonb_array_elements(private.robot_site(pg_temp.id('p2'), 'A', 0.5) -> 'features') f
