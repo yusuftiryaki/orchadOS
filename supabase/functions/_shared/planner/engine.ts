@@ -559,14 +559,17 @@ class Planner {
         multiCharges: null,
       };
     // Longer than what is left of the day: consecutive empty days (decision 6).
-    if (rd.placed.length > 0) return { why: "capacity" };
+    // A day with a rental window takes no job spread over days.
+    if (rd.placed.length > 0 || rd.reserved.length > 0) return { why: "capacity" };
     const multi = this.layOutMulti(ctx, day, probe.job);
     if (!multi) return { why: "capacity" };
     for (const s of multi.spans.slice(1)) {
       if (s.day > this.lastDay) return { why: "horizon" };
       const other = this.robotDay(ctx.robot.id, s.day);
-      if (other.blocked || other.exclusive || other.placed.length > 0) return { why: "robot_busy" };
+      if (other.blocked || other.exclusive || other.placed.length > 0 || other.reserved.length > 0)
+        return { why: "robot_busy" };
       if (!PASS_OK[pass](this.verdict(probe.job.request, s.day))) return { why: "weather" };
+      if (this.phiBlocks(probe.job.request, s.day)) return { why: "phi_conflict" };
     }
     return { spans: multi.spans, layout: null, multiCharges: multi.charges };
   }
@@ -947,8 +950,14 @@ class Planner {
       if (this.placed.has(request.id) || this.skipped.has(request.id)) continue;
       const a = open.get(request.id) ?? null;
       const day = dayOfMin(toMin(request.rental.start));
-      if (request.inProgress || day < this.today) {
+      if (request.inProgress) {
         this.skipped.add(request.id);
+        continue;
+      }
+      // A window that is over and never went out: ops closes it.
+      if (day < this.today || (day === this.today && this.nowMin >= toMin(request.rental.end))) {
+        this.skipped.add(request.id);
+        if (a) this.warn("capacity", request.id, a.robotId, { rental: true, past: true });
         continue;
       }
       if (!request.siteReady || request.lat === null || request.lon === null) {
@@ -962,10 +971,8 @@ class Planner {
         });
         continue;
       }
-      if (this.input.mode === "event" && !request.plannedBefore && !a) {
-        this.skipped.add(request.id);
-        continue;
-      }
+      // A rental is placed in event runs too (unlike a new flexible job): one
+      // made after the nightly run for tomorrow must still be committed.
       const none = this.noRobot(request);
       if (none) {
         this.warn(none, request.id, null, { rental: true });
@@ -1219,6 +1226,11 @@ class Planner {
       });
       return false;
     }
+    // A locked or moved spraying is checked against the parcel's rentals too.
+    if (this.phiBlocks(request, parseDay(a.startDay)) || this.phiBlocks(request, parseDay(last))) {
+      this.warn("phi_conflict", request.id, a.robotId, { day: a.startDay });
+      return false;
+    }
     const station = a.robotId ? this.robots.get(a.robotId)?.station.id : undefined;
     const stock = station ? (spray.stockByStation[station] ?? 0) : 0;
     if (stock < spray.productNeeded) {
@@ -1296,6 +1308,8 @@ class Planner {
         if (isRental(next)) {
           // Leaves when its way to the window begins (before 07:00 too).
           if (this.nowMin < toMin(slot.start)) break;
+          // Never after the window is over.
+          if (request.rental && this.nowMin >= toMin(request.rental.end)) continue;
           if (v === "suitable" || v === "risky") dispatchRequestIds.push(next.requestId);
           else if (v === null)
             this.warn("weather_unknown", next.requestId, robot.id, {

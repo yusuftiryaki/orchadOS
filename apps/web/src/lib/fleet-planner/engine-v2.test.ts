@@ -546,3 +546,97 @@ describe("planner-v2: pre-harvest interval", () => {
     expect(codes(out)).toEqual([["phi_conflict", "h"]]);
   });
 });
+
+describe("planner-v2: review fixes", () => {
+  const carrier = (id: string, over: Partial<Robot> = {}) =>
+    robot(id, { attachmentModelId: CARRIER, ...over });
+
+  it("a job spread over days never takes a day with the robot's rental", () => {
+    const out = plan(
+      input({
+        robots: [carrier("r-1")],
+        requests: [
+          rental("h", day(1), "10:00", "12:00"),
+          request("big", { areaM2: 9000, ...east(0.1), capabilities: [cap({ areaRateM2H: 600 })] }),
+        ],
+      }),
+    );
+    const big = out.assignments.find((x) => x.requestId === "big")!;
+    expect(big.dayCount).toBeGreaterThan(1);
+    expect(big.slots!.map((s) => s.day)).not.toContain(day(1));
+  });
+
+  it("places a new rental in an event run (made after the nightly plan for tomorrow)", () => {
+    const out = plan(
+      input({
+        mode: "event",
+        nightlyDone: true,
+        robots: [carrier("r-1")],
+        requests: [rental("h", day(1), "10:00", "13:00")],
+      }),
+    );
+    expect(out.commitRequestIds).toEqual(["h"]);
+  });
+
+  it("never sends a rental after its window; a window that passed is told to ops", () => {
+    const open: Assignment = {
+      id: "as-h",
+      requestId: "h",
+      robotId: "r-1",
+      startDay: TODAY,
+      dayCount: 1,
+      slots: [{ day: TODAY, start: at(TODAY, "05:12"), end: at(TODAY, "07:28") }],
+      seq: 1,
+      status: "committed",
+      locked: false,
+      missionId: null,
+    };
+    const out = plan(
+      input({
+        mode: "event",
+        robots: [carrier("r-1")],
+        requests: [
+          rental("h", TODAY, "06:00", "07:00", { status: "scheduled", scheduledDate: TODAY }),
+        ],
+        assignments: [open],
+      }),
+    );
+    expect(out.dispatchRequestIds).toEqual([]);
+    expect(out.warnings).toContainEqual(
+      expect.objectContaining({
+        code: "capacity",
+        requestId: "h",
+        detail: { rental: true, past: true },
+      }),
+    );
+  });
+
+  it("does not commit a locked spraying whose interval would cover a rental", () => {
+    const parcel = { parcelId: "p-x" };
+    const locked: Assignment = {
+      id: "as-s",
+      requestId: "s",
+      robotId: "r-1",
+      startDay: day(1),
+      dayCount: 1,
+      slots: [{ day: day(1), start: at(day(1), "07:00"), end: at(day(1), "09:00") }],
+      seq: 1,
+      status: "proposed",
+      locked: true,
+      missionId: null,
+    };
+    const out = plan(
+      input({
+        robots: [robot("r-1", { attachmentModelId: SPRAYER, tankL: 100 }), carrier("r-2")],
+        requests: [rental("h", day(3), "10:00", "13:00", parcel), spraying("s", parcel)],
+        assignments: [locked],
+        verdicts: sunny(["p-x"]),
+        verdictsBy: { spraying: sunny(["p-x"]) },
+      }),
+    );
+    expect(out.commitRequestIds).not.toContain("s");
+    expect(out.warnings).toContainEqual(
+      expect.objectContaining({ code: "phi_conflict", requestId: "s" }),
+    );
+  });
+});

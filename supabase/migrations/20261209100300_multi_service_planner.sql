@@ -369,7 +369,9 @@ declare
   v_id uuid;
 begin
   select * into m from public.robot_mission y where y.id = p_mission_id;
-  if not found or m.status <> 'done' or m.mission ->> 'type' <> 'coverage' or not (m.mission -> 'params' ? 'spray') then
+  if not found or m.mission ->> 'type' <> 'coverage' or not (m.mission -> 'params' ? 'spray')
+     or not (m.status = 'done' or (m.status in ('failed', 'aborted')
+                                   and coalesce((m.result ->> 'applied_mix_l')::numeric, 0) > 0)) then
     return null;
   end if;
   select * into r from public.service_request y where y.id = m.service_request_id;
@@ -449,9 +451,8 @@ begin
   -- UPDATE, taken above; robot_append_track FOR SHARE); the coverage
   -- migration must re-read the chunks in a new statement.
   perform private.robot_try_coverage(m.id);
-  if v_outcome = 'done' then
-    perform private.spray_record_application(m.id);
-  end if;
+  -- A done spraying, or one that stopped after spraying some of its mix.
+  perform private.spray_record_application(m.id);
 end;
 $$;
 
@@ -548,7 +549,13 @@ begin
   -- Spraying commits only with an approved prescription (the engine checks
   -- validity and product; this is the last guard).
   if t.operation_kind = 'spraying' and not exists (
-    select 1 from public.prescription x where x.id = r.prescription_id and x.status = 'approved'
+    select 1 from public.prescription x
+    where x.id = r.prescription_id and x.status = 'approved'
+      and x.prescribed_on + x.valid_days >= a.start_day + a.day_count - 1
+      and (select coalesce(sum(private.chemical_balance(k.id)), 0) from public.chemical_stock k
+           join public.robot rb on rb.id = a.robot_id and rb.home_station_id = k.station_id
+           where k.service_request_id = r.id and k.prescription_id = x.id)
+          >= round(x.dose_per_donum * r.area_m2 / 1000, 2)
   ) then
     return false;
   end if;
@@ -606,6 +613,16 @@ as $$
     union all
     select s.parcel_id, s.service_request_id, s.finished_at, s.phi_days, s.rei_hours
     from public.spray_application s where s.org_id = p_org_id
+    union all
+    -- A spraying that went out and stopped without a record: it may have
+    -- sprayed; its intervals run from when it stopped (or now while open).
+    select m.parcel_id, m.service_request_id, coalesce(m.finished_at, p_now), x.phi_days, x.rei_hours
+    from public.robot_mission m
+    join public.service_request r on r.id = m.service_request_id
+    join public.prescription x on x.id = r.prescription_id
+    where m.org_id = p_org_id and m.mission -> 'params' ? 'spray' and m.accepted_at is not null
+      and m.status in ('running', 'paused', 'failed', 'aborted')
+      and not exists (select 1 from public.spray_application s where s.mission_id = m.id)
   )
   select coalesce(jsonb_object_agg(g.parcel_id, g.windows), '{}'::jsonb)
   from (
@@ -787,7 +804,8 @@ begin
     from public.service_request r
     -- Robot services (planner-v2): mowing and the others some model can do.
     join public.service_type t on t.id = r.service_type_id
-      and exists (select 1 from public.service_type_robot_model sm where sm.service_type_id = t.id)
+      and (t.operation_kind = 'mowing'
+           or exists (select 1 from public.service_type_robot_model sm where sm.service_type_id = t.id))
     left join public.prescription x on x.id = r.prescription_id
     cross join lateral private.fleet_request_days(r) d
     where r.org_id = p_org_id and r.status in ('requested', 'scheduled')
@@ -1128,6 +1146,29 @@ begin
   -- Today's tanks follow their job to another robot, or are disposed of
   -- when the job is no longer today's (at our cost: we moved it).
   perform private.fleet_spray_follow(run.org_id, v_today);
+
+  -- A committed rental the plan leaves without a robot although it has no
+  -- open assignment (its mission was refused or failed and no other robot
+  -- can take the window): "robot sağlanamadı", once per told day.
+  for r in
+    select y.* from public.service_request y
+    where y.org_id = run.org_id and y.status = 'scheduled' and y.rental_start is not null
+      and not (y.id = any (v_seen))
+      and exists (
+        select 1 from jsonb_array_elements_text(coalesce(p_result -> 'consideredRequestIds', '[]'::jsonb)) z
+        where z::uuid = y.id)
+      and not exists (select 1 from public.plan_assignment q where q.service_request_id = y.id
+                      and q.status in ('proposed', 'committed', 'dispatched'))
+      and not exists (select 1 from public.plan_assignment q where q.service_request_id = y.id
+                      and q.postponed_from = y.scheduled_date)
+    for update
+  loop
+    perform private.fleet_unavailable_notice(r);
+    update public.plan_assignment q set postponed_from = r.scheduled_date
+    where q.id = (select q2.id from public.plan_assignment q2 where q2.service_request_id = r.id
+                  order by q2.created_at desc limit 1);
+    v_postpones := v_postpones + 1;
+  end loop;
 
   -- Back to normal for anything else in this transaction.
   perform set_config('orchados.fleet_planner', '', true);

@@ -770,7 +770,7 @@ begin
   left join lateral (
     select k.id from public.chemical_stock k
     where k.service_request_id = r.id and k.station_id = st.id and k.prescription_id = x.id
-    order by k.received_at limit 1) sk on true
+    order by private.chemical_balance(k.id) desc, k.received_at limit 1) sk on true
   left join lateral private.spray_tanks(r.area_m2, x.dose_per_donum, x.water_l_per_donum,
     private.robot_tank_l(rb.id)) tk on true
   left join public.spray_preparation sp on sp.service_request_id = r.id and sp.day = v_day
@@ -832,10 +832,11 @@ begin
   if p_product_qty is null or p_product_qty <= 0 or p_water_l is null or p_water_l <= 0 then
     raise exception 'invalid_input' using errcode = '22023', detail = 'quantity';
   end if;
+  -- The receipt with the most left (a product may come in several).
   select k.id into v_stock from public.chemical_stock k
   where k.service_request_id = r.id and k.prescription_id = x.id and k.station_id = rb.home_station_id
-  order by k.received_at limit 1
-  for update;
+  order by private.chemical_balance(k.id) desc, k.received_at limit 1;
+  perform 1 from public.chemical_stock k where k.id = v_stock for update;
   if v_stock is null then
     raise exception 'invalid_input' using errcode = '22023', detail = 'stock';
   end if;
