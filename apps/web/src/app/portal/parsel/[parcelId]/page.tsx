@@ -14,6 +14,8 @@ import { listUpcomingVisits } from "@/lib/portal/visits";
 import { listServiceOffers } from "@/lib/services/data";
 import { loadParcelViewers } from "@/lib/portal/viewers";
 import { loadPruningLinks } from "@/lib/pruning/link-data";
+import { loadFlowField } from "@/lib/terrain/data";
+import { parseTerrainLayers } from "@/lib/terrain/layers";
 import {
   getParcelServiceStatus,
   getServicePeriods,
@@ -29,7 +31,8 @@ import { createClient } from "@/lib/supabase/server";
 
 // ?sinif=problem,dead opens the map filtered to those classes;
 // ?bulgu=<id> selects a finding on the map; ?ziyaret=<visit> shows one visit,
-// ?degisen=1 only the trees that changed, ?katman=isi,kapsama the layers;
+// ?degisen=1 only the trees that changed, ?katman=isi,kapsama,kot,egim,su the
+// layers;
 // ?hata=demo_pdf_limit after a demo session's PDF cap (servePdf).
 export default async function Page({
   params,
@@ -54,22 +57,34 @@ export default async function Page({
   const supabase = await createClient();
   // IP14: a demo visitor has no service status and no customer reads.
   const customer = user.roles.customer && !user.demo;
-  const [report, boundaryCard, threads, viewers, status, service, visits, offers, pruningLinks] =
-    await Promise.all([
-      getParcelReport(supabase, parcelId),
-      loadBoundaryCard(supabase, parcelId, user.id),
-      listThreads(supabase, user.id, { parcelId }),
-      loadParcelViewers(supabase, parcelId, user.id),
-      user.demo ? null : getParcelServiceStatus(supabase, parcelId),
-      customer ? loadServiceCard(supabase, user.id, parcelId) : null,
-      // T07: the owner's planned visits (empty for co-owners).
-      user.demo ? [] : listUpcomingVisits(supabase, parcelId),
-      // IP15: the service cards of this garden (owners only; nothing while
-      // the switch is off).
-      listServiceOffers(supabase, parcelId),
-      // IP22: the worker pruning link card (owners only; empty otherwise).
-      loadPruningLinks(supabase, parcelId),
-    ]);
+  const [
+    report,
+    boundaryCard,
+    threads,
+    viewers,
+    status,
+    service,
+    visits,
+    offers,
+    pruningLinks,
+    terrainField,
+  ] = await Promise.all([
+    getParcelReport(supabase, parcelId),
+    loadBoundaryCard(supabase, parcelId, user.id),
+    listThreads(supabase, user.id, { parcelId }),
+    loadParcelViewers(supabase, parcelId, user.id),
+    user.demo ? null : getParcelServiceStatus(supabase, parcelId),
+    customer ? loadServiceCard(supabase, user.id, parcelId) : null,
+    // T07: the owner's planned visits (empty for co-owners).
+    user.demo ? [] : listUpcomingVisits(supabase, parcelId),
+    // IP15: the service cards of this garden (owners only; nothing while
+    // the switch is off).
+    listServiceOffers(supabase, parcelId),
+    // IP22: the worker pruning link card (owners only; empty otherwise).
+    loadPruningLinks(supabase, parcelId),
+    // İP23 Faz 2: the terrain layers of the health map (null hides them).
+    loadFlowField(supabase, parcelId),
+  ]);
   // Not visible under RLS looks the same as not existing.
   if (!report) notFound();
   // A removed garden is read-only for everyone with access while its reports
@@ -98,6 +113,7 @@ export default async function Page({
       viewers={{ data: viewers, outcome: first(query.hissedar), readOnly }}
       removedUntil={removedUntil}
       pruningLinks={pruningLinks}
+      terrainField={terrainField}
       serviceCard={
         service ? (
           <ServiceCard
@@ -193,8 +209,9 @@ function parseClassFilter(value: string | undefined): MarkerState[] | undefined 
 
 function parseLayers(value: string | undefined): MapLayer[] {
   const names: Record<string, MapLayer> = { isi: "heat", kapsama: "coverage" };
-  return (value ?? "")
+  const own = (value ?? "")
     .split(",")
     .map((v) => names[v])
     .filter((v): v is MapLayer => Boolean(v));
+  return [...own, ...parseTerrainLayers(value)];
 }

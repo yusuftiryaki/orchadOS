@@ -71,6 +71,7 @@ function summary(boundaryId: string, vals: unknown, computedAt: string) {
 
 let owner: Client;
 let other: Client;
+let viewer: Client;
 let ops: Client;
 
 beforeAll(async () => {
@@ -99,6 +100,7 @@ beforeAll(async () => {
 
   owner = await signInPortal("owner");
   other = await signInPortal("other");
+  viewer = await signInPortal("viewer");
   // An ops member of the fixture's org (the seed ops user belongs to another org).
   const email = "portal-terrain-ops@example.test";
   const created = await admin.auth.admin.createUser({
@@ -189,39 +191,48 @@ describe("terrain layer", () => {
     });
   });
 
-  // The demo path (a field for a demo org's parcel) is covered by pgTAP
-  // (supabase/tests/91_terrain_flow.test.sql): the portal fixture is a real org.
-  it("loadFlowField is null for a real parcel, even for its owner and staff", async () => {
-    // A real parcel cannot even store a field (demo-only); nothing is served.
-    const b1 = (
-      await admin.from("boundary").select("id").eq("parcel_id", A).eq("version", 1).single()
-    ).data!.id;
-    expect(() =>
+  // İP23 Faz 2: a real parcel has a terrain field (flow-v2) for every reader
+  // of the parcel. The demo paths are covered by pgTAP (91, 93).
+  it("loadFlowField reads a real parcel's flow-v2 field for owner, viewer and staff", async () => {
+    const { data: newest } = await admin
+      .from("boundary")
+      .select("id")
+      .eq("parcel_id", A)
+      .order("version", { ascending: false })
+      .limit(1)
+      .single();
+    expect(await loadFlowField(owner, A)).toBeNull();
+    const field = {
+      bbox: [37.0, 37.0, 37.001, 37.001],
+      cols: 2,
+      rows: 2,
+      dir: [0, 90, 180, 270],
+      speed: [10, 20, 30, 40],
+      acc: [5, 5, 60, 5],
+      elev: [0, 12, 25, 40],
+      elev_min_m: 482.1,
+      slope: [10, 35, 70, 140],
+    };
+    expect(
       recordTerrainFlow({
         flows: [
           {
             parcel_id: A,
-            boundary_id: b1,
-            field: {
-              bbox: [0, 0, 0.001, 0.001],
-              cols: 2,
-              rows: 2,
-              dir: [0, 90, 180, 270],
-              speed: [10, 20, 30, 40],
-              acc: [5, 5, 5, 5],
-            },
+            boundary_id: newest!.id,
+            field,
             method: "terrain_flow",
-            method_version: "flow-v1",
+            method_version: "flow-v2",
             params: { calibrated: false, cell_m: 30, size_m: 2000 },
           },
         ],
       }),
-    ).toThrow();
+    ).toEqual({ inserted: 1, skipped: 0 });
     const { data, error } = await owner.rpc("parcel_flow_field", { p_parcel_id: A });
     expect(error).toBeNull();
-    expect(data).toBeNull();
-    expect(await loadFlowField(owner, A)).toBeNull();
-    expect(await loadFlowField(ops, A)).toBeNull();
+    expect(data).toEqual({ version: "flow-v2", field });
+    for (const reader of [owner, viewer, ops]) {
+      expect(await loadFlowField(reader, A)).toEqual(field);
+    }
   });
 
   it("loadFlowField swallows 42501 for a user of another org", async () => {

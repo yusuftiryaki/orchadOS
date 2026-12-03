@@ -77,7 +77,7 @@ describe("staff LiDAR", () => {
     expect(world.parcelId).toBe(T.parcel);
     const visit = world.visits.find((v) => v.id === run.session)!;
     expect(visit).toMatchObject({ assetId: lidar.worldAssetId, published: false });
-    expect(visit.label).toMatch(/incelemede/);
+    expect(visit.label).toMatch(/\(İncelemede\)/);
     expect(visit.crowns[T.trees[0]]).toMatchObject({
       heightM: { value: STAFF_LIDAR.current.height },
     });

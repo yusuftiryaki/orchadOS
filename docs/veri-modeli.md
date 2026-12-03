@@ -621,12 +621,14 @@ Tasarım, göstergeler ve sahibe gösterim: [arazi-katmani.md](arazi-katmani.md)
 | `private.terrain_targets(sürüm)` | Hesaplanacak parseller: pasif değil, demo org'unda değil (`real_location` hariç), en yeni sınırı için o sürümde satırı yok. `parcel_id`, `boundary_id`, `boundary` (GeoJSON). Sınır yeniden çizilince parsel yine listelenir |
 | `public.parcel_terrain(parsel)` | Sahibin satırı: `{version, elevation_m, slope_pct, slope_class, direction, relief_m, runoff}`. Çağıran parseli okuyabilmelidir, yoksa `forbidden`. Yalnız en yeni sınırın `terrain-v1` satırından; koşullar aşağıda, sağlanmazsa null |
 | `private.parcel_weather_cell(parsel, kaynak)` | İP19 fonksiyonu; `elevation_diff_m` artık arazi satırından gelir |
-| `public.terrain_flow_field` | Demo için su akışı alanı (`docs/arazi-katmani.md` §9a): `parcel_id`, `org_id`, `boundary_id`, `field` (jsonb, aşağıda), `method` (`terrain_flow`), `method_version` (`flow-v1`), `params` (`{"calibrated": false, "cell_m": 30, "size_m": 2000}`), `computed_at`, `created_at`. Ekleme-yalnız, demo korumalı; personel org'una göre okur. Tekil: (`parcel_id`, `boundary_id`, `method_version`) |
-| `private.record_terrain_flow(payload)` | Tek yazma yolu (psql, API yetkisi yok). Yükü: `flows[]` (`parcel_id`, `boundary_id`, `field`, `method`, `method_version`, `params`, `computed_at`). `record_terrain` ile aynı kurallar, ama yalnız demo: sınır o parselin olmalı, parsel yalnız gerçek yerdeki demo parseli olabilir (gerçek parsel ve uydurma yerdeki demo parseli reddedilir). `field` aşağıdaki biçimde ve sınırlarda doğrulanır. `{inserted, skipped}`; hata: `invalid_input` (ayrıntı: yol, ör. `flows[0].field`) |
-| `private.terrain_flow_targets(sürüm)` | Yalnız gerçek yerdeki demo parselleri (özellik yalnız demo); en yeni sınırı için o sürümde akış satırı olmayan parseller (`flow-v1`) |
-| `public.parcel_flow_field(parsel)` | `{version, field}`: en yeni sınırın `flow-v1` satırı. Çağıran parseli okuyabilmelidir, yoksa `forbidden`. Demo org'u dışındaki her parselde (personel ve sahip dahil) ve satır yoksa null |
+| `public.terrain_flow_field` | Arazi alanı: su akışı (`flow-v1`) ve harita katmanları için kot ve eğim (`flow-v2`) (`docs/arazi-katmani.md` §5, §9a): `parcel_id`, `org_id`, `boundary_id`, `field` (jsonb, aşağıda), `method` (`terrain_flow`), `method_version` (`flow-v1`, `flow-v2`), `params` (`{"calibrated": false, "cell_m": 30, "size_m": 2000}`), `computed_at`, `created_at`. Ekleme-yalnız, demo korumalı; personel org'una göre okur, diğer okuyucular `parcel_flow_field` ile. Tekil: (`parcel_id`, `boundary_id`, `method_version`). Kısıt: `flow-v2` satırı `elev`, `slope` ve `elev_min_m` taşır |
+| `private.record_terrain_flow(payload)` | Tek yazma yolu (psql, API yetkisi yok). Yükü: `flows[]` (`parcel_id`, `boundary_id`, `field`, `method`, `method_version`, `params`, `computed_at`). `record_terrain` ile aynı kurallar: sınır o parselin olmalı; demo parseli yalnız gerçek yerdeyse (uydurma yerdeki demo parseli reddedilir; İP23 Faz 2'den önce gerçek parseller de reddediliyordu). `flow-v2` satırının alanı kot ve eğim taşımalı. `field` aşağıdaki biçimde ve sınırlarda doğrulanır. `{inserted, skipped}`; hata: `invalid_input` (ayrıntı: yol, ör. `flows[0].field`) |
+| `private.terrain_flow_targets(sürüm default 'flow-v2')` | `terrain_targets` ile aynı kapsam: pasif olmayan gerçek parseller ve gerçek yerdeki demo parselleri; en yeni sınırı için o sürümde satırı olmayanlar |
+| `public.parcel_flow_field(parsel, sürüm default null)` | `{version, field}`: en yeni sınırın satırı; sürüm verilmezse en yeni sürüm (`flow-v2`, yoksa `flow-v1`). Çağıran parseli okuyabilmelidir (sahip, hissedar, demo ziyaretçisi, kurum personeli), yoksa `forbidden`. Satır yoksa (uydurma yerdeki demo parseli dahil) null. Geçmişi canlandırma (İP24) aynı alanı kullanır: `elev` saatin ışığını (tepe gölgesi), `dir` ve `speed` yağmur damlalarını sürer |
 
 **`field` biçimi (`flow-v1`):** `{"bbox": [batı, güney, doğu, kuzey], "cols": C, "rows": R, "dir": [...], "speed": [...], "acc": [...]}`. Üç dizi C×R uzunlukta tamsayıdır, satır sıralı, satır 0 kuzey. C ve R en çok 100. `dir`: suyun aktığı yön, kuzeyden saat yönünde 0–359; `speed` 0–100 (`min(100, round(eğim_% × 20))`); `acc` 0–100 (`min(100, round(25 × log10(birikim_hücre)))`). Izgara EPSG:4326'da düzenlidir; değerler UTM ızgarasında hesaplanıp en yakın komşuyla aktarılır. Ölçüm değildir.
+
+**`field` biçimi (`flow-v2`):** `flow-v1` anahtarları ve ayrıca `"elev": [...]`, `"elev_min_m": sayı`, `"slope": [...]`. `elev`: alanın en düşük hücresine göre kot, tamsayı dm, 0–20000; `elev_min_m`: o hücrenin kotu (m, −500–9000); `slope`: eğim yüzde × 10, tamsayı, 0–1000. Diziler C×R uzunlukta. Üç anahtar ya hep birlikte vardır ya hiç (`private.flow_field_valid`). Kot ve eğim, çukurları doldurulmuş 30 m yüzeydendir; pencere dışındaki hücreler en yakın pencere hücresinin değerini alır.
 
 **`values` anahtarları** (`terrain-v1`; her `status` değeri `ok`, `unreliable` ya da `too_small`; `gem` parsel içi GEM-15, `glo` GLO-30 değeridir):
 
@@ -749,12 +751,46 @@ Parsel başına günlük hava verisi: karnede ve uzman panelinde "ziyaretler ara
 
 ### Kurallar
 
-- **Gün:** `day` yerel gündür (Europe/Istanbul, UTC+3, yaz saati yok). Kaynaktan saatlik veri UTC ile çekilir, günlük değerler yerel güne göre toplanır. Saatlik ham veri veritabanına girmez; kaynaktan yeniden çekilebilir.
+- **Gün:** `day` yerel gündür (Europe/Istanbul, UTC+3, yaz saati yok). Kaynaktan saatlik veri UTC ile çekilir, günlük değerler yerel güne göre toplanır. Saatlik ham veri günlük türetmeye girmez; son iki yılın saatleri geçmişi canlandırma için ayrıca `weather_hourly`'de tutulur ([Saatlik hava (İP24)](#saatlik-hava-ip24)).
 - **Soğuklama porsiyonu** sıralı bir modeldir (ara ürün günden güne taşınır): her sezon 1 Kasım 00:00'dan başlayarak saat saat hesaplanır, günlük satır o günün katkısını tutar. Sezonun bir günü sonradan değişirse sezonun sonraki günleri de yeniden yazılır.
 - **Gösterim** ([metodoloji.md](metodoloji.md) 9.1): Karnede "Ziyaretler arası hava" kutusunun dönemi, önceki yayımlanmış ziyaretin gününden bu ziyaretin gününe kadardır; önceki ziyaret yoksa son 90 gün. Ziyaret günü `coalesce((started_at at time zone 'Europe/Istanbul')::date, planned_date)`. Kutunun satırları ve metinleri istemcide `params` ve özetten üretilir. Uzman paneli aynı özeti ve günlük grafiği görür.
 - **Kaynak atfı:** `era5_land` için "Kaynak: Copernicus ERA5-Land", `synthetic` için "Sentetik demo verisi; gerçek hava değildir".
 
 **Sonraya kalanlar:** Geç don uyarısının (pencerede grid t_min ≤ 2 °C) operasyona bildirim ve dona bağlı ek ziyaret isteği olarak bağlanması ([metodoloji.md](metodoloji.md) 4.5); SPI/SPEI kuraklık endeksleri (yalnız uzman); geçen yılın aynı dönemiyle karşılaştırma; toprak sıcaklığı ve kar.
+
+### Saatlik hava (İP24)
+
+Geçmişi canlandırma ([gecmisi-canlandirma.md](gecmisi-canlandirma.md)) için hücrenin saatlik satırları: parsel haritasında en çok 7 günlük bir aralığın saatleri oynatılır. Değerler hücrenindir, bahçede ölçülmedi; `Measurement`'a yazılmaz. Migration `20261207100000_weather_hourly`.
+
+| Tablo | Sütunlar |
+| --- | --- |
+| `weather_hourly` | `id`, `weather_cell_id`, `hour_utc` (saat başı anı), `t_c` (zorunlu, −80..70), `dewpoint_c`, `precip_mm` (`hour_utc`'de **biten** saatin yağışı, ERA5-Land damgası; 0..500), `wind_u_ms`, `wind_v_ms` (10 m bileşenleri: u doğuya, v kuzeye; −150..150), `status` (`preliminary`, `final`), `dataset`, `method` (bloğun `method`'u; yoksa `weather_hourly`; yükün üst düzey `method`'u günlük satırlarındır), `method_version`, `fetched_at`, `created_at`. Tekil: (`weather_cell_id`, `hour_utc`, `method_version`, `fetched_at`) |
+
+Ötekiler gibi ekleme-yalnızdır, demo kilidi vardır, API'den yazma yoktur. Günlük tablolardan farklı olarak oturum açmış kullanıcıya doğrudan `select` izni yoktur (yalnız `service_role`): uygulama saatleri aşağıdaki iki okuyucudan (security definer, parsel erişimi orada denetlenir) okur. Bir (hücre, saat) için birden çok satır olabilir: kesin veri geçici satırın yanına yeni satır olarak gelir. **Tekillik kararı:** tasarım (`weather_cell_id`, `hour_utc`, `method_version`) diyordu; kesin satırın geçici satırın yanına eklenebilmesi için `fetched_at` da anahtara girdi. Geçerli satır `weather_daily` gibi seçilir: önce `final`, sonra en yeni `fetched_at` (`private.weather_hourly_valid(p_cell, p_from, p_to)`); `p_as_of` yoktur, oynatıcı bugünkü geçerli satırı okur.
+
+| Fonksiyon | Ne yapar |
+| --- | --- |
+| `private.record_weather_hourly(p_payload jsonb)` | Yazma yolu (psql ile yükleyici; API grant'i yok). `cells[]` `record_weather` ile yazılır; `hourly[]` sütunlu bloklardır (aşağıda). `t_c`'si boş saat yazılmaz; geçerli satırla `status`'u ve bütün değerleri aynı olan, ya da `final` satır varken gelen `preliminary` satır atlanır. Öteki anahtarlar (`daily[]`, `normals[]`) yok sayılır. `{cells_inserted, hourly_inserted, hourly_skipped}`; geçersiz yükte `invalid_input` (`detail`: ör. `hourly[0].precip_mm`) |
+| `private.replay_params()` | `replay-v1`: `max_range_hours` 168, `downpour_day_mm` 20, `events_years` 2, `max_events` 12. Geç don penceresi, don ve sıcak gün eşikleri `weather-v1`'den |
+| `parcel_weather_hourly(p_parcel_id, p_from, p_to)` | `p_from`–`p_to` (ikisi dahil, `timestamptz`, en çok 168 saat arayla) geçerli saatlik satırlar: `hour_utc`, `t_c`, `dewpoint_c`, `precip_mm`, `wind_u_ms`, `wind_v_ms`, `status`, `source`, `dataset`; saate göre sıralı. Erişim `parcel_weather_summary`'ninki (parseli okuyabilen herkes, demo dahil; değilse `forbidden`); aralık hatası `invalid_input` (`detail`: `period`). Kaynak önceliği `era5_land`, yoksa `synthetic`; bir kaynak, parselin o kaynaktaki hücresinin saatlik satırı varsa sayılır. Veri yoksa satır yok |
+| `parcel_weather_events(p_parcel_id)` | Oynatıcının önerileri: `kind` (`late_frost`, `downpour`, `hot`), `first_day`, `last_day` (yerel günler; aynı türün ardışık günleri tek olay), `peak_value` (en düşük °C, günün mm'si, en yüksek °C), `peak_hour_utc`. Son iki yıl, en yeniden eskiye, en çok 12. Günler geçerli saatlik satırlardan yerel güne toplanır; bir günün yağışı o günde biten saatlerinkidir. Kurallar [gecmisi-canlandirma.md](gecmisi-canlandirma.md) §4. Erişim yukarıdaki gibi |
+
+**Yük biçimi (`hourly[]`):**
+
+```json
+{
+  "fetched_at": "2026-12-03T04:30:00Z", "dataset": "reanalysis-era5-land", "method_version": "1.0.0",
+  "cells": [{"source": "era5_land", "grid_lat": 37.0, "grid_lon": 37.5, "resolution_deg": 0.1}],
+  "hourly": [{"source": "era5_land", "grid_lat": 37.0, "grid_lon": 37.5,
+              "start_utc": "2025-04-03T21:00:00Z", "status": "final",
+              "t_c": [3.1, 2.8, null], "dewpoint_c": [...], "precip_mm": [0, 0, 0.4],
+              "wind_u_ms": [...], "wind_v_ms": [...]}]
+}
+```
+
+- Bir blok bir hücrenin kesintisiz saat dizisidir: `k`. değer `start_utc + k saat`'e aittir; tek `status`, tek `fetched_at`. `start_utc` saat başında olmalı; `t_c` zorunlu (1–24 000 değer), öteki diziler varsa `t_c` ile aynı uzunlukta; öğeler sayı ya da `null`.
+- `dataset`, `method_version`, `fetched_at` blokta ya da üst düzeyde; `fetched_at` yoksa şimdi.
+- Hat bir yerel günü 00:00–23:00 anlarıyla yazar (`weather/hourly.py`), durum değişince bloğu böler. Yuvarlama: sıcaklık ve rüzgâr 2, yağış 3 ondalık. Yazılan dönem son iki yıldır (`RETENTION_DAYS` 731); eski satırları silen iş henüz yok.
 
 ## Hava tahmini (İP20)
 

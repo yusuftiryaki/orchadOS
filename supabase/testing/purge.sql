@@ -313,6 +313,9 @@ declare
 begin
   set local session_replication_role = replica;
   v_cells := array(select c.id from public.weather_cell c where c.source = p_source);
+  delete from public.weather_hourly where weather_cell_id = any(v_cells);
+  get diagnostics n = row_count;
+  table_name := 'public.weather_hourly'; deleted := n; return next;
   delete from public.weather_daily where weather_cell_id = any(v_cells);
   get diagnostics n = row_count;
   table_name := 'public.weather_daily'; deleted := n; return next;

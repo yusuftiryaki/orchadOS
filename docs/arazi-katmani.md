@@ -98,10 +98,20 @@ Her gösterge `ok`, `unreliable` ya da `too_small` olur; `canopy_bias_suspect` i
   - Kot, eğim, suyun akış yönü ve parsel içi kot farkı gösterilir. Eğim yüzde ve sözle ("%3, hafif eğimli"), suyun yönü haritada okla.
   - Koşul güvenilirliktir: uyuşma var, taç şüphesi yok ya da PPK doğruladı. Tutmazsa satır hiç çıkmaz. Parsel başına uzman onayı aranmaz.
   - "Yukarıdan gelen su" `runoff_path` olan parselde, alan dönümle ("yukarıdaki yaklaşık 100 dönümün yağmur suyu bahçenizden geçiyor"); dönüm iki kaynağın 30 m değerinin küçüğüdür. Uzun, düzgün bir yamaçta da yukarıdan inen yüzey suyu bu satırı açar; sayı, 3 km'lik pencere içindeki yukarı uzunluğa bağlıdır. Zarar ya da yarar demez.
-  - Göreli konum ("çevresinden alçak"), çukur, yüzdelik sıralar, ham akış sayıları ve "don riski" gösterilmez; akış çizgisi ve yukarıdaki alan sahibin haritasına çizilmez.
+  - Göreli konum ("çevresinden alçak"), çukur, yüzdelik sıralar, ham akış sayıları ve "don riski" gösterilmez. ~~Akış çizgisi ve yukarıdaki alan sahibin haritasına çizilmez.~~ **Değişti (sahip kararı, 3 Aralık 2026):** akış çizgileri "Su yolu" katmanında sahibin haritasına çizilir (aşağıda "Harita katmanları"); yukarıdaki alanın sınırı yine çizilmez.
   - Yer: parsel sayfasında sabit "Arazi" satırı ve envanter raporunda tek satır; kaynak satırıyla.
   - Satır yetkisi: sahip `terrain_summary`'yi doğrudan okumaz; sahibe yalnız bu alanları döndüren bir okuma fonksiyonu açılır (§6).
-- **Demo:** Demo parseli A gerçek bir bahçede olduğu için katmanı gerçek veriden hesaplanabilir; gösterilmesi ayrı bir karardır.
+- **Harita katmanları** (İP23 Faz 2, sahip kararı 3 Aralık 2026; tasarım [superpowers/specs/2026-12-03-arazi-gorunumu-design.md](superpowers/specs/2026-12-03-arazi-gorunumu-design.md)): Sahibin sağlık haritasında (`HealthMap`) ve personelin parsel haritasında (`ParcelExplorer`) üç açılır-kapanır katman. Hepsi varsayılan kapalı, %60 saydam, parselin sınırı, ağaçları ve bulgularının altında.
+  - **Kot:** açık bejden koyu kahveye yükseklik zemini ve 1 m'lik eş yükselti çizgileri (her beşincisi kalın). Aralık parselin çevresine göre seçilir: parsel merkezinden 500 m içindeki kot farkı 150'den çok çizgi verecekse 2, 5, 10 m'ye büyür; bütün 2 km'lik karede çizgi sayısı 500'ü geçmez. Gösterge: `Çevredeki 2 km'lik alanda yaklaşık {en düşük} m (açık) – {en yüksek} m (koyu)`, tam metre (bahçenin kendi kot aralığı gibi okunmasın; sahibin satırı 10 m'ye yuvarlar), ve çizgi aralığı.
+  - **Eğim:** `slope_class` sınıflarıyla zemin: düz (%0–2) açık yeşil, hafif eğimli (%2–5) yeşil, eğimli (%5–10) sarı-turuncu, dik (%10 ve üstü) turuncu. Kırmızı yok.
+  - **Su yolu:** birikimi 50 ve üstü olan hücrelerden akış yönündeki komşuya açık mavi çizgiler (birikim arttıkça kalın) ve üstünde inişteki damlalar; az hareket tercihinde damla yerine durağan çizgiler.
+  - Altında her zaman: `Yükseklik verisinden çizildi, ölçüm değil. Kaynak: Google GEM-15, Copernicus GLO-30.`
+  - Kot ve eğim, su yönüyle aynı **doldurulmuş** 30 m yüzeyden çizilir: kapalı çukur zeminde de görünmez. Taç kabarması 30 m'lik 2×2 ortalamada büyük ölçüde söner; kalanı göstergede "yaklaşık" diye söylenir.
+  - Kaynak: `parcel_flow_field` (`flow-v2`, §9a). Alanı olmayan parselde katman seçenekleri görünmez; yalnız `flow-v1` alanı olan parselde yalnız "Su yolu" çıkar. Sahibin raporunda `?katman=kot,egim,su` katmanları açık getirir.
+  - **Sahipte Kot ve Eğim yalnız sahibin arazi satırı varken** (`parcel_terrain` boş değilse) çıkar. Satır taç şüphesinde, eğim ya da kot farkı güvenilmezken ve ağaçların çoğu verimli ya da yaşlıyken gizlenir; o parsellerde yetişkin bir bahçenin taç kabarması haritada sahte bir tepe ya da kapalı bir eş yükselti halkası gibi görünebilir. "Su yolu" alan oldukça açıktır.
+  - **Personel** üç katmanı da görür. Arazi satırında taç şüphesi varsa (`values.canopy.data_suspect`) Kot ya da Eğim açıkken göstergenin altında: `Bu parselde ağaç tacı yükseklik verisine karışmış olabilir; parsel içindeki kot ve eğim güvenilir değil.`
+  - Yine gösterilmez: çukur, "çevresinden alçak", don ve risk sözleri (10.8).
+- **Demo:** Demo parseli A gerçek bir bahçede olduğu için katmanı gerçek veriden hesaplanır; harita katmanları ve iniş damlaları demo ziyaretçisine de görünür. Uydurma yerdeki demo parseli (B) için alan yoktur.
 
 ## 6. Veri modeli önerisi
 
@@ -158,9 +168,9 @@ Doğrulama uydu kaynaklarının birbiriyle uyumuna ve taramalarda zaten üretile
 - **Taç karışması ve eğim:** PPK yörüngesi ve LiDAR zemini parsel içi eğimi ve kot farkını cm düzeyinde verir. İlk taramalardan sonra §4'ün sınırları bununla düzeltilir.
 - **Don:** Sıcaklık kaydedici kurulmaz (işletme kararı, 2 Aralık 2026). Arazinin donla ilişkisi, ziyaretlerde zaten girilen don hasarı ölçeğinden (`frost_damage_scale`) sınanır: iki sezon sonra parselin alçak ve yüksek kısmındaki hasar karşılaştırılır (ajan önerisi 10.6/3). Ağaçların kotu PPK yörüngesinden ya da LiDAR'dan bilinir.
 
-## 9a. Su akışı canlandırması (demo ve sunum)
+## 9a. Su akışı ve arazi alanı (iniş ve harita katmanları)
 
-Sahip kararı (3 Aralık 2026): haritadan inişte parselin çevresinde yağmur suyunun yolu, akan damlalarla gösterilir. Yalnız demo org'unun gerçek yerdeki parselinde (demo parseli A); gerçek parsellerde kapalıdır.
+Sahip kararı (3 Aralık 2026): haritadan inişte parselin çevresinde yağmur suyunun yolu, akan damlalarla gösterilir. ~~Yalnız demo org'unun gerçek yerdeki parselinde (demo parseli A); gerçek parsellerde kapalıdır.~~ **Değişti (sahip kararı, 3 Aralık 2026, İP23 Faz 2):** alan bütün etkin parseller için hesaplanır ve parseli okuyabilen herkese açılır; iniş damlaları gerçek parsellerde de akar ve aynı alan sağlık ve parsel haritalarının Kot, Eğim ve Su yolu katmanlarını besler (§5 "Harita katmanları").
 
 - **Ne gösterir:** Suyun eğim yönünde nereden gelip nereye gittiğini. Damlalar dik yerde hızlı, düzde yavaş akar; akış çizgilerinde toplanır ve parlaklaşır. Miktar, derinlik ya da süre göstermez. Hidrolik hesap değildir.
 - **Veri:** Arazi penceresinden parselin ortasında 2 km'lik kare, 30 m'lik ızgara (GEM-15 2×2 ortalaması, çukurları doldurulmuş; yukarı alanla aynı yüzey). Her hücrede:
@@ -168,17 +178,24 @@ Sahip kararı (3 Aralık 2026): haritadan inişte parselin çevresinde yağmur s
   - hız (eğim yüzdesinden, 0–100);
   - akış birikimi (logaritmik, 0–100).
 - **Biçim:** Izgara EPSG:4326'da düzenlidir (kutunun batı, güney, doğu, kuzey sınırı; sütun ve satır sayısı); kuzeyden başlar. Yön birkaç derece içindedir (UTM ızgara kuzeyi, yuvarlama); düzlükte D8'in 45°'lik yönüdür.
-- **Kayıt:** `public.terrain_flow_field`, ekleme-yalnız, sınır sürümüne bağlı, `flow-v1`. Yazma yolu `private.record_terrain_flow`, hedefler `private.terrain_flow_targets()`; ikisi de yalnız gerçek yerdeki demo parselini kabul eder. Akış alanı yalnız gerçek yerdeki demo parselleri için hesaplanır; gerçek parseller için hesaplanmaz. Okuma `public.parcel_flow_field(parcel)`: parseli okuyabilene, yalnız demo org'unda; başka her parselde boş.
-- **Hat:** `terrain update` arazi satırının yanında akış alanını da yazar. Yalnız akış alanı eksik olan parselleri hesaplar.
+- **`flow-v2` (arazi alanı):** `flow-v1`'in üç dizisine ek olarak, aynı uzunlukta:
+  - `elev`: alanın en düşük hücresine göre kot, tamsayı dm (0–20000);
+  - `elev_min_m`: o hücrenin kotu, metre (0,1'e yuvarlı);
+  - `slope`: eğim, yüzde × 10, tamsayı (0–1000).
+
+  Kot ve eğim doldurulmuş yüzeydendir. Arazi penceresinin dışına düşen hücreler en yakın pencere hücresinin kotunu ve eğimini alır (kenarda sahte eş yükselti çizgisi çıkmaz); `dir`, `speed`, `acc` dışarıda 0 kalır. Bir parsel için yaklaşık 60 KB.
+- **Kayıt:** `public.terrain_flow_field`, ekleme-yalnız, sınır sürümüne bağlı; `flow-v1` satırları kalır, yeni satırlar `flow-v2`. Yazma yolu `private.record_terrain_flow`, hedefler `private.terrain_flow_targets(sürüm)` (varsayılan `flow-v2`): `terrain-v1` ile aynı kapsam, yani pasif olmayan gerçek parseller ve gerçek yerdeki demo parselleri; uydurma yerdeki demo parseli reddedilir. Okuma `public.parcel_flow_field(parsel, sürüm)`: parseli okuyabilen herkese (sahip, hissedar, demo ziyaretçisi, kurum personeli); sürüm verilmezse en yeni sınırın en yeni sürümü (`flow-v2`, yoksa `flow-v1`; sıra metinle değil açık bir sırayla, yeni sürüm fonksiyona eklenir); satır yoksa boş.
+- **Hat:** `terrain update` arazi satırının yanında alanı da yazar. Yalnız en yeni sınırı için `flow-v2` satırı eksik olan parselleri hesaplar.
 - **Ekran:** İnişte parsele varınca harita üstünde bir tuval açılır, yaklaşık 2 000 damla haritanın dönüşüyle eşzamanlı akar. Duruş süresi akış varken 6 sn'dir. Gösterge: başlık `Yağmur suyunun yolu`, not `Yükseklik verisinden çizildi, ölçüm değil. Kaynak: Google GEM-15, Copernicus GLO-30.` Az hareket tercihinde animasyon yoktur; damla izleri bir kez, durağan çizilir.
-- **Durum:** Yapıldı, yalnız demo (3 Aralık 2026). Tablo, okuma fonksiyonu, hat ve inişteki damlalar kodda hazır. Barındırılan demo projesinde damlaların görünmesi için migration'ın uygulanmış olması ve bir `terrain update` çalışması gerekir (sabah 05:30 uydu verisi çalışması ya da elle tetikleme). Demo her sıfırlandığında ya da yeniden yüklendiğinde, o çalışma olana dek damlalar yoktur.
+- **Durum:** Tablo, okuma fonksiyonu, hat, inişteki damlalar (`flow-v1`, 3 Aralık 2026) ve `flow-v2` ile harita katmanları (bütün parseller, İP23 Faz 2, PR #203) kodda hazır. Barındırılan projelerde damlaların ve katmanların görünmesi için migration `20261206100000_terrain_field_v2` uygulanmış olmalı ve bir `terrain update` çalışmalıdır (sabah 05:30 uydu verisi çalışması ya da elle tetikleme). Demo her sıfırlandığında ya da yeniden yüklendiğinde, o çalışma olana dek damlalar ve katmanlar yoktur.
 - **Gerçek yerde deneme (demo parseli A, kayıt yazmadan):** Izgara 67 × 67 hücre. Hızı sıfırdan büyük 4 479 hücrenin yön dağılımı (8 pusula dilimi): K 1 011, KD 1 040, D 948, GD 385, G 122, GB 77, B 245, KB 651. Yani su ağırlıkla kuzey ve doğuya akar. Birikimi 50'nin üstünde olan hücreler %6,5; hızı sıfır olan hücreler %0,2.
 
 ## 10. Açık kararlar
 
 1. Güvenilirlik sınırları (20 hücre, uyuşma eşikleri, taç şüphesi testi, PPK farkı) yeterli mi? İlk PPK ve LiDAR verisini bekler.
 2. Robot notu: eğimden öneri, robot yetenek profili ölçülünce.
-3. Demo parseli A'da katman gösterilecek mi?
+3. ~~Demo parseli A'da katman gösterilecek mi?~~ Gösterilir (İP23 Faz 2, 3 Aralık 2026).
+5. Küçük parsellerde eş yükselti aralığı 0,5 m'ye insin mi? Şimdilik 1 m (kurucuya kaldı).
 4. GEM-15 deneysel. Sürüm değişirse eski satırlar kalır, yeni sürüm yeni satır olur. Kaynak kaldırılırsa GLO-30 ve PPK yeterli mi?
 
 ## 11. Yapılmayanlar

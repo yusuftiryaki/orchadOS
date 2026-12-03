@@ -97,6 +97,31 @@ def test_payload_is_the_pipelines_synthetic_source():
     assert all(n["fetched_at"] == demo_weather.NORMALS_FETCHED_AT for n in p["normals"])
 
 
+def test_payload_has_the_hours_of_the_same_days():
+    """Version 12 (İP24): one final block per cell, every hour of FIRST_DAY..LAST_DAY,
+    the pipeline's hourly blocks of the same source and seed."""
+    from orchados_pipeline.weather import hourly as whourly
+
+    cells = demo_weather.cells()
+    p = demo_weather.payload(period="1991-1992")
+    (b,) = p["hourly"]
+    n = (demo_weather.LAST_DAY - demo_weather.FIRST_DAY).days + 1
+    assert b["start_utc"] == "2024-09-30T21:00:00Z" and len(b["t_c"]) == n * 24
+    assert b["status"] == "final" and b["fetched_at"] == demo_weather.HOURLY_FETCHED_AT
+    assert all(x is not None for x in b["t_c"])
+    ref = whourly.blocks_for_cells(
+        SyntheticSource(demo_weather.SEED),
+        cells,
+        {cells[0].key: (demo_weather.FIRST_DAY, demo_weather.LAST_DAY)},
+        demo_weather.HOURLY_FETCHED_AT,
+    )
+    assert p["hourly"] == ref
+    # the late frost of A's summer 2026 box is a frost hour the replay can show
+    i0 = (date(2026, 3, 15) - demo_weather.FIRST_DAY).days * 24
+    i1 = (date(2026, 5, 16) - demo_weather.FIRST_DAY).days * 24
+    assert min(b["t_c"][i0:i1]) <= 0
+
+
 def test_every_row_a_card_reads_was_fetched_before_its_publication(built, daily):
     """The cards read as of published_at: a row fetched later would be invisible."""
     _root, _m, payload = built
@@ -171,12 +196,22 @@ def test_sql_records_the_payload_in_the_weather_step(built):
     step = sql[sql.index("-- step: weather") : sql.index("-- step: access")]
     assert step.count("private.record_weather(") == 3  # the guard, its message and the call
     assert "to_regprocedure('private.record_weather(jsonb)') is null" in step
-    m = re.search(r"select private\.record_weather\('(.*)'::jsonb\)::text", step, flags=re.S)
-    assert m and json.loads(m.group(1).replace("''", "'")) == payload
-    assert step.rstrip().endswith(f"\\echo {sqlgen.WEATHER_MARK}:demo_weather_result")
+    m = re.search(r"select private\.record_weather\('(.*?)'::jsonb\)::text", step, flags=re.S)
+    daily = {k: v for k, v in payload.items() if k != "hourly"}
+    assert m and json.loads(m.group(1).replace("''", "'")) == daily
+    assert f"\\echo {sqlgen.WEATHER_MARK}:demo_weather_result" in step
+    # Version 12: the hours through record_weather_hourly, after the cells.
+    assert "to_regprocedure('private.record_weather_hourly(jsonb)') is null" in step
+    h = re.search(
+        r"select private\.record_weather_hourly\('(.*?)'::jsonb\)::text", step, flags=re.S
+    )
+    assert h and json.loads(h.group(1).replace("''", "'"))["hourly"] == payload["hourly"]
+    assert step.index("record_weather_hourly('") > m.start()
+    assert step.rstrip().endswith(f"\\echo {sqlgen.HOURLY_MARK}:demo_hourly_result")
     assert "insert into" not in step  # not org rows: record_weather is the one path
     # Nothing else records weather.
     assert sql.count("select private.record_weather(") == 1
+    assert sql.count("select private.record_weather_hourly(") == 1
 
 
 def test_insert_counts_read_the_record_weather_result():
@@ -185,10 +220,13 @@ def test_insert_counts_read_the_record_weather_result():
         f"{sqlgen.WEATHER_MARK}"
         '{"cells_inserted": 1, "daily_inserted": 658, "daily_skipped": 0, '
         '"normals_inserted": 366, "normals_skipped": 0}\n'
+        f"{sqlgen.HOURLY_MARK}"
+        '{"cells_inserted": 0, "hourly_inserted": 15792, "hourly_skipped": 0}\n'
     )
     assert insert_counts(out) == {
         "public.org": 1,
         "public.weather_cell": 1,
         "public.weather_daily": 658,
         "public.weather_normal": 366,
+        "public.weather_hourly": 15792,
     }

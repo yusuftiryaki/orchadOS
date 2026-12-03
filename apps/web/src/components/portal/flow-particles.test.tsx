@@ -171,6 +171,42 @@ describe("FlowParticles", () => {
     stop();
   });
 
+  it("scales the rain: fewer drops, faster (the replay, İP24)", () => {
+    // The first frame's latitude of the first drop at a speed (rng fixed: the
+    // same drop in the same place every time).
+    const latAfterOneFrame = (speed: number) => {
+      const map = fakeMap();
+      const frames = fakeFrames();
+      const stop = startFlow({
+        canvas: fakeCanvas().canvas,
+        map,
+        field: FIELD,
+        raf: frames.raf,
+        caf: frames.caf,
+        count: 400,
+        speed,
+        rng: () => 0.5,
+      });
+      frames.run(16);
+      expect(map.project).toHaveBeenCalledTimes(400);
+      stop();
+      return vi.mocked(map.project).mock.calls[0]![0][1];
+    };
+    const still = latAfterOneFrame(0);
+    const one = latAfterOneFrame(1);
+    const two = latAfterOneFrame(2);
+    expect(one).toBeGreaterThan(still);
+    expect(two - still).toBeCloseTo(2 * (one - still), 10);
+  });
+
+  it("scales the static paths with the count under reduced motion", () => {
+    const { canvas, calls } = fakeCanvas();
+    const map = fakeMap();
+    const stop = startFlow({ canvas, map, field: FIELD, reduced: true, count: 0 });
+    expect(calls.filter((c) => c === "stroke")).toHaveLength(0);
+    stop();
+  });
+
   it("stops by itself when the map is removed", () => {
     const { canvas } = fakeCanvas();
     const map = fakeMap();

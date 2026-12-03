@@ -47,9 +47,26 @@ describe("parseFlowField", () => {
     expect(parseFlowField({ version: "flow-v1", field: { ...f, acc: [...f.acc, 1] } })).toBeNull();
   });
 
+  it("accepts a flow-v2 field with elevation and slope", () => {
+    const f = field({
+      elev: Array(100).fill(20000),
+      elev_min_m: 481.3,
+      slope: Array(100).fill(1000),
+    });
+    expect(parseFlowField({ version: "flow-v2", field: f })).toEqual(f);
+  });
+
+  it("rejects a flow-v2 field without terrain or with a short terrain array", () => {
+    expect(parseFlowField({ version: "flow-v2", field: field() })).toBeNull();
+    const f = field({ elev: Array(99).fill(0), elev_min_m: 400, slope: Array(100).fill(0) });
+    expect(parseFlowField({ version: "flow-v2", field: f })).toBeNull();
+    const g = field({ elev: Array(100).fill(20001), elev_min_m: 400, slope: Array(100).fill(0) });
+    expect(parseFlowField({ version: "flow-v2", field: g })).toBeNull();
+  });
+
   it("rejects null, another version and values out of range", () => {
     expect(parseFlowField(null)).toBeNull();
-    expect(parseFlowField({ version: "flow-v2", field: field() })).toBeNull();
+    expect(parseFlowField({ version: "flow-v3", field: field() })).toBeNull();
     const speed = Array(100).fill(0);
     speed[3] = 101;
     expect(parseFlowField({ version: "flow-v1", field: field({ speed }) })).toBeNull();

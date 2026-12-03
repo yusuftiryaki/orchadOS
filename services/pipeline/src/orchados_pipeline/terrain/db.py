@@ -10,6 +10,7 @@ import json
 import os
 
 from ..weather.db import TARGETS, DbError, Psql
+from .params import FLOW
 
 __all__ = [
     "TARGETS",
@@ -79,9 +80,10 @@ def record_flow(db: Psql, payload: dict, dry_run: bool = False) -> dict:
 
 
 def flow_targets(db: Psql) -> list[dict]:
+    """Parcels whose newest boundary lacks a field of the current version (FLOW)."""
     rows = db.json(
         "select coalesce(json_agg(json_build_object('parcel_id', parcel_id, "
         "'boundary_id', boundary_id, 'boundary', boundary) order by parcel_id), '[]'::json)::text "
-        "from private.terrain_flow_targets();"
+        f"from private.terrain_flow_targets('{FLOW['version']}');"
     )
     return rows or []

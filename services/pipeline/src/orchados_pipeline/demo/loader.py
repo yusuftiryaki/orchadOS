@@ -35,6 +35,7 @@ from .render import PROFILES
 from .sources import SOURCES, build_source
 from .sqlgen import (
     BANNED_UNTIL,
+    HOURLY_MARK,
     SATELLITE_MARK,
     WEATHER_COUNTS,
     WEATHER_MARK,
@@ -62,8 +63,10 @@ CACHE_CONTROL = "max-age=31536000"
 # relies on record_weather's no-repeat rule), version 9 their synthetic satellite
 # observations (sqlgen.satellite), version 10 the worker's pruning advice of parcel A's
 # winter scan before the pruning and its file (sqlgen.pruning_advices, demo/advice.py),
-# version 11 moves the parcels to a real place. Only DATASET_VERSION is built and loaded.
-VERSIONS = (11,)
+# version 11 moves the parcels to a real place, version 12 adds the hourly weather of
+# their cell (private.record_weather_hourly, İP24). Only DATASET_VERSION is built and
+# loaded.
+VERSIONS = (12,)
 # Version 8 re-rendered every image and moved the 2026 scan of parcel A to the full
 # grid; version 11 moves the parcels (new positions, new boundaries, every image
 # re-rendered): rows of earlier versions (append-only media among them) cannot
@@ -199,7 +202,11 @@ def insert_counts(output: str) -> dict[str, int]:
     counts: dict[str, int] = {}
     table = None
     for line in output.splitlines():
-        if line.startswith(WEATHER_MARK):
+        if line.startswith(HOURLY_MARK):
+            res = json.loads(line[len(HOURLY_MARK) :])
+            t = "public.weather_hourly"
+            counts[t] = counts.get(t, 0) + int(res.get("hourly_inserted") or 0)
+        elif line.startswith(WEATHER_MARK):
             res = json.loads(line[len(WEATHER_MARK) :])
             for t, k in WEATHER_COUNTS.items():
                 counts[t] = counts.get(t, 0) + int(res.get(k) or 0)

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Position } from "@/lib/map/geo";
+import { REVIEW_KINDS } from "@/lib/expert/review";
 import type { TourPanorama } from "./tour";
 import {
   addSigned,
@@ -8,9 +9,13 @@ import {
   compassPoint,
   dropStale,
   escapeHtml,
+  markerAction,
   idsToSign,
   preloadUrls,
   SIGNED_URL_REFRESH_MS,
+  staffTourHref,
+  tourMode,
+  worldTreeLinkOf,
   tourNeighbours,
   tourSearch,
   tourStart,
@@ -64,6 +69,112 @@ describe("where the tour opens", () => {
     expect(start.panorama.id).toBe("a0");
     expect(tourStart([], { panoramaId: null, lookAt: null })).toBeNull();
     expect(tourStart([{ panoramas: [] }], { panoramaId: null, lookAt: null })).toBeNull();
+  });
+});
+
+describe("where the staff tour opens", () => {
+  const listed = [
+    { visit: { id: "v-new" }, panoramas: [...row, ...north] },
+    { visit: { id: "v-old" }, panoramas: [pano("old", 0.5, 0.5, 90)] },
+  ];
+
+  it("opens ?ziyaret= when ?panorama= names none", () => {
+    const start = tourStart(listed, { panoramaId: null, lookAt: null, visitId: "v-old" })!;
+    expect(start.visitIndex).toBe(1);
+    expect(start.panorama.id).toBe("old");
+  });
+
+  it("opens the panorama nearest to the tree within ?ziyaret=", () => {
+    const start = tourStart(listed, { panoramaId: null, lookAt: at(16, -2), visitId: "v-new" })!;
+    expect(start.visitIndex).toBe(0);
+    expect(start.panorama.id).toBe("a2");
+  });
+
+  it("lets ?panorama= win and ignores an unknown visit", () => {
+    expect(tourStart(listed, { panoramaId: "a1", lookAt: null, visitId: "v-old" })).toMatchObject({
+      visitIndex: 0,
+      panorama: { id: "a1" },
+    });
+    expect(tourStart(listed, { panoramaId: null, lookAt: null, visitId: "gone" })!.visitIndex).toBe(
+      0,
+    );
+  });
+});
+
+describe("owner and staff tour modes", () => {
+  const labels = { card: "Ağaç karnesi", review: "Ağacı incele", inventory: "Envanteri incele" };
+  const scan = { id: "v1", kind: "periodic_scan" };
+
+  it("links the owner's tree to the tree card and lists no review", () => {
+    const mode = tourMode("owner", "p1", null, labels);
+    expect(mode.showsReview).toBe(false);
+    expect(mode.treeLink("t1", scan)).toEqual({
+      href: "/portal/parsel/p1/agac/t1",
+      label: "Ağaç karnesi",
+    });
+  });
+
+  it.each(["periodic_scan", "verification"])(
+    "links the expert's tree to its review in a %s visit",
+    (kind) => {
+      const mode = tourMode("staff", "p1", "uzman", labels);
+      expect(mode.showsReview).toBe(true);
+      expect(mode.treeLink("t1", { id: "v1", kind })).toEqual({
+        href: "/uzman/ziyaret/v1?agac=t1",
+        label: "Ağacı incele",
+      });
+    },
+  );
+
+  it("reviews exactly the kinds the expert's review page accepts", () => {
+    const mode = tourMode("staff", "p1", "uzman", labels);
+    for (const kind of REVIEW_KINDS) {
+      expect(mode.treeLink("t1", { id: "v1", kind })?.href).toMatch(/^\/uzman\/ziyaret\//);
+    }
+  });
+
+  it("links an inventory visit to the expert's inventory approval", () => {
+    const mode = tourMode("staff", "p1", "uzman", labels);
+    expect(mode.treeLink("t1", { id: "inv1", kind: "inventory" })).toEqual({
+      href: "/uzman/envanter/inv1",
+      label: "Envanteri incele",
+    });
+  });
+
+  it("gives other kinds and no visit no expert link", () => {
+    const mode = tourMode("staff", "p1", "uzman", labels);
+    expect(mode.treeLink("t1", { id: "v1", kind: "service" })).toBeNull();
+    expect(mode.treeLink("t1", null)).toBeNull();
+  });
+
+  it("gives ops no tree link and never an owner page", () => {
+    const mode = tourMode("staff", "p1", "operasyon", labels);
+    expect(mode.treeLink("t1", scan)).toBeNull();
+    expect(mode.treeLink("t1", { id: "inv1", kind: "inventory" })).toBeNull();
+    const expert = tourMode("staff", "p1", "uzman", labels).treeLink("t1", scan);
+    expect(expert?.href).not.toMatch(/^\/portal/);
+  });
+
+  it("links the tree in the visit the 3D world shows, not the panorama's", () => {
+    const mode = tourMode("staff", "p1", "uzman", labels);
+    const visits = [
+      { visit: { id: "v-scan", kind: "periodic_scan" } },
+      { visit: { id: "v-inv", kind: "inventory" } },
+    ];
+    const link = worldTreeLinkOf(mode, visits);
+    expect(link("t1", "v-scan")?.href).toBe("/uzman/ziyaret/v-scan?agac=t1");
+    expect(link("t1", "v-inv")?.href).toBe("/uzman/envanter/v-inv");
+    expect(link("t1", "gone")).toBeNull();
+  });
+
+  it("builds the staff tour address", () => {
+    expect(staffTourHref("uzman", "p1")).toBe("/uzman/parsel/p1/gezi");
+    expect(staffTourHref("operasyon", "p1", { visitId: "v1" })).toBe(
+      "/operasyon/parsel/p1/gezi?ziyaret=v1",
+    );
+    expect(staffTourHref("uzman", "p1", { visitId: "v1", treeId: "t1" })).toBe(
+      "/uzman/parsel/p1/gezi?ziyaret=v1&agac=t1",
+    );
   });
 });
 
@@ -225,11 +336,18 @@ describe("the tour's address", () => {
   it("keeps other parameters and drops the start tree", () => {
     expect(tourSearch("", "p1")).toBe("?panorama=p1");
     expect(tourSearch("?agac=t1", "p1")).toBe("?panorama=p1");
+    expect(tourSearch("?ziyaret=v1&agac=t1", "p1")).toBe("?panorama=p1");
     expect(tourSearch("?tur=gezi&panorama=p0", "p1")).toBe("?tur=gezi&panorama=p1");
   });
 });
 
 describe("marker text", () => {
+  it("names the focused tree's action after its link", () => {
+    expect(markerAction("S1-2", null)).toBe("S1-2: ağaca yakınlaş");
+    expect(markerAction("S1-2", { label: "Ağacı incele" })).toBe("S1-2: Ağacı incele");
+    expect(markerAction("S1-2", { label: "Envanteri incele" })).not.toMatch(/karne/);
+  });
+
   it("escapes HTML in tree codes", () => {
     expect(escapeHtml(`<img src=x onerror="alert('x')">&`)).toBe(
       "&#60;img src=x onerror=&#34;alert(&#39;x&#39;)&#34;&#62;&#38;",

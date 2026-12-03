@@ -4,6 +4,12 @@ import type { GeoJSONSource, Map as MapLibreMap } from "maplibre-gl";
 import { useEffect, useRef } from "react";
 import { MapStatus } from "@/components/map/map-status";
 import mapStyles from "@/components/map/map.module.css";
+import { TERRAIN_SOURCES, useTerrainLayers } from "@/components/map/terrain-layers";
+import {
+  REPLAY_SOURCES,
+  ReplayMapOverlay,
+  useReplayLayers,
+} from "@/components/replay/replay-layers";
 import { useMapLibre } from "@/components/map/use-maplibre";
 import { t } from "@/lib/i18n";
 import { slotFeatures } from "@/lib/map/features";
@@ -16,6 +22,9 @@ import {
   type MarkerState,
 } from "@/lib/map/tree-style";
 import type { Severity } from "@/lib/portal/findings";
+import type { ReplayFrame } from "@/lib/replay/frame";
+import type { FlowField } from "@/lib/terrain/flow";
+import type { TerrainLayer } from "@/lib/terrain/layers";
 import { viewWedge } from "@/lib/portal/tour";
 import { MapBoundaryCaption } from "./boundary-notice";
 import { SEVERITY_COLORS } from "./colors";
@@ -63,6 +72,7 @@ const FINDING_LAYER = "findings";
 const PANORAMA_LAYER = "panoramas";
 const NO_FINDINGS: MapFinding[] = [];
 const NO_PANORAMAS: MapPanorama[] = [];
+const NO_TERRAIN: TerrainLayer[] = [];
 
 export function PortalMap({
   boundary,
@@ -82,6 +92,9 @@ export function PortalMap({
   coverage = null,
   view = null,
   emptyText,
+  terrainField = null,
+  terrainLayers = NO_TERRAIN,
+  replayFrame = null,
 }: {
   boundary: PolygonGeometry | null;
   slots: MapSlot[];
@@ -106,6 +119,11 @@ export function PortalMap({
   view?: { position: Position; azimuthDeg: number } | null;
   // Shown under the map; defaults to "no trees" when there are no slots.
   emptyText?: string | null;
+  // İP23 Faz 2: the parcel's terrain field and the terrain layers shown.
+  terrainField?: FlowField | null;
+  terrainLayers?: readonly TerrainLayer[];
+  // İP24: the replay's frame under the playhead; null when the replay is closed.
+  replayFrame?: ReplayFrame | null;
 }) {
   const containerRef = useRef<HTMLDivElement>(null);
   const handlers = useRef({ onSelect, onPointClick });
@@ -138,6 +156,8 @@ export function PortalMap({
         "slots",
         "coverage-trees",
         "findings",
+        ...TERRAIN_SOURCES,
+        ...REPLAY_SOURCES,
       ],
       options: () => ({
         bounds: bounds ?? undefined,
@@ -294,6 +314,8 @@ export function PortalMap({
     [boundary, bounds],
   );
   const { mapRef } = state;
+  useTerrainLayers(mapRef, state.ready, terrainField, terrainLayers, replayFrame !== null);
+  useReplayLayers(mapRef, state.ready, terrainField, boundary, replayFrame);
 
   useEffect(() => {
     findingsRef.current = findings;
@@ -375,6 +397,7 @@ export function PortalMap({
         role="region"
         aria-label={label}
       />
+      <ReplayMapOverlay mapRef={mapRef} ready={state.ready} frame={replayFrame} />
       <MapStatus
         state={state}
         empty={emptyText === undefined ? (slots.length === 0 ? t.map.noTrees : null) : emptyText}

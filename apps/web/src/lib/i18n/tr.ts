@@ -1658,8 +1658,9 @@ export const tr = {
         NW: "kuzeybatıya",
       } as Record<string, string>,
       treeMarker: (code: string) => `${code}: ağaca yakınlaş`,
-      // The focused tree's marker: a second tap opens the card.
-      treeMarkerCard: (code: string) => `${code}: ağaç karnesini aç`,
+      // The focused tree's marker: a second tap follows its link (the owner's
+      // tree card, the expert's review); `action` is the link's label.
+      treeMarkerCard: (code: string, action: string) => `${code}: ${action}`,
       zoomHint:
         "Tekerlekle, iki parmakla ya da çift tıklayarak yakınlaştırın. Bir ağaç işaretçisine dokununca görüntü o ağaca yakınlaşır.",
       overview: "Genel görünüm",
@@ -1770,7 +1771,7 @@ export const tr = {
     enter: "3D dünya",
     enterHint: "Parselin LiDAR bulutunu ve ağaç ölçülerini 3D olarak aç",
     close: "Kapat",
-    unpublished: (date: string) => `${date} (incelemede)`,
+    unpublished: (date: string) => `${date} (İncelemede)`,
     recorded: "Kayıtlı sınıf",
     suggestion: "LiDAR önerisi",
     suggestionValue: (cls: string, confidence: string | null) =>
@@ -1790,6 +1791,25 @@ export const tr = {
     sizeMode: "Büyüklük sınıfı",
     sizeLegend: "Turuncu: öneri kayıtlı sınıftan farklı · Yeşil: aynı · Gri: öneri yok",
     hint: "Sürükleyerek çevirin, tekerlekle yakınlaştırın, sağ tuşla kaydırın. Bir ağaca tıklayınca ölçüleri ve büyüklük sınıfı önerisi açılır.",
+  },
+  // The garden tour of the expert and ops (the owner's 360° tour with visits
+  // in review; docs/superpowers/specs/2026-12-03-uzman-gezi-design.md).
+  staffTour: {
+    title: "Bahçe gezisi",
+    open: "Bahçe gezisi",
+    openHint:
+      "Sahibin gördüğü 360° geziyi, haritayı ve 3D dünyayı incelemedeki ziyaretlerle birlikte aç",
+    openVisit: "Bu ziyareti gezide aç",
+    openTree: "Gezide bu ağaca git",
+    inReview: "İncelemede",
+    visitOption: (date: string, inReview: boolean) => (inReview ? `${date} (İncelemede)` : date),
+    notPublished: "Bu ziyaret henüz yayımlanmadı",
+    notPublishedBody: "Sahip bu ziyareti görmüyor. İşaretçiler son yayımlanmış sınıfı gösterir.",
+    reviewTree: "Ağacı incele",
+    openInventory: "Envanteri incele",
+    visitPicker: "Ziyaret",
+    empty: "Bu parselde panorama yok",
+    emptyBody: "Panoramalar, işlenen ilk taramadan sonra burada açılır.",
   },
   // The LiDAR registration of a visit on the staff world's band and the ops
   // dashboard (docs/3d-dunya.md §9.4; reason codes: docs/arayuzler.md

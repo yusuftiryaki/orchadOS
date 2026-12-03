@@ -528,7 +528,7 @@ select is(
 
 select is(
   (select jsonb_object_agg(table_name, deleted) from testing.purge_weather()),
-  '{"public.weather_cell": 1, "public.weather_daily": 766, "public.weather_normal": 367}'::jsonb,
+  '{"public.weather_cell": 1, "public.weather_daily": 766, "public.weather_hourly": 0, "public.weather_normal": 367}'::jsonb,
   'purge_weather removes the synthetic cell with its rows');
 select is(
   (select string_agg(source, ',') from public.weather_cell), 'era5_land', 'other sources stay');

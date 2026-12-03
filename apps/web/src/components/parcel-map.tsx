@@ -4,15 +4,25 @@ import type { Map as MapLibreMap } from "maplibre-gl";
 import { useEffect, useRef } from "react";
 import { MapStatus } from "@/components/map/map-status";
 import mapStyles from "@/components/map/map.module.css";
+import { TERRAIN_SOURCES, useTerrainLayers } from "@/components/map/terrain-layers";
+import {
+  REPLAY_SOURCES,
+  ReplayMapOverlay,
+  useReplayLayers,
+} from "@/components/replay/replay-layers";
 import { useMapLibre } from "@/components/map/use-maplibre";
 import { t } from "@/lib/i18n";
 import type { Bounds, FeatureCollection, PointGeometry, PolygonGeometry } from "@/lib/map/geo";
 import { slotFeatures } from "@/lib/map/features";
 import { MAP_COLORS, SLOT_STROKE_COLOR, SLOT_STROKE_WIDTH } from "@/lib/map/tree-style";
 import type { SlotProperties } from "@/lib/parcels";
+import type { ReplayFrame } from "@/lib/replay/frame";
+import type { FlowField } from "@/lib/terrain/flow";
+import type { TerrainLayer } from "@/lib/terrain/layers";
 import styles from "./parcel-map.module.css";
 
 const SLOT_LAYER = "slots";
+const NO_TERRAIN: TerrainLayer[] = [];
 
 export function ParcelMap({
   boundary,
@@ -21,6 +31,9 @@ export function ParcelMap({
   selectedId,
   onSelect,
   label = t.parcel.mapLabel,
+  terrainField = null,
+  terrainLayers = NO_TERRAIN,
+  replayFrame = null,
 }: {
   boundary: PolygonGeometry | null;
   slots: FeatureCollection<PointGeometry, SlotProperties>;
@@ -28,6 +41,11 @@ export function ParcelMap({
   selectedId: string | null;
   onSelect: (slotId: string | null) => void;
   label?: string;
+  // İP23 Faz 2: the parcel's terrain field and the terrain layers shown.
+  terrainField?: FlowField | null;
+  terrainLayers?: readonly TerrainLayer[];
+  // İP24: the replay's frame under the playhead; null when the replay is closed.
+  replayFrame?: ReplayFrame | null;
 }) {
   const containerRef = useRef<HTMLDivElement>(null);
   const onSelectRef = useRef(onSelect);
@@ -42,7 +60,7 @@ export function ParcelMap({
     containerRef,
     {
       label,
-      overlaySources: ["boundary", "slots"],
+      overlaySources: ["boundary", "slots", ...TERRAIN_SOURCES, ...REPLAY_SOURCES],
       options: () => ({
         bounds: bounds ?? undefined,
         fitBoundsOptions: { padding: 32 },
@@ -91,6 +109,8 @@ export function ParcelMap({
     [boundary, slots, bounds],
   );
   const { mapRef, ready } = state;
+  useTerrainLayers(mapRef, ready, terrainField, terrainLayers, replayFrame !== null);
+  useReplayLayers(mapRef, ready, terrainField, boundary, replayFrame);
 
   useEffect(() => {
     const map = mapRef.current;
@@ -111,6 +131,7 @@ export function ParcelMap({
         role="region"
         aria-label={label}
       />
+      <ReplayMapOverlay mapRef={mapRef} ready={ready} frame={replayFrame} />
       <MapStatus state={state} empty={slots.features.length === 0 ? t.map.noTrees : null} />
     </>
   );
