@@ -137,6 +137,25 @@ Filo planlayıcısı açıksa hangi biçme işini hangi robotun hangi gün yapac
 7. **Tutarı olmayan talep kesinleşmez.** Yayımlı fiyatı olmayan bir talep gelince talep sayfasındaki "Tutar" kutusuna KDV dahil tutarı bir kez girin.
 8. "Şimdi planla" kilitli işlere dokunmadan planı hemen yeniden yapar (yarını gece planı kesinleştirir). Yeni gelen talepler gece planına girer; 20.00'den sonra gelen talep, siz taşımazsanız yarına eklenmez.
 
+### Çok hizmetli filo: ilaçlama, toprak işleme, hasat yardımcısı
+
+Ot biçmenin yanında ilaçlama (alan kapsama), ağaç dibi toprak işleme (ağaç başına) ve hasat yardımcısı (saatlik kiralama) da filo planlayıcısıyla yürür. Bugün yalnız test ortamında simülasyon robotlarıyla (`pnpm db:fleet-sim`; test projesinde `fleet-sim-data` iş akışı).
+
+1. **Aparatlar** (`/operasyon/robotlar`): her robotta takılı aparatı görürsünüz (ilaçlama tankı, freze, taşıma sepeti). Aparatı elle takıp söktüğünüzde robotun satırında seçin; açık görevi olan robotta değiştirilmez. Planlayıcı yalnız gerekli aparatı takılı robota iş verir; robot gün içinde tek aparatla çalışır, aparatı değiştirince plan yenilenir. Gerekli aparat takılı robot yoksa uyarı: "aparat yok".
+2. **İstasyonda ilaç deposu** (`/operasyon/plan/istasyonlar`): "İlaç deposu var" işaretli ve isterseniz ayrı bir dolum noktası. Deposu olmayan istasyonun robotu ilaçlama almaz.
+3. **Reçete onayı** (talep sayfası, "İlaç reçetesi"): sahibin yüklediği belgeyi açın, ürün adı, ruhsat numarası, doz, su, hedef, bekleme ve yeniden girme süreleri, tarih ve geçerliliği belgeyle karşılaştırın. Uyuşuyorsa "onayla"; uyuşmuyorsa gerekçesiyle reddedin (sahip görür, yeni reçete yükleyebilir). Reçeteyi tarımsal olarak değerlendirmeyiz, doz önermeyiz. Onaysız reçeteli talep kesinleşmez.
+4. **Plan ekranındaki yeni uyarılar:** onaylı reçete yok (ya da süresi dolmuş), istasyonda ürün yok ya da yetersiz, konumlu ağaç yok, hasat öncesi bekleme çakışıyor, aparat yok, tank hazırlığı kaydedilmedi. Hasat yardımcısının penceresi değişmez: planlayıcı yalnız robotu seçer; hava "uygun değil" olursa kaydırmaz, uyarı düşer, sahiple konuşursunuz. Robot sağlanamazsa sahibe "robot sağlanamadı" gider; ücret alınmaz, yeni bir saat önerirsiniz; kabul etmezse talep ücretsiz iptal olur. Kiralamayı başka güne taşıyamazsınız, yalnız robotunu değiştirebilirsiniz.
+5. **Ziyaret planlarken** bir parselde ilaçlamanın yeniden girme süresi sürüyorsa ekibi göndermeyin (`ops_parcel_reentry`).
+
+### İstasyon sorumlusu (`/operasyon/istasyon`)
+
+Org'un ops ve saha personeli istasyon işlerini yapar. Kimyasalın teslimi, saklanması, karıştırılması ve kalanı bizim sorumluluğumuzdadır.
+
+1. **Ürün teslim al:** ilaçlama talebini, istasyonu (ilaç depolu), ruhsat numarasını (reçeteyle aynı olmalı), miktarı (reçetenin doz biriminde) ve etiketin fotoğrafını girin. Ürün talebe ve sahibine bağlıdır; başka sahibin işinde kullanılmaz.
+2. **Bugünün tank hazırlıkları:** o gün kesinleşmiş her ilaçlama için robot, parsel, ürün ve tank tank karıştırılacak ürün ve su miktarı listelenir (son tank kalan alana göredir, tankta artık kalmaz). Tankı hazırladığınızda gerçekte koyduğunuz miktarlarla "Hazırlandı" deyin. Bütün tanklar kaydedilmeden robot çıkmaz; gecikme planda "tank hazırlığı kaydedilmedi" olarak görünür.
+3. **Hazır karışım geceyi tankta geçirmez:** iş aynı gün başka robota geçerse tanklar o robota aktarılır; iş başka güne kayar ya da düşerse karışım imha edilmiş sayılır ve stok hareketi olarak kaydedilir (bizim kusurumuzla harcanan ürünün bedeli bizdedir; ödemeyi ops yapar). Elle imha için "Karışımı imha et".
+4. **Stok:** her ürünün kalanı; açılmamış ürünü "Sahibe iade" ile, bozulmuş ya da süresi geçmiş ürünü gerekçesiyle "İmha" ile kaydedin.
+
 ## Saha personeli
 
 Sahadaki her ziyaret aynı sırayla yürür: görevi aç, ön kontrolü bitir, saati eşle, tara, yakın plan çek, ziyareti bitir. Uygulama internetsiz çalışır; kayıtlar internet olunca kendiliğinden gönderilir.
