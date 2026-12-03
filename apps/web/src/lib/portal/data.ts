@@ -396,7 +396,7 @@ export async function getParcelReport(
   const visitIds = visits.map((v) => v.id);
   const publishedIds = new Set(visitIds);
 
-  const [boundaryResult, slotRows, assessments, latestRows, findingRows, zoneRows] =
+  const [boundaryResult, slotRows, assessments, latestRows, findingRows, zoneRows, terrain] =
     await Promise.all([
       supabase
         .from("boundary")
@@ -439,6 +439,8 @@ export async function getParcelReport(
           .order("id")
           .range(from, to),
       ),
+      // Never throws: a failure hides the terrain line, not the page.
+      loadOwnerTerrain(supabase, parcelId),
     ]);
   if (boundaryResult.error) throw boundaryResult.error;
 
@@ -595,7 +597,6 @@ export async function getParcelReport(
   let audit: AuditConfidence | null = null;
   let dimensions: ReportDimensions | null = null;
   let weather: WeatherBox | null = null;
-  const terrain = await loadOwnerTerrain(supabase, parcelId);
   if (latest) {
     const yearBefore = previousYearVisit(
       visits.map((v) => ({ id: v.id, time: sessionTime(v) })),

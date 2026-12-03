@@ -16,6 +16,7 @@ const ROW: OpsTerrain = {
     tpi_150_m: { gem: -0.4, glo: -0.2, status: "ok" },
     tpi_500_m: { gem: 1.2, glo: 0.9, status: "ok" },
     upslope_area_ha: { gem: 12, glo: 11, status: "ok" },
+    upslope_ratio: 8.9,
     pit: { depth_m: null, area_m2: null, status: "ok" },
     canopy: { dsm_minus_dtm_m: 0.1, texture_m: 0.3, data_suspect: false },
     runoff_path: true,
@@ -35,6 +36,15 @@ describe("ops terrain panel", () => {
     expect(html).toContain("GLO-30 810,1 m");
     expect(html).toContain("terrain-v1 · ");
     expect(html).not.toContain('data-testid="terrain-status"');
+  });
+
+  it("labels the aspect, the flow direction and the upslope ratio", () => {
+    const html = renderToStaticMarkup(<TerrainPanel terrain={ROW} />);
+    expect(html).toContain("Eğimin yönü (°)");
+    expect(html).toContain("Akış yönü");
+    expect(html).toContain("Yukarı alan / parsel alanı");
+    expect(html).toContain("8,9");
+    expect(html).not.toContain("GEM/GLO");
   });
 
   it("marks an unreliable slope with a warning badge", () => {
