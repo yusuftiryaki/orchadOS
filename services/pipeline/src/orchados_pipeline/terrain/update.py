@@ -59,8 +59,9 @@ def update(
             row = summarize(p["parcel_id"], p["boundary_id"], p["boundary"], load, lonlat)
         except (TerrainError, ValueError) as e:
             errors += 1
-            # No parcel id, name or coordinates in the log (public to collaborators).
-            log(f"error: parcel {i}: {e}")
+            # No parcel id, name, coordinates or tile name in the log (public to collaborators):
+            # a TerrainError message names only the source, a ValueError only its class.
+            log(f"error: parcel {i}: {e if isinstance(e, TerrainError) else type(e).__name__}")
             continue
         done = tdb.record(conn, tp.build([row]), dry_run=dry_run)
         prefix = "dry run (rolled back)" if dry_run else "recorded"

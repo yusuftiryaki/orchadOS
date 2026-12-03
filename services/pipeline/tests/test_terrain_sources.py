@@ -193,8 +193,11 @@ def test_read_failure_names_url():
         def crs(self):
             raise RuntimeError("HTTP timeout")
 
-    with pytest.raises(sources.TerrainError, match="w37s37/dtm"):
+    with pytest.raises(sources.TerrainError, match="GEM-15 dtm tile could not be read") as e:
         sources.load(RING, PARAMS, opener=lambda path: Boom(), geoid=lambda lon, lat: 0.0)
+    # The tile name (a coarse location) stays out of the message, in `url` only.
+    assert "w37s37" not in str(e.value)
+    assert e.value.url.endswith("w37s37/dtm/zall/mosaic.tif")
 
 
 def test_load_mosaics_two_tiles_without_seam():

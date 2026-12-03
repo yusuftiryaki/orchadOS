@@ -91,7 +91,9 @@ def test_update_continues_after_a_failed_parcel(monkeypatch):
     def load(ring, params):
         calls.append(ring)
         if len(calls) == 1:
-            raise TerrainError("tile unreachable")
+            raise TerrainError(
+                "GEM-15 dtm tile could not be read", url="https://x/w37s36/dtm/zall/mosaic.tif"
+            )
         return fake_load(ring, params)
 
     log: list[str] = []
@@ -99,8 +101,8 @@ def test_update_continues_after_a_failed_parcel(monkeypatch):
     assert len(fake.recorded) == 1
     assert fake.recorded[0][0]["summaries"][0]["parcel_id"] == other
     text = "\n".join(log)
-    assert "error: parcel 1: tile unreachable" in text
-    assert PID not in text and other not in text and "37.2" not in text
+    assert "error: parcel 1: GEM-15 dtm tile could not be read" in text
+    assert PID not in text and other not in text and "37.2" not in text and "w37s36" not in text
 
 
 def test_cli_compute_writes_a_payload(tmp_path, monkeypatch):

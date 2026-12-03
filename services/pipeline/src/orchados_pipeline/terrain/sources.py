@@ -33,7 +33,11 @@ DSM_BAND, P5_BAND, P95_BAND = 1, 2, 4
 
 
 class TerrainError(RuntimeError):
-    pass
+    """The message names only the source (safe for CI logs); `url` keeps the tile for debugging."""
+
+    def __init__(self, message: str, url: str | None = None):
+        super().__init__(message)
+        self.url = url
 
 
 def _check_tile(lat: int, lon: int) -> None:
@@ -76,15 +80,16 @@ def _deps():
 
 
 @contextmanager
-def _open(opener, url: str):
-    """Opens a tile; any error while opening or reading it becomes TerrainError(url)."""
+def _open(opener, url: str, source: str):
+    """Opens a tile; any error while opening or reading it becomes TerrainError naming the
+    source only (a tile name is a coarse location); the URL stays in `url`."""
     try:
         with opener("/vsicurl/" + url) as ds:
             yield ds
     except TerrainError:
         raise
     except Exception as e:  # rasterio.errors.RasterioIOError, WarpOperationError, ...
-        raise TerrainError(url) from e
+        raise TerrainError(f"{source} tile could not be read", url=url) from e
 
 
 def sample_geoid(lon: float, lat: float) -> float:
@@ -97,7 +102,7 @@ def sample_geoid(lon: float, lat: float) -> float:
                 with rasterio.open("/vsicurl/" + url) as ds:
                     vals.append(float(next(ds.sample([(lon, lat)]))[0]))
             except Exception as e:
-                raise TerrainError(url) from e
+                raise TerrainError("geoid grid could not be read", url=url) from e
     return vals[1] - vals[0]
 
 
@@ -164,7 +169,7 @@ def load(ring_lonlat, params: dict, opener=None, geoid=sample_geoid):
     with rasterio.Env(**GDAL_ENV):
         for lat, lon in tiles:
             for kind in ("dtm", "dsm"):
-                with _open(opener, gem_url(kind, lat, lon)) as ds:
+                with _open(opener, gem_url(kind, lat, lon), f"GEM-15 {kind}") as ds:
                     same = ds.crs is not None and ds.crs.to_string() == crs
                     res = Resampling.nearest if same else Resampling.bilinear
                     if kind == "dtm":
@@ -172,7 +177,7 @@ def load(ring_lonlat, params: dict, opener=None, geoid=sample_geoid):
                     else:
                         for key, b in (("dsm", DSM_BAND), ("p5", P5_BAND), ("p95", P95_BAND)):
                             _reproject(ds, rasterio.band(ds, b), gem[key], t15, crs, res)
-            with _open(opener, glo_url(lat, lon)) as ds:
+            with _open(opener, glo_url(lat, lon), "GLO-30") as ds:
                 bil = Resampling.bilinear
                 _reproject(ds, rasterio.band(ds, 1), glo, t15, crs, bil)
                 _reproject(ds, rasterio.band(ds, 1), glo30, t30, crs, bil)
