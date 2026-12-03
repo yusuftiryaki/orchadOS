@@ -44,6 +44,8 @@ import { createMediaSigner } from "@/lib/media/signer";
 import { ParcelServices } from "@/components/operations/parcel-services";
 import { PruningLinkCard } from "@/components/pruning/pruning-link-card";
 import { loadPruningLinks } from "@/lib/pruning/link-data";
+import { TerrainPanel } from "@/components/operations/terrain-panel";
+import { loadOpsTerrain } from "@/lib/terrain/data";
 import { getRobotNote, parcelServiceRequests } from "@/lib/operations/service-data";
 import { opsHref } from "@/lib/operations/urls";
 import { hasPistachioMethodology, loadFruitSpecies, speciesName } from "@/lib/species";
@@ -91,6 +93,7 @@ export default async function Page({
     suppressions,
     serviceRequests,
     robotNote,
+    terrain,
     species,
     pruningLinks,
   ] = await Promise.all([
@@ -105,6 +108,8 @@ export default async function Page({
     // IP15: weed mowing requests and the robot suitability note.
     parcelServiceRequests(supabase, parcelId),
     getRobotNote(supabase, parcelId),
+    // IP23: the terrain summary of the newest boundary.
+    loadOpsTerrain(supabase, parcelId),
     loadFruitSpecies(supabase),
     // IP22: the worker pruning link card (ops of the parcel's org).
     loadPruningLinks(supabase, parcelId),
@@ -371,6 +376,8 @@ export default async function Page({
           robotNote={robotNote}
           params={query}
         />
+
+        <TerrainPanel terrain={terrain} />
 
         <Panel title={T.access.title} id="erisim" testId="parcel-access">
           {access.length === 0 ? (

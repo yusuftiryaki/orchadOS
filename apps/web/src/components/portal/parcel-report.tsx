@@ -41,6 +41,7 @@ import type { ParcelViewers } from "@/lib/portal/viewers";
 import { ViewersCard } from "./viewers-card";
 import { PruningLinkCard } from "@/components/pruning/pruning-link-card";
 import type { PruningLinkRow } from "@/lib/pruning/link-data";
+import { TerrainLineView } from "./terrain-line";
 import { WeatherBoxView } from "./weather-box";
 import layout from "./page.module.css";
 import styles from "./parcel.module.css";
@@ -253,6 +254,7 @@ export function ParcelReportView({
             </div>
             <Dimensions report={report} base={base} />
             <Metrics metrics={report.metrics} />
+            {report.terrain && <TerrainLineView terrain={report.terrain} />}
             {report.weather && <WeatherBoxView box={report.weather} />}
             {boundary && (
               <div id="sinir" className={styles.anchor}>

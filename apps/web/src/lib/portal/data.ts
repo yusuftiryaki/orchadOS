@@ -16,6 +16,8 @@ import { createMediaSigner, type PublicMirror } from "@/lib/media/signer";
 import { fetchLatestAssessments, listParcels, type ParcelSummary } from "@/lib/parcels";
 import { loadOwnWork } from "@/lib/services/data";
 import { seasonOf } from "@/lib/expert/season";
+import { loadOwnerTerrain } from "@/lib/terrain/data";
+import type { OwnerTerrain } from "@/lib/terrain/types";
 import type { WeatherBox } from "@/lib/weather/box";
 import { loadVisitWeather, WEATHER_VISIT_KINDS } from "@/lib/weather/data";
 import type { Client } from "@/lib/supabase/types";
@@ -352,6 +354,9 @@ export interface ParcelReport {
   // "Ziyaretler arası hava" of the latest visit (docs/metodoloji.md 9.1), as
   // of its publication; null without weather data (no box).
   weather?: WeatherBox | null;
+  // The owner's terrain line (İP23, parcel_terrain); null when the parcel has
+  // none (unreliable, too small, suspect data).
+  terrain?: OwnerTerrain | null;
 }
 
 export interface VisitCoverage {
@@ -590,6 +595,7 @@ export async function getParcelReport(
   let audit: AuditConfidence | null = null;
   let dimensions: ReportDimensions | null = null;
   let weather: WeatherBox | null = null;
+  const terrain = await loadOwnerTerrain(supabase, parcelId);
   if (latest) {
     const yearBefore = previousYearVisit(
       visits.map((v) => ({ id: v.id, time: sessionTime(v) })),
@@ -708,6 +714,7 @@ export async function getParcelReport(
     coverage,
     dimensions,
     weather,
+    terrain,
   };
 }
 
