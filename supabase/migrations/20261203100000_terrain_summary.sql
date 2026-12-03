@@ -177,7 +177,8 @@ comment on function private.terrain_targets(text) is
 -- {version, elevation_m, slope_pct, slope_class, direction, relief_m, runoff}
 -- of the newest boundary's terrain-v1 row, rounded for display: elevation 10 m
 -- (GLO-30), slope percent and relief 0.5, upslope area in dönüm (1 ha = 10) to
--- 10. Null unless the slope is reliable, the canopy data is not suspect and at
+-- 10. Null unless the slope and the relief are reliable (and the aspect on a
+-- sloped parcel), the canopy data is not suspect and at
 -- most half of the active trees are productive or old (a suspect inventory).
 -- direction is null for a flat parcel; runoff is null unless there is a runoff path.
 -- Errors: forbidden.
@@ -213,6 +214,7 @@ begin
   order by t.computed_at desc, t.created_at desc, t.id
   limit 1;
   if v is null or v -> 'slope_deg' ->> 'status' is distinct from 'ok'
+     or v -> 'relief_p5_p95_m' ->> 'status' is distinct from 'ok'
      or coalesce((v -> 'canopy' ->> 'data_suspect')::boolean, true) then
     return null;
   end if;

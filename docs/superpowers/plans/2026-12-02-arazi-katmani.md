@@ -91,7 +91,7 @@ Read both before any task.
 - Modify: `docs/veri-modeli.md` (new section "Arazi katmanı (İP23)"; correct the İP19 sentence saying `elevation_diff_m` is always empty)
 - Modify: `docs/plan.md` (İP23 row: "Arazi katmanı", P2, link to `docs/arazi-katmani.md`)
 - Create: `supabase/migrations/20261203100000_terrain_summary.sql`
-- Create: `supabase/tests/88_terrain.test.sql`
+- Create: `supabase/tests/90_terrain.test.sql`
 
 **Interfaces:**
 - Produces:
@@ -138,7 +138,7 @@ Read both before any task.
 
 - [ ] **Step 2: Write the failing pgTAP file**
 
-  Name the tests in `supabase/tests/88_terrain.test.sql`:
+  Name the tests in `supabase/tests/90_terrain.test.sql`:
   - `record_terrain inserts once and skips a repeat`: the result is `{"inserted":1,"skipped":0}`, then `{"inserted":0,"skipped":1}`.
   - `record_terrain rejects a boundary of another parcel`: throws 22023 with detail `summaries[0].boundary_id`.
   - `record_terrain rejects a made-up demo parcel`: throws 22023.
@@ -155,7 +155,7 @@ Read both before any task.
 
 - [ ] **Step 3: Run it to verify it fails**
 
-  Run `pnpm db:reset && pnpm db:test`. Expected: `88_terrain` fails (functions missing); every other file passes.
+  Run `pnpm db:reset && pnpm db:test`. Expected: `90_terrain` fails (functions missing); every other file passes.
 
 - [ ] **Step 4: Write the migration**
 

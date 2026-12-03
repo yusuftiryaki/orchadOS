@@ -7,7 +7,7 @@
 -- and v2 c1..02. One transaction.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(25);
+select plan(26);
 
 select testing.reset_to_seed();
 
@@ -43,7 +43,7 @@ as $$
       'upslope_ratio', 12,
       'runoff', jsonb_build_object('in', 'N', 'out', 'SE'),
       'canopy', jsonb_build_object('dsm_minus_dtm_m', 0.4, 'texture_m', 0.8, 'data_suspect', false),
-      'slope_class', 'gentle', 'direction', 'NW', 'relative_position', 'middle',
+      'slope_class', 'gentle', 'direction', 'NW', 'relative_position', 'mid',
       'tpi_low', false, 'pit_reported', false, 'runoff_path', true) || p_values,
     'geometry', '{"type": "FeatureCollection", "features": []}'::jsonb,
     'method', 'terrain', 'method_version', 'terrain-v1',
@@ -171,6 +171,8 @@ select is(pg_temp.with_row('{"slope_class": "flat", "direction": null, "runoff_p
   '{"elevation_m": 480, "slope_pct": 0.5, "slope_class": "flat", "direction": null, "relief_m": 3.5, "runoff": null}'::jsonb,
   'parcel_terrain direction is null for a flat parcel');
 
+select is(pg_temp.with_row('{"relief_p5_p95_m": {"gem": 3.28, "glo": 1.2, "status": "unreliable"}}'), null,
+  'parcel_terrain is null when relief status is unreliable (slope and aspect ok)');
 select is(pg_temp.with_row('{"aspect_deg": {"gem": 315, "glo": 20, "status": "unreliable"}}'), null,
   'parcel_terrain is null when aspect status is unreliable on a sloped parcel');
 select isnt(pg_temp.with_row('{"slope_class": "flat", "direction": null, "runoff_path": false, "runoff": null,
