@@ -15,6 +15,7 @@ import type { HealthClass, MarkerState } from "@/lib/map/tree-style";
 import { createMediaSigner, type PublicMirror } from "@/lib/media/signer";
 import { fetchLatestAssessments, listParcels, type ParcelSummary } from "@/lib/parcels";
 import { loadOwnWork } from "@/lib/services/data";
+import { QUEUE_STATUSES } from "@/lib/expert/review";
 import { seasonOf } from "@/lib/expert/season";
 import { loadFlowField, loadOwnerTerrain } from "@/lib/terrain/data";
 import type { FlowField } from "@/lib/terrain/flow";
@@ -153,9 +154,8 @@ async function publishedVisits(supabase: Client, parcelIds: string[]) {
 // staff (expert, ops) also see the visits waiting for the expert.
 export type TourAudience = "owner" | "staff";
 
-// Visit statuses staff see in the tour besides "published": the expert's
-// queue (lib/expert/review.ts QUEUE_STATUSES).
-const STAFF_TOUR_STATUSES = ["published", "processed", "in_review"] as const;
+// Visit statuses staff see in the tour: "published" and the expert's queue.
+const STAFF_TOUR_STATUSES: Enums["session_status"][] = ["published", ...QUEUE_STATUSES];
 
 // The tour's visits of the given parcels, newest first. The owner path is
 // publishedVisits itself; staff add the visits in review (row level security
@@ -168,7 +168,7 @@ async function tourVisitRows(supabase: Client, parcelIds: string[], audience: To
       .from("session")
       .select(`${VISIT_COLUMNS}, parcel_id`)
       .in("parcel_id", parcelIds)
-      .in("status", [...STAFF_TOUR_STATUSES])
+      .in("status", STAFF_TOUR_STATUSES)
       .order("id")
       .range(from, to),
   );

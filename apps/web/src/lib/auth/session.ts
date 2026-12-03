@@ -70,8 +70,9 @@ export async function requireSection(section: Section): Promise<SessionUser> {
   return user;
 }
 
-// The first of `sections` the user can open; 403 when none (a screen shared
-// by several sections, e.g. the staff tour of the expert and ops).
+// The signed-in user when they can open at least one of `sections`; 403 when
+// they can open none (a screen shared by several sections, e.g. the staff
+// tour of the expert and ops). It does not say which section matched.
 export async function requireAnySection(sections: Section[]): Promise<SessionUser> {
   const user = await requireUser();
   if (!sections.some((section) => canAccessSection(user.roles, section))) forbidden();

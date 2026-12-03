@@ -10,7 +10,7 @@ import {
 import {
   signStaffTourImagesAction,
   signStaffTourWorldAction,
-} from "@/app/uzman/parsel/[parcelId]/gezi/actions";
+} from "@/lib/portal/staff-tour-actions";
 import { DemoNotice } from "@/components/demo/demo-notice";
 import { formatDate, formatMeasure, t } from "@/lib/i18n";
 import { demoText } from "@/lib/i18n/messages/demo";
@@ -49,6 +49,8 @@ import {
   tourNeighbours,
   tourSearch,
   tourMode,
+  worldTreeLinkOf,
+  markerAction,
   tourStart,
   type ImageKind,
   type SignedImages,
@@ -147,6 +149,7 @@ export function Tour({
       tourMode(audience, data.parcel.id, section, {
         card: tt.openCard,
         review: t.staffTour.reviewTree,
+        inventory: t.staffTour.openInventory,
       }),
     [audience, data.parcel.id, section],
   );
@@ -273,13 +276,16 @@ export function Tour({
   }
 
   const tourVisit = visits[visitIndex] ?? null;
-  // Where a tree leads: the owner's tree card, the expert's review of the
+  // Where a tree leads: the owner's tree card, the expert's screen of the
   // tree in the visit on screen, or nowhere (ops).
-  const screenVisitId = visits[visitIndex]?.visit.id ?? null;
+  const screenVisit = tourVisit?.visit ?? null;
   const treeLink = useCallback(
-    (treeId: string) => mode.treeLink(treeId, screenVisitId),
-    [mode, screenVisitId],
+    (treeId: string) => mode.treeLink(treeId, screenVisit),
+    [mode, screenVisit],
   );
+  // The 3D world switches visits by itself: its link follows the visit it
+  // shows, not the panorama's.
+  const worldTreeLink = useMemo(() => worldTreeLinkOf(mode, visits), [mode, visits]);
   const cameraHeightM = tourVisit?.cameraHeightM ?? DEFAULT_CAMERA_HEIGHT_M;
   // Trees around the current panorama, nearest first.
   const trees = useMemo(
@@ -307,7 +313,7 @@ export function Tour({
         id: v.visit.id,
         label:
           mode.showsReview && v.inReview
-            ? t.staffWorld.unpublished(formatDate(v.visit.time))
+            ? t.staffTour.visitOption(formatDate(v.visit.time), true)
             : formatDate(v.visit.time),
         assetId: v.worldAssetId,
         crowns: v.crowns,
@@ -359,7 +365,7 @@ export function Tour({
         pitchDeg: m.pitchDeg,
         html: `<div class="${styles.treeMarker}" data-tree="${escapeHtml(m.tree.code)}"${isFocused ? ' data-focused="true"' : ""}><span class="${styles.treeDot}" data-class="${m.tree.state}" style="background:${MARKER_COLORS[m.tree.state]}"></span>${escapeHtml(m.tree.code)}</div>`,
         tooltip: escapeHtml(
-          `${isFocused && treeLink(m.tree.id) ? tt.treeMarkerCard(m.tree.code) : tt.treeMarker(m.tree.code)} (${t.portal.classes[m.tree.state]})`,
+          `${markerAction(m.tree.code, isFocused ? treeLink(m.tree.id) : null)} (${t.portal.classes[m.tree.state]})`,
         ),
         size: 28,
       };
@@ -660,7 +666,7 @@ export function Tour({
                     <WorldView
                       key={world.visitId}
                       sign={signWorld}
-                      treeLink={treeLink}
+                      treeLink={worldTreeLink}
                       visits={worldVisitList}
                       visitId={world.visitId}
                       start={world.start}

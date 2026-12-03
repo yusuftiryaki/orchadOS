@@ -1658,8 +1658,9 @@ export const tr = {
         NW: "kuzeybatıya",
       } as Record<string, string>,
       treeMarker: (code: string) => `${code}: ağaca yakınlaş`,
-      // The focused tree's marker: a second tap opens the card.
-      treeMarkerCard: (code: string) => `${code}: ağaç karnesini aç`,
+      // The focused tree's marker: a second tap follows its link (the owner's
+      // tree card, the expert's review); `action` is the link's label.
+      treeMarkerCard: (code: string, action: string) => `${code}: ${action}`,
       zoomHint:
         "Tekerlekle, iki parmakla ya da çift tıklayarak yakınlaştırın. Bir ağaç işaretçisine dokununca görüntü o ağaca yakınlaşır.",
       overview: "Genel görünüm",
@@ -1770,7 +1771,7 @@ export const tr = {
     enter: "3D dünya",
     enterHint: "Parselin LiDAR bulutunu ve ağaç ölçülerini 3D olarak aç",
     close: "Kapat",
-    unpublished: (date: string) => `${date} (incelemede)`,
+    unpublished: (date: string) => `${date} (İncelemede)`,
     recorded: "Kayıtlı sınıf",
     suggestion: "LiDAR önerisi",
     suggestionValue: (cls: string, confidence: string | null) =>
@@ -1803,9 +1804,9 @@ export const tr = {
     inReview: "İncelemede",
     visitOption: (date: string, inReview: boolean) => (inReview ? `${date} (İncelemede)` : date),
     notPublished: "Bu ziyaret henüz yayımlanmadı",
-    notPublishedBody:
-      "Sahip bu ziyareti görmüyor. Ağaç sınıfları ve bulgu metinleri taslak olabilir.",
+    notPublishedBody: "Sahip bu ziyareti görmüyor. İşaretçiler son yayımlanmış sınıfı gösterir.",
     reviewTree: "Ağacı incele",
+    openInventory: "Envanteri incele",
     visitPicker: "Ziyaret",
     empty: "Bu parselde panorama yok",
     emptyBody: "Panoramalar, işlenen ilk taramadan sonra burada açılır.",

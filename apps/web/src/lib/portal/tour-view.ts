@@ -1,3 +1,4 @@
+import { t } from "@/lib/i18n";
 import type { Position } from "@/lib/map/geo";
 import {
   nearestPanorama,
@@ -185,12 +186,20 @@ export function compassPoint(azimuthDeg: number): CompassPoint {
 }
 
 // Query string of the tour at `panoramaId`: keeps the other parameters (the
-// guided demo tour's ?tur=) and drops ?agac=, which only picks the start.
+// guided demo tour's ?tur=) and drops ?agac= and ?ziyaret=, which only pick
+// the start (time travel would otherwise reopen the first visit on reload).
 export function tourSearch(search: string, panoramaId: string): string {
   const params = new URLSearchParams(search);
   params.delete("agac");
+  params.delete("ziyaret");
   params.set("panorama", panoramaId);
   return `?${params.toString()}`;
+}
+
+// What a tap on a tree marker does: zoom on the tree, or (focused) follow its
+// link, named as the link is (tree card, review, inventory).
+export function markerAction(code: string, link: { label: string } | null): string {
+  return link ? t.portal.tour.treeMarkerCard(code, link.label) : t.portal.tour.treeMarker(code);
 }
 
 // Marker HTML takes text from the data (tree codes): escape it.
@@ -204,11 +213,24 @@ export function escapeHtml(text: string): string {
 
 export type TourSection = "uzman" | "operasyon";
 
+// The visit a tree link is about: its id and kind (the expert's screen
+// depends on the kind).
+export interface TourLinkVisit {
+  id: string;
+  kind: string;
+}
+
+// Session kinds the expert reviews at /uzman/ziyaret (lib/expert/review.ts
+// REVIEW_KINDS; repeated here to keep this module free of server code).
+const STAFF_REVIEW_KINDS: readonly string[] = ["periodic_scan", "verification"];
+
 export interface TourMode {
   audience: "owner" | "staff";
-  // Where a focused tree leads: the owner's tree card, the expert's review of
-  // the tree in the visit on screen; null: no link (ops has no tree page).
-  treeLink: (treeId: string, visitId: string | null) => { href: string; label: string } | null;
+  // Where a focused tree leads: the owner's tree card; for the expert the
+  // review of the tree in the given visit, or the inventory approval of an
+  // inventory visit; null: no link (ops has no tree page, other kinds have
+  // no expert screen).
+  treeLink: (treeId: string, visit: TourLinkVisit | null) => { href: string; label: string } | null;
   // Visits in review are listed (and labelled) in the tour.
   showsReview: boolean;
 }
@@ -222,7 +244,7 @@ export function tourMode(
   audience: "owner" | "staff",
   parcelId: string,
   section: TourSection | null,
-  labels: { card: string; review: string },
+  labels: { card: string; review: string; inventory: string },
 ): TourMode {
   if (audience === "owner") {
     return {
@@ -236,15 +258,32 @@ export function tourMode(
   }
   return {
     audience,
-    treeLink: (treeId, visitId) =>
-      section === "uzman" && visitId
-        ? {
-            href: `/uzman/ziyaret/${visitId}?agac=${encodeURIComponent(treeId)}`,
-            label: labels.review,
-          }
-        : null,
+    treeLink: (treeId, visit) => {
+      if (section !== "uzman" || !visit) return null;
+      if (STAFF_REVIEW_KINDS.includes(visit.kind)) {
+        return {
+          href: `/uzman/ziyaret/${visit.id}?agac=${encodeURIComponent(treeId)}`,
+          label: labels.review,
+        };
+      }
+      // The inventory approval screen selects no tree from the address.
+      if (visit.kind === "inventory") {
+        return { href: `/uzman/envanter/${visit.id}`, label: labels.inventory };
+      }
+      return null;
+    },
     showsReview: true,
   };
+}
+
+// The tree link of the 3D world: the world switches visits by itself, so the
+// link is about the visit it shows (by id), not the panorama's.
+export function worldTreeLinkOf(
+  mode: TourMode,
+  visits: { visit: TourLinkVisit }[],
+): (treeId: string, visitId: string) => { href: string; label: string } | null {
+  return (treeId, visitId) =>
+    mode.treeLink(treeId, visits.find((v) => v.visit.id === visitId)?.visit ?? null);
 }
 
 // Address of the staff tour of a parcel; opens a visit or a tree when given.
