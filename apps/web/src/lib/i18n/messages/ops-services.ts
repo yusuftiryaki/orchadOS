@@ -188,6 +188,10 @@ export const opsServicesText = {
   coverageUnknown: "Bilinmiyor: robotun izi eksik ya da kapsama henüz hesaplanmadı.",
   coverageFailed:
     "Kapsama hesaplanamadı. Robotun izi tam geldi ama hesap hata verdi; geliştiriciye bildirin.",
+  // The computation timed out (57014) and the job robot-coverage-retry will
+  // try again (ops_service_coverage.coverage_retry_pending).
+  coverageRetrying:
+    "Kapsama hesabı uzun sürdü; sistem 10 dakika içinde kendiliğinden yeniden dener. Kapsamayı sahibe göstermek istiyorsanız işi kapatmadan bekleyin, sonra sayfayı yenileyin.",
   coverageOwner: "Sahip",
   coverageShown: "Sahibe gösterildi",
   coverageNotShown: "Sahibe gösterilmedi",
