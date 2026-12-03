@@ -87,6 +87,8 @@ export interface RunSimOptions {
   hours: number;
   /** No real-time pace and quick polls (local tests). */
   fast: boolean;
+  /** Tests: ms per 0.5 m point instead of the real pace (not with fast). */
+  pointMs?: number;
   log?: (line: string) => void;
   /** After every robot is online (an idle state sent): the local test plans here. */
   onStarted?: () => Promise<void>;
@@ -165,7 +167,7 @@ export async function runSim(o: RunSimOptions): Promise<RunSimResult> {
       anonKey: o.anonKey,
       live: true,
       workWidthM: WORK_WIDTH_M,
-      pointMs: o.fast ? 0 : REAL_POINT_MS,
+      pointMs: o.fast ? 0 : (o.pointMs ?? REAL_POINT_MS),
       pollIntervalMs: o.fast ? 1_000 : 15_000,
       heartbeatMs: o.fast ? 5_000 : 60_000,
       home: station ?? undefined,

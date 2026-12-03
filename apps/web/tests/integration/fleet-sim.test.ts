@@ -168,4 +168,43 @@ describe("fleet-sim", () => {
     const status = await simReport(DB_URL, result.started);
     expect(status.robots.every((r) => r.received_at !== null)).toBe(true);
   }, 120_000);
+
+  it("drives at a pace with clock timestamps and closes what is open at the end", async () => {
+    const tomorrow = addDays(today, 1);
+    const result = await runSim({
+      dbUrl: DB_URL,
+      url: env.url,
+      anonKey: env.anonKey,
+      hours: 0.006, // ~22 s
+      fast: false,
+      pointMs: 3,
+      log: () => undefined,
+      onStarted: async () => {
+        const later = await plan(local(tomorrow, "09:00"));
+        expect(later.every((r) => !r.error)).toBe(true);
+      },
+    });
+    const ended = result.tally.reduce((n, t) => n + t.done + t.aborted, 0);
+    expect(ended).toBeGreaterThan(0);
+    expect(result.tally.every((t) => t.errors === 0)).toBe(true);
+    const { data: missions } = await admin
+      .from("robot_mission")
+      .select("id, status, reason, accepted_at")
+      .eq("org_id", SIM_ORG_ID)
+      .gte("accepted_at", result.started.toISOString());
+    expect(missions!.length).toBe(ended);
+    for (const m of missions!) {
+      expect(["done", "aborted"]).toContain(m.status);
+      if (m.status === "aborted") expect(m.reason).toBe("sim_end");
+    }
+    // The track's times are the clock's, not synthetic seconds.
+    const { data: chunk } = await admin
+      .from("robot_track_chunk")
+      .select("points")
+      .eq("mission_id", missions![0].id)
+      .eq("chunk_seq", 0)
+      .single();
+    const first = (chunk!.points as number[][])[0][0];
+    expect(Math.abs(first * 1000 - Date.parse(missions![0].accepted_at!))).toBeLessThan(10_000);
+  }, 120_000);
 });
