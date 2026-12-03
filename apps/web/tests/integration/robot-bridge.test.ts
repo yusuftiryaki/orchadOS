@@ -348,6 +348,12 @@ describe("robot bridge end to end", () => {
     const run = robot.runNextOrder();
     await atPhase(robot, "paused");
     expect(robot.progress.index).toBe(1);
+    // The robot is paused before its state report reaches the server.
+    await waitFor(
+      "paused state on the server",
+      async () => (await robotState())?.mission_state === "paused",
+      LATENCY_BOUND_MS,
+    );
     expect(await robotState()).toMatchObject({ mission_state: "paused", mission_id: missionId });
     await command(missionId, "resume");
     expect(await run).toEqual({ orderId: missionId, outcome: "done" });
