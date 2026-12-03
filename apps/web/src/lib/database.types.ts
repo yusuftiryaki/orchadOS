@@ -2811,7 +2811,7 @@ export type Database = {
           code: string;
           created_at: string;
           detail: NonNullable<Json>;
-          id: number;
+          id: string;
           org_id: string;
           robot_id: string | null;
           run_id: string;
@@ -2822,7 +2822,7 @@ export type Database = {
           code: string;
           created_at?: string;
           detail?: NonNullable<Json>;
-          id?: never;
+          id?: string;
           org_id: string;
           robot_id?: string | null;
           run_id: string;
@@ -2832,7 +2832,7 @@ export type Database = {
           code?: string;
           created_at?: string;
           detail?: NonNullable<Json>;
-          id?: never;
+          id?: string;
           org_id?: string;
           robot_id?: string | null;
           run_id?: string;

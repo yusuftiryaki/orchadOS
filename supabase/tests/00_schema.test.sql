@@ -43,7 +43,9 @@ select tables_are(
     'robot_mission_coverage',
     -- Terrain layer (IP23).
     'terrain_summary',
-    'terrain_flow_field'
+    'terrain_flow_field',
+    -- Fleet planner: stations, the org switch, runs, assignments, warnings.
+    'station', 'fleet_planner_org', 'plan_run', 'plan_assignment', 'plan_warning'
   ],
   'public has exactly the MVP tables'
 );

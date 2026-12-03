@@ -211,7 +211,7 @@ create table public.plan_assignment (
   foreign key (run_id, org_id) references public.plan_run (id, org_id),
   foreign key (robot_id, org_id) references public.robot (id, org_id),
   foreign key (service_request_id, parcel_id, org_id) references public.service_request (id, parcel_id, org_id),
-  check (robot_id is not null or (locked and status in ('proposed', 'committed'))),
+  check (robot_id is not null or status in ('moved', 'failed') or (locked and status in ('proposed', 'committed'))),
   check (status <> 'dispatched' or mission_id is not null),
   check ((status in ('proposed', 'committed', 'dispatched')) = (ended_at is null))
 );
@@ -231,7 +231,7 @@ alter table public.plan_assignment enable row level security;
 select private.attach_demo_guard('public.plan_assignment');
 
 create table public.plan_warning (
-  id bigint generated always as identity primary key,
+  id uuid primary key default gen_random_uuid(),
   org_id uuid not null,
   run_id uuid not null,
   service_request_id uuid references public.service_request (id),
@@ -1128,6 +1128,8 @@ begin
                         and q.status in ('proposed', 'committed', 'dispatched'));
   end if;
 
+  -- Back to normal for anything else in this transaction.
+  perform set_config('orchados.fleet_planner', '', true);
   select f.rerun_requested or v_conflicts > 0 into v_rerun
   from public.fleet_planner_org f where f.org_id = run.org_id;
   update public.plan_run y
@@ -1308,7 +1310,6 @@ begin
   if not p_locked and a.robot_id is null then
     raise exception 'invalid_status' using errcode = 'P0001', detail = 'no_robot';
   end if;
-  perform set_config('orchados.fleet_planner', 'on', true);
   update public.plan_assignment x
   set locked = p_locked,
       locked_by = case when p_locked then (select auth.uid()) end,
@@ -1362,7 +1363,6 @@ begin
       raise exception 'invalid_input' using errcode = '22023', detail = 'robot';
     end if;
   end if;
-  perform set_config('orchados.fleet_planner', 'on', true);
   update public.plan_assignment x set status = 'moved', ended_at = now(), end_reason = 'ops_moved'
   where x.id = a.id;
   if r.status = 'scheduled' and p_day <> r.scheduled_date then
