@@ -22,7 +22,9 @@ Düğmeye basınca harita altında şerit açılır:
 - **Oynat, duraklat, hız:** saniyede 1 saat ya da 3 saat. Sona gelince durur; yeniden oynatınca baştan başlar.
 - **İmleç:** kaydırıcı (`input type="range"`). Klavyede ← → bir saat, Shift ile bir gün, Home ve End uçlar. Değeri (`aria-valuetext`) imleç anının okumasıdır.
 - **Grafik:** sıcaklık çizgisi (eksik saatlerde kırılır), saatlik yağış çubukları, aralık 0 °C'ye değiyorsa kesikli 0 °C çizgisi, yerel gece yarılarında gün çizgileri, oynatma imleci.
-- **Okuma:** "4 Nisan 2025 05:00 · −1,8 °C · yağış yok · rüzgâr KB 2 m/sn". Ekran okuyucuya `aria-live="polite"` ile, en çok saniyede bir.
+- **Okuma:** "4 Nisan 2025 05:00 · −1,8 °C · yağış yok · rüzgâr KB 2 m/sn". Ekran okuyucu durunca okumayı imlecin `aria-valuetext`'inden duyar; `aria-live="polite"` bölgesi yalnız oynatırken ve en çok saniyede bir konuşur (iki kez duyurulmaz).
+- **Odak:** şerit açılınca odak başlığına ("Geçmişi canlandır") gider, kapanınca "Geçmişi canlandır" düğmesine döner.
+- **Yükleniyor:** yeni bir aralık okunurken eski grafik kalır ve üstünde küçük bir "yükleniyor…" yazar.
 - **Az hareket tercihi** (`prefers-reduced-motion`): oynatma kendiliğinden başlamaz, imleç elle sürülür; damlalar hareketsiz yol çizgileridir.
 - **Veri yoksa:** "Bu tarihler için saatlik hava verisi henüz yok." Okuma hatasında ayrı bir ileti.
 
@@ -30,14 +32,15 @@ Düğmeye basınca harita altında şerit açılır:
 
 | Katman | Ne | Kaynak |
 | --- | --- | --- |
-| Işık | Kot alanından tepe gölgesi (hillshade), o saatin güneşiyle: güneşe dönük yamaç açık, öteki koyu; gece eşit koyu; gün doğumu ve batımı (güneş −6° ile +6° arası) yumuşak geçer. Koyu mavi-gri (18, 26, 46), gece %42, yamaç gölgesi en çok %45 saydamlık. Kabartma 2 kat abartılır | `flow-v2` alanının `elev`'i; güneş NOAA formülüyle (`lib/replay/sun.ts`) |
-| Yağmur | Saatin yağışı damla sayısını ve hızını sürer: < 0,1 mm yok; 0,1–2 mm az (400 damla, 0,7 hız); 2–10 mm orta (1200, 1,2); > 10 mm yoğun (2500, 1,8). Damlalar su yolu alanının yönünde akar (Faz 2 damlaları, `startFlow`) | `precip_mm`, akış alanının `dir`, `speed` |
+| Işık | Kot alanından tepe gölgesi (hillshade), o saatin güneşiyle ve **düz zemine göre**: her hücre düz zeminin aldığı ışıktan ne kadar az alıyorsa o kadar koyu (`gölge = SHADOW_ALPHA × [1 − aydınlanma / sin(güneş yüksekliği)]`, 0–1 arası). Düz zemin ve güneşe dönük yamaç açık, öteki yamaç koyu; alçak güneş geceye benzemez, kabartma sabah ve akşam en iyi görünür. Güneş ufkun altına inince gölge çizilmez (en düşük 2°'lik güneşle hesaplanır). Koyu mavi-gri (18, 26, 46), yamaç gölgesi en çok %45 opaklık. Kabartma 2 kat abartılır | `flow-v2` alanının `elev`'i; güneş NOAA formülüyle (`lib/replay/sun.ts`) |
+| Gece | Bütün harita görünümünün üstünde tek renk, eşit bir ton (parselin kutusunda değil): gündüz sıfır; güneş −2°'nin altına inince başlar, −6°'de (sivil alacakaranlığın sonu) yarı, −10° ve altında tam: %42 opaklık, aynı koyu mavi-gri. Kot gerektirmez ve kot sızdırmaz; arazi satırı olmayan sahip dahil herkeste oynar. Altlık ve arazinin üstünde, sınır ve ağaçların altındadır | güneş yüksekliği |
+| Yağmur | Saatin yağışı damla sayısını ve hızını sürer: < 0,1 mm yok; 0,1–2 mm az (400 damla, 0,7 hız); 2–10 mm orta (1200, 1,2); > 10 mm yoğun (2500, 1,8). Damlalar su yolu alanının yönünde akar (Faz 2 damlaları, `startFlow`). Canlandırma açıkken haritanın tek damla tuvali budur: Su yolu katmanı açık olsa da onun damlaları durur (kuru saatte damla akmaz), canlandırma kapanınca geri gelir | `precip_mm`, akış alanının `dir`, `speed` |
 | Don | Hava 0 °C'nin altındaysa parselin üstünde açık mavi-beyaz ton (`rgb(225, 240, 255)`): %22; −2 °C ve altında %38. Söz yok, yalnız ton | `t_c`; sınır, yoksa alanın karesi |
-| Rüzgâr | Sol üst köşede yön oku (rüzgârın gittiği yön) ve "KB 2 m/sn" (geldiği yön, 8 yön, Türkçe kısaltma: K, KD, D, GD, G, GB, B, KB) | `wind_u_ms`, `wind_v_ms` (10 m) |
+| Rüzgâr | Sol üst köşede yön oku (rüzgârın gittiği yön) ve "KB 2 m/sn" (geldiği yön, 8 yön, Türkçe kısaltma: K, KD, D, GD, G, GB, B, KB); hız yuvarlanınca 0 ise ok yok, okumayla aynı "sakin" | `wind_u_ms`, `wind_v_ms` (10 m) |
 
-**Sahip kapısı (Faz 2):** Sahibin arazi satırı yoksa `ownerTerrainField` kot ve eğimi çıkarır; o zaman sahipte ışık katmanı kapalıdır ve göstergede yazmaz. Yağmur, don ve rüzgâr oynar. Akış alanı hiç yoksa damla yoktur; don tonu sınırla çizilir.
+**Sahip kapısı (Faz 2):** Sahibin arazi satırı yoksa `ownerTerrainField` kot ve eğimi çıkarır; o zaman sahipte ışık katmanı kapalıdır ve göstergede yazmaz. Gece tonu, yağmur, don ve rüzgâr oynar. Akış alanı hiç yoksa damla yoktur ve göstergede yağmur satırı yazmaz; don tonu sınırla çizilir.
 
-**Gösterge ve dürüstlük notu:** her zaman "ERA5-Land saatlik hava verisi (Copernicus), yaklaşık 9 km'lik hücre ortalaması; bahçenizde ölçülmedi." (sentetik kaynakta "Sentetik deneme verisi; gerçek hava değildir."); don tonunun yanında "Hava sıcaklığı; yaprak ve çiçekteki sıcaklık farklı olabilir."; aralıkta ön veri varsa ayrıca söylenir.
+**Gösterge ve dürüstlük notu:** her zaman "ERA5-Land saatlik hava verisi (Copernicus), yaklaşık 9 km'lik hücre ortalaması; bahçenizde ölçülmedi." (personelde yansız: "bahçede ölçülmedi"; giriş metninde de "bahçenizin" yerine "bahçenin") (sentetik kaynakta "Sentetik deneme verisi; gerçek hava değildir."); don tonunun yanında "Hava sıcaklığı; yaprak ve çiçekteki sıcaklık farklı olabilir."; aralıkta ön veri varsa ayrıca söylenir.
 
 ## 4. Olay önerileri (`replay-v1`)
 
@@ -56,9 +59,10 @@ Aynı türün ardışık günleri tek olaydır ("sıcak bir hafta"); tepe değer
 Saatlik satırlar `public.weather_hourly`'dedir (sütunlar, yük biçimi ve okuyucular: [veri-modeli.md](veri-modeli.md) "Saatlik hava (İP24)"). Kısaca:
 
 - Hat, günlük satırları üretirken çektiği saatlik veriyi artık yazar: `weather update` getirdiği günlerin saatlerini son iki yıl içinde `private.record_weather_hourly` ile ekler.
-- İlk doldurma bir kez: `orchados-pipeline weather backfill-hourly --target remote --source era5_land --since 2025-01-01` (ay ay, her ay ayrı işlem; CDS istek bütçesi bitince kalınan aydan devam). İş akışı: `weather-data`, elle `action=backfill-hourly`.
+- Henüz hiç saatlik satırı olmayan hücre (yeni bir hücredeki yeni parsel ya da İP24'ten önceki hücre) kendiliğinden yetişir: `weather update` o hücrenin saatlerini iki yıllık pencerenin başından alır (günlük satırlar için yalnız yaklaşık 14 ay çekilse de). Bu okuma ERA5-Land önbelleğinden ay ay geçer ve CDS istek bütçesine (`--max-requests`) uyar; bütçe biterse o hücrenin saatleri o çalıştırmada yazılmaz (günlükler yazılır), hücre "saatsiz" kalır ve sonraki çalıştırma önbelleğe alınmış aylardan devam eder.
+- Proje başına ilk doldurma yine bir kez yararlıdır (bütün hücreleri tek seferde, ay ay işlemle): `orchados-pipeline weather backfill-hourly --target remote --source era5_land --since 2025-01-01` (ay ay, her ay ayrı işlem; CDS istek bütçesi bitince kalınan aydan devam). İş akışı: `weather-data`, elle `action=backfill-hourly`.
 - Okuma `public.parcel_weather_hourly(p_parcel_id, p_from, p_to)`: en çok 7 gün, `parcel_weather_summary`'nin erişim kuralı (parseli okuyabilen herkes, demo dahil), kaynak önceliği `era5_land`, yoksa `synthetic`.
-- Hücre başına yılda yaklaşık 8 760 satır. İki yıldan eski satırları silen iş yok (saklama kuralı ve politikası açık iş, §8).
+- Hücre başına yılda yaklaşık 9–10 bin satır (8 760 saat; son günlerin ön verisi ve sonra gelen kesin verisi aynı saat için iki satırdır). İki yıldan eski satırları silen iş yok (saklama kuralı ve politikası açık iş, §8).
 - Demo: demo veri sürümü 12, demo hücresinin 2024-10-01 – 2026-07-20 saatleri (`synthetic`, demo yükleyicisi). Demoda Mart 2026'daki geç don geceleri ve 2025, 2026 yazlarının sıcak günleri öneri olarak çıkar.
 
 ## 6. Kod
