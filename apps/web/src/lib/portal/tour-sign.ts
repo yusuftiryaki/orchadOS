@@ -70,3 +70,41 @@ export async function signTourWorld(
   );
   return { url, capped: false };
 }
+
+// Signer scope of the staff tour (docs/3d-dunya.md §9): the staff member's
+// own permissions, cached apart from anything signed for them as an owner.
+export function staffSignScope(userId: string): string {
+  return `staff:${userId}`;
+}
+
+// The staff tour's images (expert, ops; docs/superpowers/specs/
+// 2026-12-03-uzman-gezi-design.md): panoramas of the parcel's published and
+// in-review visits, with the staff member's permissions. Same per-request
+// limit and URL lifetime as the owner's; no demo counter and no public
+// mirror, so nothing counts against an owner's or a demo session's quota.
+export async function signStaffTourImages(
+  supabase: Client,
+  user: SessionUser,
+  parcelId: string,
+  assetIds: string[],
+): Promise<SignedTourImages> {
+  if (assetIds.length === 0) return { urls: {}, capped: false };
+  const urls = await signPanoramaImages(supabase, parcelId, assetIds, staffSignScope(user.id), {
+    audience: "staff",
+  });
+  return { urls, capped: false };
+}
+
+// The staff tour's 3D world cloud: a cloud of one of the parcel's published or
+// in-review visits, with the staff member's permissions.
+export async function signStaffTourWorld(
+  supabase: Client,
+  user: SessionUser,
+  parcelId: string,
+  assetId: string,
+): Promise<SignedWorldCloud> {
+  const url = await signWorldCloud(supabase, parcelId, assetId, staffSignScope(user.id), {
+    audience: "staff",
+  });
+  return { url, capped: false };
+}

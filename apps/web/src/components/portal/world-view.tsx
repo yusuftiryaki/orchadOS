@@ -132,8 +132,9 @@ export default function WorldView({
   trees: WorldTree[];
   // Signed URL of a visit's cloud.
   sign: (assetId: string) => Promise<SignedWorld>;
-  // The selected tree's link (tree card, expert review), if any.
-  treeLink?: (treeId: string) => { href: string; label: string } | null;
+  // The selected tree's link (tree card, expert review) in the visit the
+  // world shows (the picker switches it), if any.
+  treeLink?: (treeId: string, visitId: string) => { href: string; label: string } | null;
   // Extra rows and actions of the selected tree's panel (staff).
   treeExtra?: (treeId: string) => ReactNode;
   // Staff: tree id -> how its size class suggestion compares with the
@@ -562,7 +563,7 @@ export default function WorldView({
   }, [shownMode, shownVisit, growth]);
 
   const busy = status === "loading" || status === "entering" || status === "exiting";
-  const link = tree ? (treeLink?.(tree.id) ?? null) : null;
+  const link = tree ? (treeLink?.(tree.id, shown) ?? null) : null;
 
   return (
     <div

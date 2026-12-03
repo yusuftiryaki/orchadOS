@@ -10,7 +10,8 @@ import styles from "./portal.module.css";
 // The focused tree, over the photo: its code, class and distance, its LiDAR
 // crown values in the visit on screen (the drawing on the panorama is
 // decorative; the values are here as text), the way to the trees beside it,
-// its tree card and back to the overview. Rendered
+// its tree card (the expert's review in the staff tour) and back to the
+// overview. Rendered
 // inside the viewer (TourViewer's children), so it stays in fullscreen.
 
 const tt = t.portal.tour;
@@ -19,7 +20,7 @@ export function TourTreePanel({
   tree,
   distanceM,
   crown = null,
-  href,
+  link,
   canStep,
   onStep,
   onClose,
@@ -28,7 +29,8 @@ export function TourTreePanel({
   distanceM: number;
   // Crown values of the visit on screen; null when it did not measure them.
   crown?: CrownValues | null;
-  href: string;
+  // The tree's card (owner) or review (expert); null: no link (ops).
+  link: { href: string; label: string } | null;
   // More than one tree in this panorama: offer previous and next.
   canStep: boolean;
   onStep: (dir: 1 | -1) => void;
@@ -79,9 +81,11 @@ export function TourTreePanel({
             <span aria-hidden="true">›</span>
           </button>
         )}
-        <Link href={href} className={styles.chromeLink} data-testid="tour-tree-card">
-          {tt.openCard}
-        </Link>
+        {link && (
+          <Link href={link.href} className={styles.chromeLink} data-testid="tour-tree-card">
+            {link.label}
+          </Link>
+        )}
         <button
           type="button"
           className={styles.chromeButton}

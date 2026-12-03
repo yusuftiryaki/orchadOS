@@ -39,12 +39,13 @@ export interface OrchardArInput {
 export default function OrchardArOverlay({
   trees,
   crowns,
-  treeHref,
+  treeLink,
   onClose,
 }: {
   trees: OrchardArInput[];
   crowns: Record<string, CrownValues>;
-  treeHref: (treeId: string) => string;
+  // Where the tree leads (the owner's card, the expert's review); null: none.
+  treeLink: (treeId: string) => { href: string; label: string } | null;
   onClose: () => void;
 }) {
   const rootRef = useRef<HTMLDivElement>(null);
@@ -179,6 +180,7 @@ export default function OrchardArOverlay({
 
   const tree = trees.find((x) => x.id === focusId) ?? null;
   const crown = tree ? (crowns[tree.id] ?? null) : null;
+  const link = tree ? treeLink(tree.id) : null;
   const message =
     phase === "intro"
       ? `${T.intro} ${T.locateHint}.`
@@ -256,9 +258,11 @@ export default function OrchardArOverlay({
             <strong>{tree.code}</strong> <span>{t.portal.classes[tree.state]}</span>
             {crown?.heightM && <span>{T.height(formatMeasure(crown.heightM.value, "m"))}</span>}
             {crown?.diameterM && <span>{T.crown(formatMeasure(crown.diameterM.value, "m"))}</span>}
-            <Link href={treeHref(tree.id)} className={styles.link}>
-              {t.portal.tour.openCard}
-            </Link>
+            {link && (
+              <Link href={link.href} className={styles.link}>
+                {link.label}
+              </Link>
+            )}
           </div>
         )}
         {touches.length > 0 && (
