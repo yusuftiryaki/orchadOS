@@ -1,11 +1,11 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { ReplayBar, ReplayPanel } from "@/components/replay/replay-bar";
+import { headingFocus, ReplayBar, ReplayPanel } from "@/components/replay/replay-bar";
 import { replayText as T } from "@/lib/i18n/messages/replay";
 import { replayFrame } from "@/lib/replay/frame";
 import { buildTimeline, type HourlyRow } from "@/lib/replay/timeline";
 import { replayLook, type ReplayLook } from "@/lib/world/replay-3d";
-import { replayLink, WorldReplay } from "./world-replay";
+import { replayLink, weedShown, WorldReplay } from "./world-replay";
 
 // The replay in the 3D world (İP24 Faz 2): the frame -> scene link and the
 // bar's world copy. Synthetic hours; no DOM, no WebGL (the scene is a fake
@@ -92,6 +92,22 @@ describe("WorldReplay", () => {
       <ReplayBar parcelId="p" place={PLACE} onFrame={noop} audience="staff" open={false} />,
     );
     expect(html).toBe("");
+  });
+});
+
+describe("focus and the weed layer", () => {
+  it("scrolls the heading into view under a map, never in the world", () => {
+    expect(headingFocus(false)).toEqual({ preventScroll: false });
+    expect(headingFocus(true)).toEqual({ preventScroll: true });
+  });
+
+  it("hides the weed estimate while the replay is open and brings it back after", () => {
+    expect(weedShown(true, false)).toBe(true);
+    expect(weedShown(true, true)).toBe(false);
+    // Closing restores what the switch says.
+    expect(weedShown(true, false)).toBe(true);
+    expect(weedShown(false, false)).toBe(false);
+    expect(weedShown(false, true)).toBe(false);
   });
 });
 

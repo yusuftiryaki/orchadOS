@@ -56,6 +56,12 @@ export interface ReplayPlace {
 }
 
 type Status = "idle" | "loading" | "error" | "ready";
+
+// How the opened bar's heading takes the focus: under a map the page scrolls
+// it into view; docked in the 3D world (controlled) nothing must move.
+export function headingFocus(controlled: boolean): FocusOptions {
+  return { preventScroll: controlled };
+}
 export type ReplayView = "map" | "world";
 
 function defaultRange(now: number): ReplayRange {
@@ -120,10 +126,10 @@ export function ReplayBar({
     if (focusOnOpen.current === null) {
       focusOnOpen.current = open;
       // Controlled: mounted open by the caller's button.
-      if (controlled && open) headingRef.current?.focus({ preventScroll: true });
+      if (controlled && open) headingRef.current?.focus(headingFocus(true));
       return;
     }
-    if (open) headingRef.current?.focus({ preventScroll: true });
+    if (open) headingRef.current?.focus(headingFocus(controlled));
     else openRef.current?.focus();
   }, [open, controlled]);
   const clientRef = useRef<Client | null>(client ?? null);

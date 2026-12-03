@@ -18,6 +18,13 @@ import styles from "./world.module.css";
 // hands the scene null, which restores it exactly. Mounted by world-view.tsx
 // only while open.
 
+// The weed estimate is drawn while its switch is on and the replay closed:
+// the replay bar takes its legend's corner (and its caveat) away, and the
+// squares would stay full-bright at night. Closing brings it back.
+export function weedShown(weedOn: boolean, replayOpen: boolean): boolean {
+  return weedOn && !replayOpen;
+}
+
 // What the bar needs of the scene.
 export interface ReplayTarget {
   setReplay: (look: ReplayLook | null) => void;

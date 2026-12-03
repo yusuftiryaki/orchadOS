@@ -1166,7 +1166,6 @@ test.describe("3D world", () => {
     await expect(labels).toHaveAttribute("data-scope", "far");
     const ring = await findCursor("ring");
     expect(ring).not.toBeNull();
-    await expect(canvas).toHaveAttribute("title", /Çift tıklayın/);
     await page.mouse.click(ring!.x, ring!.y);
     await expect(world).toHaveAttribute("data-nav", "walk");
     await settle();
@@ -1240,6 +1239,19 @@ test.describe("3D world", () => {
     await expect(canvas).toHaveAttribute("data-weed", /^[1-9]/);
     const worldLegend = world.getByTestId("weed-legend");
     await expect(worldLegend).toBeVisible();
+    // The replay hides the estimate (its legend gives way to the bar) and
+    // brings it back as it was when it closes.
+    const weedCells = (await canvas.getAttribute("data-weed"))!;
+    await page.getByTestId("world-replay-open").click();
+    await expect(world).toHaveAttribute("data-replay", "open");
+    await expect(canvas).toHaveAttribute("data-weed", "0");
+    await expect(page.getByTestId("world-weed")).toBeDisabled();
+    await expect(worldLegend).toHaveCount(0);
+    await page.getByTestId("replay-close").click();
+    await expect(world).toHaveAttribute("data-replay", "closed");
+    await expect(canvas).toHaveAttribute("data-weed", weedCells);
+    await expect(page.getByTestId("world-weed")).toBeEnabled();
+    await expect(worldLegend).toBeVisible();
     await page.getByTestId("world-weed").uncheck();
     await expect(canvas).toHaveAttribute("data-weed", "0");
     await expect(worldLegend).toHaveCount(0);
@@ -1299,20 +1311,30 @@ test.describe("3D world", () => {
     const world = page.getByTestId("world");
     await expect(world).toHaveAttribute("data-status", "world", { timeout: 60_000 });
     const canvas = page.getByTestId("world-canvas");
-    // The scene alone: the chrome and the labels masked.
-    const shot = () =>
-      canvas.screenshot({
+    await expect(canvas).toHaveAttribute("aria-hidden", "true");
+    // Walking: the arrow keys would turn the view (below, they must move the
+    // scrubber instead).
+    await page.getByTestId("world-walk").click();
+    await expect(world).toHaveAttribute("data-nav", "walk");
+    const open = page.getByTestId("world-replay-open");
+    // The scene alone: the chrome and the labels masked, the pointer off the
+    // canvas (no hover disc or lit ring).
+    const shot = async () => {
+      await open.hover();
+      return canvas.screenshot({
         animations: "disabled",
         mask: [
           page.locator("[data-world-chrome]"),
           page.getByTestId("world-labels").locator("button"),
         ],
       });
+    };
+    const needle = page.getByTestId("world-compass").locator("span").first();
+    const heading = () => needle.evaluate((el) => (el as HTMLElement).style.transform);
     await page.waitForTimeout(1500);
     const before = await shot();
     await test.info().attach("before", { body: before, contentType: "image/png" });
 
-    const open = page.getByTestId("world-replay-open");
     await expect(open).toHaveText("Geçmişi canlandır");
     await open.click();
     await expect(world).toHaveAttribute("data-replay", "open");
@@ -1338,22 +1360,47 @@ test.describe("3D world", () => {
     await expect(readout).toContainText("°C");
     const at = await scrubber.inputValue();
     const text = await readout.textContent();
+    const facing = await heading();
     await scrubber.focus();
     await page.keyboard.press("ArrowRight");
     await expect(scrubber).not.toHaveValue(at);
     await expect(readout).not.toHaveText(text!);
-    // The arrow keys move the scrubber, not the walk.
-    await expect(world).toHaveAttribute("data-nav", "orbit");
+    // The arrow keys move the scrubber, not the walk: the view has not turned.
+    await page.keyboard.press("ArrowLeft");
+    await page.waitForTimeout(500);
+    await expect(world).toHaveAttribute("data-nav", "walk");
+    expect(await heading()).toBe(facing);
+    await page.keyboard.press("ArrowRight");
     // The night hour of a frost changes the scene.
     const during = await shot();
     await test.info().attach("during", { body: during, contentType: "image/png" });
     expect(during.equals(before)).toBe(false);
+
+    // A downpour's wettest hour (rain, surface water and, in wind, swaying
+    // crowns): closing must take all of that away too.
+    const downpour = events.locator('button[data-kind="downpour"]').first();
+    await downpour.click();
+    await expect(downpour).toHaveAttribute("aria-pressed", "true");
+    await expect(scrubber).toBeVisible({ timeout: 30_000 });
+    if (await pause.isVisible()) await pause.click();
+    await scrubber.focus();
+    for (let i = 0; i < 48; i++) {
+      if (Number(await canvas.getAttribute("data-replay-rain")) > 0) break;
+      await page.keyboard.press("ArrowRight");
+    }
+    await expect(canvas).toHaveAttribute("data-replay-rain", /^[1-9]/);
+    await expect(canvas).toHaveAttribute("data-replay-water", /^[1-9]/);
+    await page.waitForTimeout(500);
+    const wet = await shot();
+    await test.info().attach("downpour", { body: wet, contentType: "image/png" });
+    expect(wet.equals(before)).toBe(false);
 
     // Closing: the button takes the focus back and the scene is as before.
     await page.getByTestId("replay-close").click();
     await expect(page.getByTestId("world-replay")).toHaveCount(0);
     await expect(world).toHaveAttribute("data-replay", "closed");
     await expect(open).toBeFocused();
+    await expect(canvas).toHaveAttribute("data-replay-rain", "0");
     await page.waitForTimeout(500);
     expect((await shot()).equals(before)).toBe(true);
 

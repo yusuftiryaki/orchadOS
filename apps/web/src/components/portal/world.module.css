@@ -191,7 +191,7 @@
   position: absolute;
   z-index: 2;
   left: var(--space-2);
-  bottom: calc(var(--space-2) + var(--replay-h, 0px));
+  bottom: var(--space-2);
   max-width: min(320px, calc(100% - 2 * var(--space-2)));
   padding: var(--space-1);
   border-radius: var(--radius);
@@ -505,8 +505,8 @@
 
 /* Geçmişi canlandırma in the world (İP24 Faz 2, world-replay.tsx): the
    replay bar docked at the bottom, the wind badge at its top right corner.
-   The world's bottom corners (tree panel, weed legend, pad and caption) move
-   above it (--replay-h, set by world-view.tsx). */
+   The world's bottom corners (tree panel, pad) move above it (--replay-h,
+   set by world-view.tsx). */
 .replayDock {
   position: absolute;
   z-index: 3;

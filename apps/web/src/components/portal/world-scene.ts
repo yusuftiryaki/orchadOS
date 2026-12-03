@@ -37,16 +37,16 @@ import {
 } from "@/lib/world/labels";
 import { WEED_COLORS, type WorldWeedCell } from "@/lib/satellite/weed";
 import {
-  FROST_HALF_M,
-  FROST_RGB,
+  groundBilinear,
   MAX_RAIN,
-  MAX_SWAY_M,
   MAX_WATER,
+  newBudget,
   newWater,
-  nextBudget,
+  REPLAY_POINT_GLSL,
+  restartBudget,
+  stepBudget,
   stepWater,
-  SWAY_HZ,
-  SWAY_PER_MS_M,
+  type Budget,
   type ReplayLook,
   type WaterParticles,
 } from "@/lib/world/replay-3d";
@@ -162,8 +162,6 @@ export interface WorldSceneOptions {
   onSelect: (treeId: string | null) => void;
   // A viewpoint ring was double clicked (the tour flies down into it).
   onViewpoint?: (viewpointId: string) => void;
-  // The tooltip over a ring under the mouse.
-  ringTitle?: string;
   // The scene switched to the walk by itself (a double click in the overview).
   onNavigation?: (nav: Navigation) => void;
   // The compass needle (turned with the view every frame), and the azimuth
@@ -252,14 +250,13 @@ const GUIDE_SELECTED = 0xffcf4d;
 // Weed cells lie this far above the ground.
 const WEED_LIFT_M = 0.12;
 
-const glslFloat = (x: number) => x.toFixed(4);
-
 // The replay (İP24 Faz 2, lib/world/replay-3d.ts mirrors it): off (uReplay 0)
 // the points are drawn exactly as without it. On, each point gets the hour's
 // brightness and tint, a gentle direct light (ground points: the normal of the
 // walk's ground grid; crown points: straight up), the frost blend fading with
 // height above the ground, and crown points sway with the wind (zero at the
-// trunk foot). The ground grid comes as a float texture (heights, metres).
+// trunk foot; REPLAY_POINT_GLSL holds that part, from replay-3d.ts's
+// constants). The ground grid comes as a float texture (heights, metres).
 const POINT_VERTEX = /* glsl */ `
   attribute vec3 aColor;
   attribute float aTree;
@@ -276,7 +273,8 @@ const POINT_VERTEX = /* glsl */ `
   uniform float uAmbient;
   uniform float uDirect;
   uniform float uFrost;
-  uniform vec3 uWind;
+  uniform vec2 uWindDir;
+  uniform float uWindSpeed;
   uniform float uSway;
   uniform float uTime;
   uniform sampler2D uGround;
@@ -308,16 +306,8 @@ const POINT_VERTEX = /* glsl */ `
         float gx = (groundZ(c + 1.0, r) - groundZ(c - 1.0, r)) / (2.0 * uGroundGrid.z);
         float gy = (groundZ(c, r + 1.0) - groundZ(c, r - 1.0)) / (2.0 * uGroundGrid.z);
         normal = normalize(vec3(-gx, 1.0, gy));
-      } else if (uSway > 0.5) {
-        float amp = min(${glslFloat(MAX_SWAY_M)}, ${glslFloat(SWAY_PER_MS_M)} * uWind.y * h);
-        float phase = (w.x - w.z) * 0.35;
-        float swing = 0.55 + 0.45 * sin(uTime * ${glslFloat(2 * Math.PI * SWAY_HZ)} + phase);
-        p += vec3(uWind.x, 0.0, uWind.z) * amp * swing;
       }
-      float lambert = max(0.0, dot(normal, uSun));
-      vec3 lit = vColor * uTint * uBright * (uAmbient + uDirect * lambert);
-      float frost = uFrost / (1.0 + h / ${glslFloat(FROST_HALF_M)});
-      vColor = mix(lit, vec3(${FROST_RGB.map(glslFloat).join(", ")}), frost);
+${REPLAY_POINT_GLSL}
     }
     vec4 mv = modelViewMatrix * vec4(p, 1.0);
     gl_PointSize = clamp(uSize * uScale / max(-mv.z, 0.05), 1.0, uMaxSize);
@@ -407,8 +397,9 @@ const WATER_RGB = 0xd8f2ff;
 // Rain falls around a point this far in front of the camera at most (from
 // above: among the trees, not only next to the lens).
 const RAIN_AHEAD_M = 25;
-// The frame time average decides the rain's budget every so often.
-const BUDGET_CHECK_MS = 2000;
+// Redraws for the rain, water and sway alone (the camera still): at most
+// this often, also on faster screens.
+const ANIMATE_FRAME_MS = 1000 / 60 - 1;
 
 export class WorldScene {
   private readonly renderer: THREE.WebGLRenderer;
@@ -493,7 +484,7 @@ export class WorldScene {
   private disposed = false;
   // The replay (İP24 Faz 2): uniforms every point layer shares, the hour on
   // screen, the rain and surface water layers, and the share of their counts
-  // drawn (halved while frames are slow).
+  // drawn (halved while frames are slow, replay-3d.ts stepBudget).
   private readonly replayUniforms = {
     uReplay: { value: 0 },
     uSun: { value: new THREE.Vector3(0, 1, 0) },
@@ -502,7 +493,9 @@ export class WorldScene {
     uAmbient: { value: 1 },
     uDirect: { value: 0 },
     uFrost: { value: 0 },
-    uWind: { value: new THREE.Vector3(0, 0, 0) },
+    // Where the wind blows to (scene x, z; unit) and its speed, m/s.
+    uWindDir: { value: new THREE.Vector2(0, 0) },
+    uWindSpeed: { value: 0 },
     uSway: { value: 0 },
     uTime: { value: 0 },
     uGround: { value: null as THREE.DataTexture | null },
@@ -513,9 +506,14 @@ export class WorldScene {
   private rain: THREE.LineSegments | null = null;
   private waterPoints: THREE.Points | null = null;
   private water: WaterParticles | null = null;
-  private replayBudget = 1;
-  private frameEma = 0;
-  private budgetCheckAt = 0;
+  private budget: Budget = newBudget(0);
+  // The counts drawn now (a change restarts the budget's window).
+  private rainDrawn = 0;
+  private waterDrawn = 0;
+  // Only the replay's motion needs a redraw (the camera still): no labels,
+  // compass or picking. When the last such redraw was.
+  private replayDirty = false;
+  private animatedAt = 0;
 
   constructor(private readonly options: WorldSceneOptions) {
     const { container } = options;
@@ -525,6 +523,8 @@ export class WorldScene {
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     this.renderer.setClearColor(BACKGROUND);
     this.renderer.domElement.dataset.testid = "world-canvas";
+    // The world is described by its controls and panels, not the drawing.
+    this.renderer.domElement.setAttribute("aria-hidden", "true");
     container.appendChild(this.renderer.domElement);
 
     this.ground = groundGrid(cloud.enu, cloud.tree, cloud.count);
@@ -740,15 +740,21 @@ export class WorldScene {
     this.showSkeletons();
   }
 
-  // The satellite weed layer (İP21): squares on the ground, or none. An
-  // estimate drawn over the measured cloud, never mixed into its colours.
   // The replay's hour (İP24 Faz 2, lib/world/replay-3d.ts replayLook), or
   // null: the scene exactly as before (background, colours, positions; the
-  // rain and water layers hidden, the budget back to whole).
+  // rain and water layers hidden, the budget back to whole). The weed layer
+  // is world-view.tsx's to hide while the replay is open. The winter skeleton,
+  // the selection, guides and labels keep their colours at night: drawn
+  // marks, not the measured scene, they must stay readable.
   setReplay(look: ReplayLook | null) {
     const u = this.replayUniforms;
     this.replay = look;
     this.dirty = true;
+    // Read by the browser tests: what the hour shows.
+    const data = this.renderer.domElement.dataset;
+    data.replayRain = String(look?.rain.count ?? 0);
+    data.replayWater = String(look?.water.count ?? 0);
+    data.replaySway = String(!!look?.sway);
     if (!look) {
       u.uReplay.value = 0;
       u.uSway.value = 0;
@@ -756,15 +762,13 @@ export class WorldScene {
       if (this.rain) this.rain.visible = false;
       if (this.waterPoints) this.waterPoints.visible = false;
       this.water = null;
-      this.replayBudget = 1;
-      this.frameEma = 0;
+      this.rainDrawn = 0;
+      this.waterDrawn = 0;
+      this.budget = newBudget(performance.now());
       return;
     }
-    if (u.uReplay.value === 0) {
-      // A fresh start: the first frames (shaders compiling) do not count.
-      this.frameEma = 0;
-      this.budgetCheckAt = performance.now() + BUDGET_CHECK_MS;
-    }
+    // A fresh start: the first frames (shaders compiling) do not count.
+    if (u.uReplay.value === 0) this.budget = newBudget(performance.now());
     u.uReplay.value = 1;
     u.uSun.value.set(...look.sun);
     u.uBright.value = look.brightness;
@@ -772,17 +776,31 @@ export class WorldScene {
     u.uAmbient.value = look.ambient;
     u.uDirect.value = look.direct;
     u.uFrost.value = look.frost;
-    u.uWind.value.set(look.wind.x, look.wind.speedMs, look.wind.z);
+    u.uWindDir.value.set(look.wind.x, look.wind.z);
+    u.uWindSpeed.value = look.wind.speedMs;
     u.uSway.value = look.sway ? 1 : 0;
     this.renderer.setClearColor(new THREE.Color().setRGB(...look.sky, THREE.SRGBColorSpace));
     this.applyRainCounts();
   }
 
   // The rain streaks and surface water of the hour, at the current budget.
+  // A new layer or count restarts the budget's window (its first frames
+  // compile shaders and fill buffers).
   private applyRainCounts() {
     const look = this.replay;
     if (!look) return;
-    const rainCount = Math.floor(look.rain.count * this.replayBudget);
+    const share = this.budget.share;
+    const rainCount = Math.floor(look.rain.count * share);
+    const waterCount = Math.floor(look.water.count * share);
+    if (
+      rainCount !== this.rainDrawn ||
+      waterCount !== this.waterDrawn ||
+      (rainCount && !this.rain)
+    ) {
+      restartBudget(this.budget, performance.now());
+    }
+    this.rainDrawn = rainCount;
+    this.waterDrawn = waterCount;
     if (rainCount > 0) {
       const rain = this.rain ?? this.buildRain();
       const m = rain.material as THREE.ShaderMaterial;
@@ -797,13 +815,15 @@ export class WorldScene {
     } else if (this.rain) {
       this.rain.visible = false;
     }
-    const waterCount = Math.floor(look.water.count * this.replayBudget);
     if (waterCount > 0) {
       const points = this.waterPoints ?? this.buildWater();
       if (!this.water || this.water.e.length !== waterCount) {
-        this.water = newWater(waterCount, this.focusEN(), WATER_RADIUS_M, this.ground);
+        this.water = newWater(waterCount, this.focusEN(), WATER_RADIUS_M);
       }
-      (points.material as THREE.PointsMaterial).opacity = 0.5 + 0.4 * look.brightness;
+      // Darker and fainter at night, as the points around them.
+      const material = points.material as THREE.PointsMaterial;
+      material.color.setHex(WATER_RGB).multiplyScalar(look.brightness);
+      material.opacity = 0.5 + 0.4 * look.brightness;
       points.geometry.setDrawRange(0, waterCount);
       points.visible = true;
       this.placeWater();
@@ -871,7 +891,8 @@ export class WorldScene {
     return points;
   }
 
-  // The water particles' scene positions, just above the ground grid.
+  // The water particles' scene positions, just above the ground grid
+  // (bilinear, as their slope); only the drawn part of the buffer is sent.
   private placeWater() {
     const w = this.water;
     const points = this.waterPoints;
@@ -882,17 +903,25 @@ export class WorldScene {
       const e = w.e[i]!;
       const n = w.n[i]!;
       out[i * 3] = e;
-      out[i * 3 + 1] = groundAt(this.ground, e, n) + WATER_LIFT_M;
+      out[i * 3 + 1] = groundBilinear(this.ground, e, n).z + WATER_LIFT_M;
       out[i * 3 + 2] = -n;
     }
+    attr.clearUpdateRanges();
+    attr.addUpdateRange(0, w.e.length * 3);
     attr.needsUpdate = true;
   }
 
-  // One frame of the replay's motion: time, rain centre, water; and the
-  // budget from the frame time average.
+  // One frame of the replay: the budget from the frame time, and, at most
+  // ANIMATE_FRAME_MS apart, the motion (time, rain centre, water) and a
+  // redraw of the drawing alone (replayDirty).
   private stepReplay(now: number, dtS: number) {
     const look = this.replay;
     if (!look?.animate) return;
+    if (stepBudget(this.budget, now, dtS * 1000)) this.applyRainCounts();
+    // The camera moving redraws anyway.
+    if (!this.dirty && now - this.animatedAt < ANIMATE_FRAME_MS) return;
+    const stepS = this.animatedAt ? (now - this.animatedAt) / 1000 : 0;
+    this.animatedAt = now;
     this.replayUniforms.uTime.value = now / 1000;
     if (this.rain?.visible) {
       const m = this.rain.material as THREE.ShaderMaterial;
@@ -902,24 +931,14 @@ export class WorldScene {
       centre.multiplyScalar(this.nav === "walk" ? 0 : ahead).add(this.camera.position);
     }
     if (this.water) {
-      stepWater(this.water, this.ground, dtS, look.water.speed, this.focusEN(), WATER_RADIUS_M);
+      stepWater(this.water, this.ground, stepS, look.water.speed, this.focusEN(), WATER_RADIUS_M);
       this.placeWater();
     }
-    if (dtS > 0) {
-      const ms = dtS * 1000;
-      this.frameEma = this.frameEma ? this.frameEma * 0.9 + ms * 0.1 : ms;
-      if (now >= this.budgetCheckAt) {
-        this.budgetCheckAt = now + BUDGET_CHECK_MS;
-        const next = nextBudget(this.replayBudget, this.frameEma);
-        if (next !== this.replayBudget) {
-          this.replayBudget = next;
-          this.applyRainCounts();
-        }
-      }
-    }
-    this.dirty = true;
+    this.replayDirty = true;
   }
 
+  // The satellite weed layer (İP21): squares on the ground, or none. An
+  // estimate drawn over the measured cloud, never mixed into its colours.
   setWeed(cells: WorldWeedCell[]) {
     disposeGroup(this.weed);
     for (const level of [1, 2, 3] as const) {
@@ -1611,7 +1630,14 @@ export class WorldScene {
       if (this.dirty) this.updateArrows();
       if (this.hoverDirty || (this.dirty && this.hover)) this.updateHover();
       this.lastTick = now;
-      if (!this.dirty) return;
+      if (!this.dirty) {
+        // The replay's motion alone: the drawing, not the labels or compass.
+        if (this.replayDirty) {
+          this.replayDirty = false;
+          this.renderer.render(this.scene, this.camera);
+        }
+        return;
+      }
     } else {
       return;
     }
@@ -1621,6 +1647,7 @@ export class WorldScene {
 
   private render() {
     this.dirty = false;
+    this.replayDirty = false;
     const max = this.pointMax();
     for (const layer of this.layers.values()) {
       if (layer.material.uniforms.uMaxSize.value !== max) {
@@ -2234,7 +2261,6 @@ export class WorldScene {
     let arrow = -1;
     let disc: [number, number] | null = null;
     let pointer = false;
-    let title = "";
     if (hover) {
       const picked = this.pickAt(hover.x, hover.y, canvas.clientWidth, canvas.clientHeight);
       if (picked.arrow) {
@@ -2243,7 +2269,6 @@ export class WorldScene {
       } else if (picked.ring) {
         ring = this.viewpoints.findIndex((v) => v.id === picked.ring);
         pointer = true;
-        title = this.options.ringTitle ?? "";
       } else if (picked.tree) {
         pointer = true;
       } else if (picked.ground) {
@@ -2287,7 +2312,6 @@ export class WorldScene {
             ? "pick"
             : "";
     canvas.style.cursor = pointer ? "pointer" : "";
-    if (canvas.title !== title) canvas.title = title;
   }
 
   // The disc on the ground under the mouse: a soft fill and a ring, drawn

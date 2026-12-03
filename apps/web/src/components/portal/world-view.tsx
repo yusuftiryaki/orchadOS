@@ -38,7 +38,7 @@ import {
 } from "./world-scene";
 import { WeedLegend } from "./weed-legend";
 import { WorldArOverlay } from "./world-ar-overlay";
-import { WorldReplay } from "./world-replay";
+import { weedShown, WorldReplay } from "./world-replay";
 import { replayText, type ReplayAudience } from "@/lib/i18n/messages/replay";
 import styles from "./world.module.css";
 
@@ -338,7 +338,6 @@ export default function WorldView({
         labelText,
         onSelect: setSelected,
         onViewpoint: (id) => descendRef.current(id),
-        ringTitle: tw.ringTitle,
         onNavigation: setNav,
         compass: () => needleRef.current,
         onHeading: (azimuth) => setFacing(compassPoint(azimuth)),
@@ -360,6 +359,9 @@ export default function WorldView({
       abort.abort();
       sceneRef.current?.dispose();
       sceneRef.current = null;
+      // A new scene starts without the replay (it must not reopen by itself
+      // and take the focus).
+      setReplayOpen(false);
     };
   }, [visitId, loadVisit, sceneVisit]);
 
@@ -556,8 +558,10 @@ export default function WorldView({
 
   useEffect(() => {
     const frame = frameRef.current;
-    if (frame) sceneRef.current?.setWeed(weedOn ? worldWeedCells(weed, frame) : []);
-  }, [weed, weedOn, status]);
+    // The replay hides the weed estimate; closing it brings it back.
+    const shown = weedShown(weedOn, replayOpen);
+    if (frame) sceneRef.current?.setWeed(shown ? worldWeedCells(weed, frame) : []);
+  }, [weed, weedOn, replayOpen, status]);
 
   // Staff: a suggestion accepted in the panel recolours its tree.
   useEffect(() => {
@@ -763,6 +767,8 @@ export default function WorldView({
               type="checkbox"
               checked={weedOn}
               onChange={(e) => setWeedOn(e.target.checked)}
+              // Hidden while the replay is open (above).
+              disabled={replayOpen}
               data-testid="world-weed"
             />
             {satelliteText.layer.toggle}

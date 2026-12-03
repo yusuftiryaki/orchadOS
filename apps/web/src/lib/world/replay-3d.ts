@@ -124,6 +124,32 @@ function gradient(g: GroundGrid, e: number, n: number): [number, number] {
   return [gx, gy];
 }
 
+// The ground's height and gradient at a point, bilinear between the cell
+// centres (smoother than the cell under the point, for the surface water).
+export function groundBilinear(
+  g: GroundGrid,
+  e: number,
+  n: number,
+): { z: number; gx: number; gy: number } {
+  const fx = (e - g.minE) / g.cell - 0.5;
+  const fy = (n - g.minN) / g.cell - 0.5;
+  const c = Math.floor(fx);
+  const r = Math.floor(fy);
+  const u = fx - c;
+  const v = fy - r;
+  const z00 = cellZ(g, c, r);
+  const z10 = cellZ(g, c + 1, r);
+  const z01 = cellZ(g, c, r + 1);
+  const z11 = cellZ(g, c + 1, r + 1);
+  const south = lerp(z00, z10, u);
+  const north = lerp(z01, z11, u);
+  return {
+    z: lerp(south, north, v),
+    gx: lerp(z10 - z00, z11 - z01, v) / g.cell,
+    gy: (north - south) / g.cell,
+  };
+}
+
 // Ground normal at a point, east-north-up.
 export function groundNormal(g: GroundGrid, e: number, n: number): Vec3 {
   const [gx, gy] = gradient(g, e, n);
@@ -135,14 +161,14 @@ export function heightAboveGround(g: GroundGrid, e: number, n: number, u: number
   return Math.max(0, u - groundAt(g, e, n));
 }
 
-// The way down at a point: unit east/north direction and the slope (m/m);
-// direction 0, 0 on flat ground.
+// The way down at a point (bilinear, groundBilinear): unit east/north
+// direction and the slope (m/m); direction 0, 0 on flat ground.
 export function downslope(
   g: GroundGrid,
   e: number,
   n: number,
 ): { e: number; n: number; slope: number } {
-  const [gx, gy] = gradient(g, e, n);
+  const { gx, gy } = groundBilinear(g, e, n);
   const slope = Math.hypot(gx, gy);
   if (slope < 1e-6) return { e: 0, n: 0, slope: 0 };
   return { e: -gx / slope, n: -gy / slope, slope };
@@ -182,6 +208,31 @@ export function swayAmplitude(windMs: number, heightM: number): number {
 }
 
 // ---------------------------------------------------------------------------
+// The shader's per-point part (world-scene.ts POINT_VERTEX)
+// ---------------------------------------------------------------------------
+
+const glslFloat = (x: number) => x.toFixed(4);
+
+// GLSL for one point, from the constants above (replay-3d.test.ts checks it
+// against pointFactor, frostAt and swayAmplitude). It expects `vColor` (the
+// point's colour), `normal`, `h` (metres above the ground), `p` (position,
+// moved by the sway), `w` (world position), `aTree` and the replay uniforms.
+// The crowns lean downwind and swing around that lean (0.1–1 of the
+// amplitude), never upwind: a steady wind bends a crown one way.
+export const REPLAY_POINT_GLSL = /* glsl */ `
+      if (aTree >= 0.0 && uSway > 0.5) {
+        float amp = min(${glslFloat(MAX_SWAY_M)}, ${glslFloat(SWAY_PER_MS_M)} * uWindSpeed * h);
+        float phase = (w.x - w.z) * 0.35;
+        float swing = 0.55 + 0.45 * sin(uTime * ${glslFloat(2 * Math.PI * SWAY_HZ)} + phase);
+        p += vec3(uWindDir.x, 0.0, uWindDir.y) * amp * swing;
+      }
+      float lambert = max(0.0, dot(normal, uSun));
+      vec3 lit = vColor * uTint * uBright * (uAmbient + uDirect * lambert);
+      float frost = uFrost / (1.0 + h / ${glslFloat(FROST_HALF_M)});
+      vColor = mix(lit, vec3(${FROST_RGB.map(glslFloat).join(", ")}), frost);
+`;
+
+// ---------------------------------------------------------------------------
 // Rain streaks and surface water
 // ---------------------------------------------------------------------------
 
@@ -189,8 +240,6 @@ export function swayAmplitude(windMs: number, heightM: number): number {
 // and water particles, halved while frames are slow.
 export const MAX_RAIN = 3000;
 export const MAX_WATER = 2000;
-export const SLOW_FRAME_MS = 33;
-export const MIN_BUDGET = 0.25;
 
 export interface Rain {
   count: number;
@@ -219,23 +268,73 @@ const WATER: Record<PrecipClass, Water> = {
   heavy: { count: MAX_WATER, speed: 0.6 },
 };
 
-// Reduced motion: no streaks at all.
-export function rainFor(precip: PrecipClass, reduced: boolean, budget = 1): Rain {
-  const r = RAIN[precip];
-  if (reduced || r.count === 0) return RAIN.none;
-  return { ...r, count: Math.floor(r.count * budget) };
+// Reduced motion: no streaks at all. The scene draws a share of the counts
+// (the budget, below).
+export function rainFor(precip: PrecipClass, reduced: boolean): Rain {
+  return reduced ? RAIN.none : RAIN[precip];
 }
 
-export function waterFor(precip: PrecipClass, reduced: boolean, budget = 1): Water {
-  const w = WATER[precip];
-  if (reduced || w.count === 0) return WATER.none;
-  return { ...w, count: Math.floor(w.count * budget) };
+export function waterFor(precip: PrecipClass, reduced: boolean): Water {
+  return reduced ? WATER.none : WATER[precip];
 }
 
-// The share of the counts drawn, from the average frame time (ms): halved
-// while frames are slower than SLOW_FRAME_MS, never below MIN_BUDGET.
-export function nextBudget(budget: number, frameMs: number): number {
-  return frameMs > SLOW_FRAME_MS ? Math.max(MIN_BUDGET, budget / 2) : budget;
+// The share of the rain and water counts drawn (1, 1/2, 1/4), from the
+// average frame time. Slow: the average over a BUDGET_WINDOW_MS window above
+// SLOW_FRAME_MS (a phone held at 30 frames a second, 33 ms, stays whole);
+// then the share halves, down to MIN_BUDGET. Fast again (the average under
+// FAST_FRAME_MS) for BUDGET_RECOVER_MS: one step back up. A gap longer than
+// MAX_FRAME_GAP_MS (a hidden tab coming back) is not a frame: the average
+// starts again, as after a count change (restartBudget; its first frames
+// compile shaders and fill buffers).
+export const SLOW_FRAME_MS = 40;
+export const FAST_FRAME_MS = 30;
+export const MIN_BUDGET = 0.25;
+export const BUDGET_WINDOW_MS = 2000;
+export const BUDGET_RECOVER_MS = 5000;
+export const MAX_FRAME_GAP_MS = 250;
+
+export interface Budget {
+  share: number;
+  // Exponential average of the frame time, ms; 0: none yet.
+  ema: number;
+  // When the window ends and the average is judged.
+  judgeAt: number;
+  // Since when the average has been fast; null: not fast.
+  fastSince: number | null;
+}
+
+export function newBudget(now: number): Budget {
+  return { share: 1, ema: 0, judgeAt: now + BUDGET_WINDOW_MS, fastSince: null };
+}
+
+export function restartBudget(b: Budget, now: number) {
+  b.ema = 0;
+  b.judgeAt = now + BUDGET_WINDOW_MS;
+  b.fastSince = null;
+}
+
+// One frame of `frameMs` at `now`: true when the share changed (the caller
+// redraws the counts and calls restartBudget).
+export function stepBudget(b: Budget, now: number, frameMs: number): boolean {
+  if (!(frameMs > 0)) return false;
+  if (frameMs > MAX_FRAME_GAP_MS) {
+    restartBudget(b, now);
+    return false;
+  }
+  b.ema = b.ema ? b.ema * 0.9 + frameMs * 0.1 : frameMs;
+  if (b.ema < FAST_FRAME_MS) b.fastSince ??= now;
+  else b.fastSince = null;
+  if (b.share < 1 && b.fastSince !== null && now - b.fastSince >= BUDGET_RECOVER_MS) {
+    b.share = Math.min(1, b.share * 2);
+    return true;
+  }
+  if (now < b.judgeAt) return false;
+  b.judgeAt = now + BUDGET_WINDOW_MS;
+  if (b.ema > SLOW_FRAME_MS && b.share > MIN_BUDGET) {
+    b.share = Math.max(MIN_BUDGET, b.share / 2);
+    return true;
+  }
+  return false;
 }
 
 // Surface water particles, east/north metres; age and life in seconds.
@@ -274,7 +373,6 @@ export function newWater(
   count: number,
   centre: [number, number],
   radius: number,
-  _g: GroundGrid,
   rand: () => number = Math.random,
 ): WaterParticles {
   const w: WaterParticles = {
@@ -331,7 +429,8 @@ export interface ReplayLook {
   sun: Vec3;
   // Frost blend on the ground (frostAt fades it with height).
   frost: number;
-  // Where the wind blows to (unit, scene x east and z south) and how fast.
+  // Where the wind blows to (unit, scene x east and z south; 0, 0 without
+  // wind data) and how fast, m/s.
   wind: { x: number; z: number; speedMs: number };
   // The crowns sway (wind, and motion allowed).
   sway: boolean;
@@ -341,14 +440,14 @@ export interface ReplayLook {
   animate: boolean;
 }
 
-export function replayLook(frame: ReplayFrame, reduced: boolean, budget = 1): ReplayLook {
+export function replayLook(frame: ReplayFrame, reduced: boolean): ReplayLook {
   const elevation = frame.sun.elevationDeg;
   const light = pointLight(elevation);
   const w = frame.wind;
   const speedMs = w ? w.speedMs : 0;
   const to = w ? (w.toDeg * Math.PI) / 180 : 0;
-  const rain = rainFor(frame.precip, reduced, budget);
-  const water = waterFor(frame.precip, reduced, budget);
+  const rain = rainFor(frame.precip, reduced);
+  const water = waterFor(frame.precip, reduced);
   const sway = !reduced && speedMs >= 0.5;
   return {
     sky: skyColor(elevation),
