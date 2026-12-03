@@ -135,7 +135,7 @@
 /* The selected tree, bottom left (as the tour's tree panel). */
 .panel {
   composes: treePanel from "./portal.module.css";
-  bottom: var(--space-2);
+  bottom: calc(var(--space-2) + var(--replay-h, 0px));
 }
 
 .facts {
@@ -351,7 +351,7 @@
   position: absolute;
   z-index: 2;
   left: 50%;
-  bottom: var(--space-2);
+  bottom: calc(var(--space-2) + var(--replay-h, 0px));
   transform: translateX(-50%);
   margin: 0;
   padding: var(--space-1) var(--space-2);
@@ -383,7 +383,7 @@
   position: absolute;
   z-index: 2;
   right: var(--space-2);
-  bottom: var(--space-2);
+  bottom: calc(var(--space-2) + var(--replay-h, 0px));
   display: flex;
   flex-direction: column;
   align-items: flex-end;
@@ -501,4 +501,47 @@
 
 .needleSouth {
   fill: var(--chrome-text);
+}
+
+/* Geçmişi canlandırma in the world (İP24 Faz 2, world-replay.tsx): the
+   replay bar docked at the bottom, the wind badge at its top right corner.
+   The world's bottom corners (tree panel, pad) move above it (--replay-h,
+   set by world-view.tsx). */
+.replayDock {
+  position: absolute;
+  z-index: 3;
+  left: var(--space-2);
+  right: var(--space-2);
+  bottom: var(--space-2);
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: var(--space-1);
+  max-height: 42%;
+  pointer-events: none;
+}
+
+.replayWind {
+  display: flex;
+  flex: none;
+  justify-content: flex-end;
+}
+
+/* Over replay.module.css .wind (absolute, top left of the map). */
+.replayWind > div {
+  position: static;
+}
+
+.replayBar {
+  flex: 1 1 auto;
+  overflow: auto;
+  min-height: 0;
+  border-radius: var(--radius);
+  pointer-events: auto;
+  overscroll-behavior: contain;
+  touch-action: pan-y;
+}
+
+.replayBar > section {
+  margin-top: 0;
 }
