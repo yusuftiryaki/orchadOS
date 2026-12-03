@@ -370,6 +370,7 @@ Tasarım: [demo-turu.md](demo-turu.md) §3.4, §4, §7, §11–§16. Bahçe sahi
 - **Supabase:** `orchados-demo`, AB bölgesi. Yalnızca sentetik demo org'u; seed uygulanmaz, veri `demo-data` ile gelir. Gerçek müşteri verisi hiçbir zaman buraya girmez (`deploy-db-demo` denetler).
 - **Vercel:** `orchados-demo` projesi; aynı repo, üretim dalı `main`, kök dizin `apps/web`. Adres `demo.<alan adı>` (DNS'te CNAME, Vercel → Domains). Supabase Auth'ta Site URL ve yönlendirme adresleri demo alan adıdır.
 - **Önizleme yok:** Pilot gibi demo projesi de başka dallar için önizleme derlemez. Vercel → Settings → Git → Ignored Build Step: `[ "$VERCEL_ENV" != production ]` komutu (çıkış kodu 0 derlemeyi atlar), ya da önizleme dağıtımları kapatılır. Aşağıdaki değişkenlerin hepsi yalnızca **Production** kapsamına girilir; birleşmemiş kod herkese açık demo veritabanına, `SIGNUP_PROXY_SECRET` ile ve henüz uygulanmamış bir şemayla hiç bağlanmaz.
+- **Dal derlemeleri kapalı (3 Aralık 2026):** `apps/web/vercel.json` (`git.deploymentEnabled`) Vercel'in yalnız `main` ve `release` dallarını derlemesine izin verir; PR dalları hiçbir projede dağıtım açmaz. Gerekçe: Hobby planında günde 100 dağıtım sınırı var ve PR'ların önizleme denemeleri bu sınırı doldurup demo ve pilot dağıtımlarını 24 saat durdurdu (`api-deployments-free-per-day`). Demo yine yalnız `provision-demo` ile (`redeploy=true`) dağıtılır.
 
 | Değişken | Demo (`orchados-demo`) | Not |
 | --- | --- | --- |
