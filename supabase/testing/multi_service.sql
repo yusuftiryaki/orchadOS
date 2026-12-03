@@ -104,15 +104,15 @@ begin
   insert into public.robot_model (id, code, name, short_description, battery_work_min, charge_min, travel_kmh, range_km,
     sort_order)
   values
-    (v_m_spray, 'sim_sprayer_bot', 'Sim ilaçlama', 'Test: simüle ilaçlama robotu', 180, 90, 4, 5, 90),
-    (v_m_till, 'sim_tiller_bot', 'Sim toprak işleme', 'Test: simüle toprak işleme robotu', 180, 90, 4, 5, 91),
-    (v_m_carry, 'sim_carrier_bot', 'Sim taşıyıcı', 'Test: simüle hasat taşıyıcı', 240, 90, 4, 5, 92)
+    (v_m_spray, 'test_sprayer_bot', 'Sim ilaçlama', 'Test: simüle ilaçlama robotu', 180, 90, 4, 5, 90),
+    (v_m_till, 'test_tiller_bot', 'Sim toprak işleme', 'Test: simüle toprak işleme robotu', 180, 90, 4, 5, 91),
+    (v_m_carry, 'test_carrier_bot', 'Sim taşıyıcı', 'Test: simüle hasat taşıyıcı', 240, 90, 4, 5, 92)
   on conflict (id) do nothing;
   insert into public.attachment_model (id, code, name, kind, short_description, tank_l, defaults)
   values
-    (v_a_spray, 'sim_sprayer_200', 'Sim tank 200 L', 'sprayer', 'Test: 200 L tank ve memeler', 200, '{}'),
-    (v_a_till, 'sim_tiller', 'Sim freze', 'tiller', 'Test: ağaç dibi frezesi', null, '{"radius_m": 0.8, "depth_cm": 12}'),
-    (v_a_carry, 'sim_carrier', 'Sim sepet', 'carrier', 'Test: taşıma sepeti', null, '{}')
+    (v_a_spray, 'test_sprayer_200', 'Sim tank 200 L', 'sprayer', 'Test: 200 L tank ve memeler', 200, '{}'),
+    (v_a_till, 'test_tiller', 'Sim freze', 'tiller', 'Test: ağaç dibi frezesi', null, '{"radius_m": 0.8, "depth_cm": 12}'),
+    (v_a_carry, 'test_carrier', 'Sim sepet', 'carrier', 'Test: taşıma sepeti', null, '{}')
   on conflict (id) do nothing;
 
   insert into public.org (id, name, kind) values (v_org, 'Çok hizmet sim', 'service_provider');
