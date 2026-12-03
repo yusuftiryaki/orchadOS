@@ -227,6 +227,10 @@ begin
   v_slope := (v -> 'slope_deg' ->> 'gem')::float8;
   v_glo := (v -> 'elevation_m' ->> 'glo')::float8;
   v_relief := (v -> 'relief_p5_p95_m' ->> 'gem')::float8;
+  -- A sloped parcel shows a compass direction: the two sources must agree on it.
+  if v_class <> 'flat' and v -> 'aspect_deg' ->> 'status' is distinct from 'ok' then
+    return null;
+  end if;
   if v_class is null or v_slope is null or v_glo is null or v_relief is null then
     return null;
   end if;

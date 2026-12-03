@@ -632,7 +632,7 @@ Tasarım, göstergeler ve sahibe gösterim: [arazi-katmani.md](arazi-katmani.md)
 | `canopy` | `{dsm_minus_dtm_m, texture_m, data_suspect}` |
 | `slope_class`, `direction`, `relative_position`, `tpi_low`, `pit_reported`, `runoff_path` | Sınıflar; `slope_class`: `flat`, `gentle`, `moderate`, `steep`; yön: `N`, `NE`, `E`, `SE`, `S`, `SW`, `W`, `NW` |
 
-**Sahibe koşullar (`parcel_terrain`):** `values.slope_deg.status = ok`, `values.canopy.data_suspect` yanlış ve parselin etkin ağaçlarının yarısından fazlası `productive` ya da `old` değil. Aksi halde satır yok ve "güvenilmez" yazısı yok. Yuvarlama: kot 10 m (GLO-30), eğim yüzde 0,5, yükseklik farkı 0,5 m, yukarıdan gelen alan dönüm (1 ha = 10 dönüm) olarak 10'a. `direction`, sınıf `flat` ise boştur. `runoff` yalnız `runoff_path` doğruysa. Sınıf `values.slope_class`'tan okunur, yeniden hesaplanmaz. Sınır yeniden çizilirse yalnız en yeni sınırın satırı okunur; eskiler kalır.
+**Sahibe koşullar (`parcel_terrain`):** `values.slope_deg.status = ok`, parsel düz değilse `values.aspect_deg.status = ok` (iki kaynağın uyuşmadığı yön gösterilmez), `values.canopy.data_suspect` yanlış ve parselin etkin ağaçlarının yarısından fazlası `productive` ya da `old` değil. Aksi halde satır yok ve "güvenilmez" yazısı yok. Yuvarlama: kot 10 m (GLO-30), eğim yüzde 0,5, yükseklik farkı 0,5 m, yukarıdan gelen alan dönüm (1 ha = 10 dönüm) olarak 10'a. `direction`, sınıf `flat` ise boştur. `runoff` yalnız `runoff_path` doğruysa. Sınıf `values.slope_class`'tan okunur, yeniden hesaplanmaz. Sınır yeniden çizilirse yalnız en yeni sınırın satırı okunur; eskiler kalır.
 
 ## Hava verisi (İP19)
 

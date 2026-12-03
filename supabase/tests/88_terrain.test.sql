@@ -7,7 +7,7 @@
 -- and v2 c1..02. One transaction.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(22);
+select plan(25);
 
 select testing.reset_to_seed();
 
@@ -171,6 +171,15 @@ select is(pg_temp.with_row('{"slope_class": "flat", "direction": null, "runoff_p
   '{"elevation_m": 480, "slope_pct": 0.5, "slope_class": "flat", "direction": null, "relief_m": 3.5, "runoff": null}'::jsonb,
   'parcel_terrain direction is null for a flat parcel');
 
+select is(pg_temp.with_row('{"aspect_deg": {"gem": 315, "glo": 20, "status": "unreliable"}}'), null,
+  'parcel_terrain is null when aspect status is unreliable on a sloped parcel');
+select isnt(pg_temp.with_row('{"slope_class": "flat", "direction": null, "runoff_path": false, "runoff": null,
+  "slope_deg": {"gem": 0.3, "glo": 0.3, "p90": 0.5, "status": "ok"},
+  "aspect_deg": {"gem": null, "glo": null, "status": "unreliable"}}'), null,
+  'parcel_terrain stays for a flat parcel with unreliable aspect');
+select is(pg_temp.with_row('{"slope_deg": {"gem": null, "glo": 1.5, "p90": null, "status": "too_small"}}'), null,
+  'parcel_terrain is null for a too_small parcel');
+
 -- Forbidden for a user of another org, and the inventory condition last.
 select pg_temp.login('a0000000-0000-4000-8000-0000000000ee');
 select is(pg_temp.error_of($$select public.parcel_terrain('c0000000-0000-4000-8000-000000000001')$$), '42501 forbidden',
@@ -186,6 +195,8 @@ insert into public.weather_cell (source, grid_lat, grid_lon, resolution_deg, geo
 select 'era5_land', 40, 40, 0.1,
   extensions.st_envelope(extensions.st_buffer(extensions.st_centroid(b.geom)::extensions.geography, 3000)::extensions.geometry), 450
 from public.boundary b where b.id = 'c1000000-0000-4000-8000-000000000002';
+-- An older boundary's row with another GLO elevation must not count.
+select pg_temp.rec(pg_temp.summary('{"elevation_m": {"gem": 500, "glo": 100}}', '{"boundary_id": "c1000000-0000-4000-8000-000000000001"}'));
 -- The newest row on the newest boundary has a GLO elevation of 477.77.
 select is((select round(c.elevation_diff_m::numeric, 2) from private.parcel_weather_cell('c0000000-0000-4000-8000-000000000001', 'era5_land') c),
   27.77, 'parcel_weather_cell elevation_diff_m is GLO elevation minus cell elevation');
