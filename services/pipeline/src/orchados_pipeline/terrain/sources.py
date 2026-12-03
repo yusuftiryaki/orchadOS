@@ -1,6 +1,7 @@
 """Reads the GEM-15 and GLO-30 windows around a parcel onto one grid (docs/arazi-katmani.md §2).
 
 rasterio is the extra `satellite` (uv sync --extra satellite); projections use rasterio.warp.
+Only the blocks
 under the window are read, through /vsicurl/; the requests carry tile URLs and byte ranges,
 never the boundary. Tests inject `opener` and `geoid` and never touch the network.
 """
