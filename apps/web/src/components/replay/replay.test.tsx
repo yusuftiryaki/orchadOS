@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import { replayText as T } from "@/lib/i18n/messages/replay";
 import { replayFrame } from "@/lib/replay/frame";
 import { buildTimeline, type HourlyRow } from "@/lib/replay/timeline";
+import type { PolygonGeometry } from "@/lib/map/geo";
 import type { FlowField } from "@/lib/terrain/flow";
 import { ReplayBar, ReplayPanel } from "./replay-bar";
 import { frostArea, WindBadge } from "./replay-layers";
@@ -134,8 +135,8 @@ describe("map overlays", () => {
   });
 
   it("the frost covers the boundary, else the terrain field's square", () => {
-    const boundary = {
-      type: "Polygon" as const,
+    const boundary: PolygonGeometry = {
+      type: "Polygon",
       coordinates: [
         [
           [37, 37],
