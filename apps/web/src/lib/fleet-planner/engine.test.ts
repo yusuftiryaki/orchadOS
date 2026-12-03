@@ -660,6 +660,104 @@ describe("planner-v1: today", () => {
   });
 });
 
+describe("planner-v1: a charging robot", () => {
+  // Today's job of r-1 at 08:00–09:00 local, told to the owner for today.
+  const slots = [{ day: TODAY, start: "2027-05-10T05:00:00Z", end: "2027-05-10T06:00:00Z" }];
+  const base = (robots: Robot[], now = NOW) =>
+    input({
+      now,
+      mode: "event",
+      robots,
+      requests: [request("a", { status: "scheduled", scheduledDate: TODAY, earliest: day(-10) })],
+      assignments: [assignment({ requestId: "a", startDay: TODAY, status: "committed", slots, seq: 1 })],
+      verdicts: sunny(["p-a"]),
+    });
+
+  it("keeps a robot that refused `charging` off work until ready_at + 10 minutes, then dispatches", () => {
+    // It refused at 07:50 and said it is ready at 09:00: work from 09:10.
+    const charging = { rejectedAt: "2027-05-10T04:50:00Z", readyAt: "2027-05-10T06:00:00Z" };
+    const out = plan(base([robot("r-1", { charging })]));
+    expect(out.assignments[0]).toMatchObject({
+      robotId: "r-1",
+      startDay: TODAY,
+      status: "committed",
+    });
+    expect(local(out.assignments[0].slots![0].start)).toBe("09:10");
+    expect(out.dispatchRequestIds).toEqual([]);
+    expect(out.warnings).toContainEqual({
+      code: "robot_rejected",
+      requestId: null,
+      robotId: "r-1",
+      detail: { why: "charging", ready_at: "2027-05-10T06:10:00.000Z" },
+    });
+    // At 09:10 it is ready: the job goes out, and the robot is no exception any more.
+    const later = plan({
+      ...base([robot("r-1", { charging })], "2027-05-10T06:10:00Z"),
+      assignments: out.assignments.map((a) => ({
+        id: "as-a2",
+        requestId: a.requestId,
+        robotId: a.robotId,
+        startDay: a.startDay,
+        dayCount: a.dayCount,
+        slots: a.slots,
+        seq: a.seq,
+        status: a.status,
+        locked: a.locked,
+        missionId: null,
+      })),
+    });
+    expect(later.dispatchRequestIds).toEqual(["a"]);
+    expect(later.warnings.filter((w) => w.code === "robot_rejected")).toEqual([]);
+  });
+
+  it("without ready_at (an old agent) keeps it off for the model's charge_min from the refusal", () => {
+    const charging = { rejectedAt: "2027-05-10T04:50:00Z", readyAt: null };
+    const out = plan(base([robot("r-1", { charging })]));
+    // 07:50 + 90 min.
+    expect(local(out.assignments[0].slots![0].start)).toBe("09:20");
+    expect(out.dispatchRequestIds).toEqual([]);
+    expect(out.warnings).toContainEqual(
+      expect.objectContaining({
+        code: "robot_rejected",
+        robotId: "r-1",
+        detail: { why: "charging", ready_at: "2027-05-10T06:20:00.000Z" },
+      }),
+    );
+  });
+
+  it("gives today's job to a robot that is free now rather than wait for the charge", () => {
+    const charging = { rejectedAt: "2027-05-10T04:50:00Z", readyAt: "2027-05-10T06:00:00Z" };
+    const out = plan(base([robot("r-1", { charging }), robot("r-2")]));
+    expect(out.assignments[0]).toMatchObject({ robotId: "r-2", startDay: TODAY });
+    expect(out.dispatchRequestIds).toEqual(["a"]);
+  });
+
+  it("is off for the day when it is ready only after working hours", () => {
+    // Ready at 18:55 local: + 10 minutes is past 19:00.
+    const charging = { rejectedAt: "2027-05-10T04:50:00Z", readyAt: "2027-05-10T15:55:00Z" };
+    const out = plan(base([robot("r-1", { charging }), robot("r-2")]));
+    expect(out.assignments[0]).toMatchObject({ robotId: "r-2", startDay: TODAY });
+    const alone = plan(base([robot("r-1", { charging })]));
+    expect(alone.assignments[0].startDay).not.toBe(TODAY);
+    expect(alone.dispatchRequestIds).toEqual([]);
+  });
+
+  it("is no exception once it is ready (an old refusal)", () => {
+    const charging = { rejectedAt: "2027-05-10T02:00:00Z", readyAt: "2027-05-10T03:00:00Z" };
+    const out = plan(base([robot("r-1", { charging })]));
+    expect(out.warnings.filter((w) => w.code === "robot_rejected")).toEqual([]);
+    expect(out.dispatchRequestIds).toEqual(["a"]);
+  });
+
+  it("keeps the whole-day rule for every other refusal", () => {
+    const out = plan(base([robot("r-1", { downToday: "rejected" })]));
+    expect(out.assignments[0].startDay).not.toBe(TODAY);
+    expect(out.warnings).toContainEqual(
+      expect.objectContaining({ code: "robot_rejected", robotId: "r-1", detail: { why: "rejected" } }),
+    );
+  });
+});
+
 describe("planner-v1: determinism and coverage", () => {
   it("gives the same plan for the same input", () => {
     const make = () =>

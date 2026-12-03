@@ -307,6 +307,8 @@ export function warningDetail(detail: Record<string, unknown>): string {
   if (deadline) parts.push(D.deadline(deadline));
   const why = str(detail.why);
   if (why) parts.push(D.why(lookup(T.reason.why, why)));
+  const readyAt = str(detail.ready_at);
+  if (readyAt && Number.isFinite(Date.parse(readyAt))) parts.push(D.readyAt(localTime(readyAt)));
   if (detail.station === false) parts.push(D.noStation);
   if (detail.model_figures === false) parts.push(D.noFigures);
   const rejected = rejectedOf(detail.rejected).length;
