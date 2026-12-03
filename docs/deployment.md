@@ -145,11 +145,7 @@ Kapatmak için GitHub secret'ı (yoksa sonraki dağıtım yeniden yazar) ve Vaul
 
 Tasarım: [superpowers/specs/2026-12-03-filo-planlayici-design.md](superpowers/specs/2026-12-03-filo-planlayici-design.md), veri [veri-modeli.md](veri-modeli.md) "Filo planlayıcısı". `pg_cron` işi `fleet-planner` 10 dakikada bir `private.dispatch_fleet_planner()` ile `fleet-planner` Edge Function'ını çağırır; planlayıcının tetikleyicileri de aynı adrese `event` gönderir. Hiçbir org'da anahtar (`fleet_planner_enabled`) açık değilse iş hiçbir şey göndermez.
 
-**Kurulum (elle, planlayıcı bir org'da açılmadan önce):** Vault'ta `fleet_planner_url` = `https://<ref>.supabase.co/functions/v1/fleet-planner`; `orchados_cron_secret` zaten var ve Edge `ORCHADOS_CRON_SECRET` ile aynı olmalı. Fonksiyonun başka secret'ı yok (`SUPABASE_URL` ve servis anahtarı platformdan gelir). Vault adresi yokken anahtar açılabilir ama planlayıcı çalışmaz: ops ekranı "Şimdi planla"da bunu söyler.
-
-```sql
-select vault.create_secret('https://<ref>.supabase.co/functions/v1/fleet-planner', 'fleet_planner_url');
-```
+**Kurulum (kendiliğinden):** `deploy-db` ve `deploy-db-pilot` her çalışmada Vault'a `fleet_planner_url` = `https://<ref>.supabase.co/functions/v1/fleet-planner` yazar ya da yanlışsa düzeltir (`scripts/vault-fleet-planner.sh`, `vault-signup-cleanup.sh` gibi). Yalnız adres yazılır: anahtar org başına kapalı kaldığından pilotta ops bir org'da açana kadar hiçbir şey değişmez. `orchados_cron_secret` zaten var ve Edge `ORCHADOS_CRON_SECRET` ile aynı olmalı. Fonksiyonun başka secret'ı yok (`SUPABASE_URL` ve servis anahtarı platformdan gelir). Vault adresi yokken anahtar açılabilir ama planlayıcı çalışmaz: ops ekranı "Şimdi planla"da bunu söyler.
 
 Denetim: `select trigger, mode, status, started_at, result_summary from public.plan_run order by started_at desc limit 10;`. Kapatmak için ops ekranından anahtar kapatılır (atamalar kalır, elle yol çalışır); Vault adresi silinirse hiçbir org planlanmaz.
 

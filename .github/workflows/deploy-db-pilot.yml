@@ -21,6 +21,7 @@ on:
       - "scripts/demo-guard-check.sh"
       - "scripts/retention-check.sh"
       - "scripts/vault-signup-cleanup.sh"
+      - "scripts/vault-fleet-planner.sh"
       - "scripts/weather-forecast-setup.sh"
   workflow_dispatch:
 
@@ -181,6 +182,15 @@ jobs:
       - name: Set Vault signup_cleanup_url
         if: ${{ !cancelled() && steps.link.outcome == 'success' && steps.locks.outcome == 'success' }}
         run: scripts/vault-signup-cleanup.sh
+
+      # Fleet planner (docs/deployment.md › Filo planlayıcısı): Vault
+      # fleet_planner_url, the address pg_cron fleet-planner and the planner's
+      # event pokes call. Only the address: the planner stays off for every
+      # org until ops turns an org's switch on. Not a secret; created or
+      # corrected on every run.
+      - name: Set Vault fleet_planner_url
+        if: ${{ !cancelled() && steps.link.outcome == 'success' && steps.locks.outcome == 'success' }}
+        run: scripts/vault-fleet-planner.sh
 
       # T09 (docs/hukuk/kararlar.md H25): while an org accepts sign-ups, the
       # pg_cron job signup-cleanup, Vault signup_cleanup_url and an
