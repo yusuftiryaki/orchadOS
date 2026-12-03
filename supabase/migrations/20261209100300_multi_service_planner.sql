@@ -147,8 +147,10 @@ begin
       raise exception 'invalid_input' using errcode = '22023', detail = 'attachment';
     end if;
     select max(k.tanks) into v_tanks from private.spray_tanks(r.area_m2, x.dose_per_donum, x.water_l_per_donum, v_tank) k;
+    -- Today's tanks (a later day's in the fake fleet's simulated days; the
+    -- planner disposes of yesterday's).
     select count(*) into v_prepared from public.spray_preparation p
-    where p.service_request_id = r.id and p.robot_id = rb.id and p.day = v_today and p.status = 'prepared';
+    where p.service_request_id = r.id and p.robot_id = rb.id and p.day >= v_today and p.status = 'prepared';
     if v_tanks is null or v_prepared < v_tanks then
       raise exception 'invalid_input' using errcode = '22023', detail = 'preparation';
     end if;
