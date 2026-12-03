@@ -450,6 +450,18 @@ uv run orchados-pipeline satellite update --target local
 
 `update`, `private.satellite_targets()`'taki parselleri çeker: ilk kez 500 gün geriye (önceki yaz dahil), sonra son gözlemden 10 gün geriye. `--target remote`: `SATELLITE_DB_URL` (oturum havuzu, 5432) ve `PGPASSWORD`.
 
+## Arazi katmanı
+
+Parselin yükseklik, eğim, bakı, göreli konum, kapalı çukur ve yukarıdan gelen su göstergeleri (İP23, `terrain-v1`, kalibre edilmedi). Kaynak, kural ve gizlilik: [docs/arazi-katmani.md](../../docs/arazi-katmani.md). Yalnızca karo adresleri ve bayt aralıkları istenir; sınır ve parsel kimliği makineden çıkmaz. Dosya okuma GDAL ister: `uv sync --extra satellite`.
+
+```bash
+uv run orchados-pipeline terrain compute --boundary sinir.json --parcel-id <uuid> --boundary-id <uuid> --out /tmp/arazi.json
+uv run orchados-pipeline terrain load /tmp/arazi.json --target local --dry-run
+uv run orchados-pipeline terrain update --target local
+```
+
+`update`, `private.terrain_targets()`'taki parselleri (en yeni sınırı için satırı olmayanlar) hesaplar ve kaydeder; bir parselin hatası (`error: parcel <sıra>: ...`, kimlik ve koordinat yazılmaz) ötekileri durdurmaz, hata sayısı çıkış kodunu belirler. `--target remote`: `TERRAIN_DB_URL`, yoksa `SATELLITE_DB_URL` (oturum havuzu, 5432) ve `PGPASSWORD`. Günlük çalışma `satellite-data` iş akışında, uydu adımından sonradır.
+
 ## Hava verisi
 
 Etkin parsellerin grid hücreleri için günlük hava verisi (İP19). Sözleşme: [docs/veri-modeli.md](../../docs/veri-modeli.md) "Hava verisi (İP19)"; eşikler [docs/metodoloji.md](../../docs/metodoloji.md) 9.1 (`weather-v1`). Hat saatlik UTC veriyi çeker, yerel güne (Europe/Istanbul, UTC+3) toplar ve `private.record_weather(p_payload jsonb)` yükünü (`cells[]`, `daily[]`, `normals[]`) yazar. Saatlik ham veri veritabanına girmez.
