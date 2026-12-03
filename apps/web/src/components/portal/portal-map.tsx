@@ -314,7 +314,7 @@ export function PortalMap({
     [boundary, bounds],
   );
   const { mapRef } = state;
-  useTerrainLayers(mapRef, state.ready, terrainField, terrainLayers);
+  useTerrainLayers(mapRef, state.ready, terrainField, terrainLayers, replayFrame !== null);
   useReplayLayers(mapRef, state.ready, terrainField, boundary, replayFrame);
 
   useEffect(() => {

@@ -1,17 +1,31 @@
 import type { TerrainField } from "@/lib/terrain/layers";
-import { daylight, type SunPosition } from "./sun";
+import type { SunPosition } from "./sun";
 
-// The light of an hour over the terrain (docs/gecmisi-canlandirma.md): a hill
-// shade of the flow-v2 elevation field lit by that hour's sun, plus the night.
-// One RGBA pixel per field cell (row 0 north), a dark blue-grey whose alpha is
-// the shade: transparent where the sun falls full on the ground, darker on the
-// slopes turned away from a low sun, evenly dark at night. Fields without
-// elevation (the owner without the terrain line) get no light layer.
+// The light of an hour over the terrain (docs/gecmisi-canlandirma.md §3): a
+// hill shade of the flow-v2 elevation field lit by that hour's sun, relative to
+// flat ground, plus a separate night tint.
+//
+// - The shade (lightRgba): one RGBA pixel per field cell (row 0 north), a dark
+//   blue-grey whose alpha says how much less sun a cell gets than flat ground
+//   at that hour: 0 on flat ground and on slopes facing the sun, darker on the
+//   slopes turned away. Relative, so a low sun does not read as night and the
+//   relief shows best in the morning and evening. Fields without elevation
+//   (the owner without the terrain line) get no shade layer.
+// - The night (nightAlpha): one uniform tint over the whole map, zero in
+//   daylight, ramping in through civil twilight (centred on the sun 6° below
+//   the horizon). It needs no elevation and leaks none, so every map gets it.
 
 export const SHADE_RGB = [18, 26, 46] as const;
 // Alpha at full night, and at most on a slope in full shadow by day.
 export const NIGHT_ALPHA = 0.42;
 export const SHADOW_ALPHA = 0.45;
+// The shade is drawn for a sun at least this high: just above the horizon the
+// relative shade would divide by almost nothing; below it the night takes over.
+export const MIN_SUN_DEG = 2;
+// The night ramps in between these sun heights (degrees): none at −2°, half at
+// −6° (the end of civil twilight), full from −10°.
+export const NIGHT_START_DEG = -2;
+export const NIGHT_FULL_DEG = -10;
 // Hill shades exaggerate the relief a little; a 2 km field of gentle slopes
 // would otherwise look flat.
 export const Z_EXAGGERATION = 2;
@@ -25,7 +39,7 @@ export function illumination(f: TerrainField, sun: SunPosition): Float32Array {
   const dx = ((e - w) / f.cols) * METRES_PER_DEG * Math.cos((latC * Math.PI) / 180);
   const dy = ((n - s) / f.rows) * METRES_PER_DEG;
   const az = (sun.azimuthDeg * Math.PI) / 180;
-  const el = (Math.max(0, sun.elevationDeg) * Math.PI) / 180;
+  const el = (Math.max(MIN_SUN_DEG, sun.elevationDeg) * Math.PI) / 180;
   const sx = Math.sin(az) * Math.cos(el);
   const sy = Math.cos(az) * Math.cos(el);
   const sz = Math.sin(el);
@@ -50,11 +64,30 @@ export function illumination(f: TerrainField, sun: SunPosition): Float32Array {
   return out;
 }
 
-// Alpha (0–1) of a cell from its illumination and the sun's height.
+const smooth = (t: number) => {
+  const c = Math.min(1, Math.max(0, t));
+  return c * c * (3 - 2 * c);
+};
+
+// How much of the shade is drawn: none once the sun is below the horizon, all
+// from a few degrees above it.
+export function dayWeight(elevationDeg: number): number {
+  return smooth((elevationDeg - NIGHT_START_DEG) / (MIN_SUN_DEG + 2 - NIGHT_START_DEG));
+}
+
+// Alpha (0–1) of the uniform night tint for the sun's height: 0 in daylight.
+export function nightAlpha(elevationDeg: number): number {
+  return (
+    NIGHT_ALPHA * smooth((NIGHT_START_DEG - elevationDeg) / (NIGHT_START_DEG - NIGHT_FULL_DEG))
+  );
+}
+
+// Alpha (0–1) of a cell's shade from its illumination (illumination()) and the
+// sun's height: how much less light than flat ground, 0 on flat ground.
 export function shadeAlpha(illum: number, elevationDeg: number): number {
-  const day = daylight(elevationDeg);
-  const a = (1 - day) * NIGHT_ALPHA + day * (1 - illum) * SHADOW_ALPHA;
-  return Math.min(NIGHT_ALPHA + SHADOW_ALPHA, Math.max(0, a));
+  const flat = Math.sin((Math.max(MIN_SUN_DEG, elevationDeg) * Math.PI) / 180);
+  const deficit = Math.min(1, Math.max(0, 1 - illum / flat));
+  return dayWeight(elevationDeg) * SHADOW_ALPHA * deficit;
 }
 
 export function lightRgba(f: TerrainField, sun: SunPosition): Uint8ClampedArray {

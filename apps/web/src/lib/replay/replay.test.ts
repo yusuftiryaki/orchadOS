@@ -3,8 +3,8 @@ import type { TerrainField } from "@/lib/terrain/layers";
 import { replayChart } from "./chart";
 import { eventLabel, formatDays, readout } from "./format";
 import { replayFrame } from "./frame";
-import { illumination, lightRgba, NIGHT_ALPHA, shadeAlpha } from "./light";
-import { daylight, sunPosition } from "./sun";
+import { illumination, lightRgba, NIGHT_ALPHA, nightAlpha, shadeAlpha } from "./light";
+import { sunPosition } from "./sun";
 import { addLocalDays, formatLocalHour, HOUR_MS, localParts, localToUtcMs } from "./time";
 import {
   buildTimeline,
@@ -77,13 +77,6 @@ describe("sun position (NOAA)", () => {
     expect(evening.azimuthDeg).toBeGreaterThan(250);
     const night = sunPosition(utc("2025-03-20T22:00:00Z"), GAZIANTEP.lat, GAZIANTEP.lon);
     expect(night.elevationDeg).toBeLessThan(-30);
-  });
-
-  it("gives a soft daylight step through civil twilight", () => {
-    expect(daylight(-10)).toBe(0);
-    expect(daylight(0)).toBeCloseTo(0.5);
-    expect(daylight(10)).toBe(1);
-    expect(daylight(-3)).toBeLessThan(daylight(3));
   });
 });
 
@@ -298,11 +291,39 @@ describe("light over the terrain", () => {
     expect(px[3 * 4 + 3]!).toBeGreaterThan(px[5 * 4 + 3]!);
   });
 
-  it("darkens evenly at night and clears at noon on flat ground", () => {
-    expect(shadeAlpha(1, -20)).toBeCloseTo(NIGHT_ALPHA);
-    expect(shadeAlpha(0, -20)).toBeCloseTo(NIGHT_ALPHA);
-    expect(shadeAlpha(1, 60)).toBe(0);
-    expect(shadeAlpha(0.5, 0)).toBeGreaterThan(shadeAlpha(0.5, 20));
+  const flat: TerrainField = { ...field, elev: [300, 300, 300, 300, 300, 300, 300, 300, 300] };
+  const east = (elevationDeg: number) => ({ azimuthDeg: 90, elevationDeg });
+  const alphaAt = (f: TerrainField, elevationDeg: number, i: number) =>
+    shadeAlpha(illumination(f, east(elevationDeg))[i]!, elevationDeg);
+
+  it("leaves flat ground clear by day, however low the sun", () => {
+    for (const el of [10, 30]) {
+      for (let i = 0; i < 9; i++) expect(alphaAt(flat, el, i)).toBeCloseTo(0, 5);
+      expect(nightAlpha(el)).toBe(0);
+    }
+  });
+
+  it("shades only the slope turned away from the sun, more so when it is low", () => {
+    // Column 0 faces west (away from the eastern sun), column 2 faces east.
+    for (const el of [10, 30]) {
+      expect(alphaAt(field, el, 3)).toBeGreaterThan(0.1);
+      expect(alphaAt(field, el, 5)).toBe(0);
+    }
+    expect(alphaAt(field, 10, 3)).toBeGreaterThan(alphaAt(field, 30, 3));
+  });
+
+  it("draws no shade with the sun below the horizon and tints the night evenly", () => {
+    for (const f of [flat, field]) {
+      for (const el of [-3, -12]) {
+        for (let i = 0; i < 9; i++) expect(alphaAt(f, el, i)).toBe(0);
+      }
+    }
+    // Civil twilight: a faint tint at −3°, the full night at −12°.
+    expect(nightAlpha(-3)).toBeGreaterThan(0);
+    expect(nightAlpha(-3)).toBeLessThan(0.1);
+    expect(nightAlpha(-6)).toBeCloseTo(NIGHT_ALPHA / 2);
+    expect(nightAlpha(-12)).toBeCloseTo(NIGHT_ALPHA);
+    expect(nightAlpha(0)).toBe(0);
   });
 });
 
@@ -325,7 +346,7 @@ describe("chart", () => {
     expect(g.bars[1]!.height).toBeGreaterThan(g.bars[0]!.height);
     expect(g.zeroY).not.toBeNull();
     // Local midnight of 4 April is 21:00 UTC: slot 2.
-    expect(g.days).toEqual([{ x: expect.any(Number), date: "2025-04-04" }]);
+    expect(g.days).toEqual([{ x: g.x(2), date: "2025-04-04" }]);
     const hot = { from: utc("2025-07-20T12:00:00Z"), to: utc("2025-07-20T13:00:00Z") };
     const warm = replayChart(buildTimeline([row("2025-07-20T12:00:00Z", { t_c: 38 })], hot));
     expect(warm.zeroY).toBeNull();

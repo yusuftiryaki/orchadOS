@@ -59,10 +59,3 @@ export function sunPosition(utcMs: number, latDeg: number, lonDeg: number): SunP
   }
   return { azimuthDeg: azimuth, elevationDeg: 90 - zenith };
 }
-
-// 0 at night, 1 in daylight, a smooth step through civil twilight (the sun
-// from 6° below to 6° above the horizon): dawn and dusk pass softly.
-export function daylight(elevationDeg: number): number {
-  const t = Math.min(1, Math.max(0, (elevationDeg + 6) / 12));
-  return t * t * (3 - 2 * t);
-}

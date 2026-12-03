@@ -109,7 +109,7 @@ export function ParcelMap({
     [boundary, slots, bounds],
   );
   const { mapRef, ready } = state;
-  useTerrainLayers(mapRef, ready, terrainField, terrainLayers);
+  useTerrainLayers(mapRef, ready, terrainField, terrainLayers, replayFrame !== null);
   useReplayLayers(mapRef, ready, terrainField, boundary, replayFrame);
 
   useEffect(() => {

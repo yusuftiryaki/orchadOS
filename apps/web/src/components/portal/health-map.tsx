@@ -241,6 +241,8 @@ export function HealthMap({
             place={place}
             onFrame={setReplayFrame}
             hasLight={Boolean(terrain && hasTerrain(terrain))}
+            hasRain={terrain !== null}
+            audience="owner"
           />
         </div>
       </div>

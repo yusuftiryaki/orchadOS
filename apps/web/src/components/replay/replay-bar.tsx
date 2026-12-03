@@ -1,8 +1,8 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
-import { replayText as T } from "@/lib/i18n/messages/replay";
+import { replayText as T, type ReplayAudience } from "@/lib/i18n/messages/replay";
 import { prefersReducedMotion } from "@/lib/map/motion";
 import { replayChart, REPLAY_CHART } from "@/lib/replay/chart";
 import { loadReplayEvents, loadReplayHours } from "@/lib/replay/data";
@@ -39,7 +39,8 @@ import styles from "./replay.module.css";
 // with its playhead, the keyboard scrubber, the readout and the notes. It
 // hands the frame under the playhead to the map (onFrame); null when closed.
 
-// The readout is announced at most once a second.
+// While playing, the readout is announced at most once a second (paused, the
+// scrubber's aria-valuetext speaks for itself).
 const ANNOUNCE_MS = 1000;
 // ERA5-Land arrives about five days late: without a suggestion the first
 // range is the two days ending a week ago.
@@ -64,6 +65,8 @@ export function ReplayBar({
   onFrame,
   client,
   hasLight,
+  hasRain,
+  audience,
 }: {
   parcelId: string;
   place: ReplayPlace;
@@ -72,6 +75,10 @@ export function ReplayBar({
   client?: Client;
   // The map can shade the terrain (the field has elevation).
   hasLight: boolean;
+  // The map has a water field for the drops to follow.
+  hasRain: boolean;
+  // Owner copy ("bahçeniz") or neutral staff copy ("bahçe").
+  audience: ReplayAudience;
 }) {
   const [open, setOpen] = useState(false);
   const [fromText, setFromText] = useState("");
@@ -86,6 +93,21 @@ export function ReplayBar({
   const [speed, setSpeed] = useState<Speed>(1);
   const [reduced, setReduced] = useState(false);
   const request = useRef(0);
+  const titleId = useId();
+  const eventsLabelId = useId();
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  const openRef = useRef<HTMLButtonElement>(null);
+  // Focus follows the bar: to its heading when opened, back to the button when
+  // closed (not on the first render).
+  const focusOnOpen = useRef<boolean | null>(null);
+  useEffect(() => {
+    if (focusOnOpen.current === null) {
+      focusOnOpen.current = open;
+      return;
+    }
+    if (open) headingRef.current?.focus();
+    else openRef.current?.focus();
+  }, [open]);
   const clientRef = useRef<Client | null>(client ?? null);
 
   const supabase = useCallback(async (): Promise<Client> => {
@@ -181,7 +203,8 @@ export function ReplayBar({
   useEffect(() => () => onFrame(null), [onFrame]);
 
   const text = frame ? readout(frame) : "";
-  const announced = useThrottled(text, ANNOUNCE_MS);
+  const throttled = useThrottled(playing ? text : "", ANNOUNCE_MS);
+  const announced = playing ? throttled : "";
 
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -198,6 +221,7 @@ export function ReplayBar({
     return (
       <div className={styles.openRow}>
         <Button
+          ref={openRef}
           variant="secondary"
           onClick={() => {
             setReduced(prefersReducedMotion());
@@ -212,9 +236,11 @@ export function ReplayBar({
   }
 
   return (
-    <section className={styles.bar} aria-labelledby="replay-title" data-testid="replay-bar">
+    <section className={styles.bar} aria-labelledby={titleId} data-testid="replay-bar">
       <div className={styles.head}>
-        <h3 id="replay-title">{T.title}</h3>
+        <h3 id={titleId} ref={headingRef} tabIndex={-1} data-testid="replay-title">
+          {T.title}
+        </h3>
         <Button
           variant="secondary"
           size="sm"
@@ -232,7 +258,7 @@ export function ReplayBar({
         </Button>
       </div>
       <p className={styles.note}>
-        {T.intro} {T.timeZone}
+        {T.intro[audience]} {T.timeZone}
       </p>
 
       <form className={styles.range} onSubmit={submit}>
@@ -265,17 +291,13 @@ export function ReplayBar({
       {clamped && <p className={styles.note}>{T.tooLong}</p>}
 
       <div>
-        <p className={styles.note} id="replay-events-label">
+        <p className={styles.note} id={eventsLabelId}>
           {T.events}
         </p>
         {events === null ? null : events.length === 0 ? (
           <p className={styles.note}>{T.eventsNone}</p>
         ) : (
-          <ul
-            className={styles.events}
-            aria-labelledby="replay-events-label"
-            data-testid="replay-events"
-          >
+          <ul className={styles.events} aria-labelledby={eventsLabelId} data-testid="replay-events">
             {events.map((e) => {
               const key = `${e.kind}:${e.firstDay}`;
               return (
@@ -310,6 +332,8 @@ export function ReplayBar({
         text={text}
         announced={announced}
         hasLight={hasLight}
+        hasRain={hasRain}
+        audience={audience}
         onIndex={(i) => {
           setPlaying(false);
           setIndex(i);
@@ -352,6 +376,8 @@ export function ReplayPanel({
   text,
   announced,
   hasLight,
+  hasRain,
+  audience,
   onIndex,
   onPlay,
   onPause,
@@ -366,11 +392,14 @@ export function ReplayPanel({
   text: string;
   announced: string;
   hasLight: boolean;
+  hasRain: boolean;
+  audience: ReplayAudience;
   onIndex: (i: number) => void;
   onPlay: () => void;
   onPause: () => void;
   onSpeed: (s: Speed) => void;
 }) {
+  const helpId = useId();
   if (status === "loading" && !timeline) {
     return (
       <p className={styles.note} role="status">
@@ -397,6 +426,11 @@ export function ReplayPanel({
   const synthetic = timeline.source === "synthetic";
   return (
     <>
+      {status === "loading" && (
+        <p className={styles.loading} role="status" data-testid="replay-loading">
+          {T.loadingShort}
+        </p>
+      )}
       <ReplayChart timeline={timeline} index={index} />
       <div className={styles.controls}>
         {playing ? (
@@ -430,7 +464,7 @@ export function ReplayPanel({
           step={1}
           value={index}
           aria-label={T.scrubber}
-          aria-describedby="replay-scrubber-help"
+          aria-describedby={helpId}
           aria-valuetext={text}
           onChange={(e) => onIndex(Number(e.target.value))}
           onKeyDown={(e) => {
@@ -442,7 +476,7 @@ export function ReplayPanel({
           data-testid="replay-scrubber"
         />
       </div>
-      <p className={styles.srOnly} id="replay-scrubber-help">
+      <p className={styles.srOnly} id={helpId}>
         {T.scrubberHelp}
       </p>
       <p className={styles.readout} data-testid="replay-readout" aria-hidden="true">
@@ -454,13 +488,14 @@ export function ReplayPanel({
       {reduced && <p className={styles.note}>{T.reducedMotion}</p>}
       <ul className={styles.legend} data-testid="replay-legend">
         {hasLight && <li>{T.legend.light}</li>}
-        <li>{T.legend.rain}</li>
+        <li>{T.legend.night}</li>
+        {hasRain && <li>{T.legend.rain}</li>}
         <li>
           {T.legend.frost} {T.frostNote}
         </li>
       </ul>
       <p className={styles.note} data-testid="replay-source">
-        {synthetic ? T.sourceSynthetic : T.source}
+        {synthetic ? T.sourceSynthetic : T.source[audience]}
         {timeline.preliminary ? ` ${T.preliminary}` : ""}
       </p>
     </>

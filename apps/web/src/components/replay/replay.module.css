@@ -177,3 +177,10 @@
   clip: rect(0 0 0 0);
   white-space: nowrap;
 }
+
+.loading {
+  margin: 0;
+  color: var(--color-muted);
+  font-size: var(--text-sm);
+  font-style: italic;
+}

@@ -81,7 +81,8 @@ export function replayChart(t: Timeline): ReplayChartGeometry {
   const days: { x: number; date: string }[] = [];
   for (let i = 0; i < n; i++) {
     const p = localParts(t.from + i * 3_600_000);
-    if (p.hour === 0) days.push({ x: C.left + i * step, date: p.date });
+    // At the slot's centre, like the points and the playhead.
+    if (p.hour === 0) days.push({ x: x(i), date: p.date });
   }
 
   return {

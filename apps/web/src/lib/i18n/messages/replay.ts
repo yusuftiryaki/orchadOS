@@ -1,20 +1,28 @@
 // Geçmişi canlandırma (İP24, docs/gecmisi-canlandirma.md): the replay bar on
 // the owner's health map and the staff's parcel map. Owner copy: no risk
 // word, no advice; the disclaimer and the frost note word for word from the
-// design. Every time is local (Europe/Istanbul, UTC+3) and says so.
-// Arguments arrive formatted (lib/replay/format.ts).
+// design. Staff see neutral wording ("bahçenin", "bahçede ölçülmedi"). Every
+// time is local (Europe/Istanbul, UTC+3) and says so. Arguments arrive
+// formatted (lib/replay/format.ts).
+
+export type ReplayAudience = "owner" | "staff";
 
 export const replayText = {
   open: "Geçmişi canlandır",
   close: "Canlandırmayı kapat",
   title: "Geçmişi canlandır",
-  intro:
-    "Bir zaman aralığı seçin (en çok 7 gün); saatlik hava bahçenizin arazisi üstünde saat saat oynar.",
+  intro: {
+    owner:
+      "Bir zaman aralığı seçin (en çok 7 gün); saatlik hava bahçenizin arazisi üstünde saat saat oynar.",
+    staff:
+      "Bir zaman aralığı seçin (en çok 7 gün); saatlik hava bahçenin arazisi üstünde saat saat oynar.",
+  },
   from: "Başlangıç",
   to: "Bitiş",
   timeZone: "Saatler Türkiye saatidir (UTC+3).",
   show: "Göster",
   loading: "Saatlik hava yükleniyor…",
+  loadingShort: "yükleniyor…",
   error: "Saatlik hava okunamadı. Biraz sonra yeniden deneyin.",
   noData: "Bu tarihler için saatlik hava verisi henüz yok.",
   tooLong: "En çok 7 günlük bir aralık seçilebilir; bitiş buna göre kısaltıldı.",
@@ -46,13 +54,20 @@ export const replayText = {
   chartLabel: (from: string, to: string) =>
     `Saatlik sıcaklık ve yağış, ${from} – ${to} (Türkiye saati)`,
   windLabel: (compass: string, ms: string) => `Rüzgâr ${compass} yönünden, ${ms} m/sn`,
+  windCalm: "sakin",
+  windCalmLabel: "Rüzgâr sakin",
   legend: {
-    light: "Işık: o saatin güneşiyle arazinin gölgesi; gece koyulaşır.",
+    light: "Işık: o saatin güneşiyle arazinin gölgesi.",
+    night: "Gece: harita alacakaranlıkta koyulaşır.",
     rain: "Damlalar: o saatin yağışı (az, orta, yoğun); su yolunun yönünde akar.",
     frost: "Açık mavi ton: hava 0 °C'nin altında; −2 °C ve altında daha belirgin.",
   },
-  source:
-    "ERA5-Land saatlik hava verisi (Copernicus), yaklaşık 9 km'lik hücre ortalaması; bahçenizde ölçülmedi.",
+  source: {
+    owner:
+      "ERA5-Land saatlik hava verisi (Copernicus), yaklaşık 9 km'lik hücre ortalaması; bahçenizde ölçülmedi.",
+    staff:
+      "ERA5-Land saatlik hava verisi (Copernicus), yaklaşık 9 km'lik hücre ortalaması; bahçede ölçülmedi.",
+  },
   sourceSynthetic: "Sentetik deneme verisi; gerçek hava değildir.",
   frostNote: "Hava sıcaklığı; yaprak ve çiçekteki sıcaklık farklı olabilir.",
   preliminary: "Son günlerin değerleri ön veridir; kesin veri gelince değişebilir.",

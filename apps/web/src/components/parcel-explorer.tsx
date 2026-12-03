@@ -76,6 +76,8 @@ export function ParcelExplorer({
             place={place}
             onFrame={setReplayFrame}
             hasLight={Boolean(terrain && hasTerrain(terrain))}
+            hasRain={terrain !== null}
+            audience="staff"
           />
         )}
         {terrain && (
