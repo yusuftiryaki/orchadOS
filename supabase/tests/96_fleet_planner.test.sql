@@ -194,7 +194,9 @@ reset role;
 set local role service_role;
 select set_config('request.jwt.claims', '{"role": "service_role"}', true);
 create temporary table claim on commit drop as
-select public.fleet_planner_claim('b0000000-0000-4000-8000-000000000001', 'tick', null) as c;
+-- At 20:30 local: the nightly run, which commits tomorrow.
+select public.fleet_planner_claim('b0000000-0000-4000-8000-000000000001', 'tick',
+  (pg_temp.today() + time '20:30') at time zone 'Europe/Istanbul') as c;
 select is((select c ->> 'skipped' from claim), null, 'claim: a run starts');
 select is(public.fleet_planner_claim('b0000000-0000-4000-8000-000000000001', 'event', null),
   '{"skipped": "busy"}'::jsonb, 'claim: one run per org at a time');

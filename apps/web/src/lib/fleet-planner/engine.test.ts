@@ -331,6 +331,13 @@ describe("planner-v1: committing tomorrow", () => {
     expect(event.assignments[0].startDay).toBe(day(2));
   });
 
+  it("a manual run replans in full but commits nothing", () => {
+    const out = plan(input({ commit: false, requests: [request("a")], verdicts: sunny(["p-a"]) }));
+    expect(out.assignments[0].startDay).toBe(day(1));
+    expect(out.commitRequestIds).toEqual([]);
+    expect(out.warnings).toEqual([]);
+  });
+
   it("lets new requests wait for the nightly plan in an event run", () => {
     const out = plan(input({ mode: "event", requests: [request("new")] }));
     expect(out.assignments).toEqual([]);

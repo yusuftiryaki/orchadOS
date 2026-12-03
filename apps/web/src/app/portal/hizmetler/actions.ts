@@ -5,7 +5,7 @@ import { redirect } from "next/navigation";
 import { requireSection } from "@/lib/auth/session";
 import { SERVICE_TERMS_VERSION } from "@/lib/legal/versions";
 import { formReader } from "@/lib/operations/validation";
-import { findServiceOffer } from "@/lib/services/data";
+import { findServiceOffer, fleetPlannerEnabled } from "@/lib/services/data";
 import { REASON_MAX, parseRequestForm, serviceErrorOf } from "@/lib/services/requests";
 import { serviceHref } from "@/lib/services/urls";
 import { isUuid } from "@/lib/supabase/query";
@@ -39,6 +39,10 @@ export async function requestServiceAction(form: FormData) {
   }
   const parsed = parseRequestForm(read, offer.in_season);
   if (!parsed.ok) redirect(back(parsed.error));
+  // Fleet planner on: the planner picks the robot; the request names no model.
+  const robotModelId = (await fleetPlannerEnabled(supabase, parcelId))
+    ? null
+    : parsed.value.robotModelId;
 
   const { data, error } = await supabase.rpc("customer_request_service", {
     p_parcel_id: parcelId,
@@ -48,8 +52,8 @@ export async function requestServiceAction(form: FormData) {
     p_terms_version: SERVICE_TERMS_VERSION,
     p_early_performance: parsed.value.earlyPerformance,
     // Null: the service's default model (the form always sends one when the
-    // service has robot models).
-    ...(parsed.value.robotModelId ? { p_robot_model_id: parsed.value.robotModelId } : {}),
+    // service has robot models), or none with the fleet planner on.
+    ...(robotModelId ? { p_robot_model_id: robotModelId } : {}),
   });
   if (error || !data) redirect(back(serviceErrorOf(error)));
   revalidatePath("/portal", "layout");

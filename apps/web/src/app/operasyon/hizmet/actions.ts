@@ -5,7 +5,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { requireSection } from "@/lib/auth/session";
 import type { BoFormState } from "@/lib/back-office/form-state";
-import { formReader } from "@/lib/back-office/validation";
+import { formReader, parseAmount } from "@/lib/back-office/validation";
 import { formatDate } from "@/lib/i18n";
 import {
   earliestServiceDate,
@@ -327,6 +327,25 @@ export async function saveRobotNoteAction(
   );
   if (error) return fail(serviceFailureOf(error));
   done(`${opsHref.parcel(parcel.id)}?bilgi=robot_note_saved#robot`);
+}
+
+// Fleet planner (owner decision 7): the amount of an unpriced request, once,
+// so the planner can commit it. ops_set_service_quote takes only a requested
+// request without an estimate; the day stays the planner's.
+export async function setServiceQuoteAction(
+  _prev: BoFormState,
+  form: FormData,
+): Promise<BoFormState> {
+  const supabase = await context();
+  const id = requestId(form);
+  if (!id) return notFound;
+  const quote = parseAmount(formReader(form)("quote_total"), { allowZero: true });
+  if (quote == null) return fail({ error: "invalid_input", field: "quote_total" });
+  const { error } = await supabase.rpc("ops_set_service_quote", {
+    p_id: id,
+    p_quote_total_kurus: quote,
+  });
+  return settle(id, error, "quote_saved");
 }
 
 // Robot bridge (spec §5.8): sends a scheduled mowing request to a robot.

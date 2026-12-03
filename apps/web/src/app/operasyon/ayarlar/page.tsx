@@ -1,5 +1,7 @@
 import type { ReactNode } from "react";
+import Link from "next/link";
 import { saveSettingsAction } from "@/app/operasyon/back-office-actions";
+import { setFleetPlannerEnabledAction } from "@/app/operasyon/plan/actions";
 import { ActionForm } from "@/components/back-office/action-form";
 import { BoResultNotice, Facts, OrgPicker, Warning } from "@/components/back-office/parts";
 import { Field } from "@/components/operations/field";
@@ -12,6 +14,9 @@ import { Checkbox } from "@/components/ui/field";
 import { PageHeader } from "@/components/ui/page-header";
 import { requireSection } from "@/lib/auth/session";
 import { chooseOrg, getSetting } from "@/lib/back-office/data";
+import { plannerEnabled } from "@/lib/fleet-planner/data";
+import { planHref } from "@/lib/fleet-planner/view";
+import { fleetPlannerText } from "@/lib/i18n/messages/fleet-planner";
 import { completeCompany } from "@/lib/legal/company-placeholders";
 import { boHref, firstParam } from "@/lib/back-office/urls";
 import { backOfficeText } from "@/lib/i18n/messages/back-office";
@@ -68,7 +73,8 @@ function ReadOnly({ value, hint, testId }: { value: string; hint: string; testId
 // the sign-up switch, seller and bank details, TCKN requirement, durations,
 // garden changes, saved by one button. allow_fake_payments,
 // marketing_consent_enabled (T27) and inventory_reuse_months (T18) are shown
-// in their own panel, never sent: only SQL sets them.
+// in their own panel, never sent: only SQL sets them. The fleet planner
+// switch is a form of its own (ops_set_fleet_planner_enabled).
 export default async function Page({
   searchParams,
 }: {
@@ -79,7 +85,9 @@ export default async function Page({
   const supabase = await createClient();
   const orgs = await opsOrgs(supabase, user.id);
   const org = chooseOrg(orgs, firstParam(query.org));
-  const s = org ? await getSetting(supabase, org.id) : null;
+  const [s, planner] = org
+    ? await Promise.all([getSetting(supabase, org.id), plannerEnabled(supabase, org.id)])
+    : [null, false];
   const companyComplete =
     s &&
     completeCompany({
@@ -286,6 +294,31 @@ export default async function Page({
             <div className={local.saveBar}>
               <Button type="submit">{T.save}</Button>
             </div>
+          </ActionForm>
+
+          <ActionForm action={setFleetPlannerEnabledAction} testId="fleet-planner-form">
+            <input type="hidden" name="org_id" value={org.id} />
+            <Group
+              legend={fleetPlannerText.settings.legend}
+              state={onOff(planner)}
+              hint={fleetPlannerText.settings.hint}
+              testId="fleet-planner-settings"
+            >
+              <Checkbox
+                id="f-fleet_planner_enabled"
+                name="enabled"
+                label={fleetPlannerText.settings.label}
+                defaultChecked={planner}
+              />
+              <div className={local.saveBar}>
+                <Button type="submit" variant="secondary">
+                  {fleetPlannerText.settings.save}
+                </Button>
+                {planner && (
+                  <Link href={planHref.plan(org.id)}>{fleetPlannerText.settings.planLink}</Link>
+                )}
+              </div>
+            </Group>
           </ActionForm>
 
           <Panel title={T.sqlOnly} description={T.sqlOnlyHint}>

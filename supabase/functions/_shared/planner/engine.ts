@@ -901,7 +901,8 @@ class Planner {
         continue;
       }
       if (a.startDay !== tomorrow || a.robotId === null) continue;
-      if (this.input.mode !== "nightly" && !(this.input.nightlyDone && a.locked)) continue;
+      const committing = this.input.commit ?? this.input.mode === "nightly";
+      if (!committing && !(this.input.nightlyDone && a.locked)) continue;
       if (this.verdict(request.parcelId, this.today + 1) === null) {
         this.warn("weather_unknown", a.requestId, null, { day: tomorrow });
         continue;

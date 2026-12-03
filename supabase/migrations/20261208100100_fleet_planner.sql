@@ -1052,7 +1052,11 @@ begin
   for v_request in select (z #>> '{}')::uuid from jsonb_array_elements(coalesce(p_result -> 'commitRequestIds', '[]')) z loop
     select * into a from public.plan_assignment y
     where y.service_request_id = v_request and y.org_id = run.org_id and y.status = 'proposed'
-      and y.start_day = v_today + 1;
+      and y.start_day = v_today + 1
+      -- Only the nightly run commits; after it, only a lock ops put on tomorrow.
+      and (run.commit_day is not null or (y.locked and exists (
+        select 1 from public.plan_run z where z.org_id = run.org_id and z.status = 'done'
+          and z.commit_day = v_today + 1)));
     if found and private.fleet_commit(a.id) then
       v_commits := v_commits + 1;
     end if;

@@ -108,6 +108,9 @@ export interface Assignment {
 export interface PlannerInput {
   now: string;
   mode: PlanMode;
+  // This run commits tomorrow (the nightly plan). Default: mode nightly. A
+  // manual run replans in full without committing.
+  commit?: boolean;
   // Last day of the horizon is today + horizonDays.
   horizonDays: number;
   // Local working hours, whole hours.

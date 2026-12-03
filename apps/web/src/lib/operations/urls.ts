@@ -76,6 +76,8 @@ export const opsHref = {
   dashboard: (result?: Result) => withResult("/operasyon", result),
   owners: () => "/operasyon/sahip",
   robots: () => "/operasyon/robotlar",
+  // Fleet planner: the robot × day plan and its stations.
+  plan: () => "/operasyon/plan",
   newOwner: () => "/operasyon/sahip/yeni",
   owner: (id: string, { saved }: { saved?: boolean } = {}) =>
     withResult(`/operasyon/sahip/${id}`, saved ? { notice: "saved" } : {}),
