@@ -177,9 +177,10 @@ comment on function private.terrain_targets(text) is
 -- {version, elevation_m, slope_pct, slope_class, direction, relief_m, runoff}
 -- of the newest boundary's terrain-v1 row, rounded for display: elevation 10 m
 -- (GLO-30), slope percent and relief 0.5, upslope area in dönüm (1 ha = 10) to
--- 10. Null unless the slope and the relief are reliable (and the aspect on a
--- sloped parcel), the canopy data is not suspect and at
--- most half of the active trees are productive or old (a suspect inventory).
+-- 10, the smaller of the two sources' 30 m values. Null unless the slope and
+-- the relief are reliable (and the aspect on a sloped parcel), the canopy data
+-- is not suspect and at most half of the active trees are productive or old
+-- (a suspect inventory).
 -- direction is null for a flat parcel; runoff is null unless there is a runoff path.
 -- Errors: forbidden.
 create function public.parcel_terrain(p_parcel_id uuid)
@@ -236,7 +237,7 @@ begin
   if v_class is null or v_slope is null or v_glo is null or v_relief is null then
     return null;
   end if;
-  v_up := (v -> 'upslope_area_ha' ->> 'gem')::float8;
+  v_up := least((v -> 'upslope_area_ha' ->> 'gem')::float8, (v -> 'upslope_area_ha' ->> 'glo')::float8);
 
   return jsonb_build_object(
     'version', 'terrain-v1',

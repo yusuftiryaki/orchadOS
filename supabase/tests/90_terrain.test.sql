@@ -7,7 +7,7 @@
 -- and v2 c1..02. One transaction.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(26);
+select plan(27);
 
 select testing.reset_to_seed();
 
@@ -162,6 +162,9 @@ begin
   return pg_temp.owner_terrain();
 end;
 $$;
+select is(pg_temp.with_row('{"upslope_area_ha": {"gem": 12.4, "glo": 7.6, "status": "ok"}}') -> 'runoff',
+  '{"upslope_donum": 80, "in": "N", "out": "SE"}'::jsonb,
+  'parcel_terrain shows the smaller of the two upslope areas in dönüm');
 select is(pg_temp.with_row('{"slope_deg": {"gem": 1.59, "glo": 1.5, "p90": 2.4, "status": "unreliable"}}'), null,
   'parcel_terrain is null when slope status is unreliable');
 select is(pg_temp.with_row('{"canopy": {"dsm_minus_dtm_m": 2.5, "texture_m": 2.0, "data_suspect": true}}'), null,
