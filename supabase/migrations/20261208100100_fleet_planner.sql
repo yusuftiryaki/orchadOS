@@ -1134,6 +1134,7 @@ begin
   from public.fleet_planner_org f where f.org_id = run.org_id;
   update public.plan_run y
   set status = 'done', finished_at = now(),
+      method_version = coalesce(nullif(left(p_result ->> 'methodVersion', 40), ''), y.method_version),
       result_summary = coalesce(p_result -> 'stats', '{}'::jsonb) || jsonb_build_object(
         'kept', v_kept, 'inserted', v_inserted, 'moved', v_moved, 'committed', v_commits,
         'dispatched', v_dispatched, 'paused', v_paused, 'resumed', v_resumed, 'postponed', v_postpones,
