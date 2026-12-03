@@ -25,12 +25,14 @@ Rows and their time stamps:
   anı"), so a row stamped with the load time would be invisible in every card
 - 1991-2020 normals of the same source (precipitation and chill per calendar day)
 
-The default seed already draws what the demo cards should show (metodoloji 9.1;
-checked by tests/test_demo_weather.py): frost nights and chill hours in the
-winter scans' boxes, late frost nights in March in the box of A's summer 2026
-scan (the period since the February scan covers the spring; the demo has no
-spring visit), and days of 38 °C and more in the summer boxes. No adjustment of
-the generated series is needed.
+The seed (SEED) draws what the demo cards should show at the parcels' cell
+(metodoloji 9.1; checked by tests/test_demo_weather.py): frost nights and chill
+hours in the winter scans' boxes, late frost nights in March in the box of A's
+summer 2026 scan (the period since the February scan covers the spring; the demo
+has no spring visit), and days of 38 °C and more in the summer boxes. No
+adjustment of the generated series is needed. The default seed did so at the cell
+of versions 7 to 9; at the cell of version 11 (36.8, 37.8) it draws no late frost,
+seed 0 does.
 """
 
 from __future__ import annotations
@@ -39,11 +41,12 @@ from datetime import UTC, date, datetime, time, timedelta
 
 from ..weather import METHOD_VERSION_DEFAULT, NORMAL_PERIOD_DEFAULT
 from ..weather import payload as wpayload
-from ..weather.sources import SYNTHETIC_SEED, Cell, SyntheticSource, cells_for_points
+from ..weather.sources import Cell, SyntheticSource, cells_for_points
 from .dataset import PARCELS, Dataset, ParcelSpec, Visit
 
 SOURCE = "synthetic"
-SEED = SYNTHETIC_SEED
+# Version 11: seed 0 tells the story at the new cell (docstring).
+SEED = 0
 # 1 October of the water year of the earliest published visit (A's inventory, June
 # 2025): every card's water year sum starts there.
 FIRST_DAY = date(2024, 10, 1)

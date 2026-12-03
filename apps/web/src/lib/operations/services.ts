@@ -5,6 +5,7 @@ import {
   parseIsoDate,
   type Reader,
 } from "@/lib/back-office/validation";
+import { opsRobotsText } from "@/lib/i18n/messages/ops-robots";
 import { opsServicesText } from "@/lib/i18n/messages/ops-services";
 
 // The service layer's back office (IP15, docs/personel-kilavuzu.md "Hizmet
@@ -14,6 +15,8 @@ import { opsServicesText } from "@/lib/i18n/messages/ops-services";
 // the checks here only give a clearer message first. Nothing is logged.
 
 const S = opsServicesText;
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 // ---------------------------------------------------------------------------
 // Reason codes
@@ -199,10 +202,15 @@ export interface CompleteInput {
   doneOn: string;
   note: string | null;
   performer: Performer;
+  // The robot coverage shown to the owner (spec 2026-12-02 §5.8), or null.
+  ownerCoverageId: string | null;
 }
 
-// The day (not in the future), the internal note and who did the job (the
-// form preselects the default; a value is required).
+// The day (not in the future), the internal note, who did the job (the form
+// preselects the default; a value is required) and whether the owner sees
+// the robot's coverage: the box `show_coverage` with the hidden
+// `coverage_id`. Never for a job of the field crew, whatever the form sent
+// (the database refuses it too).
 export function parseComplete(read: Reader, today: string): ServiceParsed<CompleteInput> {
   const doneOn = parseIsoDate(read("done_on"));
   if (!doneOn || doneOn > today) return bad("done_on");
@@ -210,7 +218,12 @@ export function parseComplete(read: Reader, today: string): ServiceParsed<Comple
   if (!(PERFORMERS as readonly string[]).includes(performer)) return bad("performer");
   const note = text(read, "note", 1000);
   if (!note.ok) return note;
-  return ok({ doneOn, note: note.value, performer: performer as Performer });
+  let ownerCoverageId: string | null = null;
+  if (performer === "robot" && read("show_coverage") === "on") {
+    ownerCoverageId = read("coverage_id");
+    if (!UUID.test(ownerCoverageId)) return bad("owner_coverage");
+  }
+  return ok({ doneOn, note: note.value, performer: performer as Performer, ownerCoverageId });
 }
 
 export function parseCancel(read: Reader): ServiceParsed<string> {
@@ -385,6 +398,66 @@ export function parseRobotNote(read: Reader): ServiceParsed<RobotNoteInput> {
 }
 
 // ---------------------------------------------------------------------------
+// Robot bridge: "Robota gönder" and the mission commands
+// ---------------------------------------------------------------------------
+
+export interface DispatchInput {
+  robotId: string;
+  // Radius of a tree obstacle in the site file (metres).
+  treeRadiusM: number;
+  // Stripe angle of maraba's coverage; null keeps maraba's own.
+  angleDeg: number | null;
+}
+
+export const DEFAULT_TREE_RADIUS_M = 0.5;
+
+// "1,25" or "1.25"; null when not a plain non-negative decimal.
+function decimal(value: string): number | null {
+  if (!/^\d{1,4}([.,]\d{1,3})?$/.test(value)) return null;
+  return Number(value.replace(",", "."));
+}
+
+// The robot, the tree radius (0.1–3 m, empty 0.5) and the stripe angle
+// (0–360°, empty: maraba's own), as ops_dispatch_robot_mission checks them.
+export function parseDispatch(read: Reader): ServiceParsed<DispatchInput> {
+  const robotId = read("robot_id");
+  if (!UUID.test(robotId)) return bad("robot");
+  let radius = DEFAULT_TREE_RADIUS_M;
+  if (read("tree_radius")) {
+    const r = decimal(read("tree_radius"));
+    if (r == null || r < 0.1 || r > 3) return bad("tree_radius");
+    radius = r;
+  }
+  let angle: number | null = null;
+  if (read("angle_deg")) {
+    angle = decimal(read("angle_deg"));
+    if (angle == null || angle > 360) return bad("angle_deg");
+  }
+  return ok({ robotId, treeRadiusM: radius, angleDeg: angle });
+}
+
+// The Turkish text of a dispatch or command failure: the robot functions'
+// invalid_input fields and invalid_status in whole sentences, the rest as the
+// service texts.
+export function robotErrorText(
+  failure: ServiceFailure,
+  kind: "dispatch" | "command" | "close",
+  formatDay: (iso: string) => string,
+): string {
+  const texts: Record<string, string> =
+    kind === "dispatch"
+      ? opsRobotsText.dispatchErrors
+      : kind === "command"
+        ? opsRobotsText.commandErrors
+        : opsRobotsText.closeErrors;
+  if (failure.error === "invalid_input" && failure.field && texts[failure.field]) {
+    return texts[failure.field];
+  }
+  if (failure.error === "invalid_status") return texts.invalid_status;
+  return serviceErrorText(failure, formatDay);
+}
+
+// ---------------------------------------------------------------------------
 // Addresses and notices (?bilgi=<notice>; only known codes are read back)
 // ---------------------------------------------------------------------------
 
@@ -409,6 +482,9 @@ export const SERVICE_NOTICES = [
   "type_saved",
   "season_saved",
   "robot_note_saved",
+  "robot_dispatched",
+  "robot_command_sent",
+  "robot_mission_closed",
 ] as const;
 export type ServiceNotice = (typeof SERVICE_NOTICES)[number];
 
@@ -443,8 +519,6 @@ export interface QueueFilters {
   serviceTypeId: string | null;
   seasonYear: number | null;
 }
-
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 // ?durum=, ?hizmet=, ?sezon= → the queue function's filters; unknown values
 // are dropped.

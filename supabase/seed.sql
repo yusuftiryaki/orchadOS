@@ -9,6 +9,8 @@
 --   ops@example.com          org ops
 --   customer@example.com     self sign-up customer (IP12): profile, billing
 --                            profile, consents, a submitted application
+--   robot@example.com        the simulated MARABA-I robot (robot bridge); no
+--                            member of any org, rights only through robot RPCs
 --
 -- Parcel: ~20 donum (136 m x 144 m = 19,584 m2) near Gaziantep, rows on an
 -- 8 x 8 m grid rotated 15 degrees: 18 rows x 17 positions = 306 row slots,
@@ -34,7 +36,8 @@ from (values
   ('a0000000-0000-4000-8000-000000000002'::uuid, 'viewer@example.com', 'Viewer'),
   ('a0000000-0000-4000-8000-000000000003'::uuid, 'field@example.com', 'Field staff'),
   ('a0000000-0000-4000-8000-000000000004'::uuid, 'expert@example.com', 'Expert'),
-  ('a0000000-0000-4000-8000-000000000005'::uuid, 'ops@example.com', 'Ops')
+  ('a0000000-0000-4000-8000-000000000005'::uuid, 'ops@example.com', 'Ops'),
+  ('a0000000-0000-4000-8000-000000000007'::uuid, 'robot@example.com', 'MARABA-I sim')
 ) as u (id, email, label);
 
 insert into auth.identities (id, provider_id, user_id, identity_data, provider, last_sign_in_at, created_at, updated_at)
@@ -150,6 +153,16 @@ insert into private.parcel_detail (
 insert into public.device (id, org_id, kind, name, manufacturer, model, serial_number, firmware_version) values
   ('d0000000-0000-4000-8000-000000000001', 'b0000000-0000-4000-8000-000000000001',
    'human_kit', 'Kit 1', 'orchadOS', 'scan-kit-v0', 'KIT-0001', '0.1.0');
+
+-- Robot bridge: the simulated MARABA-I (maraba robot_sim) of the ops org,
+-- signing in as robot@example.com.
+insert into public.device (id, org_id, kind, name, manufacturer, model, serial_number) values
+  ('d0000000-0000-4000-8000-000000000002', 'b0000000-0000-4000-8000-000000000001',
+   'robot', 'MARABA-I sim', 'orchadOS', 'maraba_i', 'SIM-0001');
+insert into public.robot (id, org_id, device_id, robot_model_id, auth_user_id, name) values
+  ('92000000-0000-4000-8000-000000000001', 'b0000000-0000-4000-8000-000000000001',
+   'd0000000-0000-4000-8000-000000000002', '91600000-0000-4000-8000-000000000001',
+   'a0000000-0000-4000-8000-000000000007', 'MARABA-I sim');
 
 insert into public.sensor (id, org_id, device_id, kind, manufacturer, model, serial_number) values
   ('d1000000-0000-4000-8000-000000000001', 'b0000000-0000-4000-8000-000000000001',

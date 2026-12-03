@@ -15,11 +15,12 @@ import styles from "./inventory.module.css";
 
 // Map of a saved inventory: boundary (and the owner's declared one, faint),
 // slots (tree, interstitial tree, empty slot), infrastructure, the panorama
-// track and a geometry being drawn. Built once; every overlay is a GeoJSON
+// track, a geometry being drawn and, for a robot mission, the mowed area
+// (coverage) and the robot's live position. Built once; every overlay is a GeoJSON
 // source whose data is replaced when its prop changes; the selection is a
 // feature state, so selecting does not resend thousands of slots. Used by
 // the office workspace, the expert's approval screen and the owner's
-// boundary card.
+// boundary card and the robot mission card.
 
 export interface InventoryMapSlot {
   id: string;
@@ -71,6 +72,8 @@ export function InventoryMap({
   zones = NO_ZONES,
   track = NO_TRACK,
   draft = null,
+  coverage = null,
+  robot = null,
   showCodes = false,
   height,
   onMapClick,
@@ -86,6 +89,10 @@ export function InventoryMap({
   track?: LatLon[];
   // Vertices being drawn; closed draws a polygon outline.
   draft?: { points: LatLon[]; closed: boolean } | null;
+  // The area a robot mowed (filled, under everything else).
+  coverage?: GeoJSON.Polygon | GeoJSON.MultiPolygon | null;
+  // A robot's current position (on top).
+  robot?: LatLon | null;
   showCodes?: boolean;
   height?: number;
   onMapClick?: (p: LatLon) => void;
@@ -105,7 +112,16 @@ export function InventoryMap({
     containerRef,
     {
       label,
-      overlaySources: ["declared", "boundary", "track", "zones", "slots", "draft"],
+      overlaySources: [
+        "coverage",
+        "declared",
+        "boundary",
+        "track",
+        "zones",
+        "slots",
+        "draft",
+        "robot",
+      ],
       options: () => {
         const init = initial.current;
         const bounds = boundsOf(
@@ -127,9 +143,15 @@ export function InventoryMap({
         };
       },
       onStyle: (m) => {
-        for (const id of ["declared", "boundary", "track", "zones", "draft"]) {
+        for (const id of ["coverage", "declared", "boundary", "track", "zones", "draft", "robot"]) {
           m.addSource(id, { type: "geojson", data: EMPTY });
         }
+        m.addLayer({
+          id: "coverage",
+          type: "fill",
+          source: "coverage",
+          paint: { "fill-color": MAP_COLORS.accent, "fill-opacity": 0.3 },
+        });
         m.addSource("slots", { type: "geojson", data: EMPTY, promoteId: "id" });
         m.addLayer({
           id: "declared",
@@ -255,6 +277,17 @@ export function InventoryMap({
             "circle-stroke-width": 1,
           },
         });
+        m.addLayer({
+          id: "robot",
+          type: "circle",
+          source: "robot",
+          paint: {
+            "circle-radius": 7,
+            "circle-color": MAP_COLORS.highlight,
+            "circle-stroke-color": MAP_COLORS.surface,
+            "circle-stroke-width": 2,
+          },
+        });
 
         m.on("click", (event: MapMouseEvent) => {
           const hit = m.queryRenderedFeatures(event.point, { layers: [SLOT_LAYER] });
@@ -348,6 +381,23 @@ export function InventoryMap({
       ]),
     );
   }, [ready, set, draft]);
+
+  useEffect(() => {
+    if (ready) set("coverage", coverage ? collection([feature(coverage)]) : EMPTY);
+  }, [ready, set, coverage]);
+
+  // Compared by value: a live position arrives as a new object every second.
+  const robotLat = robot?.lat;
+  const robotLon = robot?.lon;
+  useEffect(() => {
+    if (!ready) return;
+    set(
+      "robot",
+      robotLat == null || robotLon == null
+        ? EMPTY
+        : collection([feature({ type: "Point", coordinates: [robotLon, robotLat] })]),
+    );
+  }, [ready, set, robotLat, robotLon]);
 
   return (
     <>

@@ -178,6 +178,26 @@ export const opsServicesText = {
   performerHint:
     "İç kayıt: iş kaydına ve oturuma yazılır, sahip görmez. İşin tamamını ya da çoğunu saha ekibi yaptıysa Saha ekibi seçin.",
   proofHint: "Önce en az bir öncesi ve bir sonrası fotoğrafı bağlayın.",
+  // Robot coverage (spec 2026-12-02 §5.8): the panel and the box of the
+  // complete form.
+  coverageTitle: "Kapsama",
+  coverageLead:
+    "Robotun son biten görevinin izinden hesaplanan biçilen alan. İşi kapatırken sahibe gösterilip gösterilmeyeceğini seçersiniz.",
+  coverageRatio: "Biçilen oran",
+  coverageRatioValue: (pct: string) => `%${pct}`,
+  coverageUnknown: "Bilinmiyor: robotun izi eksik ya da kapsama henüz hesaplanmadı.",
+  coverageFailed:
+    "Kapsama hesaplanamadı. Robotun izi tam geldi ama hesap hata verdi; geliştiriciye bildirin.",
+  coverageOwner: "Sahip",
+  coverageShown: "Sahibe gösterildi",
+  coverageNotShown: "Sahibe gösterilmedi",
+  coverageMowable: "Biçilebilir alan",
+  coverageCovered: "Biçilen alan",
+  coverageArea: (m2: string) => `${m2} m²`,
+  coverageMapLabel: "Robotun biçtiği alan",
+  showCoverage: (pct: string) => `Biçilen alanı sahibe göster: harita ve oran (%${pct})`,
+  showCoverageHint:
+    "Sahip yalnız haritayı ve oranı görür; robotun adını, izini ve olaylarını görmez. İşi saha ekibi yaptıysa gösterilmez.",
   doneOn: "Yapıldığı gün",
   complete: "İşi tamamlandı olarak kapat",
 
@@ -210,6 +230,10 @@ export const opsServicesText = {
       "Katalog kaydedildi. Yeni sezon ve öneri kuralı yeni kartlara ve taleplere uygulanır.",
     season_saved: "Türün sezonu kaydedildi.",
     robot_note_saved: "Robot uygunluk notu kaydedildi.",
+    robot_dispatched: "Görev robota gönderildi. Robot kabul edince durumu burada görünür.",
+    robot_command_sent: "Komut robota gönderildi.",
+    robot_mission_closed:
+      "Görev robotsuz kapatıldı. Robot durdurulmadı; çalışıyorsa sahada durdurun. Artık pasifleştirilebilir.",
   } as Record<string, string>,
 
   errors: {
@@ -260,6 +284,7 @@ export const opsServicesText = {
     stoniness: "Taşlılık",
     lowest_branch_cm: "En alçak dal",
     performer: "İşi kim yaptı",
+    owner_coverage: "Sahibe gösterilecek kapsama",
     robot_model: "Robot",
     robot_model_id: "Robot",
   } as Record<string, string>,

@@ -949,6 +949,12 @@ Araştırma (İP22, [budama-onerisi.md](budama-onerisi.md)); yalnız sentetik ve
 
 - **`pruning-advice.json`** (`orchados.pruning_advice/1`): `session_id`, `parcel_id`, `synthetic`, `model` (`method`, `method_version`, `model_hash`, `synthetic`), `params`, ağaç başına `status`, `expected_cuts` ve `suggestions[]`: `id` (`<tree_id>#<node>`), `rank`, `node` ve `nodes` (`skeleton.json` düğümleri), `cut_xyz` (ağaç düzlemi, m), `diameter_m`, `length_m`, `volume_share`, `probability`, `reasons[]` (`crowded`, `inward`, `upright`, `low`, `similar`).
 - **`advice-web.json`** (`orchados.pruning_advice_web/1`): web denemesinin paketi; `synthetic` her zaman `true`. Ağaç başına `en` (gövde dibi, m), `segments[]` = `[x0, y0, z0, x1, y1, z1, yarıçap, öneri sırası ya da -1]` (mm; doğu, kuzey, yukarı; gövde dibi orijin) ve `suggestions[]` (`cut_mm`, `diameter_mm` ve yukarıdaki alanlar).
+- **Usta paketi** (`orchados.pruning_advice_link/1`): ustaya gönderilen bağlantının açtığı paket; yalnız ustanın göreceğini taşır. Üreten: `lidar advice web <skeleton.json> <pruning-advice.json> --link --out <dosya>` (`--model` gerekmez). Yalnız sentetik öneriden yazılır (`synthetic` her zaman `true`); tarama ile öneri farklı oturumdansa reddedilir.
+  - Üst düzey alanlar tam olarak: `schema`, `synthetic`, `parcel_id`, `session_id`, `method` (`method`, `method_version`, `model_sha256`: `Model.load`'un denetlediği model hash'i), `origin` (`lat`, `lon`: yerel çerçevenin başlangıcı), `trees[]`.
+  - Ağaç başına: `tree_id`, `code`, `foot_en` (LiDAR'ın bulduğu gövde dibi, m, yerel doğu-kuzey), `segments[]` (`advice-web.json`'daki gibi, mm, gövde dibi orijin; son alan `cuts` sırası ya da -1) ve `cuts[]` = `{id, cut_mm: [x, y, z]}`.
+  - Yalnız önerisi `ok` olan ağaçlar yer alır. Olasılık, neden, çap, uzunluk, hacim payı, model dökümü ve değerlendirme yoktur.
+  - Baytlar sabittir: anahtarlar sıralı, boşluksuz ayırıcılar, UTF-8 (`ensure_ascii=False`); yüklenen bu baytlardır, SHA-256'sı bunlardan hesaplanır.
+- **Usta bağlantısı:** adres `https://<site>/budama#<belirteç>`. Belirteç 32 rastgele bayt, 64 küçük onaltılık karakter (`^[0-9a-f]{64}$`); `#`'ten sonra durduğu için sunucuya, günlüklere ve `Referer`'a gitmez. Sayfa belirteci `POST /budama/veri`'ye `{"token": "<belirteç>"}` gövdesiyle gönderir; rota Supabase'i anon anahtarla ve `x-orchados-pruning-link: <belirteç>` başlığıyla çağırır (`pruning_link_view()`, depodaki paket nesnesi). Veritabanında yalnız belirtecin SHA-256'sı saklanır ([veri-modeli.md](veri-modeli.md)).
 - **`budama-cevaplari.json`** (`orchados.pruning_feedback/1`): `session_id`, `model_hash`, `synthetic`, `items[]` = `{tree_id, suggestion_id, node, decision: cut | kept, reason?}`. Zaman ve kişi taşımaz. Başka bir taramanın ya da modelin cevabı reddedilir.
 - **`dataset.csv`**: `orchard, pruner, session_id, tree_id, node, source (scan | feedback), weight, label` ve özellik sütunları; sütunlar sürümle birebir tutmazsa okunmaz.
 
@@ -983,6 +989,68 @@ Robot şimdilik çipi her takılışta okuyor; ileride frame'leri `(serial, cali
 1. Kit kalibre edilir, ölçümler `public.calibration` kaydına girilir ([tarama-kiti.md](tarama-kiti.md#robota-takılan-kit-için-ölçüm)).
 2. `orchados-kit from-calibration <kayıt id> --hw-rev … --gnss-link …` kaydı okur (saha ya da ops kullanıcısıyla, satır bazlı yetki geçerli), manifesti üretir, çipe yazar, geri okuyup doğrular. Süresi dolmuş (`valid_to` geçmiş) ya da pozu olmayan kayıt reddedilir.
 3. Robot kayıtlarına çipteki `calib_id`'yi yazar; `chip_id` üzerinden hangi kalibrasyonla yapıldığı izlenir.
+
+## Robot görev protokolü
+
+orchadOS ile robot (`yusuftiryaki/maraba`) arasındaki mesajlar taşıyıcıdan bağımsızdır. Şema adı `orchados.robot/1`. Her mesaj JSON'dur ve `schema`, `robot_id` ve `ts` (UTC, ISO 8601) taşır. Tasarım: `docs/superpowers/specs/2026-12-02-robot-koprusu-design.md` §5.3–5.4.
+
+- **Test vektörleri:** `docs/robot-protocol/v1/` (kaynak burasıdır). Maraba'ya `maraba/ros2/src/robot_fleet_agent/protocol/v1/` altına değiştirilmeden kopyalanır; `SHA256SUMS` kopyanın aynı olduğunu denetler. Protokol ya da vektörler değişirse iki repo birlikte değişir.
+- **Şema numarası** sadece artar.
+
+### Mesajlar
+
+| Mesaj | Yön | İçerik |
+| --- | --- | --- |
+| `order` | merkez → robot | `order_id` (görev kimliği), `order_update` (artan tamsayı; v1'de hep 0, iptal ayrı komut), `site` (GeoJSON FeatureCollection, maraba saha dosyası kuralları), `mission` (maraba görev JSON'u, ör. `{"type":"coverage","area":"P-12","params":{...}}`), `issued_at` |
+| `order_ack` | robot → merkez | `order_id`, `accepted` (bool), `reason` (ret gerekçesi: saha geçersiz, robot meşgul, alan bilinmiyor…), `work_width_m`, `agent_version` |
+| `state` | robot → merkez | `order_id` (yoksa `null`), `seq`, `mission_state`, `progress` (`index`, `total`, `lap`), `work` (bool, biçme açık mı), `position` (`lat`, `lon`, `fix`: `none`/`gps`/`dgps`/`rtk_float`/`rtk_fixed`, varsa `sigma_m`; konum yoksa `null`), `heading_deg`, `battery` (varsa `soc` 0–1, `supervisor` durumu; yoksa `null`), `skipped` (sayı), `errors` (kısa kodlar) |
+| `instant_action` | merkez → robot | `action_id` (uuid), `order_id`, `action`: `pause`, `resume`, `abort` |
+| `action_result` | robot → merkez | `action_id`, `ok`, `message` |
+| `track_chunk` | robot → merkez | `order_id`, `chunk_seq` (0'dan artan), `points`: `[t, lat, lon, work]` dizisi (yaklaşık saniyede bir) |
+| `order_result` | robot → merkez | `order_id`, `outcome`: `done`, `failed`, `aborted`; `last_chunk_seq` (izin tamam olduğunu denetlemek için), `message` |
+
+### `mission_state`
+
+Protokolün durumları: `received`, `starting`, `running`, `paused`, `charging`, `done`, `failed`, `aborted`, `idle`.
+
+Maraba'nın durumları (`runner_policy.State`) ajanın eşlemesiyle bunlara çevrilir:
+
+| maraba | Protokol |
+| --- | --- |
+| `PLANNING` | `starting` (yeniden açılıştan sonra `resume` da buradan geçer) |
+| `RUNNING` | `running` |
+| `WAITING_DOCK` | `charging` (supervisor'ın eve dönüşü ve şarj) |
+| `PAUSED` | `paused` |
+| `DONE` | `done` |
+| `FAILED` | `failed` |
+| `IDLE` | Siparişten önce `idle`. Görev sırasında `IDLE`'a dönüş maraba'da yalnız `~/abort` ile olur ve ilerleme silinir: ajan bunu kendi gönderdiği `abort` komutuyla eşleştirirse `aborted`, eşleştiremezse (Pi'ın yerel arayüzünden iptal) `aborted` ve gerekçe `local_abort` |
+
+Eşleme tablosu `docs/robot-protocol/v1/state-map.json`'dadır (görev sırasında `IDLE` için anahtar `IDLE_during_order`).
+
+### Kurallar
+
+- **Sürüm:** Bilinmeyen alan yok sayılır. Bilinmeyen `action` ya da `mission_state` reddedilir.
+- **İdempotentlik:** Tekrar gönderimler zararsızdır.
+  - `seq` robot başına kesin artandır ve robotun yeniden başlatılmasında da korunur.
+  - `chunk_seq` görev başına 0'dan başlar; aynı `chunk_seq` ikinci kez gelirse yok sayılır.
+  - `action_id` bir uuid'dir; aynı `action_id` ikinci kez uygulanmaz.
+- **Uygun olmayan robot:** Ajan, `mission_runner` `IDLE` değilse ya da `battery_supervisor` `NORMAL` değilse siparişi reddeder (`order_ack`, `accepted` yanlış). Supervisor `DOCKED_IDLE` ise (robot istasyonda) gerekçe `docked`'tır: `mission_runner` yalnız `NORMAL`'den başlar; göreve istasyondan çıkarak başlamak sonraki bir adımdır.
+- **Yeniden açılıştan sonra `resume`:** Ajan yeniden başladıktan sonraki ilk `robot_fetch_order`'da gelen bekleyen bir `resume`'u uygulamaz; `ok=false`, `message` `agent_restarted` olan bir `action_result` ile cevaplar. Açılıştan önce verilmiş eski bir `resume` robotu açılışta yürütmez; operasyon komutu yeniden gönderir.
+- **Kutu ve yeniden deneme:** Ajan merkeze gidecek iletileri çevrimdışı kutusunda (`~/.robot/fleet/outbox/`) tutar. `robot_*` RPC'lerinin hatalarından yalnız `22023` (`invalid_input`), `P0001` (`invalid_status`) ve `P0002` (`not_found`) hatalarını kesin sayar: ileti geçersizdir ya da yanlış durumdadır, kutudan atılır. Diğer her hata, `42501` (robot pasif ya da yetkisiz) ve şema yeniden yüklenirken PostgREST'in "fonksiyon bulunamadı" hatası dahil, iletiyi kutuda tutar; 60 saniyeye kadar artan aralıklarla yeniden denenir. Pasifleştirilen robot birikmiş iletilerini kaybetmez, yeniden etkinleştirilince gönderir. Açık görevi olan robot zaten pasifleştirilemez (`ops_set_robot_active`, `robot_busy`); robot yanıt vermiyorsa operasyon görevi önce robotsuz kapatır (`ops_close_robot_mission`).
+- **Görevin robotsuz kapatılması:** Robot yanıt vermediğinde (kapalı, arızalı, kayıp, kimlik bilgisi sızmış) operasyon görevi `ops_close_robot_mission` ile kapatır: görev `aborted`, gerekçe `ops_closed`; bekleyen komutlar `failed` (`order_closed`). Robota hiçbir mesaj gitmez ve robot durdurulmaz; çalışan robot sahada durdurulur. Robot sonra bağlanırsa `robot_fetch_order` ona sipariş ve komut vermez; o siparişe gönderdiği `order_result` aynı sonuçla (`aborted`) sessizce geçer, `done` ya da `failed` ile `invalid_status` (P0001) alır; `order_ack` retle `invalid_status` alır. Ajan bunları kesin sayar ve kutudan atar.
+- **Gerekçe ve mesaj kodları:** `order_ack` `reason`'ı ve `order_result` `message`'ı için ajanın kodları `busy`, `docked`, `site_invalid`, `reload_failed`, `map_timeout`, `start_refused`, `invalid_order`, `agent_restarted`, `cancelled`, `local_abort` ve merkezin `ops_closed`'ı (görevin `reason`'ı); `action_result` `message`'ı için `not_current_order`, `agent_restarted` ve merkezin `order_closed`'ı. Operasyon ekranı bunları Türkçe gösterir (`apps/web/src/lib/i18n/messages/ops-robots.ts`), bilinmeyen kodu ve serbest metni olduğu gibi.
+- **Güncel olmayan siparişe komut:** Ajan, `order_id`'si o anki siparişi olmayan bir `instant_action`'ı asla uygulamaz. Reddetmeden önce sunucuya sorar (`robot_fetch_order`): komut yeni gönderilmiş ve henüz çekilmemiş bir siparişin olabilir. Sorgudan sonra da o anki siparişi değilse ona `ok=false`, `message` `not_current_order` olan bir `action_result` ile cevap verir. Bir `action_id` ancak uygulandığında ya da cevaplandığında işlenmiş sayılır. Merkez de bir sipariş kapanınca (sonuç ya da ret) o siparişin cevaplanmamış komutlarını `failed` (`order_closed`) yapar; bunlar `robot_fetch_order`'la bir daha gelmez.
+
+### Kanal ve olaylar
+
+Canlı yol Realtime'dır: robot başına bir özel kanal, `robot:<robot_id>`. Olaylar:
+- `state` (robottan; görev sürerken saniyede bir),
+- `instant_action` (merkezden),
+- `order_available` (merkezden; yalnız bir uyarı, sipariş RPC ile çekilir).
+
+Kanalı robot ile robotun org'unun ops ve saha ekibi dinler. Yayını yalnız etkin robotun kendisi yapar ve yalnız `state` gönderir; `instant_action` ve `order_available` yalnız sunucudan gider (`private.robot_broadcast`, `realtime.send`). Personel kanala yayın yapamaz: komut her zaman `ops_robot_command` ile, önce komut satırı ve denetim kaydı yazılarak verilir. Realtime (2.143) yayın yetkisini kanala katılırken bir kez, olay adı taşımayan bir deneme satırıyla denetler; bu yüzden canlı yolda uygulanan sınır gönderenin robot olmasıdır, olay sınırı veritabanında olay adı taşıyan satırlara işler (`docs/veri-modeli.md` "Robot köprüsü"). Ops ekranı bir durumu ne zaman duyduğunu kendi tarayıcısının saatiyle tutar (mesajın `ts`'i robotun saatidir); 60 saniyedir durum gelmezse "Bağlantı yok" der.
+
+Kalıcı yol `robot_*` RPC'leridir (tasarım §5.4). Canlı yol en iyi gayrettir; her komut önce veritabanına yazılır, sonra yayınlanır.
 
 ## Açık noktalar
 

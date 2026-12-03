@@ -1223,6 +1223,7 @@ test.describe("3D world", () => {
       };
     });
     expect(shown.zoom).toBeGreaterThan(15);
+    expect(shown.zoom).toBeLessThanOrEqual(16);
     expect(shown.cells).toBeGreaterThan(5);
     expect(shown.boundary).toBeGreaterThan(0);
     const legend = descent.getByTestId("weed-legend");

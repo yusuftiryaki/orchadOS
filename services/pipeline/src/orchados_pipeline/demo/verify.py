@@ -40,7 +40,7 @@ from .lidar import CODES as LIDAR_CODES
 from .lidar import METHOD as LIDAR_METHOD
 from .lidar import present_trees
 from .sqlgen import TOKEN_COLUMNS, lit
-from .winter import WINTER_VISITS
+from .winter import WINTER_BEFORE, WINTER_VISITS
 from .world import WORLD_VISITS
 
 # LiDAR codes of the winter scans (sqlgen.WINTER_LIDAR): the skeleton's on both, the
@@ -296,6 +296,13 @@ select json_build_object(
   'robot_notes', (select count(*) from public.parcel_robot_note where org_id = {lit(ORG)}),
   'notifications', (select count(*) from public.notification where org_id = {lit(ORG)}),
   'registry', (select to_regclass('private.demo_org') is not null),
+  -- Version 10 (İP22): the worker's pruning advice of A's winter scan before the pruning.
+  'pruning_advices', (
+    select count(*) from public.asset a where a.org_id = {lit(ORG)} and a.kind = 'pruning_advice'),
+  'pruning_advices_before', (
+    select count(*) from public.asset a where a.org_id = {lit(ORG)} and a.kind = 'pruning_advice'
+      and a.session_id = {lit(ds.visit(WINTER_BEFORE).id)} and a.mime_type = 'application/json'
+      and a.uri like 'storage://media/%'),
   -- Version 7: the synthetic weather of the demo parcels' cell.
   'weather', {weather_admin_sql()}
 )::text;"""
@@ -396,6 +403,11 @@ def problems(owner: dict, admin: dict, ds: Dataset) -> list[str]:
     need(
         admin["missing_media"] == 0,
         f"{admin['missing_media']} storage:// uris without an object in media",
+    )
+    need(
+        admin["pruning_advices"] == admin["pruning_advices_before"] == 1,
+        f"{admin['pruning_advices']} pruning advice assets in the demo org "
+        f"({admin['pruning_advices_before']} of {WINTER_BEFORE}), expected 1 of {WINTER_BEFORE}",
     )
     need(admin["missing_mirror"] == 0, f"{admin['missing_mirror']} objects missing from demo-media")
     need(admin["personas"] == len(ids.PERSONAS), "personas missing")

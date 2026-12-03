@@ -9,6 +9,7 @@ import {
   earliestServiceDate,
   istanbulDay,
   parseCancel,
+  parseDispatch,
   parseComplete,
   parsePayment,
   parseRobotNote,
@@ -19,6 +20,7 @@ import {
   proofPhotoPath,
   readQueueFilters,
   readServiceNotice,
+  robotErrorText,
   serviceErrorText,
   serviceFailureOf,
   serviceHref,
@@ -194,7 +196,7 @@ describe("other request forms", () => {
       parseComplete(reader({ done_on: "2026-11-02", performer: "robot" }), "2026-11-02"),
     ).toEqual({
       ok: true,
-      value: { doneOn: "2026-11-02", note: null, performer: "robot" },
+      value: { doneOn: "2026-11-02", note: null, performer: "robot", ownerCoverageId: null },
     });
     expect(
       parseComplete(
@@ -203,7 +205,7 @@ describe("other request forms", () => {
       ),
     ).toEqual({
       ok: true,
-      value: { doneOn: "2026-11-02", note: "Dik köşe", performer: "crew" },
+      value: { doneOn: "2026-11-02", note: "Dik köşe", performer: "crew", ownerCoverageId: null },
     });
     expect(
       parseComplete(reader({ done_on: "2026-11-03", performer: "robot" }), "2026-11-02"),
@@ -217,6 +219,37 @@ describe("other request forms", () => {
       parseComplete(reader({ done_on: "2026-11-02", performer: "tractor" }), "2026-11-02"),
     ).toMatchObject({ ok: false, field: "performer" });
     expect(S.fields.performer).toBeTruthy();
+  });
+
+  it("parseComplete: the coverage shown to the owner only with the box ticked and the robot", () => {
+    const coverage = "c0ffee00-0000-4000-8000-000000000001";
+    const base = { done_on: "2026-11-02", coverage_id: coverage };
+    expect(
+      parseComplete(reader({ ...base, performer: "robot", show_coverage: "on" }), "2026-11-02"),
+    ).toMatchObject({ ok: true, value: { performer: "robot", ownerCoverageId: coverage } });
+    // The field crew did the job: never shown, whatever the form sent.
+    expect(
+      parseComplete(reader({ ...base, performer: "crew", show_coverage: "on" }), "2026-11-02"),
+    ).toMatchObject({ ok: true, value: { performer: "crew", ownerCoverageId: null } });
+    // Box not ticked (an unticked checkbox is not sent).
+    expect(parseComplete(reader({ ...base, performer: "robot" }), "2026-11-02")).toMatchObject({
+      ok: true,
+      value: { ownerCoverageId: null },
+    });
+    // Ticked without a coverage id, or with one that is not a uuid.
+    expect(
+      parseComplete(
+        reader({ done_on: "2026-11-02", performer: "robot", show_coverage: "on" }),
+        "2026-11-02",
+      ),
+    ).toMatchObject({ ok: false, field: "owner_coverage" });
+    expect(
+      parseComplete(
+        reader({ ...base, coverage_id: "x", performer: "robot", show_coverage: "on" }),
+        "2026-11-02",
+      ),
+    ).toMatchObject({ ok: false, field: "owner_coverage" });
+    expect(S.fields.owner_coverage).toBeTruthy();
   });
 
   it("performers: the database enum; robot by default for mowing", () => {
@@ -379,6 +412,72 @@ describe("parseRobotNote", () => {
     expect(parseRobotNote(reader({ lowest_branch_cm: "501" }))).toMatchObject({
       field: "lowest_branch_cm",
     });
+  });
+});
+
+describe("parseDispatch (robot bridge)", () => {
+  const ROBOT = "92000000-0000-4000-8000-000000000001";
+
+  it("takes the robot; an empty radius is 0.5 m and an empty angle maraba's own", () => {
+    expect(parseDispatch(reader({ robot_id: ROBOT }))).toEqual({
+      ok: true,
+      value: { robotId: ROBOT, treeRadiusM: 0.5, angleDeg: null },
+    });
+    expect(
+      parseDispatch(reader({ robot_id: ROBOT, tree_radius: "1,25", angle_deg: "90" })),
+    ).toEqual({ ok: true, value: { robotId: ROBOT, treeRadiusM: 1.25, angleDeg: 90 } });
+    expect(parseDispatch(reader({ robot_id: ROBOT, tree_radius: "3", angle_deg: "0" }))).toEqual({
+      ok: true,
+      value: { robotId: ROBOT, treeRadiusM: 3, angleDeg: 0 },
+    });
+  });
+
+  it("names the bad field", () => {
+    const field = (values: Record<string, string>) => {
+      const r = parseDispatch(reader({ robot_id: ROBOT, ...values }));
+      return r.ok ? null : r.field;
+    };
+    expect(field({ robot_id: "nope" })).toBe("robot");
+    expect(field({ robot_id: "" })).toBe("robot");
+    expect(field({ tree_radius: "5" })).toBe("tree_radius");
+    expect(field({ tree_radius: "0.05" })).toBe("tree_radius");
+    expect(field({ tree_radius: "abc" })).toBe("tree_radius");
+    expect(field({ angle_deg: "400" })).toBe("angle_deg");
+    expect(field({ angle_deg: "-1" })).toBe("angle_deg");
+    expect(field({ angle_deg: "x" })).toBe("angle_deg");
+  });
+
+  it("gives each dispatch and command failure its own text", () => {
+    const fields = [
+      "robot",
+      "robot_busy",
+      "request_busy",
+      "boundary",
+      "tree_positions",
+      "tree_radius",
+      "angle_deg",
+    ];
+    const texts = fields.map((f) =>
+      robotErrorText({ error: "invalid_input", field: f }, "dispatch", formatDay),
+    );
+    expect(new Set(texts).size).toBe(fields.length);
+    for (const t of texts) expect(t).not.toContain("Düzeltilecek alan");
+    expect(robotErrorText({ error: "invalid_status" }, "dispatch", formatDay)).not.toBe(
+      robotErrorText({ error: "invalid_status" }, "command", formatDay),
+    );
+    // Others fall back to the service texts.
+    expect(robotErrorText({ error: "forbidden" }, "command", formatDay)).toBe(S.errors.forbidden);
+  });
+
+  it("names the close-without-robot failures", () => {
+    expect(robotErrorText({ error: "invalid_status" }, "close", formatDay)).toContain(
+      "zaten kapanmış",
+    );
+    expect(
+      robotErrorText({ error: "invalid_input", field: "reason" }, "close", formatDay),
+    ).toContain("500");
+    expect(robotErrorText({ error: "forbidden" }, "close", formatDay)).toBe(S.errors.forbidden);
+    expect(S.notices.robot_mission_closed).toContain("Robot durdurulmadı");
   });
 });
 

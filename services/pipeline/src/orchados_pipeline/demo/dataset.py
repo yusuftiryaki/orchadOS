@@ -50,7 +50,7 @@ from ..geo import LocalFrame
 from . import ids
 
 DATASET_NAME = "orchados-demo"
-DATASET_VERSION = 9
+DATASET_VERSION = 11
 # Media and value seeds stay those of version 1, so the rows and files of version
 # 1 come out the same in every later version (cumulative versions, §10.3).
 SEED_VERSION = 1
@@ -82,6 +82,17 @@ LOOK_VERSION = 8
 # demo/satellite.py) through private.record_satellite. No derived id, no media; a target
 # at version 8 gains the rows.
 SATELLITE_VERSION = 9
+# The version that added the worker's pruning advice of parcel A's winter scan before the
+# pruning (İP22, demo/advice.py): one pruning_advice asset (its derived id) and its file,
+# a committed bundle. Earlier rows and media do not change.
+ADVICE_VERSION = 10
+# The version that moved the demo parcels to a real place (owner decision of 2
+# December 2026): parcel A lies on a real orchard its owner lent to the demo
+# (Mestaatto, its surveyed boundary), parcel B 0.5 km from it. Real satellite
+# observations are fetched for A (private.demo_parcel.real_location); the synthetic
+# ones stay as the fallback. Every image is re-rendered (the sun and the rows turn
+# with the place): a fresh start like version 8.
+PLACE_VERSION = 11
 # Fruit species of the demo parcels (public.fruit_species): pistachio, the
 # species the methodology covers.
 DEMO_SPECIES = "antep_fistigi"
@@ -170,16 +181,19 @@ PARCEL_A = ParcelSpec(
     name="Örnek Bahçe – Kuzey",
     village="Örnek Köyü",
     district="Şehitkamil",
-    origin_lat=37.13862,
-    origin_lon=37.56421,
-    row_azimuth_deg=80.0,
+    # Version 11: the tree block in the middle of a real orchard, Mestaatto, lent
+    # to the demo by its owner (2 December 2026); its boundary below is the
+    # owner's survey (docs/demo-turu.md §8.1). Rows along its long side.
+    origin_lat=36.806569,
+    origin_lon=37.799163,
+    row_azimuth_deg=64.1,
     rows=6,
     positions=12,
     row_spacing_m=7.0,
     tree_spacing_m=6.0,
     irrigation="irrigated",
     estimated_tree_count=75,
-    boundary=((0.0, 0.0), (72.0, 0.0), (72.6, 21.0), (72.0, 42.0), (0.0, 42.0), (-0.5, 20.0)),
+    boundary=((-13.3, -8.4), (84.2, -7.2), (84.5, 49.3), (-12.2, 50.4)),
 )
 PARCEL_B = ParcelSpec(
     key="B",
@@ -187,8 +201,9 @@ PARCEL_B = ParcelSpec(
     name="Örnek Bahçe – Dere",
     village="Örnek Köyü",
     district="Şehitkamil",
-    origin_lat=37.13571,
-    origin_lon=37.56874,
+    # Made up: where version 9 had it from A, 0.5 km south-east. Synthetic only.
+    origin_lat=36.803659,
+    origin_lon=37.803673,
     row_azimuth_deg=100.0,
     rows=4,
     positions=8,

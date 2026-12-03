@@ -1,6 +1,7 @@
-// The basemap tile proxy behind /harita/karo/{z}/{x}/{y}.png
-// (docs/hukuk/kararlar.md H03, T12): in production the browser never asks a
-// third-party tile server; our server fetches the tile and the CDN caches it.
+// The basemap tile proxies behind /harita/karo/{z}/{x}/{y}.png (map) and
+// /harita/uydu/{z}/{x}/{y}.jpg (satellite imagery) (docs/hukuk/kararlar.md
+// H03, T12): in production the browser never asks a third-party tile server;
+// our server fetches the tile and the CDN caches it.
 // Nothing of the visitor (IP, cookies, headers, referrer) reaches the
 // upstream. Pure helpers here; the route handler wires them up.
 
@@ -8,6 +9,16 @@
 // the application, caching, no bulk download).
 export const DEFAULT_TILE_UPSTREAM = "https://tile.openstreetmap.org/{z}/{x}/{y}.png";
 export const TILE_MAX_ZOOM = 19;
+
+// The satellite basemap of the descent (docs/uydu-izleme.md §5): EOxCloudless
+// 2017, the newest yearly mosaic under CC BY 4.0 (2018 onwards are CC BY-NC-SA,
+// not for a paid service). 10 m pixels: zoom 15 is ~4 m a pixel at our
+// latitudes; above it MapLibre enlarges these tiles and asks for nothing more.
+// A different layer is a code change, so that the attribution
+// (lib/map/basemap.ts) changes with it.
+export const SATELLITE_TILE_UPSTREAM =
+  "https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless-2017_3857/default/g/{z}/{y}/{x}.jpg";
+export const SATELLITE_MAX_ZOOM = 15;
 export const TILE_MAX_BYTES = 1024 * 1024;
 export const TILE_TIMEOUT_MS = 10_000;
 // Tiles change rarely: a week in the browser, thirty days at the CDN.
@@ -22,12 +33,18 @@ export interface TileCoord {
 
 const INT = /^(0|[1-9][0-9]{0,6})$/;
 
-// The z/x/y of the route ("y" carries the ".png"), or null when out of range.
-export function parseTile(z: string, x: string, yFile: string): TileCoord | null {
-  const y = /^(.+)\.png$/.exec(yFile)?.[1];
+// The z/x/y of the route ("y" carries the extension), or null when out of range.
+export function parseTile(
+  z: string,
+  x: string,
+  yFile: string,
+  { ext = "png", maxZoom = TILE_MAX_ZOOM }: { ext?: "png" | "jpg"; maxZoom?: number } = {},
+): TileCoord | null {
+  if (!yFile.endsWith(`.${ext}`)) return null;
+  const y = yFile.slice(0, -ext.length - 1);
   if (!y || !INT.test(z) || !INT.test(x) || !INT.test(y)) return null;
   const coord = { z: Number(z), x: Number(x), y: Number(y) };
-  if (coord.z > TILE_MAX_ZOOM) return null;
+  if (coord.z > maxZoom) return null;
   const size = 2 ** coord.z;
   if (coord.x >= size || coord.y >= size) return null;
   return coord;

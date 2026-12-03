@@ -36,7 +36,11 @@ select tables_are(
     -- Weather data (IP19): global reference data per grid cell.
     'weather_cell', 'weather_daily', 'weather_normal',
     -- Satellite observations (IP21).
-    'satellite_observation'
+    'satellite_observation',
+    -- Robot bridge: the robot unit and its Auth user; missions, their events and commands;
+    -- track chunks and the robot's last state; coverage results.
+    'robot', 'robot_mission', 'robot_mission_event', 'robot_mission_command', 'robot_track_chunk', 'robot_state',
+    'robot_mission_coverage'
   ],
   'public has exactly the MVP tables'
 );
@@ -55,7 +59,9 @@ select tables_are('private', array['owner_profile', 'parcel_detail', 'message_ou
   'visit_notice', 'visit_postponement', 'missed_visit', 'visit_reconciliation', 'contract_end',
   'contract_sweep_ticket',
   -- Forecast for the work calendar (IP20): staff planning data, no personal data.
-  'weather_forecast', 'weather_forecast_fetch'], 'private has the personal data tables');
+  'weather_forecast', 'weather_forecast_fetch',
+  -- Worker pruning links (IP22): token hashes, API access through functions only.
+  'pruning_link'], 'private has the personal data tables');
 
 select is(
   (select count(*) from pg_class c join pg_namespace n on n.oid = c.relnamespace
@@ -72,9 +78,11 @@ select is(
 
 select is(
   (select count(*) from information_schema.columns c
-   where c.table_schema = 'public' and c.column_name = 'id' and c.data_type <> 'uuid'),
+   where c.table_schema = 'public' and c.column_name = 'id' and c.data_type <> 'uuid'
+     -- Append-only robot mission history: an identity orders events within a transaction.
+     and c.table_name <> 'robot_mission_event'),
   0::bigint,
-  'every id column is a uuid'
+  'every id column is a uuid (except the robot mission event log)'
 );
 
 select is(

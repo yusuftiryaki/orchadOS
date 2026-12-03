@@ -1,11 +1,14 @@
 import { createHash } from "node:crypto";
+import { createClient } from "@supabase/supabase-js";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { formatDate } from "@/lib/i18n";
 import { SERVICE_TERMS_VERSION } from "@/lib/legal/versions";
 import type { Client } from "@/lib/supabase/types";
 import { purgeParcels } from "../local-db";
 import { addDays, istanbulToday } from "./billing-fixture";
-import { SEED, serviceClient, signIn } from "./fixtures";
+import { resolveSupabaseEnv } from "../local-supabase";
+import { FakeRobot } from "../support/fake-robot";
+import { PASSWORD, SEED, serviceClient, signIn } from "./fixtures";
 
 // The service requests back office (IP15) against the local stack: the queue
 // and demand reads, the server actions of /operasyon/hizmet as the seed ops
@@ -36,6 +39,8 @@ vi.mock("@/lib/supabase/server", () => ({ createClient: async () => state.client
 vi.mock("@/lib/auth/session", () => ({ requireSection: async () => state.user }));
 
 const actions = await import("@/app/operasyon/hizmet/actions");
+const robotData = await import("@/lib/robots/data");
+const serviceData = await import("@/lib/services/data");
 const data = await import("@/lib/operations/service-data");
 const { opsServicesText: S } = await import("@/lib/i18n/messages/ops-services");
 
@@ -56,6 +61,14 @@ const JPEG = Buffer.from(
 );
 const CROP_BYTES = Buffer.from("orchados-ops-services-test:crop");
 const sha256 = (b: Buffer) => createHash("sha256").update(b).digest("hex");
+
+// The testing schema is not in the generated types (they cover public only).
+const env = resolveSupabaseEnv();
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+const testing = createClient<any, "testing">(env.url, env.serviceRoleKey, {
+  auth: { persistSession: false, autoRefreshToken: false },
+  db: { schema: "testing" },
+});
 
 let admin: Client;
 let ops: { client: Client; userId: string };
@@ -518,17 +531,20 @@ describe("service request back office", () => {
         }),
       ).toBe(`error ${S.errors.invalid_input} ${S.fieldError(S.fields.performer)}`);
     }
-    // The field crew finished this one (internal truth; the owner is not told).
+    // The field crew finished this one (internal truth; the owner is not
+    // told). A coverage box sent along is dropped: never for the crew.
     expect(
       await run(actions.completeServiceAction, {
         request_id: requestId,
         done_on: today,
         note: "Bitti",
         performer: "crew",
+        show_coverage: "on",
+        coverage_id: id("f9550000", 1),
       }),
     ).toBe(`redirect /operasyon/hizmet/${requestId}?bilgi=completed`);
     const row = await requestRow(requestId);
-    expect(row).toMatchObject({ status: "done", completed_on: today });
+    expect(row).toMatchObject({ status: "done", completed_on: today, owner_coverage_id: null });
     const operation = check(
       await admin
         .from("operation")
@@ -815,6 +831,78 @@ describe("service request back office", () => {
         }),
         "restore season",
       );
+    }
+  });
+  it("shows the robot's coverage to the owner only when ops ticks the box", async () => {
+    // The robot sim fixture (supabase/testing/robot.sql): a scheduled mowing
+    // request on its own parcel; a fake robot mows it to the end.
+    const { data: fx, error } = await testing.rpc("seed_robot_sim");
+    if (error) throw new Error(`seed_robot_sim: ${JSON.stringify(error)}`);
+    const { request_id: requestId, robot_id: robotId } = fx as {
+      request_id: string;
+      robot_id: string;
+    };
+    const robot = new FakeRobot({ email: "robot@example.com", password: PASSWORD, robotId });
+    try {
+      await robot.start();
+      const mowed = robot.runNextOrder();
+      check(
+        await ops.client.rpc("ops_dispatch_robot_mission", {
+          p_request_id: requestId,
+          p_robot_id: robotId,
+        }),
+        "dispatch",
+      );
+      expect((await mowed).outcome).toBe("done");
+      const coverage = (await robotData.getServiceCoverage(ops.client, requestId))!;
+      expect(coverage).toMatchObject({ coverageId: expect.any(String) });
+      expect(coverage.ratio).toBeGreaterThan(0.9);
+      for (const [phase, hash] of [
+        ["before", "c3".repeat(32)],
+        ["after", "d4".repeat(32)],
+      ] as const) {
+        check(
+          await ops.client.rpc("ops_add_service_photo", {
+            p_id: requestId,
+            p_phase: phase,
+            p_content_hash: hash,
+            p_byte_size: 1000,
+            p_mime_type: "image/jpeg",
+          }),
+          `photo ${phase}`,
+        );
+      }
+      const complete = (values: Record<string, string>) =>
+        run(actions.completeServiceAction, {
+          request_id: requestId,
+          done_on: today,
+          performer: "robot",
+          ...values,
+        });
+      // Not a coverage of this request's last done mission: refused.
+      expect(await complete({ show_coverage: "on", coverage_id: id("f9550000", 2) })).toBe(
+        `error ${S.errors.invalid_input} ${S.fieldError(S.fields.owner_coverage)}`,
+      );
+      expect(await serviceData.getOwnerCoverage(owner.client, requestId)).toBeNull();
+
+      expect(await complete({ show_coverage: "on", coverage_id: coverage.coverageId! })).toBe(
+        `redirect /operasyon/hizmet/${requestId}?bilgi=completed`,
+      );
+      expect(await requestRow(requestId)).toMatchObject({
+        status: "done",
+        owner_coverage_id: coverage.coverageId,
+      });
+      const shown = await serviceData.getOwnerCoverage(owner.client, requestId);
+      expect(shown).toMatchObject({
+        ratio: coverage.ratio,
+        covered: { type: "MultiPolygon" },
+        boundary: { type: "Polygon" },
+      });
+      // Co-owners (viewers) do not see it.
+      expect(await serviceData.getOwnerCoverage(viewer.client, requestId)).toBeNull();
+    } finally {
+      await robot.stop();
+      await testing.rpc("purge_robot_sim");
     }
   });
 });

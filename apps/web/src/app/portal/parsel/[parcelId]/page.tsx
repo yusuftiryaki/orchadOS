@@ -13,6 +13,7 @@ import { listThreads } from "@/lib/portal/questions";
 import { listUpcomingVisits } from "@/lib/portal/visits";
 import { listServiceOffers } from "@/lib/services/data";
 import { loadParcelViewers } from "@/lib/portal/viewers";
+import { loadPruningLinks } from "@/lib/pruning/link-data";
 import {
   getParcelServiceStatus,
   getServicePeriods,
@@ -53,7 +54,7 @@ export default async function Page({
   const supabase = await createClient();
   // IP14: a demo visitor has no service status and no customer reads.
   const customer = user.roles.customer && !user.demo;
-  const [report, boundaryCard, threads, viewers, status, service, visits, offers] =
+  const [report, boundaryCard, threads, viewers, status, service, visits, offers, pruningLinks] =
     await Promise.all([
       getParcelReport(supabase, parcelId),
       loadBoundaryCard(supabase, parcelId, user.id),
@@ -66,6 +67,8 @@ export default async function Page({
       // IP15: the service cards of this garden (owners only; nothing while
       // the switch is off).
       listServiceOffers(supabase, parcelId),
+      // IP22: the worker pruning link card (owners only; empty otherwise).
+      loadPruningLinks(supabase, parcelId),
     ]);
   // Not visible under RLS looks the same as not existing.
   if (!report) notFound();
@@ -94,6 +97,7 @@ export default async function Page({
       }}
       viewers={{ data: viewers, outcome: first(query.hissedar), readOnly }}
       removedUntil={removedUntil}
+      pruningLinks={pruningLinks}
       serviceCard={
         service ? (
           <ServiceCard
