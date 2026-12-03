@@ -538,12 +538,19 @@ def weather_admin_sql() -> str:
                   and h.hour_utc < ({lit(last)}::date + 1)::timestamp at time zone 'Europe/Istanbul')))"""
 
 
+# Version 11: A lies on a real orchard (private.demo_parcel.real_location), so once the
+# daily satellite job has written its real observations its layer is the real one.
+WEED_SOURCES = {"A": ("synthetic", "sentinel2_l2a"), "B": ("synthetic",)}
+
+
 def weed_problems(owner: dict) -> list[str]:
-    """Version 9: each demo parcel has a synthetic weed layer with cells of several levels."""
+    """Version 9: each demo parcel has a weed layer with cells of several levels;
+    synthetic, or for A (a real place) the real Sentinel-2 one."""
     out = []
     for key, layer in owner["weed_layers"].items():
         levels = {c[2] for c in (layer or {}).get("cells") or []}
-        if not layer or layer.get("source") != "synthetic" or len(levels) < 2:
+        sources = WEED_SOURCES.get(key, ("synthetic",))
+        if not layer or layer.get("source") not in sources or len(levels) < 2:
             out.append(
                 f"weed layer {key}: {layer and layer.get('source')}, levels {sorted(levels)}"
             )
