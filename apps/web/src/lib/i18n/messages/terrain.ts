@@ -32,7 +32,7 @@ export const terrainText = {
   // The raindrops on the demo descent (docs/arazi-katmani.md §9a).
   flow: {
     legendTitle: "Yağmur suyunun yolu",
-    note: "Yükseklik verisinden çizildi, ölçüm değil. Kaynak: Google GEM-15.",
+    note: "Yükseklik verisinden çizildi, ölçüm değil. Kaynak: Google GEM-15, Copernicus GLO-30.",
   },
   ops: {
     title: "Arazi katmanı",

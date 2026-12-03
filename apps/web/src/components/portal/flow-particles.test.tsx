@@ -226,6 +226,8 @@ describe("FlowLegend", () => {
     const html = renderToStaticMarkup(<FlowLegend />);
     expect(html).toContain('data-testid="flow-legend"');
     expect(html).toContain("Yağmur suyunun yolu");
-    expect(html).toContain("Yükseklik verisinden çizildi, ölçüm değil. Kaynak: Google GEM-15.");
+    expect(html).toContain(
+      "Yükseklik verisinden çizildi, ölçüm değil. Kaynak: Google GEM-15, Copernicus GLO-30.",
+    );
   });
 });
