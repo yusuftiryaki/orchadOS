@@ -399,6 +399,7 @@ Her ağacın kesitleri, önceki ziyaretin kesitleri ve personelin cevaplarından
     - **Düzelt:** Uzman sınıfı seçer (`1`–`5`) ve mevsimin ölçeklerini girer.
     - `J`/`K` tuşlarıyla ağaçlar arasında gezilir.
 4. **Bulgu ve öneri:** Ağaca ya da parsele bağlı bulgu yazılır: tür, önem, açıklama, öneri, kanıt kesitleri.
+    - **Geçmişi canlandır** (İP24, [gecmisi-canlandirma.md](gecmisi-canlandirma.md)): öneri yazmadan önce uzman parsel haritasında (`/uzman/parsel/[id]`) sahibin gördüğü oynatıcıyı açar: bir geç don gecesini, sağanağı ya da sıcak haftayı saat saat arazi üstünde izler (ışık, damla, don tonu, rüzgâr; en çok 7 gün, Türkiye saati). Değerler ERA5-Land hücre ortalamasıdır; yaprak ve çiçek sıcaklığı değildir, bulgu kanıtı sayılmaz.
 5. **Özet ve imza:**
     - Özette sınıf dağılımı, önceki ziyarete göre değişenler, bulgular ve incelenmemiş ağaçlar görünür.
     - **İmzala ve yayımla:** Her aktif ağacın uzman kararı yoksa yayın reddedilir ve eksikler listelenir.
@@ -423,6 +424,7 @@ Her ağacın kesitleri, önceki ziyaretin kesitleri ve personelin cevaplarından
     - Önem sırasıyla bulgular, ziyaret geçmişi.
     - Raporu onaylayan uzman: "Onaylayan uzman: Ad Soyad, unvan" (raporda, karne ve envanter PDF'lerinde; demo hariç, T23).
 3. **Sağlık haritası:** Ağaçlar sınıf rengiyle; boş yerler ve bulgular işaretli; sınıfa göre filtre. Personelin tarama izi (rota çizgisi) sahibe gösterilmez (H05); kapsama katmanı ağaç başına görüntülenme halkalarıdır.
+    - **Geçmişi canlandır** (İP24, [gecmisi-canlandirma.md](gecmisi-canlandirma.md)): haritanın altındaki düğme bir şerit açar. Sahip bir zaman aralığı seçer (en çok 7 gün; saatler Türkiye saati) ya da hazır olaylardan birine basar ("Geç don · 4–5 Nisan 2025 · en düşük −1,8 °C", sağanaklar, sıcak günler; son iki yıl). Oynat'a basınca saatler arazi üstünde akar: gece harita koyulaşır, gündüz güneşin açısına göre yamaçlar aydınlanır ya da gölgelenir (arazi satırı olan bahçelerde), yağışlı saatlerde damlalar su yolunda akar, hava 0 °C'nin altındayken parselin üstünde açık mavi ton belirir, köşedeki ok rüzgârı gösterir. Küçük grafikte sıcaklık, yağış ve 0 °C çizgisi; altında imleç anının değerleri. İmleç klavyeyle sürülür (← → bir saat, Shift ile bir gün). Not her zaman yazar: ERA5-Land hücre ortalamasıdır, bahçede ölçülmedi; don tonu hava sıcaklığıdır.
 4. **Ağaç karnesi:**
     - Kod ve özellikler.
     - Son sınıf ve kimin verdiği; "✓ Uzman onaylı" ayrı gösterilir.
@@ -440,6 +442,7 @@ Her ağacın kesitleri, önceki ziyaretin kesitleri ve personelin cevaplarından
 | Soru bırakma (her sahip ve hissedar yalnız kendi sorularını görür, T23) | ✅ |
 | Karne boyutları (envanter değişimi, bahçe yapısı, mekânsal desen, bakım, zararlı, meyve yükü) | ✅ |
 | Harita: ziyaret seçici, "bu ziyarette değişenler", 10×10 m ısı haritası, kapsama halkaları (tarama izi gösterilmez) | ✅ |
+| Harita: geçmişi canlandırma (saatlik hava arazi üstünde, olay önerileri; İP24) | ✅ (görsel denetim ve barındırılan projelerde ilk doldurma bekliyor) |
 | Gezide zamanda gezinme ve bakış yönü; ağaç karnesinde kanıt bilgisi ve hash doğrulaması | ✅ |
 | "Rapor hazır" ve kritik bulgu bildirimleri, operasyonda bildirim listesi | ✅ (gerçek SMS için Netgsm hesabı gerekiyor; o zamana kadar mesajlar kaydediliyor) |
 

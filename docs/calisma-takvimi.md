@@ -2,6 +2,8 @@
 
 Ops saha işini (tarama ziyareti, yabani ot biçme; ileride MARABA-I) planlarken önündeki 9 günün hangisinin çalışmaya uygun olduğunu görür: parsel ve gün başına **uygun / riskli / uygun değil** ve nedeni. Hava verisinden (İP19) ayrıdır: İP19 geçmişi anlatır ve sahibe görünür; bu iş geleceğe bakar, yalnız personele görünür.
 
+Geçmişi canlandırma ([gecmisi-canlandirma.md](gecmisi-canlandirma.md), İP24) bunun tersidir: geçmişin saatlik yeniden analizini (ERA5-Land, `weather_hourly`) parsel haritasında oynatır ve sahibe de görünür. İki iş ayrı tablolardadır, birbirini beslemez.
+
 **Kapsam dışı (v1):** sahibe gösterim, bildirim ve SMS, otomatik erteleme, robota komut, uyarı. Tahmin takvimi önerir; son karar sahada verilir.
 
 Eşikler ve kurallar uzman ajandan: [uzman-ajan-onerileri.md](uzman-ajan-onerileri.md) bölüm 9, parametre seti `workability-v1`. **Bir ziraat mühendisi doğrulamadı, saha verisiyle kalibre edilmedi.** Orada yazan formül ve değerler bağlayıcıdır, burada tekrarlanmaz.
