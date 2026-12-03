@@ -464,7 +464,7 @@ uv run orchados-pipeline terrain update --target local
 
 ## Hava verisi
 
-Etkin parsellerin grid hücreleri için günlük hava verisi (İP19). Sözleşme: [docs/veri-modeli.md](../../docs/veri-modeli.md) "Hava verisi (İP19)"; eşikler [docs/metodoloji.md](../../docs/metodoloji.md) 9.1 (`weather-v1`). Hat saatlik UTC veriyi çeker, yerel güne (Europe/Istanbul, UTC+3) toplar ve `private.record_weather(p_payload jsonb)` yükünü (`cells[]`, `daily[]`, `normals[]`) yazar. Saatlik ham veri veritabanına girmez.
+Etkin parsellerin grid hücreleri için günlük hava verisi (İP19). Sözleşme: [docs/veri-modeli.md](../../docs/veri-modeli.md) "Hava verisi (İP19)"; eşikler [docs/metodoloji.md](../../docs/metodoloji.md) 9.1 (`weather-v1`). Hat saatlik UTC veriyi çeker, yerel güne (Europe/Istanbul, UTC+3) toplar ve `private.record_weather(p_payload jsonb)` yükünü (`cells[]`, `daily[]`, `normals[]`) yazar. Son iki yılın saatleri ayrıca `hourly[]` blokları olarak `private.record_weather_hourly` ile yazılır (İP24, geçmişi canlandırma; [docs/gecmisi-canlandirma.md](../../docs/gecmisi-canlandirma.md)): `weather update` getirdiği günlerin saatlerini, `weather backfill-hourly` ilk doldurmayı.
 
 ```bash
 # yük dosyası üret (veritabanına dokunmaz)
@@ -478,6 +478,10 @@ uv run orchados-pipeline weather load /tmp/hava.json --target local [--dry-run]
 # günlük güncelleme: noktalar veritabanından, eksik günler, son 10 gün, kesinleşmiş olabilecek geçici günler, eksik normaller
 uv run orchados-pipeline weather update --target local --source synthetic [--dry-run] [--skip-normals]
 uv run orchados-pipeline weather update --target remote --source era5_land --skip-normals
+
+# saatlik satırların ilk doldurması (İP24): son iki yıl içinde, ay ay, her ay ayrı işlem
+uv run orchados-pipeline weather backfill-hourly --target local --source synthetic --since 2025-01-01 [--until 2025-03-31] [--dry-run]
+uv run orchados-pipeline weather backfill-hourly --target remote --source era5_land --since 2025-01-01 --max-requests 30
 ```
 
 | Seçenek | Ne yapar |

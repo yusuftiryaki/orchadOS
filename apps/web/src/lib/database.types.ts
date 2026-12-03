@@ -5375,6 +5375,66 @@ export type Database = {
           },
         ];
       };
+      weather_hourly: {
+        Row: {
+          created_at: string;
+          dataset: string;
+          dewpoint_c: number | null;
+          fetched_at: string;
+          hour_utc: string;
+          id: string;
+          method: string;
+          method_version: string;
+          precip_mm: number | null;
+          status: string;
+          t_c: number;
+          weather_cell_id: string;
+          wind_u_ms: number | null;
+          wind_v_ms: number | null;
+        };
+        ComputedFields: never;
+        Insert: {
+          created_at?: string;
+          dataset: string;
+          dewpoint_c?: number | null;
+          fetched_at: string;
+          hour_utc: string;
+          id?: string;
+          method?: string;
+          method_version: string;
+          precip_mm?: number | null;
+          status: string;
+          t_c: number;
+          weather_cell_id: string;
+          wind_u_ms?: number | null;
+          wind_v_ms?: number | null;
+        };
+        Update: {
+          created_at?: string;
+          dataset?: string;
+          dewpoint_c?: number | null;
+          fetched_at?: string;
+          hour_utc?: string;
+          id?: string;
+          method?: string;
+          method_version?: string;
+          precip_mm?: number | null;
+          status?: string;
+          t_c?: number;
+          weather_cell_id?: string;
+          wind_u_ms?: number | null;
+          wind_v_ms?: number | null;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "weather_hourly_weather_cell_id_fkey";
+            columns: ["weather_cell_id"];
+            isOneToOne: false;
+            referencedRelation: "weather_cell";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
       weather_normal: {
         Row: {
           chill_hours: number | null;
@@ -7506,6 +7566,30 @@ export type Database = {
           t_max_c: number;
           t_mean_c: number;
           t_min_c: number;
+        }[];
+      };
+      parcel_weather_events: {
+        Args: { p_parcel_id: string };
+        Returns: {
+          first_day: string;
+          kind: string;
+          last_day: string;
+          peak_hour_utc: string;
+          peak_value: number;
+        }[];
+      };
+      parcel_weather_hourly: {
+        Args: { p_from: string; p_parcel_id: string; p_to: string };
+        Returns: {
+          dataset: string;
+          dewpoint_c: number;
+          hour_utc: string;
+          precip_mm: number;
+          source: string;
+          status: string;
+          t_c: number;
+          wind_u_ms: number;
+          wind_v_ms: number;
         }[];
       };
       parcel_weather_summary: {

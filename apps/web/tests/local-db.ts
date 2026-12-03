@@ -290,6 +290,25 @@ export async function purgeForecast(source = "synthetic") {
   await call("purge_forecast", { p_source: source });
 }
 
+// Writes hourly weather the loader's way: private.record_weather_hourly over
+// psql (İP24, docs/veri-modeli.md "Saatlik hava (İP24)"). Returns its counts.
+export function recordWeatherHourly(payload: unknown): Record<string, number> {
+  const container = process.env.SUPABASE_DB_CONTAINER ?? "supabase_db_orchados";
+  const json = JSON.stringify(payload);
+  if (json.includes("$weather$"))
+    throw new Error("recordWeatherHourly: payload holds the quote tag");
+  const out = execFileSync(
+    "docker",
+    ["exec", "-i", container, "psql", "-U", "postgres", "-d", "postgres", "-X", "-q", "-At"],
+    {
+      input: `\\set ON_ERROR_STOP on\nselect private.record_weather_hourly($weather$${json}$weather$::jsonb);\n`,
+      encoding: "utf8",
+      maxBuffer: 64 * 1024 * 1024,
+    },
+  );
+  return JSON.parse(out.trim()) as Record<string, number>;
+}
+
 // Deletes the auth users whose e-mail matches (test accounts of a fixture).
 export async function deleteUsers(match: (email: string) => boolean) {
   const auth = admin().auth.admin;

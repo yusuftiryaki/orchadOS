@@ -24,6 +24,9 @@ Rows and their time stamps:
   as of the visit's `published_at` (docs/veri-modeli.md, "Geçerli satır ve yayın
   anı"), so a row stamped with the load time would be invisible in every card
 - 1991-2020 normals of the same source (precipitation and chill per calendar day)
+- version 12 (İP24): the hours of the same days, one final block per cell
+  (weather/hourly.py), all "fetched" the morning after LAST_DAY (the replay reads
+  the valid rows of now, not as of a visit)
 
 The seed (SEED) draws what the demo cards should show at the parcels' cell
 (metodoloji 9.1; checked by tests/test_demo_weather.py): frost nights and chill
@@ -40,6 +43,7 @@ from __future__ import annotations
 from datetime import UTC, date, datetime, time, timedelta
 
 from ..weather import METHOD_VERSION_DEFAULT, NORMAL_PERIOD_DEFAULT
+from ..weather import hourly as whourly
 from ..weather import payload as wpayload
 from ..weather.sources import Cell, SyntheticSource, cells_for_points
 from .dataset import PARCELS, Dataset, ParcelSpec, Visit
@@ -84,6 +88,8 @@ def fetched_at(day: date) -> str:
 
 
 NORMALS_FETCHED_AT = fetched_at(FIRST_DAY - timedelta(days=1))
+# Every hour of the demo was "fetched" the morning after the last day.
+HOURLY_FETCHED_AT = fetched_at(LAST_DAY)
 
 
 def centroid(parcel: ParcelSpec) -> tuple[float, float]:
@@ -105,7 +111,8 @@ def cells() -> list[Cell]:
 
 
 def payload(period: str = NORMAL_PERIOD, log=lambda _m: None) -> dict:
-    """The record_weather payload: cells, daily rows FIRST_DAY..LAST_DAY, normals."""
+    """The record_weather payload: cells, daily rows FIRST_DAY..LAST_DAY, normals; and the
+    hourly blocks of the same days for record_weather_hourly (version 12)."""
     source = SyntheticSource(SEED)
     cs = cells()
     daily = wpayload.daily_for_cells(
@@ -120,8 +127,11 @@ def payload(period: str = NORMAL_PERIOD, log=lambda _m: None) -> dict:
     )
     for n in normals:
         n["method_version"] = METHOD_VERSION_DEFAULT
+    hourly = whourly.blocks_for_cells(
+        source, cs, {c.key: (FIRST_DAY, LAST_DAY) for c in cs}, HOURLY_FETCHED_AT
+    )
     source.elevations(cs)
-    out = wpayload.build(source, cs, daily, normals, NORMALS_FETCHED_AT)
+    out = wpayload.build(source, cs, daily, normals, NORMALS_FETCHED_AT, hourly)
     out["method_version"] = METHOD_VERSION_DEFAULT
     return out
 

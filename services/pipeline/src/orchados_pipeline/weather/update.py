@@ -8,6 +8,15 @@ For each cell of `private.weather_fetch_points()`:
 to the latest day the source has. Days that come out the same as the current row
 are skipped by `private.record_weather`, so the update can run any number of
 times. Cells without normals of the period also get them (unless skip_normals).
+
+The hours of the same days (İP24, weather/hourly.py) go along, within the last two
+years. A cell with no hourly rows yet (a new cell, or one from before İP24) catches
+up: its hours go back to the start of the two-year window (hourly_catch_up). That
+fetch reads the source month by month through its cache and within the CDS request
+budget; when the budget runs out the cell's hours are left out of this run (its
+daily rows are still written) so it is still "without hours" next time, and the
+cached months make the next run go further. `weather backfill-hourly`
+(backfill_hourly below) remains for loading a whole project's window at once.
 """
 
 from __future__ import annotations
@@ -18,6 +27,7 @@ from datetime import UTC, date, datetime, timedelta
 
 from . import NORMAL_PERIOD_DEFAULT
 from . import db as wdb
+from . import hourly as wh
 from . import payload as wp
 from .derive import LOCAL_OFFSET, water_year_start
 from .sources import (
@@ -121,6 +131,16 @@ def update(
     todo = [c for c in cells if c.key in ranges]
     source = make_source(source_name, **kw)
     daily = wp.daily_for_cells(source, todo, ranges, fetched_at) if todo else []
+    fresh = {c.key for c in todo if not (state.get(c.key) or {}).get("has_hourly")}
+    hourly_ranges = {
+        k: r
+        for k, r in ((k, wh.clip_range(*r, today)) for k, r in ranges.items() if k not in fresh)
+        if r
+    }
+    hourly = wh.blocks_for_cells(source, todo, hourly_ranges, fetched_at) if todo else []
+    hourly += hourly_catch_up(
+        source, [c for c in todo if c.key in fresh], ranges, today, fetched_at, log
+    )
     # cell rows carry the elevation; cells without new days have not been read yet
     unread = [c for c in cells if c.elevation_m is None]
     if unread:
@@ -141,12 +161,100 @@ def update(
             msg = f"normals {period} not complete yet ({e}); the next run continues"
             log(msg)
             res.normals_skipped.append(msg)
-    res.payload = wp.build(source, cells, daily, normals, fetched_at)
+    res.payload = wp.build(source, cells, daily, normals, fetched_at, hourly)
     log(wp.summary(res.payload))
     res.recorded = wdb.record(db, res.payload, dry_run=dry_run)
     log(("dry run (rolled back): " if dry_run else "recorded: ") + _counts(res.recorded))
     return res
 
 
+def hourly_catch_up(
+    source,
+    cells: list[Cell],
+    ranges: dict[tuple, tuple[date, date]],
+    today: date,
+    fetched_at: str,
+    log: Callable[[str], None] = print,
+) -> list[dict]:
+    """Blocks for cells without hourly rows: from the start of the two-year window
+    (not only the days fetched for the daily rows) to the end of their range. An
+    Incomplete source (the request budget) leaves them all out of this run."""
+    spans = {}
+    for c in cells:
+        r = wh.clip_range(wh.retention_start(today), ranges[c.key][1], today)
+        if r:
+            spans[c.key] = r
+            log(f"cell {c.grid_lat},{c.grid_lon}: hours from {r[0]} (no hourly rows yet)")
+    if not spans:
+        return []
+    try:
+        return wh.blocks_for_cells(source, cells, spans, fetched_at)
+    except Incomplete as e:
+        log(f"hours of the new cells not complete yet ({e}); the next run continues")
+        return []
+
+
 def _counts(r: dict) -> str:
     return ", ".join(f"{k} {v}" for k, v in r.items()) if r else "(no result)"
+
+
+@dataclass
+class BackfillResult:
+    cells: int = 0
+    months: int = 0
+    recorded: dict = field(default_factory=dict)
+
+
+def backfill_hourly(
+    target: str,
+    source_name: str,
+    since: date,
+    *,
+    until: date | None = None,
+    dry_run: bool = False,
+    today: date | None = None,
+    source_kw: dict | None = None,
+    db: wdb.Psql | None = None,
+    log: Callable[[str], None] = print,
+) -> BackfillResult:
+    """`weather backfill-hourly`: the hours of every active parcel's cell from `since`
+    (not before the two-year window) to `until` (default: the latest day the source
+    has), one calendar month per call and per transaction, so a run cut short (CDS
+    request budget, Incomplete) keeps the months it recorded; rerun to go on.
+    record_weather_hourly writes no hour it already has, so reruns are cheap in the
+    database (the source is read again; ERA5-Land from its cache)."""
+    today = today or local_today()
+    db = db or wdb.Psql(target)
+    kw = dict(source_kw or {})
+    kw.setdefault("today", today)
+    kw.setdefault("log", log)
+    res = BackfillResult()
+    points = wdb.fetch_points(db)
+    cells: list[Cell] = cells_for_points(source_name, ((p["lat"], p["lon"]) for p in points))
+    res.cells = len(cells)
+    log(f"{len(points)} parcels, {len(cells)} {source_name} cells")
+    last = min(until or latest_day(source_name, today), latest_day(source_name, today))
+    span = wh.clip_range(since, last, today)
+    if not cells or not span:
+        log("nothing to backfill")
+        return res
+    source = make_source(source_name, **kw)
+    for first, end in wh.months(*span):
+        fetched_at = wp.now_iso()
+        blocks = wh.blocks_for_cells(
+            source, cells, {c.key: (first, end) for c in cells}, fetched_at
+        )
+        if not blocks:
+            continue
+        unread = [c for c in cells if c.elevation_m is None]
+        if unread:
+            source.elevations(unread)
+        payload = wp.build(source, cells, [], [], fetched_at, blocks)
+        got = wdb.record(db, payload, dry_run=dry_run)
+        res.months += 1
+        for k, v in got.items():
+            if isinstance(v, int):
+                res.recorded[k] = res.recorded.get(k, 0) + v
+        log(f"{first:%Y-%m}: {wh.hours_in(blocks)} hours, " + _counts(got))
+    log(("dry run (rolled back): " if dry_run else "recorded: ") + _counts(res.recorded))
+    return res

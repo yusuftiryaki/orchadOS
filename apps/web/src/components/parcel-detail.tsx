@@ -73,6 +73,7 @@ export async function ParcelDetail({
       />
       {actions}
       <ParcelExplorer
+        parcelId={data.parcel.id}
         boundary={data.boundary?.geometry ?? null}
         slots={data.slots}
         bounds={data.bounds}

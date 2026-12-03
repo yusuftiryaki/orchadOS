@@ -530,7 +530,12 @@ def weather_admin_sql() -> str:
       'days', (select count(distinct d.day) from public.weather_daily d
                where d.weather_cell_id = {cell(A)} and d.day between {lit(first)}::date and {lit(last)}::date),
       'normals', (select count(distinct n.month_day) from public.weather_normal n
-                  where n.weather_cell_id = {cell(A)} and n.period = {lit(demo_weather.NORMAL_PERIOD)})))"""
+                  where n.weather_cell_id = {cell(A)} and n.period = {lit(demo_weather.NORMAL_PERIOD)}),
+      -- Version 12: the hours of the same local days.
+      'hours', (select count(distinct h.hour_utc) from public.weather_hourly h
+                where h.weather_cell_id = {cell(A)}
+                  and h.hour_utc >= {lit(first)}::timestamp at time zone 'Europe/Istanbul'
+                  and h.hour_utc < ({lit(last)}::date + 1)::timestamp at time zone 'Europe/Istanbul')))"""
 
 
 def weed_problems(owner: dict) -> list[str]:
@@ -547,7 +552,8 @@ def weed_problems(owner: dict) -> list[str]:
 
 def weather_problems(owner: dict, admin: dict, ds: Dataset) -> list[str]:
     """Version 7: the synthetic weather is there, covers the demo parcels and every
-    published visit's box shows what metodoloji 9.1 draws (demo/weather.py STORY)."""
+    published visit's box shows what metodoloji 9.1 draws (demo/weather.py STORY);
+    version 12: every hour of those days is there for the replay (İP24)."""
     out = []
     w = admin["weather"]
     if not w["cell_a"] or w["cell_a"] != w["cell_b"]:
@@ -558,6 +564,8 @@ def weather_problems(owner: dict, admin: dict, ds: Dataset) -> list[str]:
         out.append(f"weather: {w['days']} days with data, expected {days}")
     if w["normals"] != 366:
         out.append(f"weather: {w['normals']} calendar days of normals, expected 366")
+    if w.get("hours") != days * 24:
+        out.append(f"weather: {w.get('hours')} hours with data, expected {days * 24}")
     cards = owner["weather_cards"]
     for v, _first, _last in demo_weather.card_periods(ds):
         c = cards.get(v.key) or {}

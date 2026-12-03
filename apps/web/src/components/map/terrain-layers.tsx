@@ -180,12 +180,20 @@ export function tryAddTerrain(map: MapLibreMap, field: FlowField): boolean {
   }
 }
 
+// Whether the Su yolu drops run: while a replay is open (İP24) the replay's
+// rain is the map's only drop canvas, so in a dry hour no drops flow; they come
+// back when the replay closes.
+export function terrainDropsOn(active: readonly TerrainLayer[], replayActive: boolean): boolean {
+  return active.includes("water") && !replayActive;
+}
+
 // Adds the terrain to the map once it is ready and shows the active layers.
 export function useTerrainLayers(
   mapRef: RefObject<MapLibreMap | null>,
   ready: boolean,
   field: FlowField | null,
   active: readonly TerrainLayer[],
+  replayActive = false,
 ) {
   useEffect(() => {
     const map = mapRef.current;
@@ -214,7 +222,7 @@ export function useTerrainLayers(
     }
   }, [mapRef, ready, field, key]);
 
-  const water = active.includes("water");
+  const water = terrainDropsOn(active, replayActive);
   useEffect(() => {
     const map = mapRef.current;
     if (!ready || !map || !field || !water) return;

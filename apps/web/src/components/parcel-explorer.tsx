@@ -7,20 +7,25 @@ import type { Bounds, FeatureCollection, PointGeometry, PolygonGeometry } from "
 import { legendStates } from "@/lib/map/tree-style";
 import type { SlotProperties } from "@/lib/parcels";
 import { TerrainLegend, TerrainToggles } from "@/components/map/terrain-layers";
+import { ReplayBar } from "@/components/replay/replay-bar";
+import { replayPlace, type ReplayFrame } from "@/lib/replay/frame";
 import type { FlowField } from "@/lib/terrain/flow";
-import type { TerrainLayer } from "@/lib/terrain/layers";
+import { hasTerrain, type TerrainLayer } from "@/lib/terrain/layers";
 import { terrainText } from "@/lib/i18n/messages/terrain";
 import { ParcelMap } from "./parcel-map";
 import { TreePanel } from "./tree-panel";
 import styles from "./parcel-explorer.module.css";
 
 export function ParcelExplorer({
+  parcelId,
   boundary,
   slots,
   bounds,
   terrain = null,
   canopySuspect = false,
 }: {
+  // İP24: the replay reads the parcel's hourly weather; without it no replay.
+  parcelId?: string;
   boundary: PolygonGeometry | null;
   slots: FeatureCollection<PointGeometry, SlotProperties>;
   bounds: Bounds | null;
@@ -31,6 +36,8 @@ export function ParcelExplorer({
 }) {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [terrainLayers, setTerrainLayers] = useState<TerrainLayer[]>([]);
+  const [replayFrame, setReplayFrame] = useState<ReplayFrame | null>(null);
+  const place = useMemo(() => replayPlace(bounds, terrain?.bbox ?? null), [bounds, terrain]);
   const toggleTerrain = (layer: TerrainLayer) =>
     setTerrainLayers((current) =>
       current.includes(layer) ? current.filter((l) => l !== layer) : [...current, layer],
@@ -61,7 +68,18 @@ export function ParcelExplorer({
           onSelect={setSelectedId}
           terrainField={terrain}
           terrainLayers={terrainLayers}
+          replayFrame={replayFrame}
         />
+        {parcelId && (
+          <ReplayBar
+            parcelId={parcelId}
+            place={place}
+            onFrame={setReplayFrame}
+            hasLight={Boolean(terrain && hasTerrain(terrain))}
+            hasRain={terrain !== null}
+            audience="staff"
+          />
+        )}
         {terrain && (
           <fieldset className={styles.terrain} data-testid="terrain-controls">
             <legend>{terrainText.layers.group}</legend>

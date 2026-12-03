@@ -1702,26 +1702,47 @@ WEATHER_COUNTS = {
 WEATHER_MISSING = (
     "private.record_weather(jsonb) does not exist: apply the weather migration (İP19-A) first"
 )
+HOURLY_MARK = "@record_weather_hourly "
+HOURLY_MISSING = (
+    "private.record_weather_hourly(jsonb) does not exist: apply the hourly weather migration "
+    "(İP24, 20261207100000_weather_hourly) first"
+)
 
 
 def weather(ctx: Context) -> None:
-    """Version 7: the build's weather payload through private.record_weather.
+    """Version 7: the build's weather payload through private.record_weather; version 12
+    its hourly blocks through private.record_weather_hourly (İP24).
 
     The weather tables are general reference data (no org): the rows are not
-    inserted by id but recorded by the one writing path, which writes no daily row
-    or normal whose values the current one already has; a reload records nothing.
-    The result is echoed for insert_counts (\\gset keeps it out of the output).
+    inserted by id but recorded by the writing paths, which write no daily row,
+    normal or hour whose values the current one already has; a reload records
+    nothing. The results are echoed for insert_counts (\\gset keeps them out of the
+    output).
     """
     payload = read_weather(ctx.build, ctx.manifest)
-    ctx.script.raw["weather"].append(
+    hourly = payload.get("hourly") or []
+    daily = {k: v for k, v in payload.items() if k != "hourly"}
+    sql = (
         "do $$\nbegin\n"
         "  if to_regprocedure('private.record_weather(jsonb)') is null then\n"
         f"    raise exception {lit(WEATHER_MISSING)};\n"
         "  end if;\n"
+        "  if to_regprocedure('private.record_weather_hourly(jsonb)') is null then\n"
+        f"    raise exception {lit(HOURLY_MISSING)};\n"
+        "  end if;\n"
         "end\n$$;\n"
-        f"select private.record_weather({lit(payload)})::text as demo_weather_result \\gset\n"
+        f"select private.record_weather({lit(daily)})::text as demo_weather_result \\gset\n"
         f"\\echo {WEATHER_MARK}:demo_weather_result\n"
     )
+    if hourly:
+        part = {k: payload[k] for k in ("fetched_at", "dataset", "method_version") if k in payload}
+        part["hourly"] = hourly
+        sql += (
+            f"select private.record_weather_hourly({lit(part)})::text"
+            " as demo_hourly_result \\gset\n"
+            f"\\echo {HOURLY_MARK}:demo_hourly_result\n"
+        )
+    ctx.script.raw["weather"].append(sql)
 
 
 SATELLITE_MARK = "@record_satellite "

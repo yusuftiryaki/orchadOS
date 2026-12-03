@@ -50,7 +50,7 @@ from ..geo import LocalFrame
 from . import ids
 
 DATASET_NAME = "orchados-demo"
-DATASET_VERSION = 11
+DATASET_VERSION = 12
 # Media and value seeds stay those of version 1, so the rows and files of version
 # 1 come out the same in every later version (cumulative versions, §10.3).
 SEED_VERSION = 1
@@ -93,6 +93,11 @@ ADVICE_VERSION = 10
 # ones stay as the fallback. Every image is re-rendered (the sun and the rows turn
 # with the place): a fresh start like version 8.
 PLACE_VERSION = 11
+# The version that added the hourly weather of the demo parcels' synthetic cell (İP24,
+# replaying past weather on the map; demo/weather.py hourly blocks) through
+# private.record_weather_hourly. No org row, no derived id, no media: a target at
+# version 11 gains the rows.
+HOURLY_WEATHER_VERSION = 12
 # Fruit species of the demo parcels (public.fruit_species): pistachio, the
 # species the methodology covers.
 DEMO_SPECIES = "antep_fistigi"

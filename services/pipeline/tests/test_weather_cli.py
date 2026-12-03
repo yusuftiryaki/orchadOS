@@ -70,6 +70,7 @@ class FakeDb:
         self.state = state or []
         self.missing = missing
         self.recorded: list[tuple[dict, bool]] = []
+        self.hourly: list[tuple[dict, bool]] = []
         self.sql: list[str] = []
 
     def json(self, sql):
@@ -85,19 +86,25 @@ class FakeDb:
             return [json.dumps(self.points)]
         if "public.weather_cell wc" in sql:
             return [json.dumps(self.state)]
-        if "private.record_weather(" in sql:
-            m = re.search(r"\$wx\$(.*)\$wx\$::jsonb", sql, re.S)
-            payload = json.loads(m.group(1))
+        if "private.record_weather" in sql:
             dry = "rollback;" in sql
-            self.recorded.append((payload, dry))
-            return [
-                json.dumps(
-                    {
-                        "cells_inserted": len(payload["cells"]),
-                        "daily_inserted": len(payload["daily"]),
-                    }
-                )
-            ]
+            out = []
+            for fn, text in re.findall(
+                r"private\.(record_weather(?:_hourly)?)\(\$wx\$(.*?)\$wx\$::jsonb", sql, re.S
+            ):
+                part = json.loads(text)
+                if fn == "record_weather":
+                    self.recorded.append((part, dry))
+                    out.append(
+                        {
+                            "cells_inserted": len(part["cells"]),
+                            "daily_inserted": len(part["daily"]),
+                        }
+                    )
+                else:
+                    self.hourly.append((part, dry))
+                    out.append({"hourly_inserted": sum(len(b["t_c"]) for b in part["hourly"])})
+            return [json.dumps(o) for o in out]
         raise AssertionError(sql)
 
 
@@ -181,6 +188,7 @@ def test_missing_function_is_explained():
 
 def test_record_sql_commits_or_rolls_back():
     p = {"cells": [], "daily": [], "normals": []}
+    assert "record_weather_hourly" not in wdb.record_sql(p, dry_run=False)
     assert wdb.record_sql(p, dry_run=False).strip().endswith("commit;")
     assert wdb.record_sql(p, dry_run=True).strip().endswith("rollback;")
     assert "private.record_weather($wx$" in wdb.record_sql(p, dry_run=True)
@@ -225,7 +233,7 @@ def test_cli_fetch_and_normals_synthetic(tmp_path):
     )
     assert rc == 0
     p = json.loads(out.read_text())
-    assert set(p) == {"cells", "daily", "normals"} | set(wp.DEFAULT_KEYS)
+    assert set(p) == {"cells", "daily", "normals", "hourly"} | set(wp.DEFAULT_KEYS)
     assert p["method"] == "weather_daily" and p["dataset"] == ws.SYNTHETIC_DATASET
     assert len(p["cells"]) == 1 and len(p["daily"]) == 31 and p["normals"] == []
     cols = {
@@ -292,6 +300,7 @@ def test_read_keeps_the_top_level_defaults(tmp_path):
         "cells": [],
         "daily": [],
         "normals": [],
+        "hourly": [],
     }
 
 
