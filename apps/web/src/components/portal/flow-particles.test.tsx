@@ -46,7 +46,9 @@ function fakeCanvas() {
   return { canvas, calls };
 }
 
-function fakeMap() {
+type Bounds = [number, number, number, number];
+
+function fakeMap(bounds: Bounds = [36.99, 36.99, 37.02, 37.02]) {
   const handlers = new Map<string, Set<() => void>>();
   const map: FlowMap & { emit: (type: string) => void; listeners: () => number } = {
     // 0.01° → 400 px across, north up.
@@ -55,6 +57,12 @@ function fakeMap() {
       y: (37.01 - lat) * 30_000,
     })),
     getZoom: () => 15,
+    getBounds: vi.fn(() => ({
+      getWest: () => bounds[0],
+      getSouth: () => bounds[1],
+      getEast: () => bounds[2],
+      getNorth: () => bounds[3],
+    })),
     on: (type, fn) => {
       if (!handlers.has(type)) handlers.set(type, new Set());
       handlers.get(type)!.add(fn);
@@ -121,6 +129,46 @@ describe("FlowParticles", () => {
     expect(map.listeners()).toBe(0);
     frames.run(50);
     expect(frames.raf).toHaveBeenCalledTimes(3);
+  });
+
+  it("keeps the canvas at most twice the CSS size on dense screens", () => {
+    const { canvas } = fakeCanvas();
+    const frames = fakeFrames();
+    const stop = startFlow({
+      canvas,
+      map: fakeMap(),
+      field: FIELD,
+      raf: frames.raf,
+      caf: frames.caf,
+      dpr: 3,
+    });
+    expect(canvas.width).toBe(800);
+    expect(canvas.height).toBe(600);
+    stop();
+  });
+
+  it("spawns drops where the camera looks, re-reading the view once per frame", () => {
+    const { canvas } = fakeCanvas();
+    // The north-west quadrant of the field.
+    const map = fakeMap([36.99, 37.005, 37.005, 37.02]);
+    const frames = fakeFrames();
+    const stop = startFlow({ canvas, map, field: FIELD, raf: frames.raf, caf: frames.caf });
+    expect(map.getBounds).toHaveBeenCalledTimes(1);
+    frames.run(16);
+    // Dir 45 moves them north-east by a few metres at most in a frame.
+    for (const [[lon, lat]] of vi.mocked(map.project).mock.calls) {
+      expect(lon).toBeLessThan(37.00505);
+      expect(lat).toBeGreaterThan(37.005);
+    }
+    map.emit("move");
+    map.emit("move");
+    map.emit("resize");
+    expect(map.getBounds).toHaveBeenCalledTimes(1);
+    frames.run(33);
+    expect(map.getBounds).toHaveBeenCalledTimes(2);
+    frames.run(50);
+    expect(map.getBounds).toHaveBeenCalledTimes(2);
+    stop();
   });
 
   it("stops by itself when the map is removed", () => {

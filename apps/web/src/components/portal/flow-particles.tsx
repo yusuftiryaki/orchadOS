@@ -3,7 +3,6 @@
 import { useEffect, useRef, type RefObject } from "react";
 import { prefersReducedMotion } from "@/lib/map/motion";
 import {
-  cellAt,
   type FlowField,
   flowColor,
   type Particle,
@@ -12,6 +11,7 @@ import {
   step,
   type Streamline,
   streamlines,
+  visibleCells,
 } from "@/lib/terrain/flow";
 import styles from "./world.module.css";
 
@@ -19,12 +19,15 @@ import styles from "./world.module.css";
 // canvas on top of the map, hidden from assistive technology (the legend says
 // what it shows) and transparent to the pointer. Drops live in lon/lat and are
 // projected with the map every frame; the trails are cleared whenever the
-// camera moves, so nothing drawn for one camera survives into the next.
+// camera moves, so nothing drawn for one camera survives into the next. Drops
+// (re)spawn in the cells the camera looks at, so a phone's narrow view is as
+// dense as a wide one.
 
 // What the overlay needs of a MapLibre map (a fake one in tests).
 export interface FlowMap {
   project(lngLat: [number, number]): { x: number; y: number };
   getZoom(): number;
+  getBounds(): { getWest(): number; getSouth(): number; getEast(): number; getNorth(): number };
   on(type: "move" | "resize" | "remove", listener: () => void): unknown;
   off(type: "move" | "resize" | "remove", listener: () => void): unknown;
 }
@@ -35,6 +38,8 @@ const DOT_PX = 1.5;
 const TRAIL_FADE = "rgba(0, 0, 0, 0.08)";
 // A frame after a stall (background tab) moves the drops at most this far.
 const MAX_DT_FRAMES = 3;
+// Sharper than this costs fill rate on phones and is not seen in 1.5 px dots.
+const MAX_DPR = 2;
 
 // Starts the drops (or, with reduced motion, draws the static paths once) and
 // returns the function that stops them and clears the canvas.
@@ -46,7 +51,7 @@ export function startFlow({
   raf = (cb) => window.requestAnimationFrame(cb),
   caf = (id) => window.cancelAnimationFrame(id),
   rng = Math.random,
-  dpr = typeof window === "undefined" ? 1 : window.devicePixelRatio || 1,
+  dpr: dprIn = typeof window === "undefined" ? 1 : window.devicePixelRatio || 1,
 }: {
   canvas: HTMLCanvasElement;
   map: FlowMap;
@@ -59,7 +64,15 @@ export function startFlow({
 }): () => void {
   const ctx = canvas.getContext("2d");
   if (!ctx) return () => {};
+  const dpr = Math.min(MAX_DPR, dprIn);
   const midLat = (field.bbox[1] + field.bbox[3]) / 2;
+  // Where drops (re)spawn: recomputed at most once per frame after the camera moved.
+  const inView = () => {
+    const b = map.getBounds();
+    return visibleCells(field, [b.getWest(), b.getSouth(), b.getEast(), b.getNorth()]);
+  };
+  let cells: number[] = [];
+  let boundsDirty = false;
   let width = 0;
   let height = 0;
   let dirty = true;
@@ -87,7 +100,9 @@ export function startFlow({
     const byAcc = new Map<number, Streamline[]>();
     for (const line of lines) {
       if (line.points.length < 2) continue;
-      byAcc.set(line.acc, [...(byAcc.get(line.acc) ?? []), line]);
+      let group = byAcc.get(line.acc);
+      if (!group) byAcc.set(line.acc, (group = []));
+      group.push(line);
     }
     for (const [acc, group] of byAcc) {
       ctx.strokeStyle = COLORS[acc]!;
@@ -105,7 +120,8 @@ export function startFlow({
 
   // Animation: 2000 drops, trails faded by erasing a little of the canvas.
   let particles: Particle[] = [];
-  const buckets: [number, number][][] = Array.from({ length: 101 }, () => []);
+  // Per accumulation value, the frame's dots as flat x, y pairs.
+  const buckets: number[][] = Array.from({ length: 101 }, () => []);
   let last: number | null = null;
   const tick = (now: number) => {
     if (stopped) return;
@@ -120,31 +136,40 @@ export function startFlow({
       ctx.fillRect(0, 0, width, height);
       ctx.globalCompositeOperation = "source-over";
     }
+    if (boundsDirty) {
+      cells = inView();
+      boundsDirty = false;
+    }
     const pxPerMetre = pxPerMetreAt(map.getZoom(), midLat);
     for (const bucket of buckets) bucket.length = 0;
-    for (let i = 0; i < particles.length; i++) {
-      const p = step(field, particles[i]!, pxPerMetre, dt, rng);
-      particles[i] = p;
+    for (const p of particles) {
+      step(field, p, pxPerMetre, dt, rng, cells);
       const { x, y } = map.project([p.lon, p.lat]);
-      const cell = cellAt(field, p.lon, p.lat);
-      if (cell !== null && onScreen(x, y)) buckets[field.acc[cell]!]!.push([x, y]);
+      if (onScreen(x, y)) buckets[field.acc[p.cell]!]!.push(x, y);
     }
-    buckets.forEach((points, acc) => {
-      if (points.length === 0) return;
+    for (let acc = 0; acc < buckets.length; acc++) {
+      const points = buckets[acc]!;
+      if (points.length === 0) continue;
       ctx.fillStyle = COLORS[acc]!;
       ctx.beginPath();
-      for (const [x, y] of points) ctx.rect(x - DOT_PX / 2, y - DOT_PX / 2, DOT_PX, DOT_PX);
+      for (let i = 0; i < points.length; i += 2) {
+        ctx.rect(points[i]! - DOT_PX / 2, points[i + 1]! - DOT_PX / 2, DOT_PX, DOT_PX);
+      }
       ctx.fill();
-    });
+    }
     frame = raf(tick);
   };
 
   const onMove = () => {
     if (reduced) drawLines();
-    else dirty = true;
+    else {
+      dirty = true;
+      boundsDirty = true;
+    }
   };
   const onResize = () => {
     size();
+    boundsDirty = true;
     if (reduced) drawLines();
   };
   const stop = () => {
@@ -162,11 +187,13 @@ export function startFlow({
   map.on("move", onMove);
   map.on("resize", onResize);
   map.on("remove", stop);
+  cells = inView();
   if (reduced) {
-    lines = streamlines(field, rng, pxPerMetreAt(map.getZoom(), midLat));
+    const pxPerMetre = pxPerMetreAt(map.getZoom(), midLat);
+    lines = streamlines(field, rng, pxPerMetre, undefined, undefined, cells);
     drawLines();
   } else {
-    particles = seedParticles(field, rng);
+    particles = seedParticles(field, rng, undefined, cells);
     frame = raf(tick);
   }
   return stop;

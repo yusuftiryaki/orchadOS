@@ -2,9 +2,10 @@ import { z } from "zod";
 import type { Position } from "@/lib/map/geo";
 
 // The descent's raindrops (İP23, docs/arazi-katmani.md §9a): the flow field of
-// public.parcel_flow_field and the pure particle motion over it. Positions are
-// lon/lat, never screen pixels: the canvas projects them every frame, so the
-// drops stay on the ground whatever the camera does.
+// public.parcel_flow_field and the particle motion over it (in place: the frame
+// loop allocates nothing per drop). Positions are lon/lat, never screen pixels:
+// the canvas projects them every frame, so the drops stay on the ground
+// whatever the camera does.
 
 export interface FlowField {
   // [west, south, east, north], EPSG:4326.
@@ -24,6 +25,8 @@ export interface Particle {
   // Seconds.
   age: number;
   life: number;
+  // The field cell the drop is in (kept with the position: no lookup twice).
+  cell: number;
 }
 
 export type Rng = () => number;
@@ -95,68 +98,110 @@ const starts = new WeakMap<FlowField, number[]>();
 function startCells(f: FlowField): number[] {
   let cells = starts.get(f);
   if (!cells) {
-    cells = f.speed.flatMap((s, i) => (s > 0 ? [i] : []));
-    if (cells.length === 0) cells = f.speed.map((_, i) => i);
+    cells = preferMoving(
+      f,
+      f.speed.map((_, i) => i),
+    );
     starts.set(f, cells);
   }
   return cells;
 }
 
-// A new drop at a random place of a random start cell, with a 2–5 s life.
-export function spawn(f: FlowField, rng: Rng): Particle {
-  const cells = startCells(f);
+function preferMoving(f: FlowField, cells: number[]): number[] {
+  const moving = cells.filter((i) => f.speed[i]! > 0);
+  return moving.length > 0 ? moving : cells;
+}
+
+// Start cells where the camera looks: cells whose centre lies in `bounds`
+// ([west, south, east, north]), those with speed > 0 among them when there are
+// any; the whole field's start cells when none is in view. (A deviation from
+// "a random cell" of the plan, ruled for the density on a phone's screen.)
+export function visibleCells(f: FlowField, bounds: [number, number, number, number]): number[] {
+  const [w, s, e, n] = f.bbox;
+  const [bw, bs, be, bn] = bounds;
+  const cells: number[] = [];
+  for (let row = 0; row < f.rows; row++) {
+    const lat = n - ((row + 0.5) / f.rows) * (n - s);
+    if (lat < bs || lat > bn) continue;
+    for (let col = 0; col < f.cols; col++) {
+      const lon = w + ((col + 0.5) / f.cols) * (e - w);
+      if (lon >= bw && lon <= be) cells.push(row * f.cols + col);
+    }
+  }
+  return cells.length > 0 ? preferMoving(f, cells) : startCells(f);
+}
+
+// Puts the drop at a random place of a random cell of `cells`, with a new
+// 2–5 s life (in place).
+function place(f: FlowField, p: Particle, rng: Rng, cells: number[]): Particle {
   const cell = cells[Math.min(cells.length - 1, Math.floor(rng() * cells.length))]!;
   const [w, s, e, n] = f.bbox;
   const col = cell % f.cols;
   const row = Math.floor(cell / f.cols);
   // Kept off the cell's edges: rounding must not carry the drop out of it.
   const inside = () => Math.min(0.999, Math.max(0.001, rng()));
-  const lon = w + ((col + inside()) / f.cols) * (e - w);
-  const lat = n - ((row + inside()) / f.rows) * (n - s);
-  return { lon, lat, age: 0, life: LIFE_MIN_S + (LIFE_MAX_S - LIFE_MIN_S) * rng() };
+  p.lon = w + ((col + inside()) / f.cols) * (e - w);
+  p.lat = n - ((row + inside()) / f.rows) * (n - s);
+  p.cell = cell;
+  p.age = 0;
+  p.life = LIFE_MIN_S + (LIFE_MAX_S - LIFE_MIN_S) * rng();
+  return p;
+}
+
+// A new drop in one of `cells` (by default the whole field's start cells).
+export function spawn(f: FlowField, rng: Rng, cells: number[] = startCells(f)): Particle {
+  return place(f, { lon: 0, lat: 0, age: 0, life: 0, cell: 0 }, rng, cells);
 }
 
 // The first population: ages spread over their lives, so the drops do not all
 // respawn in the same frame.
-export function seedParticles(f: FlowField, rng: Rng, n = FLOW_PARTICLES): Particle[] {
+export function seedParticles(
+  f: FlowField,
+  rng: Rng,
+  n = FLOW_PARTICLES,
+  cells: number[] = startCells(f),
+): Particle[] {
   return Array.from({ length: n }, () => {
-    const p = spawn(f, rng);
-    return { ...p, age: rng() * p.life };
+    const p = spawn(f, rng, cells);
+    p.age = rng() * p.life;
+    return p;
   });
 }
 
-// The drop moved along its cell's direction by its screen speed, turned into
-// metres; null when it is (or lands) outside the field.
+// Moves the drop (in place) along its cell's direction by its screen speed,
+// turned into metres. Returns the cell it lands in, null when it leaves the
+// field (its position is then meaningless until it is placed again).
 export function advance(
   f: FlowField,
   p: Particle,
   pxPerMetre: number,
   dtFrames: number,
-): Particle | null {
-  const cell = cellAt(f, p.lon, p.lat);
-  if (cell === null) return null;
+): number | null {
+  const cell = p.cell;
   const metres = (speedPx(f.speed[cell]!) * dtFrames) / pxPerMetre;
   const rad = (f.dir[cell]! * Math.PI) / 180;
-  const east = metres * Math.sin(rad);
-  const north = metres * Math.cos(rad);
-  const lat = p.lat + north / METRES_PER_DEG;
-  const lon = p.lon + east / (METRES_PER_DEG * Math.cos((p.lat * Math.PI) / 180));
-  return cellAt(f, lon, lat) === null ? null : { ...p, lon, lat };
+  const cosLat = Math.cos((p.lat * Math.PI) / 180);
+  p.lat += (metres * Math.cos(rad)) / METRES_PER_DEG;
+  p.lon += (metres * Math.sin(rad)) / (METRES_PER_DEG * cosLat);
+  const next = cellAt(f, p.lon, p.lat);
+  if (next !== null) p.cell = next;
+  return next;
 }
 
-// One frame of a drop: it ages, moves, and respawns at the end of its life or
-// when it leaves the field.
+// One frame of a drop (in place): it ages, moves, and respawns in one of
+// `cells` at the end of its life or when it leaves the field.
 export function step(
   f: FlowField,
   p: Particle,
   pxPerMetre: number,
   dtFrames: number,
   rng: Rng,
+  cells: number[] = startCells(f),
 ): Particle {
-  const age = p.age + dtFrames / FRAMES_PER_S;
-  if (age >= p.life) return spawn(f, rng);
-  const moved = advance(f, p, pxPerMetre, dtFrames);
-  return moved ? { ...moved, age } : spawn(f, rng);
+  p.age += dtFrames / FRAMES_PER_S;
+  if (p.age >= p.life) return place(f, p, rng, cells);
+  if (advance(f, p, pxPerMetre, dtFrames) === null) return place(f, p, rng, cells);
+  return p;
 }
 
 export interface Streamline {
@@ -172,14 +217,14 @@ export function streamlines(
   pxPerMetre: number,
   n = STREAMLINES,
   steps = STREAMLINE_STEPS,
+  cells: number[] = startCells(f),
 ): Streamline[] {
   return Array.from({ length: n }, () => {
-    let p: Particle | null = spawn(f, rng);
-    const acc = f.acc[cellAt(f, p.lon, p.lat)!]!;
+    const p = spawn(f, rng, cells);
+    const acc = f.acc[p.cell]!;
     const points: Position[] = [[p.lon, p.lat]];
-    for (let i = 0; i < steps && p; i++) {
-      p = advance(f, p, pxPerMetre, 1);
-      if (p) points.push([p.lon, p.lat]);
+    for (let i = 0; i < steps && advance(f, p, pxPerMetre, 1) !== null; i++) {
+      points.push([p.lon, p.lat]);
     }
     return { points, acc };
   });
