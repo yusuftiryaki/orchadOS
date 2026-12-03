@@ -7482,7 +7482,7 @@ export type Database = {
           start_month: number;
         }[];
       };
-      parcel_flow_field: { Args: { p_parcel_id: string }; Returns: Json };
+      parcel_flow_field: { Args: { p_parcel_id: string; p_version?: string }; Returns: Json };
       parcel_legal_flags: { Args: { p_parcel_id: string }; Returns: Json };
       parcel_service_status: {
         Args: { p_parcel_id: string };

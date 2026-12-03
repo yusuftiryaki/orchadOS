@@ -41,6 +41,8 @@ import type { ParcelViewers } from "@/lib/portal/viewers";
 import { ViewersCard } from "./viewers-card";
 import { PruningLinkCard } from "@/components/pruning/pruning-link-card";
 import type { PruningLinkRow } from "@/lib/pruning/link-data";
+import type { FlowField } from "@/lib/terrain/flow";
+import { ownerTerrainField } from "@/lib/terrain/layers";
 import { TerrainLineView } from "./terrain-line";
 import { WeatherBoxView } from "./weather-box";
 import layout from "./page.module.css";
@@ -69,11 +71,12 @@ export function ParcelReportView({
   upcomingVisits = null,
   removedUntil = null,
   pruningLinks = null,
+  terrainField = null,
 }: {
   report: ParcelReport;
   classFilter?: MarkerState[];
   findingId?: string;
-  // ?ziyaret=, ?degisen=1, ?katman=isi|kapsama
+  // ?ziyaret=, ?degisen=1, ?katman=isi|kapsama|kot|egim|su
   mapOptions?: { visitId?: string; changed?: boolean; layers?: MapLayer[] };
   boundaryCard?: BoundaryCard | null;
   questions?: QuestionState;
@@ -94,6 +97,8 @@ export function ParcelReportView({
   removedUntil?: string | null;
   // IP22: the owner's worker pruning link card (shown to owners only).
   pruningLinks?: { available: boolean; links: PruningLinkRow[] } | null;
+  // İP23 Faz 2: the terrain field of the health map's Kot, Eğim and Su yolu.
+  terrainField?: FlowField | null;
 }) {
   const base = `/portal/parsel/${report.parcel.id}`;
   const latest = report.latest;
@@ -245,6 +250,7 @@ export function ParcelReportView({
             initialChanged={mapOptions?.changed}
             initialLayers={mapOptions?.layers}
             footer={!noticeOnCard ? <BoundaryNotice /> : null}
+            terrain={ownerTerrainField(terrainField, report.terrain != null)}
           />
         </section>
       )}

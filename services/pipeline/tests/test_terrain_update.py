@@ -167,9 +167,10 @@ def test_update_writes_flow_for_flow_targets(monkeypatch):
     ids = [p["flows"][0]["parcel_id"] for p, _ in fake.flows]
     assert ids == [PID, only_flow]
     item = fake.flows[0][0]["flows"][0]
-    assert item["method"] == "terrain_flow" and item["method_version"] == "flow-v1"
+    assert item["method"] == "terrain_flow" and item["method_version"] == "flow-v2"
     assert item["params"] == {"calibrated": False, "cell_m": 30, "size_m": 2000}
     assert item["field"]["cols"] == item["field"]["rows"] == 67
+    assert len(item["field"]["elev"]) == len(item["field"]["slope"]) == 67 * 67
     text = "\n".join(log)
     assert PID not in text and only_flow not in text and "37.2" not in text
 
@@ -204,3 +205,15 @@ def test_flow_failure_counts_and_does_not_stop_others(monkeypatch):
 def test_flow_record_sql_tag():
     sql = tdb.record_flow_sql({"flows": []}, True)
     assert "$flw$" in sql and "record_terrain_flow" in sql and sql.rstrip().endswith("rollback;")
+
+
+def test_flow_targets_asks_for_the_current_version():
+    seen = []
+
+    class Db:
+        def json(self, sql):
+            seen.append(sql)
+            return []
+
+    assert tdb.flow_targets(Db()) == []
+    assert "terrain_flow_targets('flow-v2')" in seen[0]

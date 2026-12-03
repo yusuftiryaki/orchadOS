@@ -1349,6 +1349,8 @@ Ayrıca planlama anındaki motor çıktısı (sınıf, nedenler, M, tahmin koşu
 
 **Güven:** Tablo: **orta–yüksek**. Metinler: **orta** (pilot sahiplerle denenmeli).
 
+**Değiştir (işletme, 3 Aralık 2026):** Arazi bilgisi sahibe yalnız metin olarak yetmez; sahibe ve uzmana harita katmanı olarak da gösterilir (İP23 Faz 2, [arazi-katmani.md](arazi-katmani.md) §5 "Harita katmanları", §9a). Sahibin sağlık haritasında ve personelin parsel haritasında açılır-kapanır üç katman: **Kot** (yükseklik zemini ve 1 m'lik eş yükselti çizgileri), **Eğim** (düz, hafif eğimli, eğimli, dik sınıfları) ve **Su yolu** (akış çizgileri ve akan damlalar). Bu, yukarıdaki "akış çizgisi sahibin haritasına çizilmez" ve su akışının "yalnız demo" kuralını kaldırır; akış alanı bütün etkin parseller için hesaplanır. Renkler nötrdür (toprak tonları, yeşilden turuncuya; kırmızı yok), hepsi %60 saydamdır, altında `Yükseklik verisinden çizildi, ölçüm değil. Kaynak: Google GEM-15, Copernicus GLO-30.` yazar. Tablonun "Hayır" satırları geçerlidir: çukur, "çevresinden alçak", alçak alan payı, ham akış sayısı ve don ya da risk sözü katmanlarda da yoktur; kot zemini çukurları doldurulmuş yüzeyden çizilir.
+
 ### 10.9 Belgelerdeki eksikler ve tasarım notuna karşılıklar (ana ajan için)
 
 1. **Ek göstergeler** (`arazi-katmani.md`'de hesaplanmalı): `relief_p5_p95_m`; eğimin yüzdesi; `slope_p90`; `canopy_bias_suspect`; parsel içinde GEM DSM − DTM medyanı (taç kalmış mı sorusuna ikinci bakış; yetişkin bahçede ~0 çıkması DTM'nin taçı tutmuş olabileceğini gösterir, güven düşük); parselin en alçak ve en yüksek noktasının konumu (personelin bakacağı yer); akış çizgisinin parsele giriş ve çıkış noktaları, yukarıdan gelen alanın parsel alanına oranı; raporlanan çukurun alanı ve konumu.

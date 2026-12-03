@@ -1,4 +1,4 @@
-"""The water-flow field (İP23, flow-v1) on synthetic grids: no network, no database."""
+"""The water-flow and terrain field (İP23, flow-v2) on synthetic grids: no network, no database."""
 
 from __future__ import annotations
 
@@ -35,8 +35,12 @@ def field_of(surface, ring=None, **kw):
 def test_field_shape():
     f = field_of(plane(3.0, 90.0))
     assert f["cols"] == f["rows"] == 67
-    for k in ("dir", "speed", "acc"):
+    for k in ("dir", "speed", "acc", "elev", "slope"):
         assert len(f[k]) == 67 * 67
+        assert all(isinstance(v, int) for v in f[k])
+    assert isinstance(f["elev_min_m"], float)
+    assert min(f["elev"]) == 0 and max(f["elev"]) <= 20000
+    assert 0 <= min(f["slope"]) and max(f["slope"]) <= 1000
     w, s, e, n = f["bbox"]
     lat = (s + n) / 2
     assert (n - s) * 111_320 == pytest.approx(2000, rel=0.01)
@@ -101,3 +105,75 @@ def test_receiver_bearing():
 def test_cell_size_mismatch_is_a_value_error():
     with pytest.raises(ValueError):
         build_field(scene(plane(3.0, 90.0)), T15, CRS, ring_at(0.5, 0.5), {**FLOW, "cell_m": 20})
+
+
+def test_elevation_and_slope_follow_plane():
+    # 3 deg falling east: about 5.24 % slope, elevation falls by ~1.57 m per 30 m to the east.
+    f = field_of(plane(3.0, 90.0))
+    elev = np.array(f["elev"]).reshape(67, 67)
+    slope = np.array(f["slope"]).reshape(67, 67)
+    inner = slope[5:-5, 5:-5]
+    assert np.abs(inner - 52).max() <= 2
+    # West is higher than east; north and south about equal (UTM grid north is ~1 degree off
+    # true north here: 1.65 km apart that is ~1.5 m on this plane).
+    assert elev[33, 5] - elev[33, 60] > 800
+    assert abs(int(elev[5, 33]) - int(elev[60, 33])) <= 25
+    # About 2000 m * tan(3 deg) = 105 m of relief over the square, in decimetres.
+    assert 900 < elev.max() < 1200
+    # The minimum is the lowest metres of the plane (base 480 m, centre of the window).
+    assert 380 < f["elev_min_m"] < 480
+
+
+def test_elevation_hides_pits():
+    # A pit in a plane: the filled surface is drawn, so no cell is lower than its rim.
+    def pitted(x, y):
+        base = plane(2.0, 90.0)(x, y)
+        r = np.hypot(x - SPAN / 2, y - SPAN / 2)
+        return base - np.where(r < 60, 8.0, 0.0)
+
+    e = np.array(field_of(pitted)["elev"]).reshape(67, 67)
+    inner = e[2:-2, 2:-2]
+    neighbours = np.stack(
+        [
+            e[2 + dr : 65 + dr, 2 + dc : 65 + dc]
+            for dr in (-1, 0, 1)
+            for dc in (-1, 0, 1)
+            if dr or dc
+        ]
+    )
+    # No cell lower than all of its neighbours: the pit is filled to its rim.
+    assert not (inner < neighbours.min(axis=0)).any()
+    # The unfilled surface has one there.
+    assert pitted(SPAN / 2, SPAN / 2) < pitted(SPAN / 2 + 90, SPAN / 2)
+
+
+def test_window_edge_takes_nearest_elevation():
+    f = field_of(plane(3.0, 90.0), ring=ring_at(0.02, 0.98))
+    elev = np.array(f["elev"]).reshape(67, 67)
+    slope = np.array(f["slope"]).reshape(67, 67)
+    # Outside the window: the nearest window cell's values, not zero.
+    assert (slope[:20, :20] > 0).all()
+    assert (elev[:20, :20] > 0).all()
+
+
+def test_nan_cell_never_breaks_elevation(monkeypatch):
+    # A no-data cell in the surface: the minimum skips it and it is never cast as NaN.
+    real = grid.fill_depressions
+
+    def with_hole(z):
+        out = real(z).copy()
+        out[out.shape[0] // 2, out.shape[1] // 2] = np.nan
+        return out
+
+    monkeypatch.setattr(grid, "fill_depressions", with_hole)
+    f = field_of(plane(3.0, 90.0))
+    assert np.isfinite(f["elev_min_m"])
+    assert min(f["elev"]) == 0 and max(f["elev"]) <= 20000
+    assert 900 < max(f["elev"]) < 1200
+    assert all(isinstance(v, int) for v in f["elev"])
+
+
+def test_all_nan_surface_is_a_value_error(monkeypatch):
+    monkeypatch.setattr(grid, "fill_depressions", lambda z: np.full(np.shape(z), np.nan))
+    with pytest.raises(ValueError, match="no elevation"):
+        field_of(plane(3.0, 90.0))
