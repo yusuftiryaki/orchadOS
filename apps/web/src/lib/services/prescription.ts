@@ -9,7 +9,8 @@ export const DOCUMENT_TYPES: Record<string, string> = {
   "image/png": "png",
   "image/webp": "webp",
 };
-export const DOCUMENT_MAX_BYTES = 10 * 1024 * 1024;
+// Server action bodies are limited to 5 MB (next.config.ts; Vercel 4.5 MB): 4 MB.
+export const DOCUMENT_MAX_BYTES = 4 * 1024 * 1024;
 export const DOSE_UNITS = ["ml", "l", "g", "kg"] as const;
 
 export interface PrescriptionFields {

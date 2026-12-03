@@ -16,11 +16,25 @@ import { listStations } from "@/lib/fleet-planner/data";
 import { formatDateTime, formatNumber } from "@/lib/i18n";
 import { fleetPlannerText } from "@/lib/i18n/messages/fleet-planner";
 import { opsRobotsText as R } from "@/lib/i18n/messages/ops-robots";
-import { isStale, listRobotModels, listRobots } from "@/lib/robots/data";
+import { opsOrgs } from "@/lib/operations/data";
+import {
+  isStale,
+  listAttachmentModels,
+  listMountedAttachments,
+  listRobotModels,
+  listRobots,
+  type AttachmentModel,
+  type MountedAttachment,
+} from "@/lib/robots/data";
 import { createClient } from "@/lib/supabase/server";
-import { setRobotActiveAction, setRobotHomeStationAction } from "./actions";
+import {
+  setRobotActiveAction,
+  setRobotAttachmentAction,
+  setRobotHomeStationAction,
+} from "./actions";
 
 const H = fleetPlannerText.homeStation;
+const A = R.attachment;
 
 // Robots of the org: last state and connection, registering a robot (its
 // account is opened by the robot-account Edge Function), a new password,
@@ -32,14 +46,19 @@ export default async function Page({
 }: {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
-  await requireSection("operasyon");
+  const user = await requireSection("operasyon");
   const params = await searchParams;
   const supabase = await createClient();
-  const [robots, models, stations] = await Promise.all([
+  const [robots, models, stations, attachmentModels, orgs] = await Promise.all([
     listRobots(supabase),
     listRobotModels(supabase),
     listStations(supabase, null),
+    listAttachmentModels(supabase),
+    opsOrgs(supabase, user.id),
   ]);
+  const mounted = await listMountedAttachments(supabase, attachmentModels);
+  // Only ops of the robot's org change its attachment (ops_set_robot_attachment).
+  const opsOrgIds = new Set(orgs.map((o) => o.id));
   const bilgi = typeof params.bilgi === "string" ? params.bilgi : null;
   const notice = bilgi ? R.notices[bilgi] : undefined;
   const now = new Date();
@@ -52,7 +71,7 @@ export default async function Page({
       {robots.length === 0 ? (
         <EmptyState title={R.empty} />
       ) : (
-        <Panel plain title={R.count(formatNumber(robots.length))}>
+        <Panel plain title={R.count(formatNumber(robots.length))} description={A.hint}>
           <Table data-testid="robots-table">
             <thead>
               <tr>
@@ -62,6 +81,7 @@ export default async function Page({
                 <th>{R.columns.lastSeen}</th>
                 <th>{R.columns.state}</th>
                 <th>{H.column}</th>
+                <th>{A.column}</th>
                 <th>{R.columns.actions}</th>
               </tr>
             </thead>
@@ -111,6 +131,15 @@ export default async function Page({
                       </div>
                     </ActionForm>
                   </td>
+                  <td data-testid="robot-attachment">
+                    <AttachmentCell
+                      robotId={r.id}
+                      robotName={r.name}
+                      mounted={mounted.get(r.id) ?? null}
+                      models={attachmentModels}
+                      canChange={opsOrgIds.has(r.orgId)}
+                    />
+                  </td>
                   <td>
                     <div className={robotStyles.row}>
                       <ActionForm action={setRobotActiveAction} inline>
@@ -134,5 +163,63 @@ export default async function Page({
         <RobotRegisterForm models={models} />
       </Panel>
     </main>
+  );
+}
+
+// The robot's mounted attachment and, for ops of its org, a form to mount
+// another model or remove it.
+function AttachmentCell({
+  robotId,
+  robotName,
+  mounted,
+  models,
+  canChange,
+}: {
+  robotId: string;
+  robotName: string;
+  mounted: MountedAttachment | null;
+  models: AttachmentModel[];
+  canChange: boolean;
+}) {
+  const m = mounted?.model;
+  const summary = m ? (
+    <span>
+      <strong>{m.name}</strong> (
+      {[A.kind[m.kind] ?? m.kind, m.tankL !== null ? A.tank(formatNumber(m.tankL)) : null]
+        .filter(Boolean)
+        .join(", ")}
+      )<span className={ops.hint}> · {A.mountedAt(formatDateTime(mounted.mountedAt))}</span>
+    </span>
+  ) : (
+    <span className={ops.hint}>{A.none}</span>
+  );
+  if (!canChange) return summary;
+  return (
+    <>
+      {summary}
+      <ActionForm action={setRobotAttachmentAction} inline>
+        <input type="hidden" name="robot_id" value={robotId} />
+        <div className={ops.cellForm}>
+          <Select
+            id={`attachment-${robotId}`}
+            name="attachment_model_id"
+            aria-label={A.label(robotName)}
+            defaultValue={m?.id ?? ""}
+          >
+            <option value="">{A.noneOption}</option>
+            {models
+              .filter((x) => x.active || x.id === m?.id)
+              .map((x) => (
+                <option key={x.id} value={x.id}>
+                  {x.name} ({A.kind[x.kind] ?? x.kind})
+                </option>
+              ))}
+          </Select>
+          <Button type="submit" size="sm" variant="secondary">
+            {A.save}
+          </Button>
+        </div>
+      </ActionForm>
+    </>
   );
 }

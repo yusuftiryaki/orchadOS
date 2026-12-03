@@ -135,3 +135,30 @@ export async function setRobotHomeStationAction(
   if (error) return { error: fleetErrorText(error) };
   done("home_station_saved");
 }
+
+// Multi-service fleet: mounts an attachment model on a robot, or removes it
+// (empty); not while the robot has an open mission.
+export async function setRobotAttachmentAction(
+  _prev: BoFormState,
+  form: FormData,
+): Promise<BoFormState> {
+  await requireSection("operasyon");
+  const supabase = await createClient();
+  const read = formReader(form);
+  const id = read("robot_id");
+  const model = read("attachment_model_id");
+  if (!isUuid(id)) return { error: E.generic };
+  if (model && !isUuid(model)) return { error: E.attachment };
+  const { error } = await supabase.rpc("ops_set_robot_attachment", {
+    p_robot_id: id,
+    // Null: remove (the generated type has no null for it).
+    p_attachment_model_id: (model || null) as string,
+  });
+  if (error) {
+    const detail = error.details ?? "";
+    if (detail === "robot_busy") return { error: E.attachment_busy };
+    if (detail === "attachment") return { error: E.attachment };
+    return { error: fleetErrorText(error) };
+  }
+  done("attachment_saved");
+}

@@ -131,6 +131,11 @@ export async function saveStationAction(_prev: BoFormState, form: FormData): Pro
     p_lon: parsed.value.lon,
     p_charge_slots: parsed.value.chargeSlots,
     p_active: parsed.value.active,
+    p_chemical_storage: parsed.value.chemicalStorage,
+    // Both or none; none keeps the stored fill point.
+    ...(parsed.value.fill
+      ? { p_fill_lat: parsed.value.fill.lat, p_fill_lon: parsed.value.fill.lon }
+      : {}),
   });
   return settle(error, planHref.stations(orgId, "station_saved"));
 }

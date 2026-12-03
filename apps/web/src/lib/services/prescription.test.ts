@@ -47,11 +47,11 @@ describe("prescription form", () => {
   ])("refuses %o", (over, field) => {
     expect(parsePrescriptionForm(read(over), "2027-05-10")).toEqual({ ok: false, field });
   });
-  it("addresses the document by its hash, PDF or photo up to 10 MB", () => {
+  it("addresses the document by its hash, PDF or photo up to 4 MB", () => {
     const sha = "a".repeat(64);
     expect(documentPath("o", "p", sha, "application/pdf", 1000)).toBe(`o/p/${sha}.pdf`);
     expect(documentPath("o", "p", sha, "image/gif", 1000)).toBeNull();
-    expect(documentPath("o", "p", sha, "image/jpeg", 11 * 1024 * 1024)).toBeNull();
+    expect(documentPath("o", "p", sha, "image/jpeg", 5 * 1024 * 1024)).toBeNull();
     expect(documentPath("o", "p", "x", "image/jpeg", 10)).toBeNull();
   });
 });

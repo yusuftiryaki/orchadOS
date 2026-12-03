@@ -248,7 +248,7 @@ export const servicesText = {
     withdrawal_period:
       "Seçtiğiniz gün cayma süresinin içinde. Daha sonraki bir gün seçin ya da işin cayma süresinde yapılmasını istediğinizi işaretleyin.",
     prescription_document:
-      "Reçete belgesi yüklenemedi. PDF ya da fotoğraf (JPG, PNG, WEBP), en fazla 10 MB olmalı.",
+      "Reçete belgesi yüklenemedi. PDF ya da fotoğraf (JPG, PNG, WEBP), en fazla 4 MB olmalı.",
     prescription_fields:
       "Reçetenin bilgilerinden biri eksik ya da hatalı. Kontrol edip yeniden gönderin.",
   } as Record<string, string>,
@@ -299,7 +299,7 @@ export const servicesText = {
     rejected: (reason: string) => `Gerekçe: ${reason}`,
     replace: "Yeni reçete yükle",
     document: "Reçete belgesi",
-    documentHint: "PDF, JPG, PNG ya da WEBP; en fazla 10 MB. Belge yalnız bizde ve sizde görünür.",
+    documentHint: "PDF, JPG, PNG ya da WEBP; en fazla 4 MB. Belge yalnız bizde ve sizde görünür.",
     product: "Ürün adı",
     registration: "Ruhsat numarası",
     dose: "Doz (dönüm başına)",

@@ -49,6 +49,11 @@ export const fleetPlannerText = {
       robot_station: "bir robotun istasyonu değişti",
       station: "bir istasyon değişti",
       unlock: "bir işin kilidi açıldı",
+      // Multi-service fleet.
+      prescription: "bir reçete gönderildi ya da incelendi",
+      chemical_stock: "istasyona ürün teslim alındı",
+      spray_preparation: "bir tank hazırlığı kaydedildi",
+      robot_attachment: "bir robotun aparatı değişti",
     } as Record<string, string>,
     missionReason: (status: string) => `robot görevi: ${status}`,
     requestReason: (status: string) => `talep: ${status}`,
@@ -69,6 +74,8 @@ export const fleetPlannerText = {
     today: "Bugün",
     dayOf: (n: number, total: number) => `${n}/${total}. gün`,
     noActiveRobots: "Etkin robot yok. Robotlar sayfasından kaydedin ya da etkinleştirin.",
+    // An assignment of an hourly rental (hasat yardımcısı): a fixed booking.
+    rental: "Kiralama",
   },
   status: {
     proposed: "Öneri",
@@ -103,6 +110,7 @@ export const fleetPlannerText = {
       locked_day: "Ops günü verdi; o gün işi en erken bitiren robot seçildi.",
       kept: "Önceki plandaki yeri korundu.",
       ops_moved: "Ops taşıdı.",
+      fixed_rental: "Sabit rezervasyon: saat aralığını sahip seçti; yalnız robot seçildi.",
     } as Record<string, string>,
     kept: {
       dispatched: "İş robota gönderilmişti.",
@@ -145,6 +153,8 @@ export const fleetPlannerText = {
       weather: "hava uygun değil",
       capacity: "güne sığmıyor",
       horizon: "15 günlük planın dışına taşıyor",
+      phi_conflict: "hasat öncesi bekleme süresi çakışıyor",
+      too_late: "bugün için saat geçti",
     } as Record<string, string>,
     none: "Gerekçe kaydı yok.",
     unknownRobot: "bilinmeyen robot",
@@ -162,6 +172,10 @@ export const fleetPlannerText = {
       detail: "Ayrıntı",
     },
     waiting: "Gece planını bekliyor",
+    // no_prescription with detail.expired.
+    expiredLabel: "Reçetenin süresi dolmuş",
+    expiredExplain:
+      "Onaylı reçetenin geçerlilik süresi işin son gününden önce bitiyor; iş kesinleşmez. Sahipten yeni reçete isteyin.",
     waitingHint: "Yeni talep; ilk gece planında yer alır.",
     code: {
       no_capable_robot: "Uygun robot yok",
@@ -177,6 +191,13 @@ export const fleetPlannerText = {
       robot_rejected: "Robot bugün iş almıyor",
       robot_no_station: "Robotun istasyonu ya da model değerleri yok",
       dispatch_failed: "Robota gönderilemedi",
+      // Multi-service fleet (planner-v2).
+      no_prescription: "Onaylı reçete yok",
+      no_product: "İstasyonda ürün yok",
+      no_trees: "Konumlu ağaç yok",
+      phi_conflict: "Hasat öncesi bekleme süresi çakışıyor",
+      no_attachment: "Gerekli aparat takılı robot yok",
+      prep_missing: "Tank hazırlığı kaydedilmedi",
     } as Record<string, string>,
     explain: {
       no_capable_robot:
@@ -197,6 +218,17 @@ export const fleetPlannerText = {
       robot_no_station:
         "Robotun ana istasyonu ya da modelinin planlama değerleri yok; planlamaya alınmıyor.",
       dispatch_failed: "Planlayıcı işi robota gönderemedi; talep sayfasından elle gönderin.",
+      no_prescription:
+        "İlaçlama talebinin onaylı ve geçerli bir reçetesi yok; iş kesinleşmez. Reçeteyi talep sayfasından inceleyin.",
+      no_product:
+        "Reçetedeki ürün robotun istasyonunda yok ya da yetersiz; iş kesinleşmez. Ürünü İstasyon sayfasından teslim alın.",
+      no_trees: "Parselde konumlu ağaç yok; ağaç dibi işi planlanmaz. Önce envanteri tamamlayın.",
+      phi_conflict:
+        "Parselde açık bir hasat öncesi bekleme süresi ile hasat yardımcısı rezervasyonu çakışıyor; iş o tarihe yazılmadı.",
+      no_attachment:
+        "Bu hizmetin gerektirdiği aparat hiçbir uygun robota takılı değil. Robotlar sayfasından aparatı takın.",
+      prep_missing:
+        "İlaçlamanın tankları hazırlanmadan iş robota gönderilmez. İstasyon sayfasından hazırlığı kaydedin.",
     } as Record<string, string>,
     detail: {
       day: (day: string) => `gün: ${day}`,
@@ -207,6 +239,24 @@ export const fleetPlannerText = {
       noFigures: "model değerleri yok",
       error: (text: string) => `hata: ${text}`,
       rejected: (n: string) => `${n} aday elendi`,
+      prescription: {
+        none: "reçete yok",
+        pending: "reçete onay bekliyor",
+        rejected: "reçete reddedildi",
+      } as Record<string, string>,
+      expired: (day: string) => `reçetenin süresi doldu (son geçerli gün: ${day})`,
+      product: (needed: string, inStock: string) => `gerekli: ${needed}, istasyonda: ${inStock}`,
+      noStationProduct: "robotun istasyonu yok",
+      tanks: (prepared: string, tanks: string) => `hazırlanan tank: ${prepared}/${tanks}`,
+      rental: "hasat yardımcısı rezervasyonu",
+      dispatchHold: (why: string) => `robota gönderilmedi: ${why}`,
+      hold: {
+        forecast_missing: "saatlik tahmin yok",
+        wind: "rüzgâr",
+        rain: "yağış",
+        rain_after: "işten sonra yağış",
+        wet_vegetation: "yapraklar ıslak",
+      } as Record<string, string>,
     },
   },
 
@@ -237,6 +287,19 @@ export const fleetPlannerText = {
     slots: "Şarj yeri",
     slotsHint: "Aynı anda şarj olabilecek robot sayısı, 1–50.",
     activeLabel: "Etkin",
+    // Multi-service fleet: chemical storage and the fill point.
+    chemicalStorage: "İlaç deposu var",
+    chemicalStorageHint:
+      "Bitki koruma ürünü saklanabilen istasyon. Deposu olmayan istasyonun robotlarına ilaçlama işi verilmez.",
+    fillTitle: "Dolum noktası (isteğe bağlı)",
+    fillHint:
+      "Tankların doldurulduğu yer; boşsa istasyonun konumu. Enlem ve boylamı birlikte girin. Kayıtlı bir dolum noktası buradan silinemez, yalnız değiştirilebilir.",
+    fillLat: "Dolum noktası enlemi",
+    fillLon: "Dolum noktası boylamı",
+    storageColumn: "İlaç deposu",
+    storageYes: "Var",
+    storageNo: "Yok",
+    fillValue: (lat: string, lon: string) => `dolum: ${lat}, ${lon}`,
     save: "Kaydet",
     create: "İstasyonu kaydet",
   },
@@ -297,6 +360,8 @@ export const fleetPlannerText = {
       name: "Ad 1–80 karakter olmalı.",
       position: "Enlem −90 ile 90, boylam −180 ile 180 arasında ondalık bir sayı olmalı.",
       charge_slots: "Şarj yeri 1 ile 50 arasında bir tam sayı olmalı.",
+      fill_point:
+        "Dolum noktası için enlem ve boylamı birlikte girin: enlem −90 ile 90, boylam −180 ile 180 arasında.",
       station: "Bu istasyon seçilemez: etkin değil ya da bu işletmenin değil.",
       day: "Gün yarından itibaren en çok 14 gün sonrası olmalı; bugüne yalnız bugünkü işin robotu değiştirilebilir.",
       robot:

@@ -1,0 +1,73 @@
+/* Station staff page (/operasyon/istasyon). */
+
+.jobs,
+.mixes {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* One job of the day, one prepared mix. */
+.card {
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+  padding: var(--space-3);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.card > p {
+  margin: 0;
+}
+
+.issue {
+  margin: 0;
+  font-size: var(--text-sm);
+  font-weight: 600;
+  color: var(--color-warning);
+}
+
+/* Product and water of one tank, side by side, the button under them. */
+.tankForm {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(8rem, 1fr));
+  gap: var(--space-2);
+  align-items: end;
+}
+
+.tankForm input {
+  width: 100%;
+  min-width: 0;
+}
+
+.tankForm > button {
+  justify-self: start;
+}
+
+.sub {
+  display: block;
+  color: var(--color-muted);
+  font-size: var(--text-xs);
+}
+
+.stockActions {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 12rem;
+}
+
+.details > summary {
+  cursor: pointer;
+  font-weight: 600;
+  color: var(--color-accent);
+}
+
+.details[open] > summary {
+  margin-bottom: var(--space-2);
+}
