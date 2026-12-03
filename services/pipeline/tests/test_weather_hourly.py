@@ -135,6 +135,7 @@ def test_update_writes_the_hours_of_the_fetched_days():
                 "last_day": "2026-11-20",
                 "preliminary_days": [],
                 "has_normals": True,
+                "has_hourly": True,
             }
         ],
     )
@@ -160,6 +161,7 @@ def test_update_keeps_only_two_years_of_hours():
                 "gap_from": "2023-01-01",
                 "preliminary_days": [],
                 "has_normals": True,
+                "has_hourly": True,
             }
         ],
     )
@@ -167,6 +169,61 @@ def test_update_keeps_only_two_years_of_hours():
     assert res.payload["daily"][0]["day"] == "2023-01-01"
     # hours from the first day of the window (2024-11-26 local)
     assert res.payload["hourly"][0]["start_utc"] == "2024-11-25T21:00:00Z"
+
+
+def test_update_catches_up_the_hours_of_a_cell_without_any():
+    db = FakeDb(
+        POINTS,
+        state=[
+            {"grid_lat": 37.1, "grid_lon": 37.4, "exists": False},
+            {
+                "grid_lat": 37.3,
+                "grid_lon": 37.5,
+                "exists": True,
+                "last_day": "2026-11-20",
+                "preliminary_days": [],
+                "has_normals": True,
+                "has_hourly": True,
+            },
+        ],
+    )
+    logs: list[str] = []
+    res = wu.update("local", "synthetic", today=TODAY, db=db, log=logs.append)
+    by_cell: dict[tuple, list[dict]] = {}
+    for b in res.payload["hourly"]:
+        by_cell.setdefault((b["grid_lat"], b["grid_lon"]), []).append(b)
+    # the new cell: the whole two-year window (from 2024-11-26 local), not only the
+    # daily range from 2025-10-01
+    new = by_cell[(37.1, 37.4)]
+    assert new[0]["start_utc"] == "2024-11-25T21:00:00Z"
+    assert sum(len(b["t_c"]) for b in new) == 731 * 24
+    # the cell with hours: only the days fetched for the daily rows
+    old = by_cell[(37.3, 37.5)]
+    assert old[0]["start_utc"] == "2026-11-16T21:00:00Z"
+    assert sum(len(b["t_c"]) for b in old) == 10 * 24
+    assert any("no hourly rows yet" in m for m in logs)
+    # the state query asks whether a cell has hours
+    assert "public.weather_hourly h" in next(s for s in db.sql if "public.weather_cell wc" in s)
+
+
+def test_catch_up_out_of_budget_leaves_the_cell_for_the_next_run():
+    class Budget:
+        dataset = "x"
+
+        def hourly(self, cells, start, end):
+            raise ws.Incomplete("request budget of 0 used up")
+
+    logs: list[str] = []
+    out = wu.hourly_catch_up(
+        Budget(),
+        [CELL],
+        {CELL.key: (date(2026, 11, 1), date(2026, 11, 26))},
+        TODAY,
+        "2026-11-27T00:00:00Z",
+        logs.append,
+    )
+    assert out == []
+    assert any("next run continues" in m for m in logs)
 
 
 def test_backfill_hourly_month_by_month():

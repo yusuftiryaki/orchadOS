@@ -177,7 +177,9 @@ select coalesce(json_agg(json_build_object(
     from d where d.glat = cell.glat and d.glon = cell.glon and not d.has_final),
   'has_normals', exists (
     select 1 from public.weather_normal n
-    where n.weather_cell_id = cell.id and n.period = '{per}')
+    where n.weather_cell_id = cell.id and n.period = '{per}'),
+  'has_hourly', exists (
+    select 1 from public.weather_hourly h where h.weather_cell_id = cell.id)
 )), '[]'::json)::text
 from cell;
 """

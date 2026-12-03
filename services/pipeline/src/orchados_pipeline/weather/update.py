@@ -10,7 +10,13 @@ are skipped by `private.record_weather`, so the update can run any number of
 times. Cells without normals of the period also get them (unless skip_normals).
 
 The hours of the same days (İP24, weather/hourly.py) go along, within the last two
-years; older hours come from `weather backfill-hourly` (backfill_hourly below).
+years. A cell with no hourly rows yet (a new cell, or one from before İP24) catches
+up: its hours go back to the start of the two-year window (hourly_catch_up). That
+fetch reads the source month by month through its cache and within the CDS request
+budget; when the budget runs out the cell's hours are left out of this run (its
+daily rows are still written) so it is still "without hours" next time, and the
+cached months make the next run go further. `weather backfill-hourly`
+(backfill_hourly below) remains for loading a whole project's window at once.
 """
 
 from __future__ import annotations
@@ -125,10 +131,16 @@ def update(
     todo = [c for c in cells if c.key in ranges]
     source = make_source(source_name, **kw)
     daily = wp.daily_for_cells(source, todo, ranges, fetched_at) if todo else []
+    fresh = {c.key for c in todo if not (state.get(c.key) or {}).get("has_hourly")}
     hourly_ranges = {
-        k: r for k, r in ((k, wh.clip_range(*r, today)) for k, r in ranges.items()) if r
+        k: r
+        for k, r in ((k, wh.clip_range(*r, today)) for k, r in ranges.items() if k not in fresh)
+        if r
     }
     hourly = wh.blocks_for_cells(source, todo, hourly_ranges, fetched_at) if todo else []
+    hourly += hourly_catch_up(
+        source, [c for c in todo if c.key in fresh], ranges, today, fetched_at, log
+    )
     # cell rows carry the elevation; cells without new days have not been read yet
     unread = [c for c in cells if c.elevation_m is None]
     if unread:
@@ -154,6 +166,32 @@ def update(
     res.recorded = wdb.record(db, res.payload, dry_run=dry_run)
     log(("dry run (rolled back): " if dry_run else "recorded: ") + _counts(res.recorded))
     return res
+
+
+def hourly_catch_up(
+    source,
+    cells: list[Cell],
+    ranges: dict[tuple, tuple[date, date]],
+    today: date,
+    fetched_at: str,
+    log: Callable[[str], None] = print,
+) -> list[dict]:
+    """Blocks for cells without hourly rows: from the start of the two-year window
+    (not only the days fetched for the daily rows) to the end of their range. An
+    Incomplete source (the request budget) leaves them all out of this run."""
+    spans = {}
+    for c in cells:
+        r = wh.clip_range(wh.retention_start(today), ranges[c.key][1], today)
+        if r:
+            spans[c.key] = r
+            log(f"cell {c.grid_lat},{c.grid_lon}: hours from {r[0]} (no hourly rows yet)")
+    if not spans:
+        return []
+    try:
+        return wh.blocks_for_cells(source, cells, spans, fetched_at)
+    except Incomplete as e:
+        log(f"hours of the new cells not complete yet ({e}); the next run continues")
+        return []
 
 
 def _counts(r: dict) -> str:
