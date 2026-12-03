@@ -18,6 +18,8 @@
 -- 4. public.ops_robot_account: ops of the robot's org get the robot's Auth
 --    user (for the Edge Function robot-account, reset_password), audited as
 --    robot.password_reset.
+-- 5. public.ops_find_user_id never returns a robot account (app_metadata.robot
+--    or the Auth user of a robot row): invite-user never links one.
 --
 -- Error codes as 20261106100100_service_layer.sql: forbidden 42501,
 -- not_found P0002. No new table.
@@ -247,3 +249,51 @@ comment on function public.ops_robot_account(uuid) is
 -- authenticated only: the caller is ops (auth.uid()); the service role has no user.
 revoke all on function public.ops_robot_account(uuid) from public, anon, service_role;
 grant execute on function public.ops_robot_account(uuid) to authenticated;
+
+-- ---------------------------------------------------------------------------
+-- 5. Lookups never return a robot account
+-- ---------------------------------------------------------------------------
+
+-- As 20261101120200_demo_account_lockdown.sql, plus: an account made for a
+-- robot (app_metadata.robot, Edge Function robot-account) or registered as
+-- one (the seed's robot@example.com) is never found, so invite-user never
+-- links it to an owner's or viewer's parcels.
+create or replace function public.ops_find_user_id(p_org_id uuid, p_email text default null, p_phone text default null)
+returns uuid
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+declare
+  v_id uuid;
+begin
+  if p_org_id is null or p_org_id not in (select authz.user_org_ids('{ops}')) then
+    raise exception 'forbidden' using errcode = '42501';
+  end if;
+  if nullif(btrim(p_email), '') is not null then
+    select u.id into v_id from auth.users u
+    where lower(u.email) = lower(btrim(p_email))
+      and coalesce(u.raw_app_meta_data ->> 'signup', '') <> 'self'
+      and coalesce(u.raw_app_meta_data ->> 'demo', '') <> 'true'
+      and coalesce(u.raw_app_meta_data ->> 'robot', '') <> 'true'
+      and not exists (select 1 from public.robot r where r.auth_user_id = u.id);
+  elsif nullif(btrim(p_phone), '') is not null then
+    -- Auth stores phone numbers without the leading +.
+    select u.id into v_id from auth.users u
+    where u.phone = ltrim(btrim(p_phone), '+')
+      and u.phone_confirmed_at is not null
+      and coalesce(u.raw_app_meta_data ->> 'demo', '') <> 'true'
+      and coalesce(u.raw_app_meta_data ->> 'robot', '') <> 'true'
+      and not exists (select 1 from public.robot r where r.auth_user_id = u.id)
+      and (
+        coalesce(u.raw_app_meta_data ->> 'signup', '') <> 'self'
+        or exists (
+          select 1 from private.customer_signup s
+          where s.user_id = u.id and s.completed_at is not null
+        )
+      );
+  end if;
+  return v_id;
+end;
+$$;

@@ -1,10 +1,12 @@
-import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { afterAll, beforeAll, describe, expect, inject, it, vi } from "vitest";
+import type { RobotAccountState } from "@/lib/robots/account";
 import type { Client } from "@/lib/supabase/types";
-import { PASSWORD, SEED, serviceClient, signIn } from "./fixtures";
+import { anonClient, SEED, serviceClient, signIn } from "./fixtures";
 
 // The ops robots page (robot bridge): the list read, registering a robot
-// for an existing Auth user and switching a robot on or off, as the seed ops
-// user against the local stack.
+// (its account opened by the robot-account Edge Function), a new password
+// and switching a robot on or off, as the seed ops user against the local
+// stack.
 
 const state = vi.hoisted(() => ({
   client: null as unknown,
@@ -29,11 +31,10 @@ const { opsRobotsText: R } = await import("@/lib/i18n/messages/ops-robots");
 
 const SEED_ROBOT = "92000000-0000-4000-8000-000000000001";
 const MARABA = "91600000-0000-4000-8000-000000000001";
-const EMAIL = "robot-test-new@example.com";
+const SERIAL = `T-${Date.now().toString(36)}`;
 
 let admin: Client;
 let ops: { client: Client; userId: string };
-let newUserId: string | null = null;
 
 async function run(
   action: (prev: { error: string | null }, form: FormData) => Promise<{ error: string | null }>,
@@ -51,28 +52,45 @@ async function run(
   }
 }
 
+// The register and reset actions answer with state, never a redirect.
+async function account(
+  action: (prev: RobotAccountState, form: FormData) => Promise<RobotAccountState>,
+  values: Record<string, string>,
+): Promise<RobotAccountState> {
+  state.client = ops.client;
+  state.user = { ...state.user, id: ops.userId };
+  const form = new FormData();
+  for (const [k, v] of Object.entries(values)) form.set(k, v);
+  return action({ error: null }, form);
+}
+
+// Accounts the robot-account function opened (app_metadata.robot).
 async function cleanup() {
   const { data: users } = await admin.auth.admin.listUsers({ perPage: 1000 });
-  const user = users?.users.find((u) => u.email === EMAIL);
-  if (!user) return;
-  const { data: robot } = await admin
-    .from("robot")
-    .select("id, device_id")
-    .eq("auth_user_id", user.id);
-  for (const r of robot ?? []) {
-    await admin.from("robot").delete().eq("id", r.id);
-    await admin.from("device").delete().eq("id", r.device_id);
+  for (const user of users?.users.filter((u) => u.app_metadata?.robot === true) ?? []) {
+    const { data: robot } = await admin
+      .from("robot")
+      .select("id, device_id")
+      .eq("auth_user_id", user.id);
+    for (const r of robot ?? []) {
+      await admin.from("robot").delete().eq("id", r.id);
+      await admin.from("device").delete().eq("id", r.device_id);
+    }
+    await admin.auth.admin.deleteUser(user.id);
   }
-  await admin.auth.admin.deleteUser(user.id);
 }
 
 beforeAll(async () => {
   admin = serviceClient();
   ops = await signIn("ops");
+  // The robot's env values come from the web's public env.
+  vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", inject("supabase").url);
+  vi.stubEnv("NEXT_PUBLIC_SUPABASE_ANON_KEY", inject("supabase").anonKey);
   await cleanup();
 });
 
 afterAll(async () => {
+  vi.unstubAllEnvs();
   await admin.from("robot").update({ active: true }).eq("id", SEED_ROBOT);
   await cleanup();
 });
@@ -87,50 +105,68 @@ describe("ops robots", () => {
     expect(seed!.active).toBe(true);
   });
 
-  it("answers an unknown e-mail with the e-mail error", async () => {
-    const out = await run(actions.registerRobotAction, {
-      email: "nobody-here@example.com",
-      name: "Deneme",
-      robot_model_id: MARABA,
-      manufacturer: "orchadOS",
-      serial_number: "T-1",
-    });
-    expect(out).toBe(`error ${R.errors.email}`);
-  });
+  let registered: NonNullable<RobotAccountState["account"]>;
 
-  it("answers an account that already is a robot with the in-use error", async () => {
-    const out = await run(actions.registerRobotAction, {
-      email: "robot@example.com",
-      name: "Deneme",
-      robot_model_id: MARABA,
-      manufacturer: "orchadOS",
-      serial_number: "T-2",
-    });
-    expect(out).toBe(`error ${R.errors.email_in_use}`);
-  });
-
-  it("registers a robot for a new user", async () => {
-    const created = await admin.auth.admin.createUser({
-      email: EMAIL,
-      password: PASSWORD,
-      email_confirm: true,
-    });
-    expect(created.error).toBeNull();
-    newUserId = created.data.user!.id;
-    const out = await run(actions.registerRobotAction, {
-      email: EMAIL,
+  it("registers a robot with a new account and returns its robot.env values", async () => {
+    const out = await account(actions.registerRobotAction, {
       name: "MARABA test",
       robot_model_id: MARABA,
       manufacturer: "orchadOS",
-      serial_number: "T-3",
+      serial_number: SERIAL,
     });
-    expect(out).toMatch(/^redirect \/operasyon\/robotlar/);
+    expect(out.error).toBeNull();
+    registered = out.account!;
+    expect(registered).toMatchObject({
+      supabaseUrl: inject("supabase").url,
+      anonKey: inject("supabase").anonKey,
+    });
+    expect(registered.password).toHaveLength(32);
     const { data: robot } = await admin
       .from("robot")
       .select("name, org_id, active")
-      .eq("auth_user_id", newUserId)
+      .eq("id", registered.robotId)
       .single();
-    expect(robot).toMatchObject({ name: "MARABA test", org_id: SEED.org, active: true });
+    expect(robot).toEqual({ name: "MARABA test", org_id: SEED.org, active: true });
+    const client = anonClient();
+    const signedIn = await client.auth.signInWithPassword({
+      email: registered.email,
+      password: registered.password,
+    });
+    expect(signedIn.error).toBeNull();
+  });
+
+  it("names the field of a failed registration", async () => {
+    const duplicate = await account(actions.registerRobotAction, {
+      name: "MARABA test 2",
+      robot_model_id: MARABA,
+      manufacturer: "orchadOS",
+      serial_number: SERIAL,
+    });
+    expect(duplicate).toEqual({ error: R.errors.serial_number });
+    const badModel = await account(actions.registerRobotAction, {
+      name: "MARABA test 3",
+      robot_model_id: "not-a-model",
+      manufacturer: "orchadOS",
+      serial_number: `${SERIAL}-b`,
+    });
+    expect(badModel).toEqual({ error: R.errors.robot_model });
+  });
+
+  it("gives a robot a new password", async () => {
+    const out = await account(actions.resetRobotPasswordAction, { robot_id: registered.robotId });
+    expect(out.error).toBeNull();
+    expect(out.account).toMatchObject({ robotId: registered.robotId, email: registered.email });
+    expect(out.account!.password).not.toBe(registered.password);
+    const old = await anonClient().auth.signInWithPassword({
+      email: registered.email,
+      password: registered.password,
+    });
+    expect(old.error).not.toBeNull();
+
+    const unknown = await account(actions.resetRobotPasswordAction, {
+      robot_id: "92000000-0000-4000-8000-0000000000ff",
+    });
+    expect(unknown).toEqual({ error: R.errors.not_found });
   });
 
   it("switches a robot off and on", async () => {

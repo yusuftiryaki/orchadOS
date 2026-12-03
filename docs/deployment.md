@@ -98,7 +98,7 @@ Test projesi öneksiz adları, pilot `PILOT_`, demo (İP13) `DEMO_` önekini kul
 
 ## Edge Function'lar, bildirimler ve telefonla giriş
 
-`deploy-db`, `deploy-db-pilot` ve `deploy-db-demo` `supabase/functions` altındaki bütün fonksiyonları dağıtır: `invite-user`, `send-notifications`, `send-sms`, `customer-signup` (İP12 kayıt), `payments`, `payment-callback`, `payment-webhook` (İP12 ödeme), `demo-start` (İP13 demo turu), `contract-documents` (T04 sözleşme belgeleri), `weather-forecast` (İP20 hava tahmini). `verify_jwt` ayarı `supabase/config.toml`'dan gelir. Servis anahtarı sadece Supabase içinde kalır.
+`deploy-db`, `deploy-db-pilot` ve `deploy-db-demo` `supabase/functions` altındaki bütün fonksiyonları dağıtır: `invite-user`, `send-notifications`, `send-sms`, `customer-signup` (İP12 kayıt), `payments`, `payment-callback`, `payment-webhook` (İP12 ödeme), `demo-start` (İP13 demo turu), `contract-documents` (T04 sözleşme belgeleri), `weather-forecast` (İP20 hava tahmini), `robot-account` (robot köprüsü: ops ekranından robot hesabı ve parola yenileme). `verify_jwt` ayarı `supabase/config.toml`'dan gelir. Servis anahtarı sadece Supabase içinde kalır.
 
 **Fonksiyon secret'ları** (`supabase secrets set --project-ref <ref> AD=değer` ya da panel → Edge Functions → Secrets):
 

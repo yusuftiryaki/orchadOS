@@ -5,7 +5,7 @@
 export const opsRobotsText = {
   nav: "Robotlar",
   title: "Robotlar",
-  lead: "Kayıtlı robotlar, son görülmeleri ve görev durumları. Robotun hesabı önceden oluşturulmuş olmalıdır; burada robot olarak kaydedilir.",
+  lead: "Kayıtlı robotlar, son görülmeleri ve görev durumları. Robot kaydedilirken hesabı da açılır.",
   count: (n: string) => `${n} robot`,
   empty: "Henüz kayıtlı robot yok.",
   columns: {
@@ -34,28 +34,66 @@ export const opsRobotsText = {
   disable: "Pasifleştir",
   enable: "Etkinleştir",
   notices: {
-    registered: "Robot kaydedildi.",
     active_changed: "Robotun durumu güncellendi.",
   } as Record<string, string>,
   register: {
     title: "Robot kaydet",
-    lead: "Robotun e-posta ile oluşturulmuş hesabını robot olarak kaydeder. Hesap başka bir rolde ya da başka bir robotta kullanılamaz.",
-    email: "Robot hesabının e-postası",
+    lead: "Robotu kaydeder ve robotun kendi hesabını açar. Hesabın e-postasını ve parolasını sistem üretir; kayıttan sonra robotun ortam dosyası (robot.env) bir kez gösterilir.",
     name: "Ad",
     model: "Robot modeli",
     manufacturer: "Üretici",
     serialNumber: "Seri numarası",
     submit: "Robotu kaydet",
+    pending: "Kaydediliyor…",
+    another: "Başka bir robot kaydet",
+  },
+  // The robot's robot.env, shown once after registering or a new password
+  // (robot-account Edge Function).
+  env: {
+    registered: (name: string) => `${name} kaydedildi.`,
+    reset: (name: string) => `${name} için yeni parola üretildi.`,
+    title: "Robotun ortam dosyası (robot.env)",
+    once: 'Bu bilgiler bir daha gösterilmez. Şimdi kopyalayıp robottaki ~/robot.env dosyasına yazın; kaybederseniz robot satırındaki "Parolayı yenile" ile yeni parola üretin.',
+    copy: "Kopyala",
+    copied: "Kopyalandı",
+    label: "robot.env içeriği",
+  },
+  reset: {
+    button: "Parolayı yenile",
+    title: (name: string) => `${name}: parolayı yenile`,
+    body: "Robotun hesabına yeni bir parola üretilir; eski parolayla artık oturum açılamaz. Yeni robot.env dosyasını robota yazın: robot yeniden başladığında yeni parolayla bağlanır.",
+    warning:
+      "Robotun açık oturumları kapanmaz; robot çalışmayı sürdürür. Hesabın ele geçirildiğinden şüpheleniyorsanız robotu pasifleştirin: pasif robot hiçbir robot çağrısı yapamaz.",
+    confirm: "Yeni parola üret",
+    cancel: "Vazgeç",
+    close: "Kapat",
   },
   errors: {
-    email: "Bu e-postayla bir hesap bulunamadı.",
-    email_in_use: "Bu hesap zaten bir robot ya da başka bir rolde kullanılıyor.",
     robot_model: "Robot modeli geçerli değil.",
+    name: "Ad 1–80 karakter olmalı.",
+    manufacturer: "Üretici 1–80 karakter olmalı.",
+    serial_number:
+      "Seri numarası 1–80 karakter olmalı ve bu üretici ile modelde daha önce kaydedilmemiş olmalı.",
+    forbidden: "Bu işlem için bu işletmede operasyon yetkiniz yok.",
+    not_found: "Robot bulunamadı. Sayfayı yenileyin.",
+    account_unavailable:
+      "Robot hesabı şu an açılamıyor. Biraz sonra yeniden deneyin; sürerse teknik ekibe haber verin.",
     // ops_set_robot_active: invalid_status / robot_busy.
     robot_busy:
       'Robotun açık bir görevi var; pasifleştirilirse görevi kapatamaz. Görev bitsin ya da talep sayfasından iptal edin. Robot yanıt vermiyorsa talep sayfasında görevi "Görevi robotsuz kapat" ile kapatın, sonra pasifleştirin.',
     generic: "Kaydedilemedi. Alanları kontrol edip yeniden deneyin.",
-  } as Record<"email" | "email_in_use" | "robot_model" | "robot_busy" | "generic", string>,
+  } as Record<
+    | "robot_model"
+    | "name"
+    | "manufacturer"
+    | "serial_number"
+    | "forbidden"
+    | "not_found"
+    | "account_unavailable"
+    | "robot_busy"
+    | "generic",
+    string
+  >,
 
   // Service request: dispatch form (aside).
   dispatch: {
@@ -153,7 +191,11 @@ export const opsRobotsText = {
     mission: {
       busy: "Robot başka bir görevle meşguldü.",
       robot_busy: "Robot başka bir görevle meşguldü.",
+      // No longer sent (agents before the undock on order); kept for old missions.
       docked: "Robot istasyonda; görev ancak istasyondan çıkmışken başlar.",
+      charging: "Robot istasyonda şarj oluyordu; şarjı dolunca yeniden gönderin.",
+      undock_failed:
+        "Robot istasyondan çıkamadı. Robotu ve istasyonu kontrol edip yeniden gönderin.",
       site_invalid: "Robot saha dosyasını geçersiz buldu (sınır, ağaçlar ya da geçilmez bölgeler).",
       reload_failed: "Robot saha haritasını yükleyemedi.",
       map_timeout: "Robotun saha haritası zamanında hazır olmadı.",

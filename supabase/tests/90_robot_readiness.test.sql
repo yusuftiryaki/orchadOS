@@ -2,7 +2,7 @@
 -- docs/superpowers/specs/2026-12-03-robot-saha-hazirligi-design.md §1, §3, §4):
 -- keep-out names in private.robot_site, the coverage timeout in
 -- private.robot_try_coverage, private.retry_robot_coverage and its pg_cron
--- job, public.ops_robot_account.
+-- job, public.ops_robot_account, ops_find_user_id never returning a robot.
 -- Seed: org b0..01, owner a0..01, field_staff a0..03, ops a0..05, robot user
 -- a0..07 (robot 92..01, MARABA-I sim), weed_mowing 91500000-..01. The file
 -- builds its own parcels (as postgres): P1, an exact 20 x 10 m rectangle in
@@ -12,7 +12,7 @@
 -- fail = XX000, else the real computation). One transaction.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(36);
+select plan(39);
 
 select testing.reset_to_seed();
 
@@ -296,6 +296,25 @@ select is(
   jsonb_build_array(row('b0000000-0000-4000-8000-000000000001'::uuid, 'a0000000-0000-4000-8000-000000000005'::uuid,
     'ops', 'robot', '92000000-0000-4000-8000-000000000001'::uuid, '{}'::jsonb)::text),
   'ops_robot_account: one audit row (robot.password_reset, actor ops), no personal data');
+
+-- ops_find_user_id never returns a robot account: the seed robot's user
+-- (registered as a robot) nor an account made for one (app_metadata.robot,
+-- not yet registered), while another account is still found.
+insert into auth.users (id, instance_id, aud, role, email, raw_app_meta_data, created_at, updated_at)
+values
+  ('e9000000-0000-4000-8000-0000000000b1', '00000000-0000-0000-0000-000000000000', 'authenticated',
+   'authenticated', 'robot-pgtap90@robots.orchados.invalid', '{"robot": true}', now(), now()),
+  ('e9000000-0000-4000-8000-0000000000b2', '00000000-0000-0000-0000-000000000000', 'authenticated',
+   'authenticated', 'person-pgtap90@example.test', '{}', now(), now());
+select pg_temp.as_user('a0000000-0000-4000-8000-000000000005');
+set local role authenticated;
+select is(public.ops_find_user_id('b0000000-0000-4000-8000-000000000001', 'robot@example.com'), null,
+  'ops_find_user_id: not the Auth user of a registered robot');
+select is(public.ops_find_user_id('b0000000-0000-4000-8000-000000000001', 'robot-pgtap90@robots.orchados.invalid'), null,
+  'ops_find_user_id: not an account made for a robot');
+select is(public.ops_find_user_id('b0000000-0000-4000-8000-000000000001', 'person-pgtap90@example.test'),
+  'e9000000-0000-4000-8000-0000000000b2'::uuid, 'ops_find_user_id: other accounts are still found');
+reset role;
 
 select * from finish();
 rollback;
