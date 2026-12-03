@@ -1,7 +1,8 @@
--- İP23 water-flow field for the demo (20261204100000_terrain_flow_field;
--- docs/arazi-katmani.md §9a): privileges, record_terrain_flow (insert once, wrong
--- boundary, real or made-up demo parcel rejected, field shape), insert-only,
--- terrain_flow_targets (demo real place only) and parcel_flow_field.
+-- İP23 water-flow field (20261204100000_terrain_flow_field, opened to real parcels by
+-- 20261206100000_terrain_field_v2; docs/arazi-katmani.md §9a): privileges,
+-- record_terrain_flow (insert once, wrong boundary, made-up demo parcel rejected,
+-- field shape), insert-only, terrain_flow_targets and parcel_flow_field on the demo
+-- path with flow-v1 rows. Real parcels and flow-v2: 93_terrain_field_v2.
 -- Seed: org b0..01, owner a0..01, parcel c0..01 with boundary v1 c1..01 and v2 c1..02.
 begin;
 create extension if not exists pgtap with schema extensions;
@@ -73,13 +74,13 @@ select ok(not has_table_privilege('authenticated', 'public.terrain_flow_field', 
   and not has_table_privilege('anon', 'public.terrain_flow_field', 'SELECT')
   and not has_function_privilege('authenticated', 'private.record_terrain_flow(jsonb)', 'EXECUTE')
   and not has_function_privilege('service_role', 'private.terrain_flow_targets(text)', 'EXECUTE')
-  and not has_function_privilege('anon', 'public.parcel_flow_field(uuid)', 'EXECUTE')
-  and has_function_privilege('authenticated', 'public.parcel_flow_field(uuid)', 'EXECUTE'),
+  and not has_function_privilege('anon', 'public.parcel_flow_field(uuid, text)', 'EXECUTE')
+  and has_function_privilege('authenticated', 'public.parcel_flow_field(uuid, text)', 'EXECUTE'),
   'no API role writes; only parcel_flow_field is callable, and not by anon');
 
 -- Targets and record ------------------------------------------------------------------------
 
--- A made-up demo parcel (real_location false) first; the feature is demo-only.
+-- A made-up demo parcel (real_location false) first: it has no terrain.
 insert into public.org (id, name, kind) values ('d1400000-0000-4000-8000-000000000089', 'pgTAP demo 89', 'other');
 insert into public.parcel (id, org_id, name) values
   ('d1410000-0000-4000-8000-000000000089', 'd1400000-0000-4000-8000-000000000089', 'Demo 89 made');
@@ -91,17 +92,17 @@ insert into private.demo_org (org_id, enabled, loaded_at) values ('d1400000-0000
 insert into private.demo_parcel (parcel_id, org_id, sort_order) values
   ('d1410000-0000-4000-8000-000000000089', 'd1400000-0000-4000-8000-000000000089', 1);
 
-select ok(not exists (select 1 from private.terrain_flow_targets() where parcel_id = 'c0000000-0000-4000-8000-000000000001'),
-  'terrain_flow_targets: a real parcel is not a flow target');
+select ok(not exists (select 1 from private.terrain_flow_targets('flow-v1') where parcel_id = 'd1410000-0000-4000-8000-000000000089'),
+  'terrain_flow_targets(flow-v1): a made-up demo parcel is not a target either');
 select ok(not exists (select 1 from private.terrain_flow_targets() where parcel_id = 'd1410000-0000-4000-8000-000000000089'),
   'terrain_flow_targets: a made-up demo parcel is not a flow target');
 select is(pg_temp.rec_error(pg_temp.flow()),
   '22023 invalid_input / flows[0].parcel_id', 'a made-up demo parcel is rejected');
-select is(pg_temp.rec_error(pg_temp.flow('{"parcel_id": "c0000000-0000-4000-8000-000000000001", "boundary_id": "c1000000-0000-4000-8000-000000000002"}')),
-  '22023 invalid_input / flows[0].parcel_id', 'a real parcel is rejected');
+select is(pg_temp.rec_error(pg_temp.flow('{"method_version": "flow-v2"}')),
+  '22023 invalid_input / flows[0].parcel_id', 'a made-up demo parcel is rejected for flow-v2 too');
 update private.demo_parcel set real_location = true where parcel_id = 'd1410000-0000-4000-8000-000000000089';
 
-select ok(exists (select 1 from private.terrain_flow_targets() where parcel_id = 'd1410000-0000-4000-8000-000000000089'
+select ok(exists (select 1 from private.terrain_flow_targets('flow-v1') where parcel_id = 'd1410000-0000-4000-8000-000000000089'
   and boundary_id = 'd1420000-0000-4000-8000-000000000089' and boundary ->> 'type' = 'Polygon'),
   'terrain_flow_targets lists a demo real-place parcel without a row (newest boundary)');
 select is(pg_temp.rec(pg_temp.flow()), '{"inserted": 1, "skipped": 0}'::jsonb, 'record_terrain_flow inserts once');
@@ -116,19 +117,19 @@ select is(pg_temp.error_of($$update public.terrain_flow_field set method = 'x'$$
   and pg_temp.error_of($$delete from public.terrain_flow_field$$) like '%insert-only%', true,
   'terrain_flow_field refuses update and delete');
 
-select ok(not exists (select 1 from private.terrain_flow_targets() where parcel_id = 'd1410000-0000-4000-8000-000000000089'),
+select ok(not exists (select 1 from private.terrain_flow_targets('flow-v1') where parcel_id = 'd1410000-0000-4000-8000-000000000089'),
   'terrain_flow_targets drops the parcel after record');
 insert into public.boundary (org_id, parcel_id, version, geom, source)
 select org_id, parcel_id, 3, geom, 'owner_declared' from public.boundary where id = 'd1420000-0000-4000-8000-000000000089';
-select ok(exists (select 1 from private.terrain_flow_targets() where parcel_id = 'd1410000-0000-4000-8000-000000000089'
+select ok(exists (select 1 from private.terrain_flow_targets('flow-v1') where parcel_id = 'd1410000-0000-4000-8000-000000000089'
   and boundary_id = (select id from public.boundary where parcel_id = 'd1410000-0000-4000-8000-000000000089' and version = 3)),
   'a new boundary version lists the parcel again');
 
 -- parcel_flow_field -------------------------------------------------------------------------
 
--- The owner of the seed parcel: a real parcel, null.
+-- The owner of the seed parcel: a real parcel without a row, null.
 select is(pg_temp.read_as('a0000000-0000-4000-8000-000000000001', 'c0000000-0000-4000-8000-000000000001'), 'null',
-  'parcel_flow_field is null for a real parcel');
+  'parcel_flow_field is null for a parcel without a row');
 -- Demo parcel: the newest boundary's row only (the older v1 row must not win).
 insert into public.boundary (id, parcel_id, org_id, version, geom, source)
 select 'd1420000-0000-4000-8000-00000000008a', parcel_id, org_id, 4, geom, 'owner_declared'

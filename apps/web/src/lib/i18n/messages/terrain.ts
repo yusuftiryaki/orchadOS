@@ -34,6 +34,24 @@ export const terrainText = {
     legendTitle: "Yağmur suyunun yolu",
     note: "Yükseklik verisinden çizildi, ölçüm değil. Kaynak: Google GEM-15, Copernicus GLO-30.",
   },
+  // The map layers (İP23 Faz 2): names, legend lines. Neutral words only: no
+  // pit, no "lower than around", no risk.
+  layers: {
+    group: "Arazi",
+    elevation: "Kot",
+    slope: "Eğim",
+    water: "Su yolu",
+    contourStep: (step: string) => `Eş yükselti çizgileri ${step} m arayla.`,
+    elevationRange: (low: string, high: string) => `Yaklaşık ${low} m (açık) – ${high} m (koyu).`,
+    slopeClasses: {
+      flat: "düz (%0–2)",
+      gentle: "hafif eğimli (%2–5)",
+      moderate: "eğimli (%5–10)",
+      steep: "dik (%10 ve üstü)",
+    },
+    waterLegend: "Yağmur suyunun yolu",
+    note: "Yükseklik verisinden çizildi, ölçüm değil. Kaynak: Google GEM-15, Copernicus GLO-30.",
+  },
   ops: {
     title: "Arazi katmanı",
     method: (version: string, at: string) => `${version}, hesaplandı ${at}; kalibre edilmedi.`,

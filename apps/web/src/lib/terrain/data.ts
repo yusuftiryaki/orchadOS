@@ -53,9 +53,10 @@ export async function loadOpsTerrain(
   });
 }
 
-// The flow field of the descent's raindrops (docs/arazi-katmani.md §9a), null
-// for every real parcel and on any error or unexpected shape: an extra of the
-// tour, a failure hides the drops, never the tour.
+// The parcel's terrain field (docs/arazi-katmani.md §9a): the descent's
+// raindrops and the maps' Kot, Eğim and Su yolu layers. Null when the parcel
+// has none and on any error or unexpected shape: an extra, a failure hides the
+// drops and layers, never the page.
 export async function loadFlowField(supabase: Client, parcelId: string): Promise<FlowField | null> {
   try {
     const { data, error } = await supabase.rpc("parcel_flow_field", { p_parcel_id: parcelId });

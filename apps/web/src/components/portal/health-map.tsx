@@ -18,6 +18,9 @@ import {
 import { ApprovalBadge, findingKindLabel } from "./labels";
 import { SEVERITY_TONES } from "./colors";
 import { PortalMap, type MapCell, type MapCoverage, type MapSelection } from "./portal-map";
+import { TerrainLegend, TerrainToggles } from "@/components/map/terrain-layers";
+import type { FlowField } from "@/lib/terrain/flow";
+import { TERRAIN_LAYERS, type TerrainLayer } from "@/lib/terrain/layers";
 import { Badge, ClassDot } from "@/components/ui/badge";
 import { ButtonLink } from "@/components/ui/button";
 import { Field, Select } from "@/components/ui/field";
@@ -29,10 +32,11 @@ import { hasPistachioMethodology } from "@/lib/species";
 // Health map with class filter, legend and a side panel for the selected tree
 // or finding. The panel links to the full tree card. A visit selector shows the
 // classes of one published visit, "changed in this visit" keeps the trees whose
-// class moved against the visit before, and two layers: 10 x 10 m heat cells
-// and the scan's coverage (trees seen from two directions; no trace, H05).
+// class moved against the visit before, and layers: 10 x 10 m heat cells, the
+// scan's coverage (trees seen from two directions; no trace, H05) and the
+// terrain (Kot, Eğim, Su yolu; İP23 Faz 2) when the parcel has a field.
 
-export type MapLayer = "heat" | "coverage";
+export type MapLayer = "heat" | "coverage" | TerrainLayer;
 
 export function HealthMap({
   parcelId,
@@ -48,6 +52,7 @@ export function HealthMap({
   initialChanged = false,
   initialLayers = [],
   footer = null,
+  terrain = null,
 }: {
   parcelId: string;
   boundary: PolygonGeometry | null;
@@ -64,6 +69,8 @@ export function HealthMap({
   initialLayers?: MapLayer[];
   // Fine print at the foot of the map card (the long boundary notice).
   footer?: React.ReactNode;
+  // The parcel's terrain field (parcel_flow_field); null hides the terrain layers.
+  terrain?: FlowField | null;
 }) {
   const initialFinding = findings.find((f) => f.id === initialFindingId && f.point);
   const [visible, setVisible] = useState<MarkerState[]>(initialStates ?? MARKER_ORDER);
@@ -184,6 +191,7 @@ export function HealthMap({
     }
   }, []);
 
+  const terrainLayers = useMemo(() => TERRAIN_LAYERS.filter((l) => layers.includes(l)), [layers]);
   const toggleLayer = (layer: MapLayer) =>
     setLayers((current) =>
       current.includes(layer) ? current.filter((l) => l !== layer) : [...current, layer],
@@ -215,6 +223,8 @@ export function HealthMap({
           label={t.portal.map.label}
           cells={cells}
           coverage={coverageLayer}
+          terrainField={terrain}
+          terrainLayers={terrainLayers}
           className={styles.map}
           // "Changed only" may leave nothing to draw; that is not an empty parcel.
           emptyText={slots.features.length === 0 ? t.map.noTrees : null}
@@ -278,6 +288,7 @@ export function HealthMap({
           ) : (
             <p className={styles.mapHint}>{m.coverageNone}</p>
           ))}
+        <TerrainLegend field={terrain} active={terrainLayers} />
       </div>
       <aside ref={panelRef} className={`${styles.panelArea} ${styles.noPrint}`}>
         {slot ? (
@@ -347,6 +358,12 @@ export function HealthMap({
             />
             <span>{m.coverage}</span>
           </label>
+          <TerrainToggles
+            field={terrain}
+            active={terrainLayers}
+            onToggle={toggleLayer}
+            className={styles.check}
+          />
         </fieldset>
       </div>
       {footer && (

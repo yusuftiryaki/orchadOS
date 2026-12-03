@@ -4,6 +4,7 @@ import { PageHeader } from "@/components/ui/page-header";
 import type { Section } from "@/lib/auth/roles";
 import { t } from "@/lib/i18n";
 import { getParcelMap } from "@/lib/parcels";
+import { loadFlowField } from "@/lib/terrain/data";
 import { hasPistachioMethodology, speciesName } from "@/lib/species";
 import { createClient } from "@/lib/supabase/server";
 import { ParcelExplorer } from "./parcel-explorer";
@@ -24,7 +25,11 @@ export async function ParcelDetail({
   headerActions?: React.ReactNode;
 }) {
   const supabase = await createClient();
-  const data = await getParcelMap(supabase, parcelId);
+  const [data, terrain] = await Promise.all([
+    getParcelMap(supabase, parcelId),
+    // İP23 Faz 2: the map's terrain layers; null hides them.
+    loadFlowField(supabase, parcelId),
+  ]);
   // Not visible under RLS looks the same as not existing.
   if (!data) notFound();
   const slots = data.slots.features.length;
@@ -65,6 +70,7 @@ export async function ParcelDetail({
         boundary={data.boundary?.geometry ?? null}
         slots={data.slots}
         bounds={data.bounds}
+        terrain={terrain}
       />
     </main>
   );

@@ -48,9 +48,10 @@ PARAMS: dict = {
     "max_nan_share": 0.25,
 }
 
-# The flow-v1 parameter set of the water-flow field (docs/arazi-katmani.md 9a). Not calibrated.
+# The flow-v2 parameter set of the terrain field (docs/arazi-katmani.md 9a): flow-v1's flow
+# arrays plus elevation and slope for the map layers. Not calibrated.
 FLOW: dict = {
-    "version": "flow-v1",
+    "version": "flow-v2",
     "calibrated": False,
     # A 30 m grid over a square of this side around the parcel centroid.
     "cell_m": 30,

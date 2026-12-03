@@ -6,6 +6,10 @@ import { formatNumber, t } from "@/lib/i18n";
 import type { Bounds, FeatureCollection, PointGeometry, PolygonGeometry } from "@/lib/map/geo";
 import { legendStates } from "@/lib/map/tree-style";
 import type { SlotProperties } from "@/lib/parcels";
+import { TerrainLegend, TerrainToggles } from "@/components/map/terrain-layers";
+import type { FlowField } from "@/lib/terrain/flow";
+import type { TerrainLayer } from "@/lib/terrain/layers";
+import { terrainText } from "@/lib/i18n/messages/terrain";
 import { ParcelMap } from "./parcel-map";
 import { TreePanel } from "./tree-panel";
 import styles from "./parcel-explorer.module.css";
@@ -14,12 +18,20 @@ export function ParcelExplorer({
   boundary,
   slots,
   bounds,
+  terrain = null,
 }: {
   boundary: PolygonGeometry | null;
   slots: FeatureCollection<PointGeometry, SlotProperties>;
   bounds: Bounds | null;
+  // İP23 Faz 2: the parcel's terrain field (Kot, Eğim, Su yolu); null hides them.
+  terrain?: FlowField | null;
 }) {
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [terrainLayers, setTerrainLayers] = useState<TerrainLayer[]>([]);
+  const toggleTerrain = (layer: TerrainLayer) =>
+    setTerrainLayers((current) =>
+      current.includes(layer) ? current.filter((l) => l !== layer) : [...current, layer],
+    );
   const selected = useMemo(
     () => slots.features.find((f) => f.properties.slotId === selectedId)?.properties ?? null,
     [slots, selectedId],
@@ -44,7 +56,16 @@ export function ParcelExplorer({
           bounds={bounds}
           selectedId={selectedId}
           onSelect={setSelectedId}
+          terrainField={terrain}
+          terrainLayers={terrainLayers}
         />
+        {terrain && (
+          <fieldset className={styles.terrain} data-testid="terrain-controls">
+            <legend>{terrainText.layers.group}</legend>
+            <TerrainToggles field={terrain} active={terrainLayers} onToggle={toggleTerrain} />
+          </fieldset>
+        )}
+        <TerrainLegend field={terrain} active={terrainLayers} />
         {legend.length > 0 && (
           <ul className={styles.legend} aria-label={t.parcel.legend}>
             {legend.map(({ state, count }) => (
