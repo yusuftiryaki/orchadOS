@@ -41,6 +41,7 @@ import type { ParcelViewers } from "@/lib/portal/viewers";
 import { ViewersCard } from "./viewers-card";
 import { PruningLinkCard } from "@/components/pruning/pruning-link-card";
 import type { PruningLinkRow } from "@/lib/pruning/link-data";
+import { TerrainLineView } from "./terrain-line";
 import { WeatherBoxView } from "./weather-box";
 import layout from "./page.module.css";
 import styles from "./parcel.module.css";
@@ -220,6 +221,10 @@ export function ParcelReportView({
         </EmptyState>
       )}
 
+      {/* Fixed parcel-level row: shown without a published visit too; with a
+          visit it sits in the details, before the weather box. */}
+      {!latest && report.terrain && <TerrainLineView terrain={report.terrain} />}
+
       {hasMap && (
         <section id="harita" className={styles.group} aria-labelledby="harita-baslik">
           <div className={styles.groupHead}>
@@ -253,6 +258,7 @@ export function ParcelReportView({
             </div>
             <Dimensions report={report} base={base} />
             <Metrics metrics={report.metrics} />
+            {report.terrain && <TerrainLineView terrain={report.terrain} />}
             {report.weather && <WeatherBoxView box={report.weather} />}
             {boundary && (
               <div id="sinir" className={styles.anchor}>

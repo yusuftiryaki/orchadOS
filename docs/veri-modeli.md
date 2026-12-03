@@ -610,6 +610,33 @@ Ustaya hesapsız budama bağlantısı: tasarım [superpowers/specs/2026-12-02-bu
 | `public.pruning_link_object()` | Başlıktaki geçerli bağlantının önerisinin `media` kovasındaki yolu, yoksa boş; `anon` ve `authenticated`'a açık |
 | Depo politikası `media_pruning_link_select` | `storage.objects` üzerinde `anon` için okuma: `bucket_id = 'media' and name = pruning_link_object()`. Aynı parselin diğer nesneleri (panorama, dünya bulutu) ve başka parsellerin nesneleri açılmaz |
 
+## Arazi katmanı (İP23)
+
+Tasarım, göstergeler ve sahibe gösterim: [arazi-katmani.md](arazi-katmani.md), eşikler [uzman-ajan-onerileri.md](uzman-ajan-onerileri.md) bölüm 10. Katman araziyi ölçer, yorum yapmaz; ölçüm değildir, `measurement`'a, karneye ve hizmet önerisine girmez.
+
+| Tablo / fonksiyon | Ne tutar |
+| --- | --- |
+| `public.terrain_summary` | Bir parselin bir sınır sürümü için arazi özeti: `parcel_id`, `org_id`, `boundary_id`, `source` (`combined`: GEM-15 ve GLO-30 birlikte), `values` (aşağıda), `geometry` (GeoJSON FeatureCollection, en çok 200 öğe: akış çizgileri, çukurlar), `method` (`terrain`), `method_version` (`terrain-v1`), `params` (parametre seti, `calibrated: false`), `computed_at`. Ekleme-yalnız; tekil (`parcel_id`, `boundary_id`, `source`, `method_version`). Org personeli okur; sahip tabloyu okumaz, yalnız `parcel_terrain` ile bir satır görür |
+| `private.record_terrain(payload)` | Tek yazma yolu (psql, API yetkisi yok). Yükü: `summaries[]`. `boundary_id` o parselin sınırı olmalıdır. Demo parseli yalnız `demo_parcel.real_location` ise. Var olan satıra dokunmaz. `{inserted, skipped}` döndürür; hata: `invalid_input` (ayrıntı: yol, ör. `summaries[0].boundary_id`) |
+| `private.terrain_targets(sürüm)` | Hesaplanacak parseller: pasif değil, demo org'unda değil (`real_location` hariç), en yeni sınırı için o sürümde satırı yok. `parcel_id`, `boundary_id`, `boundary` (GeoJSON). Sınır yeniden çizilince parsel yine listelenir |
+| `public.parcel_terrain(parsel)` | Sahibin satırı: `{version, elevation_m, slope_pct, slope_class, direction, relief_m, runoff}`. Çağıran parseli okuyabilmelidir, yoksa `forbidden`. Yalnız en yeni sınırın `terrain-v1` satırından; koşullar aşağıda, sağlanmazsa null |
+| `private.parcel_weather_cell(parsel, kaynak)` | İP19 fonksiyonu; `elevation_diff_m` artık arazi satırından gelir |
+
+**`values` anahtarları** (`terrain-v1`; her `status` değeri `ok`, `unreliable` ya da `too_small`; `gem` parsel içi GEM-15, `glo` GLO-30 değeridir):
+
+| Anahtar | İçerik |
+| --- | --- |
+| `cells`, `cells_glo`, `area_ha`, `regional_offset_m` | Parseldeki GEM ve GLO hücre sayısı, alan, GEM − GLO bölgesel sapma |
+| `elevation_m` | `{gem, glo}` |
+| `relief_p5_p95_m`, `slope_deg`, `aspect_deg`, `tpi_150_m`, `tpi_500_m`, `upslope_area_ha` | `{gem, glo, status}`; `slope_deg` ayrıca `p90` |
+| `lower_share_1km`, `upslope_ratio` | Bağlam göstergeleri; `upslope_ratio` GEM yukarı alanının parsel alanına oranıdır. `upslope_area_ha` iki kaynakta da 30 m ızgarada hesaplanır (GEM-15 2×2 ortalama, GLO-30 kendi ızgarası); parsel 20 hücreden küçükse durumu `too_small` |
+| `pit` | `{depth_m, area_m2, status}` |
+| `runoff` | `{in, out}` (8 yön kodu) ya da null |
+| `canopy` | `{dsm_minus_dtm_m, texture_m, data_suspect}` |
+| `slope_class`, `direction`, `relative_position`, `tpi_low`, `pit_reported`, `runoff_path` | Sınıflar; `slope_class`: `flat`, `gentle`, `moderate`, `steep`; yön: `N`, `NE`, `E`, `SE`, `S`, `SW`, `W`, `NW` |
+
+**Sahibe koşullar (`parcel_terrain`):** `values.slope_deg.status = ok`, `values.relief_p5_p95_m.status = ok` (parsel içi kot farkında da iki kaynak uyuşmalı), parsel düz değilse `values.aspect_deg.status = ok` (iki kaynağın uyuşmadığı yön gösterilmez), `values.canopy.data_suspect` yanlış ve parselin etkin ağaçlarının yarısından fazlası `productive` ya da `old` değil. Aksi halde satır yok ve "güvenilmez" yazısı yok. Yuvarlama: kot 10 m (GLO-30), eğim yüzde 0,5, yükseklik farkı 0,5 m, yukarıdan gelen alan dönüm (1 ha = 10 dönüm) olarak 10'a; iki kaynağın 30 m değerinin küçüğü (`least(gem, glo)`). `direction`, sınıf `flat` ise boştur. `runoff` yalnız `runoff_path` doğruysa. Sınıf `values.slope_class`'tan okunur, yeniden hesaplanmaz. Sınır yeniden çizilirse yalnız en yeni sınırın satırı okunur; eskiler kalır.
+
 ## Hava verisi (İP19)
 
 Parsel başına günlük hava verisi: karnede ve uzman panelinde "ziyaretler arasında hava nasıldı" bağlamı, İP18 verim modeli için girdi. Ağaç için bir iddiada bulunmaz ve tek başına bulgu doğurmaz. Değerler bahçenin yakınındaki bir grid hücresinindir, bahçede ölçülmüş değildir; bu yüzden hava verisine "ölçüm" denmez ve `Measurement`'a yazılmaz. Eşikler ve gösterim kararları uzman ajandan ([uzman-ajan-onerileri.md](uzman-ajan-onerileri.md) bölüm 8), parametre seti `weather-v1` [metodoloji.md](metodoloji.md) bölüm 9.1'de. Plan: [plan.md](plan.md) İP19; görevler `docs/gorevler/ip19-*.md`.
@@ -632,7 +659,7 @@ Parsel başına günlük hava verisi: karnede ve uzman panelinde "ziyaretler ara
 | --- | --- |
 | `private.record_weather(p_payload jsonb)` | Tek yazma yolu. Yükü: `cells[]` (hücre satırları; varsa dokunmaz), `daily[]`, `normals[]` (biçim aşağıda). Aynı hücre ve gün için son geçerli satırla değerleri aynı olan satırı yazmaz; o gün için `final` satır varken gelen `preliminary` satırı da yazmaz. `{cells_inserted, daily_inserted, daily_skipped, normals_inserted, normals_skipped}` döndürür; geçersiz yükte `invalid_input` (`detail`: alan, ör. `daily[3].t_min_c`). Hiçbir API rolüne grant yok; yükleyici veritabanına doğrudan bağlanır (`psql`, demo yükleyicisiyle aynı yol), bu yüzden JWT ve demo claim'i söz konusu değildir |
 | `private.weather_fetch_points()` | Çekilecek noktalar: pasif olmayan ve demo org'unda olmayan her parselin konumu (`parcel_id`, `lat`, `lon`): sınırın ağırlık merkezi, yoksa `position`; ikisi de yoksa satır yok. Demo parselleri sentetik veriyi demo yükleyicisinden alır (İP19-D); `era5_land` çekilseydi kaynak önceliği yüzünden demo karnesinde gerçek hava görünürdü. Yükleyici noktaları kaynağın gridine oturtur ve tekilleştirir |
-| `private.parcel_weather_cell(p_parcel_id, p_source)` | Parselin hücresi: parselin geçerli sınırının ağırlık merkezi, sınır yoksa `parcel.position`; o kaynağın noktayı içeren hücresi, yoksa en fazla bir hücre boyu uzaktaki en yakın hücresi (daha uzaktaki bir hücre o parseli temsil etmez; satır yok). `weather_cell_id`, `distance_m` (noktadan hücre merkezine) ve parselin yüksekliği mevcut veriden çıkarılabiliyorsa `elevation_diff_m` (parsel − hücre; yoksa boş) döndürür. Bugün parselde yükseklik yok (sınır ve konum 2B), `elevation_diff_m` hep boştur |
+| `private.parcel_weather_cell(p_parcel_id, p_source)` | Parselin hücresi: parselin geçerli sınırının ağırlık merkezi, sınır yoksa `parcel.position`; o kaynağın noktayı içeren hücresi, yoksa en fazla bir hücre boyu uzaktaki en yakın hücresi (daha uzaktaki bir hücre o parseli temsil etmez; satır yok). `weather_cell_id`, `distance_m` (noktadan hücre merkezine) ve parselin yüksekliği mevcut veriden çıkarılabiliyorsa `elevation_diff_m` (parsel − hücre; yoksa boş) döndürür. `elevation_diff_m`, parselin en yeni sınırının `terrain-v1` arazi satırındaki GLO-30 kotu (`values.elevation_m.glo`) eksi hücrenin `elevation_m`'idir (İP23, [Arazi katmanı](#arazi-katmanı-ip23)); satır ya da kot yoksa ya da hücrenin yüksekliği boşsa boştur |
 | `parcel_weather_summary(p_parcel_id, p_from, p_to, p_as_of default null)` | Dönem özeti, `jsonb` (anahtarlar aşağıda). Çağıran parseli okuyabilmelidir (sahip, izleyici, kurum rolleri, demo); okuyamıyorsa (bilinmeyen parsel dahil) `forbidden`; `p_from > p_to` ya da boş argüman `invalid_input`. Kaynak önceliği: `era5_land`, yoksa `synthetic`; bir kaynak, parselin o kaynakta hücresi ve o hücrenin `p_as_of`'a kadar çekilmiş en az bir günlük satırı varsa sayılır. Veri yoksa özet yine döner (`source` ve `cell` boş, kapsama 0, toplamlar boş, sayaçlar 0) |
 | `parcel_weather_daily(p_parcel_id, p_from, p_to, p_as_of default null)` | Uzman grafiği için günlük satırlar (`day`, `t_min_c`, `t_max_c`, `t_mean_c`, `precip_mm`, `et0_mm`, `chill_hours`, `chill_portions`, `status`); en fazla 400 gün. Yetki özetle aynı |
 

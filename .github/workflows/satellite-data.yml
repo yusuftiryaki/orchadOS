@@ -176,3 +176,16 @@ jobs:
           args=(satellite update --target remote)
           if [ "$DRY_RUN" = "true" ]; then args+=(--dry-run); fi
           uv run orchados-pipeline "${args[@]}"
+
+      # Terrain layer (İP23, docs/arazi-katmani.md): the same database address as the
+      # satellite step (TERRAIN_DB_URL is not set, so the loader falls back to SATELLITE_DB_URL).
+      - name: Update the terrain layer
+        if: steps.guard.outputs.ready == 'true'
+        working-directory: services/pipeline
+        env:
+          DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run || false }}
+          PGPASSWORD: ${{ secrets[needs.projects.outputs.run == 'pilot' && 'PILOT_SUPABASE_DB_PASSWORD' || 'SUPABASE_DB_PASSWORD'] }}
+        run: |
+          args=(terrain update --target remote)
+          if [ "$DRY_RUN" = "true" ]; then args+=(--dry-run); fi
+          uv run orchados-pipeline "${args[@]}"
