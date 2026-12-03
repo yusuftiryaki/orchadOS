@@ -48,19 +48,21 @@ export type InviteTemplate = "viewer_invited";
 export type ServiceTemplate =
   | "service_scheduled"
   | "service_completed"
-  | "service_cancelled";
+  | "service_cancelled"
+  // Fleet planner (owner decision 8): a committed day moved; the new day
+  // comes again one day before.
+  | "service_postponed";
 export type Template =
-  | ReportTemplate
-  | VisitTemplate
-  | AccountTemplate
-  | InviteTemplate
-  | ServiceTemplate;
+  ReportTemplate | VisitTemplate | AccountTemplate | InviteTemplate | ServiceTemplate;
 
 export interface TemplateVars {
   parcel_name?: unknown;
   date?: unknown;
   path?: unknown;
   ref?: unknown;
+  // service_scheduled: estimated working days of a job over several days
+  // (fleet planner, owner decision 6).
+  days?: unknown;
 }
 
 // Document number prefix each account template refers to.
@@ -84,7 +86,12 @@ const ACCOUNT_REF_PREFIX: Record<AccountTemplate, string> = {
 const isAccountTemplate = (template: string): template is AccountTemplate =>
   Object.prototype.hasOwnProperty.call(ACCOUNT_REF_PREFIX, template);
 
-function renderAccount(template: AccountTemplate, ref: string, link: string, parcel: string): string {
+function renderAccount(
+  template: AccountTemplate,
+  ref: string,
+  link: string,
+  parcel: string,
+): string {
   // "{parcel} adlı bahçenizin" / "bahçenizin", "{parcel} adlı bahçeniz" / "bahçeniz".
   const gardenOf = parcel ? `${parcel} adlı bahçenizin` : "bahçenizin";
   const garden = parcel ? `${parcel} adlı bahçeniz` : "bahçeniz";
@@ -207,7 +214,8 @@ export function renderNotification(
   if (
     template === "service_scheduled" ||
     template === "service_completed" ||
-    template === "service_cancelled"
+    template === "service_cancelled" ||
+    template === "service_postponed"
   ) {
     const parcel = typeof vars.parcel_name === "string" ? vars.parcel_name.trim() : "";
     const link = typeof vars.path === "string" ? portalLink(portalBaseUrl, vars.path) : null;
@@ -218,9 +226,19 @@ export function renderNotification(
     const day = typeof vars.date === "string" ? formatDayTr(vars.date) : null;
     if (template === "service_scheduled") {
       if (!day) return { ok: false, error: "invalid_vars" };
+      const days = typeof vars.days === "number" && Number.isInteger(vars.days) ? vars.days : 1;
+      if (days < 1 || days > 14) return { ok: false, error: "invalid_vars" };
+      const start =
+        days > 1 ? `${day} günü başlayacak şekilde (tahmini ${days} gün)` : `${day} günü için`;
       return {
         ok: true,
-        body: `orchadOS: ${gardenOf} ot biçme işi (${ref}) ${day} günü için planlandı. Bir gün öncesine kadar ücretsiz iptal edebilirsiniz: ${link}`,
+        body: `orchadOS: ${gardenOf} ot biçme işi (${ref}) ${start} planlandı. Bir gün öncesine kadar ücretsiz iptal edebilirsiniz: ${link}`,
+      };
+    }
+    if (template === "service_postponed") {
+      return {
+        ok: true,
+        body: `orchadOS: ${gardenOf} ot biçme işi (${ref}) ertelendi. Yeni günü bir gün önceden bildireceğiz: ${link}`,
       };
     }
     if (template === "service_completed") {
