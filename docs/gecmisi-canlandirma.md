@@ -10,8 +10,9 @@ Sahip, izleyici, demo ziyaretçisi ve personel parsel haritasında bir zaman ara
 | --- | --- | --- |
 | Sağlık haritası (`/portal/parsel/[id]`, `HealthMap`) | sahip, izleyici, demo ziyaretçisi | Haritanın altında "Geçmişi canlandır" |
 | Parsel haritası (`/uzman/parsel/[id]`, `/operasyon/parsel/[id]`, `/ofis/parsel/[id]`, `ParcelExplorer`) | uzman, ops, saha | Haritanın altında "Geçmişi canlandır" |
+| 3D dünya (sahip ve demo gezisi, uzman ve ops gezisi, personel dünyası; `WorldView`) | sahip, izleyici, demo ziyaretçisi, uzman, ops, saha | Dünyanın araç çubuğunda "Geçmişi canlandır" (§9, Faz 2) |
 
-3D dünyada ve panoramada oynatma bu işin dışındadır (sonraki adım). Oynatıcının mantığı haritadan bağımsız `apps/web/src/lib/replay/` modülündedir; 3D dünya aynı kareleri kullanabilir.
+Panoramada oynatma bu işin dışındadır. Oynatıcının mantığı haritadan bağımsız `apps/web/src/lib/replay/` modülündedir; 3D dünya aynı kareleri kullanır (§9).
 
 ## 2. Oynatıcı
 
@@ -74,6 +75,8 @@ Saatlik satırlar `public.weather_hourly`'dedir (sütunlar, yük biçimi ve okuy
 | `apps/web/src/lib/replay/` | `time.ts` (yerel saat), `sun.ts` (NOAA), `weather.ts` (yağış sınıfı, don, rüzgâr), `light.ts` (tepe gölgesi), `timeline.ts` (aralık, klavye, olay aralığı), `frame.ts` (bir saatin karesi), `chart.ts`, `format.ts`, `data.ts` |
 | `apps/web/src/components/replay/` | `replay-bar.tsx` (şerit), `replay-layers.tsx` (harita katmanları, rüzgâr rozeti) |
 | `apps/web/src/components/portal/flow-particles.tsx` | `startFlow`'un `count` ve `speed` seçenekleri |
+| `apps/web/src/lib/world/replay-3d.ts` | 3D dünyada bir saatin görünüşü (§9): gökyüzü, nokta ışığı, zemin normali, don, salınım, yağmur ve yüzey suyu, kare bütçesi |
+| `apps/web/src/components/portal/world-replay.tsx`, `world-scene.ts` (`setReplay`), `world-view.tsx` | Dünyadaki düğme, şerit, rüzgâr rozeti; gölgelendirici uniform'ları, yağmur ve yüzey suyu katmanları |
 
 ## 7. İlişkiler
 
@@ -86,4 +89,37 @@ Saatlik satırlar `public.weather_hourly`'dedir (sütunlar, yük biçimi ve okuy
 - Gerçek ve demo parselde görsel denetim: gece koyuluğu, kırağı tonunun saydamlığı, damla yoğunluğu, telefon genişliği.
 - Barındırılan projelerde ilk doldurma (`backfill-hourly`) ve günlük işin saatleri yazdığının denetimi.
 - İki yıldan eski saatlik satırların silinmesi ya da anonimleştirilmesi (hava verisi kişisel veri değildir; yine de saklama politikasına bir satır).
-- 3D dünyada ve panoramada oynatma (`lib/replay` hazır).
+- Panoramada oynatma.
+- 3D dünyada görsel denetim (§9): orta sınıf bir telefonda kare hızı, gece ve şafak renkleri, don tonunun gücü, yağmur yoğunluğu, gerçek bulutta seyrek zeminde yüzey suyu.
+
+## 9. 3D dünyada (Faz 2)
+
+Tasarım: [superpowers/specs/2026-12-03-gecmis-3d-design.md](superpowers/specs/2026-12-03-gecmis-3d-design.md) · Plan: [superpowers/plans/2026-12-03-gecmis-3d.md](superpowers/plans/2026-12-03-gecmis-3d.md)
+
+Aynı oynatıcı LiDAR bulutunun içinde de çalışır. Sahip, demo ziyaretçisi, uzman ve ops bir geç don gecesini ya da bir sağanağı bahçenin içinden izler.
+
+- **Nerede:** 3D dünyanın araç çubuğunda "Geçmişi canlandır" düğmesi. Sahip ve demo gezisi, uzman ve ops gezisi ve ağaç incelemesindeki personel dünyası; hepsi aynı `WorldView`'dır. Sahipte ve demoda sahip metni ("bahçenizin"), personelde yansız metin.
+- **Şerit:** haritadakinin aynısı (`ReplayBar`, `view="world"`): aralık, hazır olaylar, oynat ve duraklat, hız, grafik, klavyeyle imleç, okuma, notlar. Dünyanın altına yerleşir (en çok yüksekliğin %45'i, kendi içinde kayar; tam ekranda da). Dünyanın alt köşeleri (ağaç paneli, yön düğmeleri, açıklama, ot göstergesi) şeridin üstüne çıkar. Rüzgâr rozeti şeridin sağ üst köşesindedir. Escape önce seçili ağacı, sonra şeridi, sonra dünyayı kapatır. Odak açılınca şerit başlığına, kapanınca düğmeye gider. Tuval ekran okuyucudan gizlidir; değer satırı ve `aria-live` bölgesi haritadaki gibidir.
+- **Güneş:** konumu bulutun orijininden hesaplanır (`sun.ts`).
+- **Veri ve erişim:** haritadakiyle aynı okuyucular (`parcel_weather_hourly`, `parcel_weather_events`) ve aynı erişim kuralı. Veritabanı değişmedi.
+
+**Sahne her saatte** (`lib/world/replay-3d.ts` saf işlevleri, `world-scene.ts` gölgelendiricisi):
+
+| Katman | Ne |
+| --- | --- |
+| Gökyüzü | Arka plan rengi güneş yüksekliğine göre: −12° ve altı koyu lacivert, −4° mor-lacivert, +2° turuncu (şafak ve akşam), +12° açık, +25° ve üstü açık mavi; aralarında doğrusal |
+| Nokta ışığı | Genel parlaklık (gece 0,28, gündüz 1) ve ton (gece mavimsi, alçak güneşte sıcak, gündüz nötr). Yön ışığı: `ortam 0,72 + 0,38 × gündüz ağırlığı × max(0, normal · güneş)`. Zemin noktalarında normal yürüme ızgarasından (`groundGrid`, 2 m, merkezi fark), taç noktalarında yukarı. Fotoğraf renkleri çekimin ışığını zaten taşıdığı için yön terimi hafiftir. Gölge düşürme yok |
+| Don | Hava 0 °C'nin altında noktalar açık mavi-beyaza (225, 240, 255) karışır: %28; −2 °C ve altında %50. Yerden yüksekliğe göre `1 / (1 + h / 2 m)`: zeminde tam, 2 m'de yarı |
+| Yağmur | Kameranın (kuşbakışında önündeki en çok 25 m'lik noktanın) çevresinde 36 × 24 × 36 m'lik kutuda çizgi damlalar; dünyaya bağlı, kamerayla kaymaz. Az, orta, yoğun: 600, 1 500, 3 000 çizgi; 6, 8, 10 m/sn; 0,35, 0,5, 0,7 m; rüzgârla eğilir. Gölgelendiricide düşer |
+| Yüzey suyu | Yağışlı saatte zeminde küçük parlak noktalar: 500, 1 200, 2 000; bulunulan ya da bakılan yerin 25 m çevresinde doğar, yürüme ızgarasının eğim yönünde akar (0,25, 0,4, 0,6 m/sn, eğimle 0,3–1,5 kat), düz yerde durur, 3–6 sn sonra yeniden doğar. Kaynak bahçenin kendi LiDAR zeminidir |
+| Rüzgâr | Taç noktaları rüzgârın gittiği yöne salınır: genlik `0,006 × hız (m/sn) × yerden yükseklik (m)`, en çok 0,25 m, 0,6 Hz; gövde dibinde sıfır. Rozet haritadakinin aynısı (yön, hız, "sakin") |
+
+**Kapanınca** gölgelendiricinin oynatma kolu kapanır (`uReplay = 0`, eski yol aynen), arka plan rengi döner, yağmur ve yüzey suyu gizlenir; sahne açılmadan önceki halindedir (tarayıcı testi ekran görüntüsünü karşılaştırır).
+
+**Telefon sınırları:** en çok 3 000 çizgi ve 2 000 parçacık; `devicePixelRatio` en çok 2; kare süresinin ortalaması 33 ms'yi geçerse sayılar yarıya iner (en az dörtte bir, iki saniyede bir bakılır). Sahne yalnız oynatma bir şeyi hareket ettirirken her karede çizilir.
+
+**Az hareket tercihi:** kendiliğinden oynatma yok, yağmur, yüzey suyu ve salınım yok; ışık, ton ve don imleçle değişir. Şerit bunu söyler ve göstergede yağmur ve rüzgâr satırı yazmaz.
+
+**Dürüstlük notları:** haritadakilerin aynısı (ERA5-Land hücre ortalaması, bahçede ölçülmedi; don tonu hava sıcaklığıdır) ve ayrıca: "Sahne bu ziyaretin taramasıdır; o tarihteki bahçenin görüntüsü değildir." Risk sözü yok.
+
+**Testler:** birim `src/lib/world/replay-3d.test.ts` (gece, şafak, gündüz renkleri; yön ışığı; zemin normali ve eğim; don eşikleri ve yükseklikle azalma; salınım gövde dibinde sıfır, yükseklik ve rüzgârla artar; sınıfa göre damla ve parçacık sayıları, telefon sınırı ve bütçe; suyun yokuş aşağı akması; az hareket kipinde damla ve salınım yok); bileşen `src/components/portal/world-replay.test.tsx` (her saatin görünüşü sahneye gider, kapanınca `setReplay(null)`, dünya metinleri ve sahne notu); tarayıcı `tests/e2e/demo-tour.spec.ts` › "3D world" › "replays past weather in the world…" (düğme, odak, geç don olayı, imleç, rozet, kapatınca sahnenin ekran görüntüsünün aynısı, Escape).

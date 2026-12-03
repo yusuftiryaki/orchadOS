@@ -22,6 +22,7 @@ Bulutun dosya biçimi bileşenler arası bir sözleşmedir: [arayuzler.md](arayu
 | Uzman paneli ve ofis çalışma alanında 3D dünya, büyüklük sınıfı önerisinin kabulü | Var (Faz 3, §9) |
 | Bahçede gezinme: göz hizasında yürüme kipi, zemindeki panorama noktaları ve birine iniş | Var (§10) |
 | Haritadan iniş, ot katmanı, masada AR | Var (İP21; [uydu-izleme.md](uydu-izleme.md) §5–6) |
+| Geçmişi canlandırma: saatlik hava bulutun içinde (gökyüzü, ışık, don, yağmur, yüzey suyu, salınım) | Var (İP24 Faz 2; [gecmisi-canlandirma.md](gecmisi-canlandirma.md) §9) |
 | Gerçek LiDAR verisi | Karar (11 Kasım 2026): kit LiDAR'lı yapılır. Kayıt adımı (MCAP → bulut) var, yalnız sentetik ham kayıtla sınandı (PR #149; [lidar-olcumleri.md](lidar-olcumleri.md) §1); kitin kendisi bekleniyor |
 
 [MVP.md](MVP.md)'de "Gerçek 3D model" kapsam dışıdır. 3D dünya bir model değil, ölçülmüş bulutun kendisidir ve ayrı bir iş paketidir ([plan.md](plan.md), İP17).
@@ -49,6 +50,8 @@ Bulutun dosya biçimi bileşenler arası bir sözleşmedir: [arayuzler.md](arayu
    - **Kış iskeleti (Faz 2b):** Kış taramasında her ağacın dal iskeleti açık renkli tüplerle çizilir. Kalınlık iskeletin yarıçapıdır; en ince tüp 1,2 cm'dir. Önceki kış taramasından bu yana budanan dallar kırmızı tüplerle, kesim noktaları kırmızı toplarla gösterilir. Üst çubukta "Dal iskeleti" kutusu iskeleti açıp kapatır; iskelet açıkken noktalar soluklaşır. Gösterge kesim sayısını yazar. Ağaç panelinde "Budama: 3 kesim, 2,4 m dal" gibi bir satır çıkar; kesim yoksa "Kesim yok". Bu değerler çizilen geometriden (iskelet ve kesim dizileri) hesaplanır. Ölçüm satırları (`pruning_cut_count`, `pruning_status`) ağaç karnesindedir.
    - **Denetim (Faz 2):** Bulutu olan birden çok denetim varsa üst çubukta denetim seçilir. Seçilen denetimin bulutu ilk kez kademeli indirilir. Eski bulut çözülürken yenisi belirir (1,4 sn). Noktalar karıştırılmış sırada olduğu için ilk `k` noktayı çizmek düzgün bir örnektir; eskinin `k`'sı azalır, yeninin artar. Etiketler, ölçü çizgileri, panel ve renkler seçilen denetimin ölçümlerine geçer. Başka bir oturumun bulutu, kendi orijininden ilk bulutun düzlemine yerleştirilir. Kamera yerinde kalır.
 9. **Geri dönüş:** "Panoramaya dön" ya da Escape ile ölçüler söner. Kamera, ziyaretçinin bıraktığı yerden panoramanın kamerasına iner (1 sn) ve fotoğraf yeniden belirir. Gezi, aynı panoramada ve aynı bakışta kaldığı yerden devam eder.
+
+**Geçmişi canlandır** (İP24 Faz 2, [gecmisi-canlandirma.md](gecmisi-canlandirma.md) §9): araç çubuğundaki düğme haritadaki zaman şeridini dünyanın altına yerleştirir. Her saat gökyüzünü ve noktaların ışığını güneşe göre değiştirir; 0 °C'nin altında noktalar yere yakın açık mavi-beyaza döner; yağışlı saatte kameranın çevresinde çizgi damlalar düşer ve zeminde parlak noktalar taramanın eğimiyle akar; rüzgârda taçlar salınır, rozet yönü ve hızı yazar. Kapanınca sahne aynen eski haline döner. Sahne seçilen ziyaretin taramasıdır; yaprak durumu tarihe göre değişmez.
 
 **Az hareket tercihi** (`prefers-reduced-motion`): Dalga ve uçuş oynatılmaz; dünya doğrudan genel görünümde açılır, dönüş anında olur. Sürüklemede ataletli kayma yoktur.
 
@@ -103,6 +106,7 @@ Ham `point_cloud`, yörünge ve GNSS kayıtları yalnız personele açıktır; b
 | `apps/web/src/lib/world/geometry.ts` | Yerel düzlem, sahne eksenleri, zemin ızgarası, derinlik panoraması, geçiş zaman çizelgesi, kamera pozları, renk rampası (saf, birim testli) |
 | `apps/web/src/components/portal/world-scene.ts` | three.js sahnesi: denetim başına nokta katmanı ve dalga gölgelendiricisi, katmanlar arası çözülme, fotoğraf küresi, ölçü çizgileri, etiketler, yörünge denetimi, WebGL bağlamının serbest bırakılması |
 | `apps/web/src/components/portal/world-view.tsx` | İmza, kademeli indirme, denetim seçimi, arayüz katmanı; gezi tarafından dinamik yüklenir |
+| `apps/web/src/lib/world/replay-3d.ts`, `components/portal/world-replay.tsx` | Geçmişi canlandırma (İP24 Faz 2): bir saatin görünüşü ve şerit; sahnede `setReplay` (gölgelendirici uniform'ları, zemin ızgarası dokusu, yağmur ve yüzey suyu katmanları) |
 | `apps/web/src/components/portal/tour.tsx`, `tour-viewer.tsx` | Düğme, PSV bakışının okunması, dünya açıkken panoramanın etkileşiminin kapatılması |
 
 **Performans ilkeleri:**
@@ -123,6 +127,7 @@ Ham `point_cloud`, yörünge ve GNSS kayıtları yalnız personele açıktır; b
 
 ## 8. Test
 
+- **Geçmişi canlandırma (İP24 Faz 2):** birim `src/lib/world/replay-3d.test.ts`, bileşen `src/components/portal/world-replay.test.tsx`, tarayıcı `demo-tour.spec.ts` › "3D world" › "replays past weather in the world…" ([gecmisi-canlandirma.md](gecmisi-canlandirma.md) §9).
 - **Gezinme (§10):** birim `src/lib/world/walk.test.ts` (yürüme adımı, koşma, çapraz hız, dönüş, sınırlar, çift tıklanan noktaya yürüme, bakış ve eğim sınırı, zemine ışın, en yakın nokta, yön dönüşümü); tarayıcı `demo-tour.spec.ts` › "3D world" › "walks at eye level…" (yürüme kipi, düğme boyutları, tuşlarla yürüme, yön düğmesiyle dönme, kuşbakışına dönüş, en yakın panoramaya iniş ve gezinin orada sürmesi) ve `staff-lidar.spec.ts` (personelde yürüme kipi, panorama noktası yok).
 
 - **Birim (Vitest):** `src/lib/world/world.test.ts`. Kapsadığı konular: biçim gidiş dönüşü, hizalama, bozuk dosyaların reddi, işleme hattıyla aynı yerel düzlem, eksenler, zemin, derinlik panoraması, geçişte kameranın fotoğraf gitmeden kıpırdamaması, poz, renk ve seçim. Faz 2'de eklenenler: kademeli indirme (aralıklı, aralıksız ve küçük bulut), bulut orijininin yerleşimi, değişim rampası, önceki ölçüme göre boy değişimi. Faz 2b: kış dizilerinin okunması, tek aralıkla indirilmesi, ağaç başına kesim ve kesilen uzunluk.

@@ -95,6 +95,11 @@ export function StaffWorldButton({
     return out;
   }, [world, recorded]);
 
+  // Geçmişi canlandırma in the world (İP24 Faz 2), staff copy.
+  const replay = useMemo(
+    () => ({ parcelId: world.parcelId, audience: "staff" as const }),
+    [world.parcelId],
+  );
   const signCloud = useCallback(
     (assetId: string) => sign(world.parcelId, assetId),
     [sign, world.parcelId],
@@ -201,6 +206,7 @@ export function StaffWorldButton({
               backLabel={sw.close}
               hint={sw.hint}
               onVisitChange={setShownId}
+              replay={replay}
               onExit={() => setOpen(false)}
             />
           </div>

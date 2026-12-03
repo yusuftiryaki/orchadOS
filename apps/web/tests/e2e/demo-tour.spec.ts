@@ -1288,6 +1288,78 @@ test.describe("3D world", () => {
     expect(errors).toEqual([]);
   });
 
+  // Geçmişi canlandırma in the world (İP24 Faz 2, docs/gecmisi-canlandirma.md
+  // §9): the demo cell's synthetic hours replay over the scan; closing
+  // restores the scene exactly.
+  test("replays past weather in the world and restores it when closed", async ({ page }) => {
+    test.setTimeout(180_000);
+    const errors = collectErrors(page);
+    await openTour(page);
+    await enterWorld(page);
+    const world = page.getByTestId("world");
+    await expect(world).toHaveAttribute("data-status", "world", { timeout: 60_000 });
+    const canvas = page.getByTestId("world-canvas");
+    // The scene alone: the chrome and the labels masked.
+    const shot = () =>
+      canvas.screenshot({
+        animations: "disabled",
+        mask: [page.locator("[data-world-chrome]"), page.getByTestId("world-labels")],
+      });
+    await page.waitForTimeout(1500);
+    const before = await shot();
+
+    const open = page.getByTestId("world-replay-open");
+    await expect(open).toHaveText("Geçmişi canlandır");
+    await open.click();
+    await expect(world).toHaveAttribute("data-replay", "open");
+    await expect(page.getByTestId("replay-title")).toBeFocused();
+    const events = page.getByTestId("replay-events");
+    await expect(events).toBeVisible({ timeout: 30_000 });
+    const frost = events.locator('button[data-kind="late_frost"]').first();
+    await frost.click();
+    await expect(frost).toHaveAttribute("aria-pressed", "true");
+    const scrubber = page.getByTestId("replay-scrubber");
+    await expect(scrubber).toBeVisible({ timeout: 30_000 });
+    const pause = page.getByTestId("replay-pause");
+    if (await pause.isVisible()) await pause.click();
+    await expect(page.getByTestId("replay-play")).toBeVisible();
+    await expect(page.getByTestId("replay-scene-note")).toHaveText(
+      "Sahne bu ziyaretin taramasıdır; o tarihteki bahçenin görüntüsü değildir.",
+    );
+    await expect(page.getByTestId("replay-source")).toContainText("Sentetik");
+    await expect(page.getByTestId("replay-wind")).toBeVisible();
+
+    // The keyboard scrubber steps an hour; the readout follows.
+    const readout = page.getByTestId("replay-readout");
+    await expect(readout).toContainText("°C");
+    const at = await scrubber.inputValue();
+    const text = await readout.textContent();
+    await scrubber.focus();
+    await page.keyboard.press("ArrowRight");
+    await expect(scrubber).not.toHaveValue(at);
+    await expect(readout).not.toHaveText(text!);
+    // The arrow keys move the scrubber, not the walk.
+    await expect(world).toHaveAttribute("data-nav", "orbit");
+    // The night hour of a frost changes the scene.
+    expect((await shot()).equals(before)).toBe(false);
+
+    // Closing: the button takes the focus back and the scene is as before.
+    await page.getByTestId("replay-close").click();
+    await expect(page.getByTestId("world-replay")).toHaveCount(0);
+    await expect(world).toHaveAttribute("data-replay", "closed");
+    await expect(open).toBeFocused();
+    await page.waitForTimeout(500);
+    expect((await shot()).equals(before)).toBe(true);
+
+    // Escape closes the replay first, then the world.
+    await open.click();
+    await expect(page.getByTestId("replay-title")).toBeFocused();
+    await page.keyboard.press("Escape");
+    await expect(page.getByTestId("world-replay")).toHaveCount(0);
+    await expect(world).toHaveAttribute("data-status", "world");
+    expect(errors).toEqual([]);
+  });
+
   test("AR in the orchard: a refused camera says so, the tour goes on", async ({ page }) => {
     test.setTimeout(120_000);
     await page.addInitScript(() => {

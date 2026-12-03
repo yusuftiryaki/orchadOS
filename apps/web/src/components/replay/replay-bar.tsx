@@ -38,6 +38,10 @@ import styles from "./replay.module.css";
 // from the parcel's weather history, play / pause, speed, the small chart
 // with its playhead, the keyboard scrubber, the readout and the notes. It
 // hands the frame under the playhead to the map (onFrame); null when closed.
+//
+// The 3D world (İP24 Faz 2, components/portal/world-replay.tsx) uses the same
+// bar with `view="world"` (its own intro and legend, the scene note) and
+// controls it (`open`, `onClose`): its button lies in the world's toolbar.
 
 // While playing, the readout is announced at most once a second (paused, the
 // scrubber's aria-valuetext speaks for itself).
@@ -52,6 +56,7 @@ export interface ReplayPlace {
 }
 
 type Status = "idle" | "loading" | "error" | "ready";
+export type ReplayView = "map" | "world";
 
 function defaultRange(now: number): ReplayRange {
   const midnight = localToUtcMs(localParts(now).date)!;
@@ -64,9 +69,12 @@ export function ReplayBar({
   place,
   onFrame,
   client,
-  hasLight,
-  hasRain,
+  hasLight = false,
+  hasRain = false,
   audience,
+  view = "map",
+  open: openProp,
+  onClose,
 }: {
   parcelId: string;
   place: ReplayPlace;
@@ -74,13 +82,21 @@ export function ReplayBar({
   // Injected in tests; the browser client otherwise.
   client?: Client;
   // The map can shade the terrain (the field has elevation).
-  hasLight: boolean;
+  hasLight?: boolean;
   // The map has a water field for the drops to follow.
-  hasRain: boolean;
+  hasRain?: boolean;
   // Owner copy ("bahçeniz") or neutral staff copy ("bahçe").
   audience: ReplayAudience;
+  // Under the map (default) or the 3D world.
+  view?: ReplayView;
+  // Controlled: the caller shows the open button and gets onClose (the bar
+  // renders nothing while closed and takes the focus when it opens).
+  open?: boolean;
+  onClose?: () => void;
 }) {
-  const [open, setOpen] = useState(false);
+  const controlled = openProp !== undefined;
+  const [openState, setOpen] = useState(false);
+  const open = controlled ? openProp : openState;
   const [fromText, setFromText] = useState("");
   const [toText, setToText] = useState("");
   const [events, setEvents] = useState<WeatherEvent[] | null>(null);
@@ -91,7 +107,7 @@ export function ReplayBar({
   const [index, setIndex] = useState(0);
   const [playing, setPlaying] = useState(false);
   const [speed, setSpeed] = useState<Speed>(1);
-  const [reduced, setReduced] = useState(false);
+  const [reduced, setReduced] = useState(() => controlled && prefersReducedMotion());
   const request = useRef(0);
   const titleId = useId();
   const eventsLabelId = useId();
@@ -103,11 +119,13 @@ export function ReplayBar({
   useEffect(() => {
     if (focusOnOpen.current === null) {
       focusOnOpen.current = open;
+      // Controlled: mounted open by the caller's button.
+      if (controlled && open) headingRef.current?.focus({ preventScroll: true });
       return;
     }
-    if (open) headingRef.current?.focus();
+    if (open) headingRef.current?.focus({ preventScroll: true });
     else openRef.current?.focus();
-  }, [open]);
+  }, [open, controlled]);
   const clientRef = useRef<Client | null>(client ?? null);
 
   const supabase = useCallback(async (): Promise<Client> => {
@@ -218,6 +236,7 @@ export function ReplayBar({
   };
 
   if (!open) {
+    if (controlled) return null;
     return (
       <div className={styles.openRow}>
         <Button
@@ -251,6 +270,7 @@ export function ReplayBar({
             setTimeline(null);
             setStatus("idle");
             onFrame(null);
+            onClose?.();
           }}
           data-testid="replay-close"
         >
@@ -258,7 +278,7 @@ export function ReplayBar({
         </Button>
       </div>
       <p className={styles.note}>
-        {T.intro[audience]} {T.timeZone}
+        {view === "world" ? T.world.intro[audience] : T.intro[audience]} {T.timeZone}
       </p>
 
       <form className={styles.range} onSubmit={submit}>
@@ -334,6 +354,7 @@ export function ReplayBar({
         hasLight={hasLight}
         hasRain={hasRain}
         audience={audience}
+        view={view}
         onIndex={(i) => {
           setPlaying(false);
           setIndex(i);
@@ -378,6 +399,7 @@ export function ReplayPanel({
   hasLight,
   hasRain,
   audience,
+  view = "map",
   onIndex,
   onPlay,
   onPause,
@@ -394,6 +416,7 @@ export function ReplayPanel({
   hasLight: boolean;
   hasRain: boolean;
   audience: ReplayAudience;
+  view?: ReplayView;
   onIndex: (i: number) => void;
   onPlay: () => void;
   onPause: () => void;
@@ -485,15 +508,29 @@ export function ReplayPanel({
       <p className={styles.srOnly} aria-live="polite" data-testid="replay-live">
         {announced}
       </p>
-      {reduced && <p className={styles.note}>{T.reducedMotion}</p>}
-      <ul className={styles.legend} data-testid="replay-legend">
-        {hasLight && <li>{T.legend.light}</li>}
-        <li>{T.legend.night}</li>
-        {hasRain && <li>{T.legend.rain}</li>}
-        <li>
-          {T.legend.frost} {T.frostNote}
-        </li>
-      </ul>
+      {reduced && (
+        <p className={styles.note}>{view === "world" ? T.world.reducedMotion : T.reducedMotion}</p>
+      )}
+      {view === "world" ? (
+        <ul className={styles.legend} data-testid="replay-legend">
+          <li>{T.world.legend.light}</li>
+          {!reduced && <li>{T.world.legend.rain}</li>}
+          <li>
+            {T.world.legend.frost} {T.frostNote}
+          </li>
+          {!reduced && <li>{T.world.legend.wind}</li>}
+          <li data-testid="replay-scene-note">{T.world.scene}</li>
+        </ul>
+      ) : (
+        <ul className={styles.legend} data-testid="replay-legend">
+          {hasLight && <li>{T.legend.light}</li>}
+          <li>{T.legend.night}</li>
+          {hasRain && <li>{T.legend.rain}</li>}
+          <li>
+            {T.legend.frost} {T.frostNote}
+          </li>
+        </ul>
+      )}
       <p className={styles.note} data-testid="replay-source">
         {synthetic ? T.sourceSynthetic : T.source[audience]}
         {timeline.preliminary ? ` ${T.preliminary}` : ""}

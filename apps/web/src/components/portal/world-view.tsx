@@ -9,6 +9,7 @@ import {
   useState,
   type MouseEvent as ReactMouseEvent,
   type PointerEvent as ReactPointerEvent,
+  type CSSProperties,
   type ReactNode,
 } from "react";
 import { formatMeasure, t } from "@/lib/i18n";
@@ -37,6 +38,8 @@ import {
 } from "./world-scene";
 import { WeedLegend } from "./weed-legend";
 import { WorldArOverlay } from "./world-ar-overlay";
+import { WorldReplay } from "./world-replay";
+import { replayText, type ReplayAudience } from "@/lib/i18n/messages/replay";
 import styles from "./world.module.css";
 
 // The 3D world over the tour viewer (docs/3d-dunya.md): signs and downloads
@@ -52,6 +55,10 @@ import styles from "./world.module.css";
 // The staff screens (Faz 3, components/staff/staff-world.tsx) open the same
 // world without a panorama (`start` null: straight in the overview), with
 // their own signing, tree link and panel rows, and the size class colour mode.
+//
+// Geçmişi canlandırma (İP24 Faz 2, world-replay.tsx): with `replay` (the
+// parcel), a toolbar button docks the map's replay bar under the world and
+// the scene plays the hours (setReplay); closing restores it.
 
 const tw = t.portal.tour.world;
 const tt = t.portal.tour;
@@ -118,6 +125,7 @@ export default function WorldView({
   weedInitially = false,
   enterAbove = false,
   covered = false,
+  replay = null,
   onReady,
   onVisitChange,
   onExit,
@@ -153,6 +161,8 @@ export default function WorldView({
   enterAbove?: boolean;
   // Something lies over it (the descent): no focus, no keys until it goes.
   covered?: boolean;
+  // The parcel whose past weather can play in the world, and whose copy.
+  replay?: { parcelId: string; audience: ReplayAudience } | null;
   // The world is open, or cannot be opened (the note says why).
   onReady?: () => void;
   // The visit on screen changed (staff: the LiDAR registration band).
@@ -202,6 +212,18 @@ export default function WorldView({
   // Table-top AR (İP21): offered where the browser has it, with the cloud on screen.
   const [arReady, setArReady] = useState(false);
   const [arCloud, setArCloud] = useState<WorldCloud | null>(null);
+  // The replay bar is open, and its height (the bottom corners move above it).
+  const [replayOpen, setReplayOpen] = useState(false);
+  const [replayH, setReplayH] = useState(0);
+  // Where the replay's sun stands: the cloud's origin.
+  const [origin, setOrigin] = useState<{ lat: number; lon: number } | null>(null);
+  const replayButtonRef = useRef<HTMLButtonElement>(null);
+  const replayTarget = useCallback(() => sceneRef.current, []);
+  const closeReplay = useCallback(() => {
+    setReplayOpen(false);
+    // Back to the button that opened it (after it renders again).
+    window.setTimeout(() => replayButtonRef.current?.focus({ preventScroll: true }), 0);
+  }, []);
   const cloudsRef = useRef(new Map<string, WorldCloud>());
   useEffect(() => {
     let live = true;
@@ -294,6 +316,7 @@ export default function WorldView({
       const { start: view, cameraHeightM: height } = startRef.current;
       const frame = localFrame(cloud.header.origin_lat, cloud.header.origin_lon);
       frameRef.current = frame;
+      setOrigin({ lat: frame.lat0, lon: frame.lon0 });
       // Without a panorama: the middle of the cloud's southern edge.
       const overview = view ? null : overviewStart(cloud.enu, cloud.count);
       if (!view && !overview) throw new Error("empty cloud");
@@ -487,11 +510,12 @@ export default function WorldView({
     scene.exit(() => startRef.current.onExit());
   }, [status]);
 
-  // Escape: the selected tree first, then the world.
+  // Escape: the selected tree first, then the replay, then the world.
   const escape = useCallback(() => {
     if (selected) setSelected(null);
+    else if (replayOpen) closeReplay();
     else exit();
-  }, [selected, exit]);
+  }, [selected, replayOpen, closeReplay, exit]);
 
   // A control that disappears (the skeleton box when leaving a winter visit)
   // drops the focus to the page; Escape must still reach the world.
@@ -580,6 +604,8 @@ export default function WorldView({
       data-pending={pending ?? ""}
       data-winter={shownWinter ? "true" : "false"}
       data-nav={nav}
+      data-replay={replayOpen ? "open" : "closed"}
+      style={replayOpen ? ({ "--replay-h": `${replayH}px` } as CSSProperties) : undefined}
       onKeyDown={(event) => {
         if (event.key === "Escape") {
           // The tour's own Escape (tree focus) must not see it.
@@ -742,6 +768,18 @@ export default function WorldView({
             {satelliteText.layer.toggle}
           </label>
         )}
+        {status === "world" && replay && (
+          <button
+            ref={replayButtonRef}
+            type="button"
+            className={styles.button}
+            onClick={() => (replayOpen ? closeReplay() : setReplayOpen(true))}
+            aria-pressed={replayOpen}
+            data-testid="world-replay-open"
+          >
+            {replayText.open}
+          </button>
+        )}
         {status === "world" && arReady && (
           <button
             type="button"
@@ -770,6 +808,16 @@ export default function WorldView({
           </div>
         )}
       </div>
+      {status === "world" && replay && replayOpen && origin && (
+        <WorldReplay
+          parcelId={replay.parcelId}
+          audience={replay.audience}
+          place={origin}
+          target={replayTarget}
+          onClose={closeReplay}
+          onHeight={setReplayH}
+        />
+      )}
       {arCloud && (
         <WorldArOverlay
           cloud={arCloud}

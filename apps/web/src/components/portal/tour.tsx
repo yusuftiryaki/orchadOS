@@ -415,6 +415,9 @@ export function Tour({
 
   // The 3D world signs clouds as the tour's audience and links trees as above.
   const parcelId = data.parcel.id;
+  // Geçmişi canlandırma in the world (İP24 Faz 2): owner copy in the owner's
+  // and the demo's tour, neutral copy in the staff tour.
+  const worldReplay = useMemo(() => ({ parcelId, audience }), [parcelId, audience]);
   const signWorld = useCallback(
     (assetId: string) => signWorldOf(parcelId, assetId),
     [parcelId, signWorldOf],
@@ -678,6 +681,7 @@ export function Tour({
                       viewpoints={worldViewpoints}
                       weed={data.weed}
                       weedInitially={world.fromAbove}
+                      replay={worldReplay}
                       onExit={leaveWorld}
                     />
                   )}

@@ -37,6 +37,20 @@ import {
 } from "@/lib/world/labels";
 import { WEED_COLORS, type WorldWeedCell } from "@/lib/satellite/weed";
 import {
+  FROST_HALF_M,
+  FROST_RGB,
+  MAX_RAIN,
+  MAX_SWAY_M,
+  MAX_WATER,
+  newWater,
+  nextBudget,
+  stepWater,
+  SWAY_HZ,
+  SWAY_PER_MS_M,
+  type ReplayLook,
+  type WaterParticles,
+} from "@/lib/world/replay-3d";
+import {
   azimuthOfScene,
   look,
   nearestViewpoint,
@@ -238,6 +252,14 @@ const GUIDE_SELECTED = 0xffcf4d;
 // Weed cells lie this far above the ground.
 const WEED_LIFT_M = 0.12;
 
+const glslFloat = (x: number) => x.toFixed(4);
+
+// The replay (İP24 Faz 2, lib/world/replay-3d.ts mirrors it): off (uReplay 0)
+// the points are drawn exactly as without it. On, each point gets the hour's
+// brightness and tint, a gentle direct light (ground points: the normal of the
+// walk's ground grid; crown points: straight up), the frost blend fading with
+// height above the ground, and crown points sway with the wind (zero at the
+// trunk foot). The ground grid comes as a float texture (heights, metres).
 const POINT_VERTEX = /* glsl */ `
   attribute vec3 aColor;
   attribute float aTree;
@@ -247,11 +269,28 @@ const POINT_VERTEX = /* glsl */ `
   uniform float uScale;
   uniform float uSelected;
   uniform float uMaxSize;
+  uniform float uReplay;
+  uniform vec3 uSun;
+  uniform float uBright;
+  uniform vec3 uTint;
+  uniform float uAmbient;
+  uniform float uDirect;
+  uniform float uFrost;
+  uniform vec3 uWind;
+  uniform float uSway;
+  uniform float uTime;
+  uniform sampler2D uGround;
+  uniform vec3 uGroundGrid;
+  uniform vec2 uGroundSize;
   varying vec3 vColor;
   varying float vWave;
   varying float vKeep;
+  float groundZ(float c, float r) {
+    vec2 cr = clamp(vec2(c, r), vec2(0.0), uGroundSize - 1.0);
+    return texture2D(uGround, (cr + 0.5) / uGroundSize).r;
+  }
   void main() {
-    vec4 mv = modelViewMatrix * vec4(position, 1.0);
+    vec3 p = position;
     float d = distance(position, uOrigin);
     vKeep = step(d, uReveal);
     vWave = 1.0 - smoothstep(0.0, ${WAVE_M.toFixed(1)}, uReveal - d);
@@ -259,6 +298,28 @@ const POINT_VERTEX = /* glsl */ `
     if (uSelected >= 0.0 && abs(aTree - uSelected) < 0.5) {
       vColor = mix(vColor, vec3(1.0, 0.81, 0.30), 0.5);
     }
+    if (uReplay > 0.5) {
+      vec4 w = modelMatrix * vec4(position, 1.0);
+      float c = floor((w.x - uGroundGrid.x) / uGroundGrid.z);
+      float r = floor((-w.z - uGroundGrid.y) / uGroundGrid.z);
+      float h = max(0.0, w.y - groundZ(c, r));
+      vec3 normal = vec3(0.0, 1.0, 0.0);
+      if (aTree < 0.0) {
+        float gx = (groundZ(c + 1.0, r) - groundZ(c - 1.0, r)) / (2.0 * uGroundGrid.z);
+        float gy = (groundZ(c, r + 1.0) - groundZ(c, r - 1.0)) / (2.0 * uGroundGrid.z);
+        normal = normalize(vec3(-gx, 1.0, gy));
+      } else if (uSway > 0.5) {
+        float amp = min(${glslFloat(MAX_SWAY_M)}, ${glslFloat(SWAY_PER_MS_M)} * uWind.y * h);
+        float phase = (w.x - w.z) * 0.35;
+        float swing = 0.55 + 0.45 * sin(uTime * ${glslFloat(2 * Math.PI * SWAY_HZ)} + phase);
+        p += vec3(uWind.x, 0.0, uWind.z) * amp * swing;
+      }
+      float lambert = max(0.0, dot(normal, uSun));
+      vec3 lit = vColor * uTint * uBright * (uAmbient + uDirect * lambert);
+      float frost = uFrost / (1.0 + h / ${glslFloat(FROST_HALF_M)});
+      vColor = mix(lit, vec3(${FROST_RGB.map(glslFloat).join(", ")}), frost);
+    }
+    vec4 mv = modelViewMatrix * vec4(p, 1.0);
     gl_PointSize = clamp(uSize * uScale / max(-mv.z, 0.05), 1.0, uMaxSize);
     gl_Position = projectionMatrix * mv;
   }
@@ -310,6 +371,44 @@ const PHOTO_FRAGMENT = /* glsl */ `
     gl_FragColor = vec4(photo, uOpacity * ahead);
   }
 `;
+
+// Rain streaks (the replay): each streak is a line of two vertices whose
+// position attribute is a random seed in a unit cube; the shader lays them in
+// a box around uCenter, anchored to the world (moving the camera does not drag
+// the rain along), falling at uSpeed and slanted by the wind.
+const RAIN_BOX = [36, 24, 36] as const;
+const RAIN_VERTEX = /* glsl */ `
+  attribute float aEnd;
+  uniform vec3 uCenter;
+  uniform float uTime;
+  uniform float uSpeed;
+  uniform float uLength;
+  uniform vec2 uSlant;
+  void main() {
+    vec3 box = vec3(${RAIN_BOX.map((x) => x.toFixed(1)).join(", ")});
+    vec3 s = position * box;
+    vec3 p = uCenter + mod(s - uCenter - vec3(0.0, uTime * uSpeed, 0.0), box) - 0.5 * box;
+    if (aEnd > 0.5) p -= normalize(vec3(uSlant.x, -1.0, uSlant.y)) * uLength;
+    gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0);
+  }
+`;
+const RAIN_FRAGMENT = /* glsl */ `
+  uniform vec3 uColor;
+  void main() {
+    gl_FragColor = vec4(uColor, 0.55);
+  }
+`;
+const RAIN_RGB = [0.78, 0.86, 0.95] as const;
+// Surface water: small bright points this far above the ground, born within
+// WATER_RADIUS_M of where one stands or looks.
+const WATER_LIFT_M = 0.04;
+const WATER_RADIUS_M = 25;
+const WATER_RGB = 0xbfe6ff;
+// Rain falls around a point this far in front of the camera at most (from
+// above: among the trees, not only next to the lens).
+const RAIN_AHEAD_M = 25;
+// The frame time average decides the rain's budget every so often.
+const BUDGET_CHECK_MS = 2000;
 
 export class WorldScene {
   private readonly renderer: THREE.WebGLRenderer;
@@ -392,6 +491,31 @@ export class WorldScene {
   private selected: string | null = null;
   private scale = 1;
   private disposed = false;
+  // The replay (İP24 Faz 2): uniforms every point layer shares, the hour on
+  // screen, the rain and surface water layers, and the share of their counts
+  // drawn (halved while frames are slow).
+  private readonly replayUniforms = {
+    uReplay: { value: 0 },
+    uSun: { value: new THREE.Vector3(0, 1, 0) },
+    uBright: { value: 1 },
+    uTint: { value: new THREE.Vector3(1, 1, 1) },
+    uAmbient: { value: 1 },
+    uDirect: { value: 0 },
+    uFrost: { value: 0 },
+    uWind: { value: new THREE.Vector3(0, 0, 0) },
+    uSway: { value: 0 },
+    uTime: { value: 0 },
+    uGround: { value: null as THREE.DataTexture | null },
+    uGroundGrid: { value: new THREE.Vector3(0, 0, 1) },
+    uGroundSize: { value: new THREE.Vector2(1, 1) },
+  };
+  private replay: ReplayLook | null = null;
+  private rain: THREE.LineSegments | null = null;
+  private waterPoints: THREE.Points | null = null;
+  private water: WaterParticles | null = null;
+  private replayBudget = 1;
+  private frameEma = 0;
+  private budgetCheckAt = 0;
 
   constructor(private readonly options: WorldSceneOptions) {
     const { container } = options;
@@ -404,6 +528,18 @@ export class WorldScene {
     container.appendChild(this.renderer.domElement);
 
     this.ground = groundGrid(cloud.enu, cloud.tree, cloud.count);
+    const groundTexture = new THREE.DataTexture(
+      this.ground.z,
+      this.ground.cols,
+      this.ground.rows,
+      THREE.RedFormat,
+      THREE.FloatType,
+    );
+    groundTexture.needsUpdate = true;
+    this.textures.push(groundTexture);
+    this.replayUniforms.uGround.value = groundTexture;
+    this.replayUniforms.uGroundGrid.value.set(this.ground.minE, this.ground.minN, this.ground.cell);
+    this.replayUniforms.uGroundSize.value.set(this.ground.cols, this.ground.rows);
     this.bounds = {
       minE: this.ground.minE,
       minN: this.ground.minN,
@@ -606,6 +742,184 @@ export class WorldScene {
 
   // The satellite weed layer (İP21): squares on the ground, or none. An
   // estimate drawn over the measured cloud, never mixed into its colours.
+  // The replay's hour (İP24 Faz 2, lib/world/replay-3d.ts replayLook), or
+  // null: the scene exactly as before (background, colours, positions; the
+  // rain and water layers hidden, the budget back to whole).
+  setReplay(look: ReplayLook | null) {
+    const u = this.replayUniforms;
+    this.replay = look;
+    this.dirty = true;
+    if (!look) {
+      u.uReplay.value = 0;
+      u.uSway.value = 0;
+      this.renderer.setClearColor(BACKGROUND);
+      if (this.rain) this.rain.visible = false;
+      if (this.waterPoints) this.waterPoints.visible = false;
+      this.water = null;
+      this.replayBudget = 1;
+      this.frameEma = 0;
+      return;
+    }
+    if (u.uReplay.value === 0) {
+      // A fresh start: the first frames (shaders compiling) do not count.
+      this.frameEma = 0;
+      this.budgetCheckAt = performance.now() + BUDGET_CHECK_MS;
+    }
+    u.uReplay.value = 1;
+    u.uSun.value.set(...look.sun);
+    u.uBright.value = look.brightness;
+    u.uTint.value.set(...look.tint);
+    u.uAmbient.value = look.ambient;
+    u.uDirect.value = look.direct;
+    u.uFrost.value = look.frost;
+    u.uWind.value.set(look.wind.x, look.wind.speedMs, look.wind.z);
+    u.uSway.value = look.sway ? 1 : 0;
+    this.renderer.setClearColor(new THREE.Color().setRGB(...look.sky, THREE.SRGBColorSpace));
+    this.applyRainCounts();
+  }
+
+  // The rain streaks and surface water of the hour, at the current budget.
+  private applyRainCounts() {
+    const look = this.replay;
+    if (!look) return;
+    const rainCount = Math.floor(look.rain.count * this.replayBudget);
+    if (rainCount > 0) {
+      const rain = this.rain ?? this.buildRain();
+      const m = rain.material as THREE.ShaderMaterial;
+      m.uniforms.uSpeed.value = look.rain.speed;
+      m.uniforms.uLength.value = look.rain.length;
+      const slant = Math.min(1, look.wind.speedMs / Math.max(1, look.rain.speed));
+      m.uniforms.uSlant.value.set(look.wind.x * slant, look.wind.z * slant);
+      const b = look.brightness;
+      m.uniforms.uColor.value.set(RAIN_RGB[0] * b, RAIN_RGB[1] * b, RAIN_RGB[2] * b);
+      rain.geometry.setDrawRange(0, rainCount * 2);
+      rain.visible = true;
+    } else if (this.rain) {
+      this.rain.visible = false;
+    }
+    const waterCount = Math.floor(look.water.count * this.replayBudget);
+    if (waterCount > 0) {
+      const points = this.waterPoints ?? this.buildWater();
+      if (!this.water || this.water.e.length !== waterCount) {
+        this.water = newWater(waterCount, this.focusEN(), WATER_RADIUS_M, this.ground);
+      }
+      (points.material as THREE.PointsMaterial).opacity = 0.5 + 0.4 * look.brightness;
+      points.geometry.setDrawRange(0, waterCount);
+      points.visible = true;
+      this.placeWater();
+    } else {
+      this.water = null;
+      if (this.waterPoints) this.waterPoints.visible = false;
+    }
+  }
+
+  private buildRain(): THREE.LineSegments {
+    const seeds = new Float32Array(MAX_RAIN * 2 * 3);
+    const ends = new Float32Array(MAX_RAIN * 2);
+    for (let i = 0; i < MAX_RAIN; i++) {
+      const x = Math.random();
+      const y = Math.random();
+      const z = Math.random();
+      seeds.set([x, y, z, x, y, z], i * 6);
+      ends[i * 2 + 1] = 1;
+    }
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute("position", new THREE.BufferAttribute(seeds, 3));
+    geometry.setAttribute("aEnd", new THREE.BufferAttribute(ends, 1));
+    const material = new THREE.ShaderMaterial({
+      vertexShader: RAIN_VERTEX,
+      fragmentShader: RAIN_FRAGMENT,
+      transparent: true,
+      depthWrite: false,
+      uniforms: {
+        uCenter: { value: new THREE.Vector3() },
+        uTime: this.replayUniforms.uTime,
+        uSpeed: { value: 0 },
+        uLength: { value: 0 },
+        uSlant: { value: new THREE.Vector2() },
+        uColor: { value: new THREE.Vector3(...RAIN_RGB) },
+      },
+    });
+    const rain = new THREE.LineSegments(geometry, material);
+    rain.frustumCulled = false;
+    rain.renderOrder = 2;
+    this.scene.add(rain);
+    this.rain = rain;
+    return rain;
+  }
+
+  private buildWater(): THREE.Points {
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute(
+      "position",
+      new THREE.BufferAttribute(new Float32Array(MAX_WATER * 3), 3).setUsage(
+        THREE.DynamicDrawUsage,
+      ),
+    );
+    const material = new THREE.PointsMaterial({
+      color: WATER_RGB,
+      size: 0.14,
+      sizeAttenuation: true,
+      transparent: true,
+      opacity: 0.9,
+      depthWrite: false,
+    });
+    const points = new THREE.Points(geometry, material);
+    points.frustumCulled = false;
+    this.scene.add(points);
+    this.waterPoints = points;
+    return points;
+  }
+
+  // The water particles' scene positions, just above the ground grid.
+  private placeWater() {
+    const w = this.water;
+    const points = this.waterPoints;
+    if (!w || !points) return;
+    const attr = points.geometry.getAttribute("position") as THREE.BufferAttribute;
+    const out = attr.array as Float32Array;
+    for (let i = 0; i < w.e.length; i++) {
+      const e = w.e[i]!;
+      const n = w.n[i]!;
+      out[i * 3] = e;
+      out[i * 3 + 1] = groundAt(this.ground, e, n) + WATER_LIFT_M;
+      out[i * 3 + 2] = -n;
+    }
+    attr.needsUpdate = true;
+  }
+
+  // One frame of the replay's motion: time, rain centre, water; and the
+  // budget from the frame time average.
+  private stepReplay(now: number, dtS: number) {
+    const look = this.replay;
+    if (!look?.animate) return;
+    this.replayUniforms.uTime.value = now / 1000;
+    if (this.rain?.visible) {
+      const m = this.rain.material as THREE.ShaderMaterial;
+      const ahead = Math.min(RAIN_AHEAD_M, this.camera.position.distanceTo(this.controls.target));
+      const centre = m.uniforms.uCenter.value as THREE.Vector3;
+      this.camera.getWorldDirection(centre);
+      centre.multiplyScalar(this.nav === "walk" ? 0 : ahead).add(this.camera.position);
+    }
+    if (this.water) {
+      stepWater(this.water, this.ground, dtS, look.water.speed, this.focusEN(), WATER_RADIUS_M);
+      this.placeWater();
+    }
+    if (dtS > 0) {
+      const ms = dtS * 1000;
+      this.frameEma = this.frameEma ? this.frameEma * 0.9 + ms * 0.1 : ms;
+      if (now >= this.budgetCheckAt) {
+        this.budgetCheckAt = now + BUDGET_CHECK_MS;
+        const next = nextBudget(this.replayBudget, this.frameEma);
+        if (next !== this.replayBudget) {
+          this.replayBudget = next;
+          this.applyRainCounts();
+        }
+      }
+    }
+    this.dirty = true;
+  }
+
   setWeed(cells: WorldWeedCell[]) {
     disposeGroup(this.weed);
     for (const level of [1, 2, 3] as const) {
@@ -1051,6 +1365,8 @@ export class WorldScene {
         uMaxSize: { value: this.pointMax() },
         uWaveOn: { value: this.phase === "entering" ? 1 : 0 },
         uDim: { value: 1 },
+        // Shared objects: setReplay changes every layer at once.
+        ...this.replayUniforms,
       },
     });
     const points = new THREE.Points(new THREE.BufferGeometry(), material);
@@ -1291,6 +1607,7 @@ export class WorldScene {
         if (this.stepSpin(now)) this.dirty = true;
         if (this.controls.update()) this.dirty = true;
       }
+      this.stepReplay(now, dt);
       if (this.dirty) this.updateArrows();
       if (this.hoverDirty || (this.dirty && this.hover)) this.updateHover();
       this.lastTick = now;
