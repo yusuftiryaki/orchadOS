@@ -542,7 +542,7 @@ select is(
   (select row(status, work_width_m, accepted_at is not null)::text from public.robot_mission where id = pg_temp.id('m3')),
   row('running'::public.robot_mission_status, 1.0::real, true)::text, 'ack: a late ack still stores the width');
 
--- Keep-outs are named Z-<first 8 of the id>, never by their name (20261203100000);
+-- Keep-outs are named Z-<first 8 of the id>, never by their name (20261205100000);
 -- a repeated prefix gets the zone's (Z-<id>), and when that repeats too, the full id.
 insert into public.zone (id, org_id, parcel_id, kind, name, geom)
 select v.id::uuid, 'b0000000-0000-4000-8000-000000000001', pg_temp.id('p1'), 'no_go', v.name,
