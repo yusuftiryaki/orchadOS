@@ -23,6 +23,7 @@ export function RobotEnvBlock({ account, notice }: { account: RobotAccount; noti
       </Alert>
       <Alert tone="warning" title={T.title}>
         <p>{T.once}</p>
+        <p>{T.apply}</p>
       </Alert>
       <pre className={styles.envText} aria-label={T.label} data-testid="robot-env-text">
         {text}

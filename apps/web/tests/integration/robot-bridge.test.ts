@@ -184,6 +184,7 @@ describe("robot bridge end to end", () => {
       mission_id: missionId,
       can_show_owner: true,
       coverage_failed: false,
+      coverage_retry_pending: false,
       shown_to_owner: false,
     });
     console.info(`[robot-bridge] coverage-v1 ratio ${cov![0].ratio}`);

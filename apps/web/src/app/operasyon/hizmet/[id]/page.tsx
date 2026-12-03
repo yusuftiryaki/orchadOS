@@ -281,9 +281,11 @@ export default async function Page({
                 <span key="ratio" data-testid="service-coverage-ratio">
                   {coveragePct != null
                     ? S.coverageRatioValue(coveragePct)
-                    : coverage.coverageFailed
-                      ? S.coverageFailed
-                      : S.coverageUnknown}
+                    : coverage.coverageRetryPending
+                      ? S.coverageRetrying
+                      : coverage.coverageFailed
+                        ? S.coverageFailed
+                        : S.coverageUnknown}
                 </span>,
               ],
               ...(r.status === "done"

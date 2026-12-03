@@ -97,6 +97,8 @@ describe("robot-account Edge Function", () => {
     robot = res.body as typeof robot;
     expect(Object.keys(res.body).sort()).toEqual(["email", "password", "robot_id"]);
     expect(robot.password).toHaveLength(32);
+    // Lower case, upper case and a digit: a hosted password rule may ask.
+    for (const re of [/[a-z]/, /[A-Z]/, /[0-9]/]) expect(robot.password).toMatch(re);
     expect(robot.email).toMatch(/^robot-[0-9a-f]+@robots\.orchados\.invalid$/);
 
     const users = await robotUsers();
@@ -223,6 +225,7 @@ describe("robot-account Edge Function", () => {
     expect(next.robot_id).toBe(robot.robot_id);
     expect(next.email).toBe(robot.email);
     expect(next.password).toHaveLength(32);
+    for (const re of [/[a-z]/, /[A-Z]/, /[0-9]/]) expect(next.password).toMatch(re);
     expect(next.password).not.toBe(robot.password);
 
     const old = await anon().auth.signInWithPassword({

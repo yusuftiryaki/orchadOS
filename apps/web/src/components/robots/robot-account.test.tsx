@@ -27,6 +27,9 @@ describe("RobotEnvBlock", () => {
     expect(html).toContain("ORCHADOS_ROBOT_PASSWORD=Secret32");
     expect(html).toContain("ORCHADOS_ROBOT_ID=92000000-0000-4000-8000-000000000001");
     expect(html).toContain("bir daha gösterilmez");
+    // Only the ORCHADOS_* lines change (the joystick MAC stays), then a restart.
+    expect(html).toContain("MARABA_JOYSTICK_MAC");
+    expect(html).toContain("sudo systemctl restart robot");
     expect(html).toContain(opsRobotsText.env.copy);
   });
 });

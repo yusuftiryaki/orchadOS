@@ -15,6 +15,8 @@
 --    (every 10 minutes, as postgres: no statement timeout): one retry per
 --    mission whose last coverage failure was 57014. A failed retry writes a
 --    coverage_failed event marked "retry": true and is never picked again.
+--    public.ops_service_coverage gains coverage_retry_pending: the job will
+--    still retry the mission (private.robot_coverage_retry_pending).
 -- 4. public.ops_robot_account: ops of the robot's org get the robot's Auth
 --    user (for the Edge Function robot-account, reset_password), audited as
 --    robot.password_reset.
@@ -152,12 +154,40 @@ comment on function private.robot_try_coverage(uuid) is
 create index robot_mission_event_coverage_failed_idx on public.robot_mission_event (mission_id)
 where kind = 'coverage_failed';
 
--- One retry per mission, oldest finish first: a closed mission with a
--- complete track (compute_mission_coverage's own conditions: last_chunk_seq
--- >= 0, chunks 0..last_chunk_seq present, work width known), no coverage,
--- whose last coverage failure was a timeout (57014), and no failure marked
--- retry. The computation runs as the caller (pg_cron: postgres, no statement
--- timeout). When it raises (a cancel included) or still yields nothing, a
+-- Whether the job will still retry a mission: closed, with a complete track
+-- (compute_mission_coverage's own conditions: last_chunk_seq >= 0, chunks
+-- 0..last_chunk_seq present, work width known), no coverage, its last
+-- coverage failure a timeout (57014), and no failure marked retry.
+create function private.robot_coverage_retry_pending(p_mission_id uuid)
+returns boolean
+language sql
+stable
+set search_path = ''
+as $$
+  select coalesce((
+    select not private.robot_mission_open(x.status)
+      and x.last_chunk_seq >= 0
+      and x.work_width_m is not null
+      and (select count(*) from public.robot_track_chunk c
+           where c.mission_id = x.id and c.chunk_seq <= x.last_chunk_seq) = x.last_chunk_seq + 1
+      and not exists (select 1 from public.robot_mission_coverage c where c.mission_id = x.id)
+      and (select e.payload ->> 'sqlstate' from public.robot_mission_event e
+           where e.mission_id = x.id and e.kind = 'coverage_failed'
+           order by e.id desc limit 1) is not distinct from '57014'
+      and not exists (
+        select 1 from public.robot_mission_event e
+        where e.mission_id = x.id and e.kind = 'coverage_failed' and e.payload ? 'retry')
+    from public.robot_mission x
+    where x.id = p_mission_id), false);
+$$;
+comment on function private.robot_coverage_retry_pending(uuid) is
+  'Robot bridge: whether private.retry_robot_coverage will still retry the coverage of this mission (closed, complete track, no coverage, last coverage failure 57014, no failed retry).';
+
+revoke all on function private.robot_coverage_retry_pending(uuid) from public;
+
+-- One retry per mission, oldest finish first: a mission
+-- private.robot_coverage_retry_pending names. The computation runs as the
+-- caller (pg_cron: postgres, no statement timeout). When it raises (a cancel included) or still yields nothing, a
 -- coverage_failed event marked "retry": true (with the SQLSTATE when it
 -- raised) ends the retries: the job never picks the mission again. Returns
 -- the number of missions retried.
@@ -176,18 +206,7 @@ begin
   for m in
     select x.* from public.robot_mission x
     where x.id in (select e.mission_id from public.robot_mission_event e where e.kind = 'coverage_failed')
-      and not private.robot_mission_open(x.status)
-      and x.last_chunk_seq >= 0
-      and x.work_width_m is not null
-      and (select count(*) from public.robot_track_chunk c
-           where c.mission_id = x.id and c.chunk_seq <= x.last_chunk_seq) = x.last_chunk_seq + 1
-      and not exists (select 1 from public.robot_mission_coverage c where c.mission_id = x.id)
-      and (select e.payload ->> 'sqlstate' from public.robot_mission_event e
-           where e.mission_id = x.id and e.kind = 'coverage_failed'
-           order by e.id desc limit 1) = '57014'
-      and not exists (
-        select 1 from public.robot_mission_event e
-        where e.mission_id = x.id and e.kind = 'coverage_failed' and e.payload ? 'retry')
+      and private.robot_coverage_retry_pending(x.id)
     order by x.finished_at, x.id
   loop
     v_n := v_n + 1;
@@ -215,6 +234,60 @@ comment on function private.retry_robot_coverage() is
 revoke all on function private.retry_robot_coverage() from public;
 
 select cron.schedule('robot-coverage-retry', '*/10 * * * *', 'select private.retry_robot_coverage()');
+
+-- As 20261202120200_robot_coverage.sql, plus coverage_retry_pending: the
+-- computation timed out and the job will retry it (ops are told to wait
+-- before completing the job instead of reporting a failure). A new output
+-- column: drop and create, grants as before.
+drop function public.ops_service_coverage(uuid);
+create function public.ops_service_coverage(p_request_id uuid)
+returns table (
+  mission_id uuid,
+  coverage_id uuid,
+  ratio double precision,
+  mowable_area_m2 double precision,
+  covered_area_m2 double precision,
+  covered_geojson jsonb,
+  can_show_owner boolean,
+  coverage_failed boolean,
+  shown_to_owner boolean,
+  coverage_retry_pending boolean
+)
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+declare
+  r public.service_request;
+  v_mission uuid;
+begin
+  r := private.service_request_for_ops(p_request_id);
+  v_mission := private.service_last_done_mission(r.id);
+  if v_mission is null then
+    return;
+  end if;
+  return query
+  select v_mission, c.id, c.ratio, c.mowable_area_m2, c.covered_area_m2,
+    extensions.st_asgeojson(c.covered_geom, 8)::jsonb, c.id is not null,
+    c.id is null and exists (
+      select 1 from public.robot_mission_event e where e.mission_id = v_mission and e.kind = 'coverage_failed'),
+    r.owner_coverage_id is not null,
+    private.robot_coverage_retry_pending(v_mission)
+  from (select 1) one
+  left join lateral (
+    select x.* from public.robot_mission_coverage x
+    where x.mission_id = v_mission
+    order by x.computed_at desc, x.id desc
+    limit 1
+  ) c on true;
+end;
+$$;
+comment on function public.ops_service_coverage(uuid) is
+  'Robot bridge (ops): the request''s last done mission and its newest coverage (ratio, areas, covered area GeoJSON); can_show_owner when a coverage exists; coverage_failed when none exists because its computation failed; coverage_retry_pending when that failure was a timeout the job robot-coverage-retry will still retry; shown_to_owner when ops chose a coverage for the owner. No row without a done mission.';
+
+revoke all on function public.ops_service_coverage(uuid) from public, anon;
+grant execute on function public.ops_service_coverage(uuid) to authenticated, service_role;
 
 -- ---------------------------------------------------------------------------
 -- 4. The robot's account, for ops

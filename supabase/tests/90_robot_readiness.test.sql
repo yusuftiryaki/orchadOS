@@ -2,7 +2,7 @@
 -- docs/superpowers/specs/2026-12-03-robot-saha-hazirligi-design.md §1, §3, §4):
 -- keep-out names in private.robot_site, the coverage timeout in
 -- private.robot_try_coverage, private.retry_robot_coverage and its pg_cron
--- job, public.ops_robot_account, ops_find_user_id never returning a robot.
+-- job, ops_service_coverage's coverage_retry_pending, public.ops_robot_account, ops_find_user_id never returning a robot.
 -- Seed: org b0..01, owner a0..01, field_staff a0..03, ops a0..05, robot user
 -- a0..07 (robot 92..01, MARABA-I sim), weed_mowing 91500000-..01. The file
 -- builds its own parcels (as postgres): P1, an exact 20 x 10 m rectangle in
@@ -12,7 +12,7 @@
 -- fail = XX000, else the real computation). One transaction.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(39);
+select plan(44);
 
 select testing.reset_to_seed();
 
@@ -85,6 +85,20 @@ as $$ select coalesce(jsonb_agg(payload order by id), '[]') from public.robot_mi
   where mission_id = pg_temp.id(p_k) and kind = 'coverage_failed' $$;
 create function pg_temp.covered(p_k text) returns integer language sql stable
 as $$ select count(*)::int from public.robot_mission_coverage where mission_id = pg_temp.id(p_k) $$;
+-- What ops see of the request's last done mission: coverage_failed and
+-- coverage_retry_pending, as 'failed/pending' (t or f).
+create function pg_temp.coverage_flags() returns text language plpgsql
+as $$
+declare
+  v text;
+begin
+  perform pg_temp.as_user('a0000000-0000-4000-8000-000000000005');
+  select format('%s/%s', c.coverage_failed, c.coverage_retry_pending) into v
+  from public.ops_service_coverage(pg_temp.id('r1')) c;
+  perform set_config('request.jwt.claims', '', true);
+  return v;
+end;
+$$;
 grant execute on all functions in schema pg_temp to authenticated;
 
 -- ---------------------------------------------------------------------------
@@ -167,6 +181,8 @@ select is((select status from public.robot_mission where id = pg_temp.id('m_canc
 select is(pg_temp.covered('m_cancel'), 0, 'coverage timeout: no coverage row');
 select is(pg_temp.failures('m_cancel'), '[{"sqlstate": "57014", "method_version": "coverage-v1"}]'::jsonb,
   'coverage timeout: a coverage_failed event with SQLSTATE 57014');
+select is(pg_temp.coverage_flags(), 't/t',
+  'ops_service_coverage: a timed-out computation is pending a retry');
 
 -- A mission whose computation fails otherwise (XX000) is not retried.
 select set_config('pgtap90.compute', 'fail', true);
@@ -175,6 +191,8 @@ select pg_temp.mow(pg_temp.id('m_other'));
 reset role;
 select is(pg_temp.failures('m_other'), '[{"sqlstate": "XX000", "method_version": "coverage-v1"}]'::jsonb,
   'another failure: its own SQLSTATE');
+select is(pg_temp.coverage_flags(), 't/f',
+  'ops_service_coverage: a failure other than 57014 is not pending a retry');
 
 -- An incomplete track (chunk 1 missing) whose try timed out (the wrapper
 -- fails before compute's own check): the real compute would return null, so
@@ -187,6 +205,8 @@ select public.robot_finish_order(pg_temp.msg(jsonb_build_object('order_id', pg_t
   'last_chunk_seq', 1, 'message', '')));
 reset role;
 select set_config('request.jwt.claims', '', true);
+select is(pg_temp.coverage_flags(), 't/f',
+  'ops_service_coverage: an incomplete track is not pending a retry');
 
 -- ---------------------------------------------------------------------------
 -- 3. The retry
@@ -234,6 +254,8 @@ select set_config('pgtap90.compute', 'real', true);
 select is(private.retry_robot_coverage(), 0, 'retry_runs_once: a failed retry is not picked again');
 select is(pg_temp.covered('m_twice'), 0, 'retry_runs_once: still no coverage, even once it would work');
 select is(jsonb_array_length(pg_temp.failures('m_twice')), 2, 'retry_runs_once: no third failure event');
+select is(pg_temp.coverage_flags(), 't/f',
+  'ops_service_coverage: a failed retry is no longer pending');
 
 -- A retry that is cancelled too (an operator's pg_cancel_backend) is a marked
 -- failure as well.
@@ -242,6 +264,7 @@ insert into ids values ('m_cancel2', pg_temp.start());
 select pg_temp.mow(pg_temp.id('m_cancel2'));
 reset role;
 select set_config('request.jwt.claims', '', true);
+select is(pg_temp.coverage_flags(), 't/t', 'ops_service_coverage: pending before the retry');
 select is(private.retry_robot_coverage(), 1, 'retry: the next timed-out mission');
 select is(pg_temp.failures('m_cancel2'),
   '[{"sqlstate": "57014", "method_version": "coverage-v1"},

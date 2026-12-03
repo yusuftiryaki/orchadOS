@@ -7088,6 +7088,7 @@ export type Database = {
           can_show_owner: boolean;
           coverage_failed: boolean;
           coverage_id: string;
+          coverage_retry_pending: boolean;
           covered_area_m2: number;
           covered_geojson: Json;
           mission_id: string;

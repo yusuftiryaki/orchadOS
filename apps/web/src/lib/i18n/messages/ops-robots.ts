@@ -53,7 +53,11 @@ export const opsRobotsText = {
     registered: (name: string) => `${name} kaydedildi.`,
     reset: (name: string) => `${name} için yeni parola üretildi.`,
     title: "Robotun ortam dosyası (robot.env)",
-    once: 'Bu bilgiler bir daha gösterilmez. Şimdi kopyalayıp robottaki ~/robot.env dosyasına yazın; kaybederseniz robot satırındaki "Parolayı yenile" ile yeni parola üretin.',
+    once: 'Bu bilgiler bir daha gösterilmez. Şimdi kopyalayın; kaybederseniz robot satırındaki "Parolayı yenile" ile yeni parola üretin.',
+    // ~/robot.env also holds MARABA_JOYSTICK_MAC; the agent reads the file
+    // only when robot.service starts (maraba docs/deployment.md, Adım 11).
+    apply:
+      "Robottaki ~/robot.env dosyasında yalnız ORCHADOS_* satırlarını ekleyin ya da değiştirin, öteki satırları (MARABA_JOYSTICK_MAC) koruyun; sonra robotta sudo systemctl restart robot çalıştırın. Görevdeki robot duraklatılmış gelir; talep sayfasında Sürdür'e basın.",
     copy: "Kopyala",
     copied: "Kopyalandı",
     copyFailed: "Kopyalanamadı. Metni seçip elle kopyalayın.",
@@ -62,9 +66,9 @@ export const opsRobotsText = {
   reset: {
     button: "Parolayı yenile",
     title: (name: string) => `${name}: parolayı yenile`,
-    body: "Robotun hesabına yeni bir parola üretilir ve robotun bütün oturumları kapanır: eski parolayla oturum açılamaz, açık oturum yenilenemez. Yeni robot.env dosyasını robota yazın; robot ancak onunla yeniden bağlanır.",
+    body: "Robotun hesabına yeni bir parola üretilir ve robotun bütün oturumları kapanır: eski parolayla oturum açılamaz, açık oturum yenilenemez. Yeni robot.env değerlerini robota yazıp robotu yeniden başlatın; robot ancak onlarla yeniden bağlanır.",
     warning:
-      "Görevdeki robot da bağlantısını kaybeder (en geç bir saat içinde) ve yeni robot.env robota yazılana kadar orchadOS'a hiçbir şey göndermez: işini çevrimdışı sürdürür, durumunu ve izini saklar, ama ekranda bir şey görünmez ve komut alamaz. Hesabın ele geçirildiğinden şüpheleniyorsanız önce robotu pasifleştirin (hemen keser), sonra parolayı yenileyin, yeni robot.env'i robota yazın ve robotu etkinleştirin.",
+      "Görevdeki robot da bağlantısını kaybeder (en geç bir saat içinde) ve yeni robot.env robota yazılana kadar orchadOS'a hiçbir şey göndermez: işini çevrimdışı sürdürür, durumunu ve izini saklar, ama ekranda bir şey görünmez ve komut alamaz. Hesabın ele geçirildiğinden şüpheleniyorsanız önce robotu pasifleştirin (hemen keser; açık görevi varsa önce talep sayfasında \"Görevi robotsuz kapat\"), sonra parolayı yenileyin, yeni robot.env'i robota yazın ve robotu etkinleştirin.",
     confirm: "Yeni parola üret",
     cancel: "Vazgeç",
     close: "Kapat",

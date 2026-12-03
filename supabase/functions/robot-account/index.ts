@@ -15,7 +15,8 @@
 //    the caller's own JWT under RLS), before any account is made.
 // 2. An Auth user is created with the service role: a generated e-mail
 //    (robot-<32 hex>@robots.orchados.invalid, nobody's mailbox), confirmed,
-//    a random 32 character password and app_metadata {robot: true,
+//    a random 32 character password (letters and digits, at least one
+//    lower case, upper case and digit) and app_metadata {robot: true,
 //    invited_by, invited_at}.
 // 3. ops_register_robot is called with the caller's JWT: the decision and
 //    the checks stay there. When it fails, the new Auth user is deleted
@@ -45,6 +46,7 @@
 // No remote imports on purpose (see invite-user): plain fetch against the
 // Auth and REST APIs; the claim helpers come from ../_shared/signup.ts.
 
+import { randomPassword } from "../_shared/robot-password.ts";
 import { isDemoClaims, jwtClaims } from "../_shared/signup.ts";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL") ?? "";
@@ -53,10 +55,6 @@ const SERVICE_ROLE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-// The robot reads its password from robot.env; nobody types it. Letters and
-// digits only, so the file needs no quoting.
-const PASSWORD_ALPHABET = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
-const PASSWORD_LENGTH = 32;
 const EMAIL_DOMAIN = "robots.orchados.invalid";
 
 // ops_register_robot's invalid_input details that name a field of the form.
@@ -90,20 +88,6 @@ function json(body: unknown, status = 200): Response {
 
 const fail = (code: ErrorCode, detail?: string) =>
   json(detail ? { error: code, detail } : { error: code }, STATUS[code]);
-
-function randomPassword(): string {
-  // Rejection sampling keeps every character equally likely.
-  const limit = 256 - (256 % PASSWORD_ALPHABET.length);
-  let out = "";
-  while (out.length < PASSWORD_LENGTH) {
-    for (const byte of crypto.getRandomValues(new Uint8Array(64))) {
-      if (byte < limit && out.length < PASSWORD_LENGTH) {
-        out += PASSWORD_ALPHABET[byte % PASSWORD_ALPHABET.length];
-      }
-    }
-  }
-  return out;
-}
 
 function robotEmail(): string {
   const hex = Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) =>
