@@ -59,9 +59,9 @@ select private.attach_demo_guard('public.weather_hourly');
 
 alter table public.weather_hourly enable row level security;
 revoke all on public.weather_hourly from anon, authenticated, service_role;
-grant select on public.weather_hourly to authenticated, service_role;
--- Reference data like weather_daily: every signed-in user (demo included) reads.
-create policy weather_hourly_select on public.weather_hourly for select to authenticated using (true);
+-- No direct read for signed-in users: the app reads through parcel_weather_hourly
+-- and parcel_weather_events (security definer, parcel access checked there).
+grant select on public.weather_hourly to service_role;
 
 -- ---------------------------------------------------------------------------
 -- 2. record_weather_hourly
@@ -119,9 +119,10 @@ comment on function private.weather_hourly_valid(uuid, timestamptz, timestamptz)
 --                "start_utc": "2025-01-01T00:00:00Z", "status": "final",
 --                "t_c": [...], "dewpoint_c": [...], "precip_mm": [...],
 --                "wind_u_ms": [...], "wind_v_ms": [...],
---                "dataset", "method_version", "fetched_at"}]}
+--                "dataset", "method", "method_version", "fetched_at"}]}
 -- Value k of a block belongs to start_utc + k hours; an hour whose t_c is null
--- is left out. Keys other than cells and hourly are ignored, so the payload of
+-- is left out. A block's method defaults to 'weather_hourly' (the payload's
+-- top-level method belongs to the daily rows). Keys other than cells and hourly are ignored, so the payload of
 -- record_weather (daily[], normals[]) can be passed as it is. A row equal to
 -- the valid one (same status and values), and a preliminary row where a final
 -- one exists, are skipped. Returns inserted and skipped counts.
@@ -143,6 +144,7 @@ declare
   v_start timestamptz;
   v_status text;
   v_dataset text;
+  v_method text;
   v_version text;
   v_fetched timestamptz;
   v_default_fetched timestamptz;
@@ -176,8 +178,10 @@ begin
     v_status := private.weather_field_text(v_item, 'status', v_path);
     perform private.weather_require(v_status in ('preliminary', 'final'), v_path || '.status');
     v_dataset := private.weather_field_text(v_item, 'dataset', v_path, v_default_dataset);
+    v_method := private.weather_field_text(v_item, 'method', v_path, 'weather_hourly');
     v_version := private.weather_field_text(v_item, 'method_version', v_path, v_default_version);
     perform private.weather_require(length(v_dataset) <= 80, v_path || '.dataset');
+    perform private.weather_require(length(v_method) <= 80, v_path || '.method');
     perform private.weather_require(length(v_version) <= 80, v_path || '.method_version');
     v_fetched := private.weather_field_time(v_item, 'fetched_at', v_path, v_default_fetched);
 
@@ -197,10 +201,10 @@ begin
 
     insert into public.weather_hourly (
       weather_cell_id, hour_utc, t_c, dewpoint_c, precip_mm, wind_u_ms, wind_v_ms,
-      status, dataset, method_version, fetched_at
+      status, dataset, method, method_version, fetched_at
     )
     select v_cell, x.hour_utc, x.t_c, x.dewpoint_c, x.precip_mm, x.wind_u_ms, x.wind_v_ms,
-           v_status, v_dataset, v_version, v_fetched
+           v_status, v_dataset, v_method, v_version, v_fetched
     from (
       select v_start + make_interval(hours => k) as hour_utc,
              (v_item -> 't_c' ->> k)::double precision as t_c,

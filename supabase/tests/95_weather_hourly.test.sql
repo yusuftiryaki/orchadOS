@@ -9,7 +9,7 @@
 -- in the last two years; one frost in Y - 4 falls out of them.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(39);
+select plan(42);
 
 select testing.reset_to_seed();
 
@@ -96,6 +96,10 @@ select ok(
   and has_function_privilege('authenticated', 'public.parcel_weather_events(uuid)', 'EXECUTE')
   and not has_function_privilege('anon', 'public.parcel_weather_events(uuid)', 'EXECUTE'),
   'the readers are for signed-in users only');
+select ok(
+  not has_table_privilege('authenticated', 'public.weather_hourly', 'SELECT')
+  and not has_table_privilege('anon', 'public.weather_hourly', 'SELECT'),
+  'signed-in users do not read weather_hourly directly (only through the readers)');
 
 -- record_weather_hourly -------------------------------------------------------------------------
 
@@ -141,6 +145,13 @@ select is(
 select is(
   (select count(*)::int from public.weather_hourly where hour_utc = pg_temp.d('07-20')),
   1, 'the repeated hour has one row');
+select is(
+  (select array_agg(distinct method) from public.weather_hourly),
+  array['weather_hourly'], 'a block without method gets weather_hourly, not the daily default');
+select pg_temp.rec(pg_temp.block(pg_temp.d('02-15'), '[22]'::jsonb, '{"method": "weather_hourly_test"}'));
+select is(
+  (select method from public.weather_hourly where hour_utc = pg_temp.d('02-15')),
+  'weather_hourly_test', 'the block''s method is stored');
 
 select is(pg_temp.rec_error(pg_temp.block('2026-01-01T00:30:00Z', '[1]')),
   '22023 invalid_input / hourly[0].start_utc', 'start_utc must be on the hour');
