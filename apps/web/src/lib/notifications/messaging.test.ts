@@ -297,6 +297,7 @@ const EVERY_TEMPLATE: Record<Template, string | null> = {
   service_completed: "H-2026-000001",
   service_cancelled: "H-2026-000001",
   service_postponed: "H-2026-000001",
+  service_unavailable: "H-2026-000001",
 };
 
 describe("service messages carry no promotion", () => {
@@ -412,6 +413,40 @@ describe("service requests (IP15, H06 service messages)", () => {
       body: "orchadOS: Kuzey adlı bahçenizde ot biçme işi (H-2026-000003) 14 Nisan günü başlayacak şekilde (tahmini 3 gün) planlandı. Bir gün öncesine kadar ücretsiz iptal edebilirsiniz: https://portal.example.test/portal/hizmetler/r1",
     });
     expect(renderNotification("service_scheduled", { ...vars, days: 0 }, BASE)).toEqual({
+      ok: false,
+      error: "invalid_vars",
+    });
+  });
+
+  it("names the service when the request's service has a short name", () => {
+    expect(renderNotification("service_scheduled", { ...vars, service: "ilaçlama" }, BASE)).toEqual(
+      {
+        ok: true,
+        body: "orchadOS: Kuzey adlı bahçenizde ilaçlama işi (H-2026-000003) 14 Nisan günü için planlandı. Bir gün öncesine kadar ücretsiz iptal edebilirsiniz: https://portal.example.test/portal/hizmetler/r1",
+      },
+    );
+    expect(
+      renderNotification(
+        "service_cancelled",
+        { ...vars, service: "ağaç dibi toprak işleme" },
+        BASE,
+      ),
+    ).toMatchObject({ ok: true, body: expect.stringMatching(/ağaç dibi toprak işleme talebiniz/) });
+    for (const bad of ["x", "ilaç<a>", 3, "https://x"])
+      expect(renderNotification("service_scheduled", { ...vars, service: bad }, BASE)).toEqual({
+        ok: false,
+        error: "invalid_vars",
+      });
+  });
+
+  it("unavailable: the booked day, no charge, a new time comes", () => {
+    expect(
+      renderNotification("service_unavailable", { ...vars, service: "hasat yardımcısı" }, BASE),
+    ).toEqual({
+      ok: true,
+      body: "orchadOS: Kuzey adlı bahçenizde 14 Nisan günü için ayırdığınız hasat yardımcısı (H-2026-000003) için robot sağlanamadı. Ücret alınmayacak; size yeni bir saat önereceğiz: https://portal.example.test/portal/hizmetler/r1",
+    });
+    expect(renderNotification("service_unavailable", { ...vars, date: undefined }, BASE)).toEqual({
       ok: false,
       error: "invalid_vars",
     });
