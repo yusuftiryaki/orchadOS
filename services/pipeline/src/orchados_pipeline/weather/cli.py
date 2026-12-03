@@ -1,4 +1,5 @@
-"""`orchados-pipeline weather fetch|normals|load|update` (İP19, docs/veri-modeli.md)."""
+"""`orchados-pipeline weather fetch|normals|load|update|backfill-hourly` (İP19, İP24;
+docs/veri-modeli.md)."""
 
 from __future__ import annotations
 
@@ -90,6 +91,18 @@ def add_parser(sub) -> None:
     )
     u.add_argument("--out", help="also write the payload to this JSON file")
 
+    b = wsub.add_parser(
+        "backfill-hourly",
+        help="record the hourly rows of every active parcel's cell (İP24 replay), month by month",
+    )
+    b.add_argument("--target", choices=TARGETS, required=True)
+    _source_args(b)
+    b.add_argument(
+        "--since", type=_day, required=True, help="first local day (kept: the last two years)"
+    )
+    b.add_argument("--until", type=_day, help="last local day (default: the latest available)")
+    b.add_argument("--dry-run", action="store_true", help="run it and roll back")
+
 
 def _source_kw(args) -> dict:
     kw = {"seed": args.seed}
@@ -172,5 +185,17 @@ def _run(args, wp, make_source) -> int:
         )
         if args.out:
             wp.write(res.payload, Path(args.out))
+        return 0
+    if cmd == "backfill-hourly":
+        from .update import backfill_hourly
+
+        backfill_hourly(
+            args.target,
+            args.source,
+            args.since,
+            until=args.until,
+            dry_run=args.dry_run,
+            source_kw=_source_kw(args),
+        )
         return 0
     raise SystemExit(f"unknown weather command {cmd}")

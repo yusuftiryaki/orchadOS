@@ -1,4 +1,5 @@
-"""The `private.record_weather(p_payload jsonb)` payload: cells[], daily[], normals[].
+"""The `private.record_weather(p_payload jsonb)` payload: cells[], daily[], normals[],
+and the blocks of `private.record_weather_hourly` in hourly[] (İP24, weather/hourly.py).
 
 Shape (docs/veri-modeli.md "Hava verisi (İP19)"; the contract names the three
 arrays and the columns, this module fixes how rows point to their cell):
@@ -40,11 +41,16 @@ DEFAULT_KEYS = ("fetched_at", "dataset", "method", "method_version")
 
 
 def empty() -> dict:
-    return {"cells": [], "daily": [], "normals": []}
+    return {"cells": [], "daily": [], "normals": [], "hourly": []}
 
 
 def build(
-    source, cells: list[Cell], daily: list[dict], normals: list[dict], fetched_at: str
+    source,
+    cells: list[Cell],
+    daily: list[dict],
+    normals: list[dict],
+    fetched_at: str,
+    hourly: list[dict] | None = None,
 ) -> dict:
     """A payload with the top-level defaults (fetched_at, dataset, method,
     method_version). Every row also carries its own values, so payloads can be
@@ -57,6 +63,7 @@ def build(
         "cells": [c.row() for c in cells],
         "daily": daily,
         "normals": normals,
+        "hourly": hourly or [],
     }
 
 
@@ -171,7 +178,7 @@ def write(payload: dict, path: Path) -> None:
 def read(path: Path) -> dict:
     data = json.loads(Path(path).read_text())
     if not isinstance(data, dict) or not all(isinstance(data.get(k, []), list) for k in empty()):
-        raise SourceError(f"{path}: not a weather payload (cells[], daily[], normals[])")
+        raise SourceError(f"{path}: not a weather payload (cells[], daily[], normals[], hourly[])")
     out = {k: data[k] for k in DEFAULT_KEYS if k in data}
     out.update({k: data.get(k, []) for k in empty()})
     return out
@@ -189,6 +196,7 @@ def merge(*payloads: dict) -> dict:
                 out["cells"].append(c)
         out["daily"].extend(p.get("daily", []))
         out["normals"].extend(p.get("normals", []))
+        out["hourly"].extend(p.get("hourly", []))
     return out
 
 
@@ -197,7 +205,8 @@ def summary(payload: dict) -> str:
     days = sorted({r["day"] for r in d})
     prelim = sum(1 for r in d if r.get("status") == "preliminary")
     span = f"{days[0]} .. {days[-1]}" if days else "-"
+    hours = sum(len(b["t_c"]) for b in payload.get("hourly") or [])
     return (
         f"{len(payload['cells'])} cells, {len(d)} daily rows ({span}, {prelim} preliminary), "
-        f"{len(payload['normals'])} normal rows"
+        f"{len(payload['normals'])} normal rows, {hours} hourly values"
     )

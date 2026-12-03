@@ -21,7 +21,8 @@ from .sources import Cell
 CONTAINER = os.environ.get("WEATHER_DB_CONTAINER", "supabase_db_orchados")
 TARGETS = ("local", "remote")
 MIGRATION_HINT = (
-    "the weather migration (İP19-A) is not applied to this database; locally: pnpm db:reset"
+    "a weather migration (İP19-A, or İP24 weather_hourly) is not applied to this database; "
+    "locally: pnpm db:reset"
 )
 
 
@@ -96,18 +97,37 @@ def _quote(payload: dict) -> str:
     return f"{tag}{text}{tag}::jsonb"
 
 
+DEFAULTS = ("fetched_at", "dataset", "method", "method_version")
+
+
 def record_sql(payload: dict, dry_run: bool) -> str:
-    """One transaction; --dry-run rolls it back (the function's result is still shown)."""
+    """One transaction; --dry-run rolls it back (the functions' results are still shown).
+
+    cells[], daily[] and normals[] go to private.record_weather; hourly[] (İP24), when
+    there is any, to private.record_weather_hourly in the same transaction, after
+    the cells exist."""
     end = "rollback" if dry_run else "commit"
-    return f"begin;\nselect private.record_weather({_quote(payload)})::text;\n{end};\n"
+    hourly = payload.get("hourly") or []
+    daily = {k: v for k, v in payload.items() if k != "hourly"}
+    sql = "begin;\n"
+    if daily.get("cells") or daily.get("daily") or daily.get("normals") or not hourly:
+        sql += f"select private.record_weather({_quote(daily)})::text;\n"
+    if hourly:
+        part = {k: payload[k] for k in DEFAULTS if k in payload}
+        part["hourly"] = hourly
+        sql += f"select private.record_weather_hourly({_quote(part)})::text;\n"
+    return sql + f"{end};\n"
 
 
 def record(db: Psql, payload: dict, dry_run: bool = False) -> dict:
+    """The functions' counts, merged (cells_inserted of both summed)."""
     rows = db.query(record_sql(payload, dry_run))
-    for line in reversed(rows):
+    out: dict = {}
+    for line in rows:
         if line.startswith("{"):
-            return json.loads(line)
-    return {}
+            for k, v in json.loads(line).items():
+                out[k] = out.get(k, 0) + v if isinstance(v, int) and k in out else v
+    return out
 
 
 def fetch_points(db: Psql) -> list[dict]:

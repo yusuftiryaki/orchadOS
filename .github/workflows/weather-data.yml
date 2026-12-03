@@ -14,7 +14,11 @@ name: weather-data
 # - workflow_dispatch: one project; action update (as above) or normals (the same
 #   update plus the 1991-2020 normals of cells that have none, at most
 #   `max_requests` CDS requests per run; the downloads stay in the cache, so a
-#   rerun continues where the last one stopped); dry_run rolls the SQL back.
+#   rerun continues where the last one stopped) or backfill-hourly (İP24, once
+#   per project: the hourly rows of every active parcel's cell from `since`,
+#   default 2025-01-01, within the last two years, one month per transaction; the
+#   daily update writes the hours of the days it fetches from then on); dry_run
+#   rolls the SQL back.
 #
 # Like demo-data, SQL goes through psql with the project's database password over
 # the session pooler (GitHub runners have no IPv6, so never db.<ref>.supabase.co);
@@ -40,10 +44,14 @@ on:
         options: [test, pilot]
         default: test
       action:
-        description: "update (daily rows) or normals (daily rows + missing 1991-2020 normals)"
+        description: "update (daily and hourly rows), normals (+ missing 1991-2020 normals) or backfill-hourly (hourly rows from since)"
         type: choice
-        options: [update, normals]
+        options: [update, normals, backfill-hourly]
         default: update
+      since:
+        description: "backfill-hourly: first local day (YYYY-MM-DD; kept: the last two years)"
+        type: string
+        default: "2025-01-01"
       dry_run:
         description: "run the SQL and roll it back (nothing written)"
         type: boolean
@@ -212,14 +220,22 @@ jobs:
         env:
           DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run || false }}
           MAX_REQUESTS: ${{ inputs.max_requests || '30' }}
+          SINCE: ${{ inputs.since || '2025-01-01' }}
           PGPASSWORD: ${{ secrets[needs.projects.outputs.run == 'pilot' && 'PILOT_SUPABASE_DB_PASSWORD' || 'SUPABASE_DB_PASSWORD'] }}
           CDSAPI_KEY: ${{ secrets.CDSAPI_KEY }}
         run: |
           case "$MAX_REQUESTS" in
             '' | *[!0-9]*) echo "::error::max_requests must be a number"; exit 1 ;;
           esac
-          args=(weather update --target remote --source era5_land --max-requests "$MAX_REQUESTS")
-          if [ "$ACTION" != "normals" ]; then args+=(--skip-normals); fi
+          if [ "$ACTION" = "backfill-hourly" ]; then
+            if ! [[ "$SINCE" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]]; then
+              echo "::error::since must be YYYY-MM-DD"; exit 1
+            fi
+            args=(weather backfill-hourly --target remote --source era5_land --since "$SINCE" --max-requests "$MAX_REQUESTS")
+          else
+            args=(weather update --target remote --source era5_land --max-requests "$MAX_REQUESTS")
+            if [ "$ACTION" != "normals" ]; then args+=(--skip-normals); fi
+          fi
           if [ "$DRY_RUN" = "true" ]; then args+=(--dry-run); fi
           set +e
           uv run orchados-pipeline "${args[@]}" 2>&1 | tee "$RUNNER_TEMP/weather.log"
@@ -245,7 +261,7 @@ jobs:
             echo "### weather-data: $ACTION on $PROJECT"
             if [ -f "$RUNNER_TEMP/weather.log" ]; then
               echo '```'
-              grep -E '^([0-9]+ (parcels|cells)|cell |recorded|dry run|normals|incomplete|error)' "$RUNNER_TEMP/weather.log" || true
+              grep -E '^([0-9]+ (parcels|cells)|cell |[0-9]{4}-[0-9]{2}: |recorded|dry run|normals|incomplete|nothing|error)' "$RUNNER_TEMP/weather.log" || true
               echo '```'
             fi
           } >> "$GITHUB_STEP_SUMMARY"
