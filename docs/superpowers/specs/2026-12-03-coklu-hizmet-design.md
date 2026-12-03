@@ -1,6 +1,6 @@
 # Çok hizmetli robot filosu: ilaçlama, hasat yardımcısı, ağaç dibi toprak işleme (tasarım)
 
-Tarih: 3 Aralık 2026. Filo platformunun ([robot-filo-platformu.md](../../robot-filo-platformu.md)) biçmeden sonraki adımı. Üzerine kurulduğu işler: robot köprüsü ([tasarım](2026-12-02-robot-koprusu-design.md)), gerçek robottan önceki eksikler ([tasarım](2026-12-03-robot-saha-hazirligi-design.md)), filo planlayıcısı ([tasarım](2026-12-03-filo-planlayici-design.md); `claude/filo-planlayici` dalı, migration `20261208100100_fleet_planner.sql`).
+Tarih: 3 Aralık 2026. Filo platformunun ([robot-filo-platformu.md](../../robot-filo-platformu.md)) biçmeden sonraki adımı. Üzerine kurulduğu işler: robot köprüsü ([tasarım](2026-12-02-robot-koprusu-design.md)), gerçek robottan önceki eksikler ([tasarım](2026-12-03-robot-saha-hazirligi-design.md)), filo planlayıcısı ([tasarım](2026-12-03-filo-planlayici-design.md); #212, migration `20261208100100_fleet_planner.sql`).
 
 ## 1. Amaç ve gerekçe
 
