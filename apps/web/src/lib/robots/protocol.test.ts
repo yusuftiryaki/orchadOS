@@ -2,7 +2,14 @@ import { createHash } from "node:crypto";
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { parseInstantAction, parseRobotState, progressPercent, type RobotState } from "./protocol";
+import {
+  parseInstantAction,
+  parseMission,
+  parseOrderResultDetail,
+  parseRobotState,
+  progressPercent,
+  type RobotState,
+} from "./protocol";
 
 const V1_DIR = path.resolve(__dirname, "../../../../../docs/robot-protocol/v1");
 
@@ -87,5 +94,57 @@ describe("robot protocol v1", () => {
         .digest("hex");
       expect(digest, file).toBe(hash);
     }
+  });
+});
+
+describe("robot protocol v1: mission types (multi-service)", () => {
+  const order = (name: string) => vector("valid", name) as { mission: unknown };
+  it("parses the coverage, spraying, per_tree and rental orders", () => {
+    expect(parseMission(order("order.json").mission)).toMatchObject({
+      type: "coverage",
+      spray: null,
+    });
+    expect(parseMission(order("order.coverage_spraying.json").mission)).toMatchObject({
+      type: "coverage",
+      spray: { registration_no: "RX-1234", tanks: 2, refill_at: { lat: 37.0599, lon: 37.3799 } },
+    });
+    expect(parseMission(order("order.per_tree.json").mission)).toMatchObject({
+      type: "per_tree",
+      radius_m: 0.8,
+      depth_cm: 12,
+    });
+    expect(parseMission(order("order.rental.json").mission)).toMatchObject({
+      type: "rental",
+      remote_control: true,
+      warn_before_end_min: 15,
+    });
+  });
+
+  it("rejects an unknown mission type (the agent answers unsupported_mission)", () => {
+    const bad = vector("invalid", "order.unknown_mission_type.json") as { mission: unknown };
+    expect(parseMission(bad.mission)).toBeNull();
+    const ack = vector("valid", "order_ack.unsupported_mission.json") as { reason: string };
+    expect(ack.reason).toBe("unsupported_mission");
+  });
+
+  it("parses each type's result and rejects a bad one", () => {
+    const result = (name: string, kind: "valid" | "invalid" = "valid") =>
+      (vector(kind, name) as { result: unknown }).result;
+    expect(parseOrderResultDetail("per_tree", result("order_result.per_tree.json"))).toMatchObject({
+      trees: [{ done: true }, { done: false, reason: "obstacle" }, { done: true }],
+    });
+    expect(parseOrderResultDetail("rental", result("order_result.rental.json"))).toEqual({
+      type: "rental",
+      remote_min: 150,
+      distance_m: 2300,
+      stops: 4,
+    });
+    expect(
+      parseOrderResultDetail("coverage", result("order_result.coverage_spraying.json")),
+    ).toEqual({ type: "coverage", applied_mix_l: 118, refills: 1 });
+    expect(
+      parseOrderResultDetail("per_tree", result("order_result.per_tree_bad_tree.json", "invalid")),
+    ).toBeNull();
+    expect(parseOrderResultDetail("rental", { remote_min: -1 })).toBeNull();
   });
 });
