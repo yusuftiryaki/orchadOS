@@ -268,6 +268,10 @@ Fix durumu ön kontrol maddesi değildir (saha uygulaması kendi ön kontrolünd
 
 Kit maskeyi başlatma anındaki kendi ön kontrolünde geçmeyen maddelerle keser; bu yüzden saha uygulaması ekibin onayladığı bütün atlanabilir maddeleri gönderir (son durumda geçmiş olsalar da) ve başlangıç olayına kitin uyguladığını (durumdaki `overrides`) yazar. Atlanan maddeler `gnss/session.json`'da `precheck_overrides`, `events.csv`'de `precheck_override` olayı ve durumda `overrides` olarak görünür.
 
+### LiDAR'ın beklemesi
+
+Kayıt yokken servis L2'yi bekletir (motor durur, bulut ve IMU kesilir; karar 2 Aralık 2026, tasarım: [superpowers/specs/2026-12-02-l2-bekleme-design.md](superpowers/specs/2026-12-02-l2-bekleme-design.md)). L2 kayıt sürerken, telefon bağlıyken (durum bildirimine abone), bağlantı kesildikten sonra 60 sn ve kayıt bittikten sonra 5 dk (telefon bağlı değilse 60 sn) döner. **Kayıt sürerken bekletme komutu gönderilmez.** Noktalar döndürme komutundan ~22 sn sonra gelir; o zamana kadar ön kontrolün `lidar` maddesi geçmez. Bekleyen L2'de `start_session` L2'yi döndürür ve hazır olana kadar `precheck_failed` (10) döner; `lidar` maddesi atlanırsa kayıt başlar, L2 kayıt sırasında döner. Komut L2'nin kalıcı ayarını değiştirmez; L2 güç alınca kendiliğinden döner, servis onu yine bekletir. Protokol ve durum mesajı değişmez.
+
 ### Kayıt sırasında
 
 - Uyarılar (`alerts`) durum mesajıyla her saniye gider; saha uygulaması yeni bir uyarıda ses çalar, uyarı sürdükçe 10 sn'de bir tekrarlar ve uyarı bandını gösterir. Ses en sık 10 sn'de bir çalar (gidip gelen uyarı her gelişinde çalmaz); yalnız bu kayıtta henüz çalmamış bir uyarı türü son sesten 3 sn sonra çalabilir.

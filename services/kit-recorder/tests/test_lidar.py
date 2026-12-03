@@ -1,6 +1,9 @@
 import signal
 import subprocess
 import sys
+import threading
+import time
+from types import ModuleType, SimpleNamespace
 
 import pytest
 
@@ -102,6 +105,93 @@ def test_ros_monitor_requires_rclpy(monkeypatch):
     monkeypatch.setitem(sys.modules, "rclpy", None)
     with pytest.raises(RuntimeError, match="ROS 2 not available"):
         RosLidarMonitor(LidarConfig())
+
+
+class FakeRos:
+    """Stand-in for rclpy (it exists only on the Pi): records the teardown and
+    whether the executor was still spinning when something was destroyed."""
+
+    def __init__(self):
+        self.calls = []
+        self.spinning = False
+        self.valid = False
+
+    def spin_once(self, timeout_sec=None):
+        self.spinning = True
+        time.sleep(0.005)
+        self.spinning = False
+
+    def spin(self):
+        while True:
+            self.spin_once()
+
+    def teardown(self, name):
+        self.calls.append((name, any(t.name == "ros-spin" for t in threading.enumerate())))
+
+    def install(self, monkeypatch):
+        node = SimpleNamespace(
+            create_subscription=lambda *a: None,
+            create_publisher=lambda *a: SimpleNamespace(publish=lambda m: None),
+            destroy_node=lambda: self.teardown("destroy_node"),
+        )
+        executor = SimpleNamespace(
+            add_node=lambda n: None,
+            spin=self.spin,
+            spin_once=self.spin_once,
+            shutdown=lambda timeout_sec=None: self.teardown("executor.shutdown"),
+        )
+
+        def init():
+            self.valid = True
+
+        def try_shutdown():
+            self.valid = False
+            self.teardown("rclpy.try_shutdown")
+
+        modules = {
+            "rclpy": {
+                "ok": lambda: self.valid,
+                "init": init,
+                "create_node": lambda name: node,
+                "try_shutdown": try_shutdown,
+            },
+            "rclpy.executors": {"SingleThreadedExecutor": lambda: executor},
+            "rclpy.qos": {"QoSProfile": lambda depth: None, "qos_profile_sensor_data": None},
+            "sensor_msgs": {},
+            "sensor_msgs.msg": {"Imu": object, "PointCloud2": object},
+            "std_msgs": {},
+            "std_msgs.msg": {"UInt8MultiArray": object},
+        }
+        for name, attrs in modules.items():
+            module = ModuleType(name)
+            for key, value in attrs.items():
+                setattr(module, key, value)
+            monkeypatch.setitem(sys.modules, name, module)
+
+
+def test_ros_monitor_close_ends_the_spin_thread_before_tearing_ros_down(monkeypatch):
+    # A thread left inside rclpy's C++ when Python exits aborts the process
+    # ("terminate called without an active exception", 2 December 2026).
+    ros = FakeRos()
+    ros.install(monkeypatch)
+    monitor = RosLidarMonitor(LidarConfig())
+    assert any(t.name == "ros-spin" for t in threading.enumerate())
+    monitor.close()
+    assert not any(t.name == "ros-spin" for t in threading.enumerate())
+    assert ros.calls == [
+        ("executor.shutdown", False),
+        ("destroy_node", False),
+        ("rclpy.try_shutdown", False),
+    ]
+
+
+def test_ros_monitor_close_twice_tears_down_once(monkeypatch):
+    ros = FakeRos()
+    ros.install(monkeypatch)
+    monitor = RosLidarMonitor(LidarConfig())
+    monitor.close()
+    monitor.close()
+    assert len(ros.calls) == 3
 
 
 def test_mode_command_exit_codes():

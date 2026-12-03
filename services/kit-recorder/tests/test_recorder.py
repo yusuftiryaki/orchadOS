@@ -462,3 +462,55 @@ def test_bag_that_never_started_is_retried(rig, monkeypatch):
     assert len(calls) == 2 and rig.bag.alive()
     assert rig.popen.current.out_dir.name == "bag"
     assert ["lidar_bag_restart", "bag"] in [r[2:4] for r in events(rig)]
+
+
+class SentCommands(list):
+    def __call__(self, spin):
+        self.append("start" if spin else "stop")
+
+
+def _with_motor(rig):
+    from orchados_recorder.standby import MotorControl
+
+    sent = SentCommands()
+    rig.recorder.deps.motor = MotorControl(sent, rig.clock.now_mono_us())
+    return sent
+
+
+def test_tick_puts_an_idle_lidar_in_standby(rig):
+    sent = _with_motor(rig)
+    rig.run(1)
+    assert sent == ["stop"]
+
+
+def test_a_connected_phone_keeps_the_lidar_spinning(rig):
+    sent = _with_motor(rig)
+    rig.recorder.set_connected(True)
+    rig.run(30)
+    assert sent == []
+
+
+def test_start_session_on_a_waiting_lidar_fails_the_precheck_and_spins_it(rig):
+    sent = _with_motor(rig)
+    rig.lidar.silent = True
+    rig.run(10)
+    rig.cmd("01 07 03 53 2d 31 04 50 2d 31 32")
+    assert rig.recorder.last_cmd_result == 10 and not rig.recorder.recording
+    rig.run(1)
+    assert sent == ["start"]
+
+
+def test_recording_is_never_interrupted_by_standby(rig):
+    sent = _with_motor(rig)
+    rig.recorder.set_connected(True)
+    rig.run(3)
+    rig.cmd("01 07 03 53 2d 31 04 50 2d 31 32")
+    assert rig.recorder.recording
+    rig.recorder.set_connected(False)
+    rig.run(200)
+    assert rig.recorder.recording and sent == []
+
+
+def test_set_connected_without_a_motor_is_harmless(rig):
+    rig.recorder.set_connected(True)
+    rig.run(2)
