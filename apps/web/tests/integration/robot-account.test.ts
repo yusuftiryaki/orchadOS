@@ -208,7 +208,15 @@ describe("robot-account Edge Function", () => {
     });
   });
 
-  it("ops reset the password: the old one fails, the new one signs in", async () => {
+  it("ops reset the password: every session ends, the old one fails, the new one signs in", async () => {
+    // The robot's open session (e.g. one an attacker holds with the old password).
+    const before = anon();
+    const opened = await before.auth.signInWithPassword({
+      email: robot.email,
+      password: robot.password,
+    });
+    expect(opened.error).toBeNull();
+
     const res = await call(opsToken, { action: "reset_password", robot_id: robot.robot_id });
     expect(res.status).toBe(200);
     const next = res.body as typeof robot;
@@ -222,6 +230,10 @@ describe("robot-account Edge Function", () => {
       password: robot.password,
     });
     expect(old.error).not.toBeNull();
+    // The session opened before the reset can no longer be refreshed.
+    const refreshed = await before.auth.refreshSession();
+    expect(refreshed.error).not.toBeNull();
+    expect(refreshed.data.session).toBeNull();
     const fresh = await anon().auth.signInWithPassword({
       email: robot.email,
       password: next.password,

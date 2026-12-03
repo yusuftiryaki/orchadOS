@@ -25,8 +25,12 @@
 // reset_password:
 // ops_robot_account (caller's JWT) checks that the caller is ops of the
 // robot's org, writes the audit row and returns the robot's Auth user; the
-// service role then sets a new random password. Sessions already open are
-// not ended: a compromised robot is switched off (Pasifleştir).
+// service role then sets a new random password. GoTrue's admin password
+// update deletes every session of the user (pinned by the integration test
+// robot-account.test.ts): no refresh works any more, an access token already
+// issued lasts until it expires (jwt_expiry). The robot stays offline until
+// the new robot.env is written on it. A compromised robot is switched off
+// first (Pasifleştir: at once), then given a new password.
 //
 // 0. A demo visitor's token (app_metadata.demo, docs/demo-turu.md §6.3) is
 //    refused right after the token check, before any other call.

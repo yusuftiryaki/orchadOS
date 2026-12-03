@@ -56,14 +56,15 @@ export const opsRobotsText = {
     once: 'Bu bilgiler bir daha gösterilmez. Şimdi kopyalayıp robottaki ~/robot.env dosyasına yazın; kaybederseniz robot satırındaki "Parolayı yenile" ile yeni parola üretin.',
     copy: "Kopyala",
     copied: "Kopyalandı",
+    copyFailed: "Kopyalanamadı. Metni seçip elle kopyalayın.",
     label: "robot.env içeriği",
   },
   reset: {
     button: "Parolayı yenile",
     title: (name: string) => `${name}: parolayı yenile`,
-    body: "Robotun hesabına yeni bir parola üretilir; eski parolayla artık oturum açılamaz. Yeni robot.env dosyasını robota yazın: robot yeniden başladığında yeni parolayla bağlanır.",
+    body: "Robotun hesabına yeni bir parola üretilir ve robotun bütün oturumları kapanır: eski parolayla oturum açılamaz, açık oturum yenilenemez. Yeni robot.env dosyasını robota yazın; robot ancak onunla yeniden bağlanır.",
     warning:
-      "Robotun açık oturumları kapanmaz; robot çalışmayı sürdürür. Hesabın ele geçirildiğinden şüpheleniyorsanız robotu pasifleştirin: pasif robot hiçbir robot çağrısı yapamaz.",
+      "Görevdeki robot da bağlantısını kaybeder (en geç bir saat içinde) ve yeni robot.env robota yazılana kadar orchadOS'a hiçbir şey göndermez: işini çevrimdışı sürdürür, durumunu ve izini saklar, ama ekranda bir şey görünmez ve komut alamaz. Hesabın ele geçirildiğinden şüpheleniyorsanız önce robotu pasifleştirin (hemen keser), sonra parolayı yenileyin, yeni robot.env'i robota yazın ve robotu etkinleştirin.",
     confirm: "Yeni parola üret",
     cancel: "Vazgeç",
     close: "Kapat",

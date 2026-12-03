@@ -13,10 +13,10 @@ import styles from "./robot-account.module.css";
 
 const T = opsRobotsText.reset;
 
-// "Parolayı yenile" on a robot row: a dialog says what it does (the old
-// password stops working, open sessions stay: a compromised robot is
-// switched off), then shows the new robot.env once. Closing the dialog
-// drops it.
+// "Parolayı yenile" on a robot row: a dialog says what it does (every
+// session of the robot ends, so a robot on a mission goes offline until the
+// new robot.env is on it; a compromised robot is switched off first), then
+// shows the new robot.env once. Closing the dialog drops it.
 export function RobotResetPassword({ robotId, name }: { robotId: string; name: string }) {
   const [open, setOpen] = useState(false);
   const [round, setRound] = useState(0);

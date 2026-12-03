@@ -13,7 +13,8 @@ const T = opsRobotsText.env;
 // live only in the state of the component that called the action: leaving
 // or reloading the page drops them, and nothing shows them again.
 export function RobotEnvBlock({ account, notice }: { account: RobotAccount; notice: string }) {
-  const [copied, setCopied] = useState(false);
+  // null: not tried yet; false: the browser refused (select the text instead).
+  const [copied, setCopied] = useState<boolean | null>(null);
   const text = robotEnvFile(account);
   return (
     <div className={styles.env} data-testid="robot-env">
@@ -30,11 +31,23 @@ export function RobotEnvBlock({ account, notice }: { account: RobotAccount; noti
         variant="secondary"
         size="sm"
         onClick={() => {
-          void navigator.clipboard?.writeText(text).then(() => setCopied(true));
+          if (!navigator.clipboard) {
+            setCopied(false);
+            return;
+          }
+          navigator.clipboard.writeText(text).then(
+            () => setCopied(true),
+            () => setCopied(false),
+          );
         }}
       >
         {copied ? T.copied : T.copy}
       </Button>
+      {copied === false && (
+        <p role="alert" data-testid="robot-env-copy-failed">
+          {T.copyFailed}
+        </p>
+      )}
     </div>
   );
 }
