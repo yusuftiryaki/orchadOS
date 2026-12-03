@@ -224,6 +224,8 @@ export interface ServiceCoverage {
   coveredAreaM2: number | null;
   // No coverage because its computation failed (a coverage_failed event).
   coverageFailed: boolean;
+  // That failure was a timeout the job robot-coverage-retry will still retry.
+  coverageRetryPending: boolean;
   // Ops chose a coverage for the owner when completing the job.
   shownToOwner: boolean;
   covered: AreaGeometry | null;
@@ -253,6 +255,7 @@ export async function getServiceCoverage(
     mowableAreaM2: row.mowable_area_m2 ?? null,
     coveredAreaM2: row.covered_area_m2 ?? null,
     coverageFailed: row.coverage_failed === true,
+    coverageRetryPending: row.coverage_retry_pending === true,
     shownToOwner: row.shown_to_owner === true,
     covered: areaGeometry(row.covered_geojson),
     site: asSite(mission.data?.site),

@@ -5,14 +5,26 @@ import { redirect } from "next/navigation";
 import { requireSection } from "@/lib/auth/session";
 import type { BoFormState } from "@/lib/back-office/form-state";
 import { formReader } from "@/lib/back-office/validation";
+import { supabaseEnv } from "@/lib/env";
 import { opsRobotsText } from "@/lib/i18n/messages/ops-robots";
 import { opsOrgs } from "@/lib/operations/data";
 import { opsHref } from "@/lib/operations/urls";
+import {
+  callRobotAccount,
+  type RobotAccountError,
+  type RobotAccountResult,
+  type RobotAccountState,
+} from "@/lib/robots/account";
 import { isUuid } from "@/lib/supabase/query";
 import { createClient } from "@/lib/supabase/server";
 
 // Server actions of the ops robots page. They run as the signed-in ops user;
-// ops_register_robot and ops_set_robot_active decide what is allowed.
+// the robot-account Edge Function (with ops_register_robot and
+// ops_robot_account), ops_set_robot_active decide what is allowed.
+//
+// Registering and a new password answer with the robot's account in the
+// returned state, shown once by the client: no redirect, so the password is
+// never in a URL, a cookie or a rendered page.
 
 const E = opsRobotsText.errors;
 
@@ -23,21 +35,36 @@ function done(notice: string): never {
 
 function failure(error: { message?: string; details?: string | null } | null): BoFormState {
   const detail = error?.details ?? "";
-  if (
-    detail === "email" ||
-    detail === "email_in_use" ||
-    detail === "robot_model" ||
-    detail === "robot_busy"
-  ) {
+  if (detail === "robot_model" || detail === "robot_busy") {
     return { error: E[detail] };
   }
   return { error: E.generic };
 }
 
+function accountFailure(error: RobotAccountError): RobotAccountState {
+  switch (error.reason) {
+    case "invalid_input":
+      return { error: error.field ? E[error.field] : E.generic };
+    case "forbidden":
+      return { error: E.forbidden };
+    case "not_found":
+      return { error: E.not_found };
+    case "unavailable":
+      return { error: E.account_unavailable };
+  }
+}
+
+function accountState(result: RobotAccountResult): RobotAccountState {
+  if (!result.ok) return accountFailure(result.error);
+  // The values the robot connects with: the same project as this web app.
+  const { url, anonKey } = supabaseEnv();
+  return { error: null, account: { ...result.value, supabaseUrl: url, anonKey } };
+}
+
 export async function registerRobotAction(
-  _prev: BoFormState,
+  _prev: RobotAccountState,
   form: FormData,
-): Promise<BoFormState> {
+): Promise<RobotAccountState> {
   const user = await requireSection("operasyon");
   const supabase = await createClient();
   const read = formReader(form);
@@ -46,17 +73,29 @@ export async function registerRobotAction(
   const orgs = await opsOrgs(supabase, user.id);
   const requested = read("org_id");
   const org = orgs.find((o) => o.id === requested) ?? orgs[0];
-  if (!org) return { error: E.generic };
-  const { error } = await supabase.rpc("ops_register_robot", {
-    p_org_id: org.id,
-    p_email: read("email"),
-    p_name: read("name"),
-    p_robot_model_id: modelId,
-    p_manufacturer: read("manufacturer"),
-    p_serial_number: read("serial_number"),
+  if (!org) return { error: E.forbidden };
+  const result = await callRobotAccount(supabase, {
+    action: "register",
+    org_id: org.id,
+    name: read("name"),
+    robot_model_id: modelId,
+    manufacturer: read("manufacturer"),
+    serial_number: read("serial_number"),
   });
-  if (error) return failure(error);
-  done("registered");
+  // The list gets the new robot; the account stays in the returned state only.
+  if (result.ok) revalidatePath("/operasyon", "layout");
+  return accountState(result);
+}
+
+export async function resetRobotPasswordAction(
+  _prev: RobotAccountState,
+  form: FormData,
+): Promise<RobotAccountState> {
+  await requireSection("operasyon");
+  const supabase = await createClient();
+  const id = formReader(form)("robot_id");
+  if (!isUuid(id)) return { error: E.generic };
+  return accountState(await callRobotAccount(supabase, { action: "reset_password", robot_id: id }));
 }
 
 export async function setRobotActiveAction(
