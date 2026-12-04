@@ -1366,15 +1366,19 @@ export class WorldScene {
   // flight back was going, the mode over.
   private landTreeExit() {
     if (!this.tree?.leaving) return;
-    const back = this.treeReturn;
-    if (back && this.flight) {
-      this.flight = null;
-      this.applyPose(back);
-      this.controls.target.set(...back.target);
-      this.controls.enabled = true;
-      this.controls.update();
-    }
+    this.landFlight();
     this.dropTreeMode();
+  }
+
+  // The flight under way, finished now: the camera at its end, its `done`
+  // run (it sets the orbit's target and controls).
+  private landFlight() {
+    const f = this.flight;
+    if (!f || this.phase !== "world") return;
+    this.flight = null;
+    this.applyPose(f.to);
+    f.done();
+    this.dirty = true;
   }
 
   // At once, without the way back (the world closes, or flies down into a
@@ -1609,9 +1613,12 @@ export class WorldScene {
   // behind where one walked. False when it cannot now (the world not open,
   // a flight under way, the single-tree mode): nothing changes.
   setNavigation(nav: Navigation, done?: () => void, snap = true): boolean {
-    // Just left the single-tree mode: its way back lands at once, so "Yürü"
-    // right after "Bahçeye dön" is not lost.
-    if (this.phase === "world" && nav !== this.nav) this.landTreeExit();
+    // A flight under way (overview <-> walk, the way back out of the
+    // single-tree mode) lands at once: a quick second press is not lost.
+    if (this.phase === "world" && nav !== this.nav) {
+      this.landTreeExit();
+      if (!this.tree) this.landFlight();
+    }
     if (this.phase !== "world" || nav === this.nav || this.flight || this.tree) return false;
     const from = this.poseNow();
     if (nav === "walk") {
