@@ -654,7 +654,7 @@ def test_registration_against_local_supabase(supabase_env, test_sessions, tmp_pa
         ],
     )
     run_id = str(uuid.uuid4())
-    run = write_run(tmp_path, session=session_id, run_id=run_id)
+    run = write_run(tmp_path, session=session_id, run_id=run_id, tree_clouds=True)
 
     # Without a registration: refused before signing in.
     out = tmp_path / "scan.processed" / "lidar"
@@ -692,6 +692,10 @@ def test_registration_against_local_supabase(supabase_env, test_sessions, tmp_pa
         "asset", {"session_id": f"eq.{session_id}", "kind": "eq.world_cloud", "select": "pose"}
     )
     assert asset["pose"]["registration_id"] == reg["id"]
+    (tc,) = ops.select(
+        "asset", {"session_id": f"eq.{session_id}", "kind": "eq.tree_clouds", "select": "pose"}
+    )
+    assert tc["pose"]["registration_id"] == reg["id"] and tc["pose"]["tree_count"] > 0
     (ply,) = ops.select(
         "asset", {"session_id": f"eq.{session_id}", "kind": "eq.point_cloud", "select": "pose"}
     )
@@ -704,12 +708,13 @@ def test_registration_against_local_supabase(supabase_env, test_sessions, tmp_pa
     assert lidar_upload.run(run, session_id, env=creds(supabase_env)) == 0
     text = capsys.readouterr().out
     assert "0 created, 8 already recorded" in text and "world cloud: already recorded" in text
+    assert "tree clouds: already recorded" in text
     assert len(ops.select("lidar_registration", {"session_id": f"eq.{session_id}"})) == 1
 
     # Ops rejects it; a re-upload then records no results (and does not fail).
     ops.rpc("decide_lidar_registration", {"p_id": reg["id"], "p_accept": False, "p_note": "x"})
     assert lidar_upload.run(run, session_id, env=creds(supabase_env)) == 0
-    assert "measurements and world cloud not uploaded" in capsys.readouterr().out
+    assert "measurements, world cloud and tree clouds not uploaded" in capsys.readouterr().out
 
     # A rejected_auto run: only its report.
     run2 = write_run(tmp_path / "b", verdict="rejected_auto", session=session_id,
