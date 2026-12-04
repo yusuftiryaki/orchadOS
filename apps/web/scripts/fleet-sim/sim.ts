@@ -3,7 +3,13 @@ import { randomBytes } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { SIM_ORG_ID, type Report, type RobotTally } from "../../src/lib/fleet-sim/config.ts";
+import {
+  SIM_ORG_ID,
+  type PrepSummary,
+  type PrepTanks,
+  type Report,
+  type RobotTally,
+} from "../../src/lib/fleet-sim/config.ts";
 import { FakeRobot } from "../../tests/support/fake-robot.ts";
 
 // The fleet sim's database and robot work (docs/superpowers/specs/
@@ -39,20 +45,39 @@ export interface LoadResult {
   org_id: string;
   parcels: number;
   robots: number;
+  /** Mowing requests (the original sim). */
   new_requests: number;
   open_requests: number;
   planner_enabled: boolean;
+  /** The other services of the org by code (spraying, tree_tillage, harvest_helper). */
+  services: Record<
+    string,
+    { robots: number; new: number; open: number; next_rental: string | null }
+  >;
 }
 
+const MULTI_SERVICE_SQL = join(here, "../../../../supabase/sim/multi-service.sql");
+
+/**
+ * The sim org in one transaction: load.sql (mowing: station, MARABA-I robots,
+ * parcels, requests), supabase/sim/multi-service.sql (simulated sprayer,
+ * tiller and carrier, the chemical station, the three services) and
+ * services.sql (their requests on Filo sim's parcels).
+ */
 export async function loadSim(
   dbUrl: string,
-  o: { parcels: number; robots: number },
+  o: { parcels: number; robots: number; target: "local" | "test"; rentalDay?: string },
 ): Promise<LoadResult> {
   const sql = [
     "begin;",
     `select set_config('fleet_sim.parcels', ${lit(String(o.parcels))}, true),`,
-    `  set_config('fleet_sim.robots', ${lit(String(o.robots))}, true);`,
+    `  set_config('fleet_sim.robots', ${lit(String(o.robots))}, true),`,
+    `  set_config('fleet_sim.rental_day', ${lit(o.rentalDay ?? "")}, true);`,
     readFileSync(join(here, "load.sql"), "utf8"),
+    `\\set org ${SIM_ORG_ID}`,
+    `\\set target ${o.target}`,
+    readFileSync(MULTI_SERVICE_SQL, "utf8"),
+    readFileSync(join(here, "services.sql"), "utf8"),
     "commit;",
   ].join("\n");
   return JSON.parse(lastLine(await psql(dbUrl, sql))) as LoadResult;
@@ -73,11 +98,74 @@ interface SimRobot {
   name: string;
   user_id: string;
   email: string;
+  /** robot_model.code: maraba_i, sim_sprayer_bot, sim_tiller_bot, sim_carrier_bot. */
+  model: string;
+  /** The robot's home station, if it has one. */
+  home: { lat: number; lon: number } | null;
 }
 
-interface Station {
-  lat: number;
-  lon: number;
+/** The sim's station staff (load.sql): field_staff of Filo sim only. */
+export const STATION_STAFF_ID = "f5000000-0000-4000-8000-000000000502";
+
+/** SQL run as the station staff identity (its JWT claims, role authenticated). */
+const asStationStaff = (sql: string) =>
+  [
+    "begin;",
+    `select set_config('request.jwt.claims', ${lit(
+      JSON.stringify({ sub: STATION_STAFF_ID, role: "authenticated", aud: "authenticated" }),
+    )}, true);`,
+    "set local role authenticated;",
+    sql,
+    "commit;",
+  ].join("\n");
+
+interface PrepRow {
+  request: string;
+  number: string;
+  tank_no: number | null;
+  product_qty: number | null;
+  water_l: number | null;
+  prepared: boolean;
+}
+
+/**
+ * Today's spraying tanks (ops_spray_prep_list, as /operasyon/istasyon shows
+ * them). With record, each missing tank is recorded with the planned amounts
+ * through ops_record_spray_preparation, the RPC of the station screen, as
+ * the sim's station staff identity: one transaction per tank.
+ */
+export async function prepareTanks(dbUrl: string, mode: PrepTanks): Promise<PrepSummary> {
+  const rows = JSON.parse(
+    lastLine(
+      await psql(
+        dbUrl,
+        asStationStaff(
+          `select coalesce(json_agg(json_build_object('request', l.service_request_id, 'number', l.request_number,
+             'tank_no', l.tank_no, 'product_qty', l.product_qty, 'water_l', l.water_l,
+             'prepared', l.preparation_id is not null)), '[]'::json)
+           from public.ops_spray_prep_list(${lit(SIM_ORG_ID)}::uuid) l;`,
+        ),
+      ),
+    ) || "[]",
+  ) as PrepRow[];
+  const missing = rows.filter((r) => !r.prepared && r.tank_no !== null);
+  const summary: PrepSummary = { mode, missing: missing.length, recorded: 0, errors: [] };
+  if (mode === "off") return summary;
+  for (const r of missing) {
+    try {
+      await psql(
+        dbUrl,
+        asStationStaff(
+          `select public.ops_record_spray_preparation(${lit(r.request)}::uuid, ${r.tank_no},
+             ${Number(r.product_qty)}, ${Number(r.water_l)});`,
+        ),
+      );
+      summary.recorded += 1;
+    } catch (e) {
+      summary.errors.push(`${r.number} tank ${r.tank_no}: ${String(e).slice(0, 120)}`);
+    }
+  }
+  return summary;
 }
 
 export interface RunSimOptions {
@@ -89,6 +177,8 @@ export interface RunSimOptions {
   fast: boolean;
   /** Tests: ms per 0.5 m point instead of the real pace (not with fast). */
   pointMs?: number;
+  /** Today's spraying tanks at the start (default auto). */
+  prepTanks?: PrepTanks;
   log?: (line: string) => void;
   /** After every robot is online (an idle state sent): the local test plans here. */
   onStarted?: () => Promise<void>;
@@ -97,16 +187,21 @@ export interface RunSimOptions {
 export interface RunSimResult {
   report: Report;
   tally: RobotTally[];
+  prep: PrepSummary;
   started: Date;
 }
 
 // MARABA-I: 0.5 m cut (lanes 0.4 m apart in the fake), ~0.45 m/s: one 0.5 m
 // point every ~1.1 s is ~650 m²/h, near the model's 600 m²/h with turns.
 const REAL_POINT_MS = 1110;
-const WORK_WIDTH_M = 0.5;
+// The simulated sprayer's boom: 1.2 m (lanes 0.96 m apart) is ~1500 m²/h,
+// its model's work rate (supabase/sim/multi-service.sql).
+const WORK_WIDTH_M: Record<string, number> = { maraba_i: 0.5, sim_sprayer_bot: 1.2 };
 
 /**
- * Runs the sim org's robots for `hours`: each takes its orders, drives them
+ * Runs the sim org's robots for `hours` (every service: mowing, spraying with
+ * refills, per-tree tillage, the rental with a fake remote control; first
+ * today's spraying tanks by prepTanks): each takes its orders, drives them
  * in real time (or at once with fast), sends states, track and result,
  * answers pause/resume/abort and, paused for the evening, waits at the
  * station. An order still open at the end is closed as aborted (sim_end).
@@ -122,22 +217,28 @@ export async function runSim(o: RunSimOptions): Promise<RunSimResult> {
       await psql(
         o.dbUrl,
         `select coalesce(json_agg(json_build_object('id', rb.id, 'name', rb.name, 'user_id', rb.auth_user_id,
-           'email', u.email) order by rb.name), '[]'::json)
+           'email', u.email, 'model', md.code,
+           'home', case when st.id is not null then json_build_object(
+             'lat', extensions.st_y(st.location), 'lon', extensions.st_x(st.location)) end) order by rb.name),
+           '[]'::json)
          from public.robot rb join auth.users u on u.id = rb.auth_user_id
+         join public.robot_model md on md.id = rb.robot_model_id
+         left join public.station st on st.id = rb.home_station_id and st.active
          where rb.org_id = ${lit(SIM_ORG_ID)} and rb.active;`,
       ),
     ),
   ) as SimRobot[];
   if (robots.length === 0) throw new Error("no sim robots: run `fleet-sim load` first");
-  const station = JSON.parse(
-    lastLine(
-      await psql(
-        o.dbUrl,
-        `select json_build_object('lat', extensions.st_y(location), 'lon', extensions.st_x(location))
-         from public.station where org_id = ${lit(SIM_ORG_ID)} and active order by id limit 1;`,
-      ),
-    ) || "null",
-  ) as Station | null;
+
+  // Today's spraying tanks, before any robot asks for its order.
+  const prep = await prepareTanks(o.dbUrl, o.prepTanks ?? "auto");
+  if (prep.missing > 0) {
+    log(
+      prep.mode === "auto"
+        ? `spraying tanks: ${prep.recorded} of ${prep.missing} recorded as the sim's station staff`
+        : `spraying tanks: ${prep.missing} not prepared; record them on /operasyon/istasyon`,
+    );
+  }
 
   const passwords = new Map(robots.map((r) => [r.user_id, randomBytes(24).toString("base64url")]));
   const values = robots.map((r) => `(${lit(r.user_id)}::uuid, ${lit(passwords.get(r.user_id)!)})`);
@@ -166,11 +267,11 @@ export async function runSim(o: RunSimOptions): Promise<RunSimResult> {
       url: o.url,
       anonKey: o.anonKey,
       live: true,
-      workWidthM: WORK_WIDTH_M,
+      workWidthM: WORK_WIDTH_M[r.model] ?? WORK_WIDTH_M.maraba_i,
       pointMs: o.fast ? 0 : (o.pointMs ?? REAL_POINT_MS),
       pollIntervalMs: o.fast ? 1_000 : 15_000,
       heartbeatMs: o.fast ? 5_000 : 60_000,
-      home: station ?? undefined,
+      home: r.home ?? undefined,
     }),
   }));
   passwords.clear();
@@ -192,7 +293,20 @@ export async function runSim(o: RunSimOptions): Promise<RunSimResult> {
             const r = await u.fake.runNextOrder({ timeoutMs: stopAt - Date.now(), stopAt });
             if (r.outcome === "done") u.tally.done += 1;
             else u.tally.aborted += 1;
-            log(`${u.robot.name}: order ${r.orderId.slice(0, 8)} ${r.outcome}`);
+            const res = r.result ?? {};
+            const num = (k: string) => (typeof res[k] === "number" ? (res[k] as number) : 0);
+            const t = u.tally;
+            if (r.type === "per_tree" && Array.isArray(res.trees))
+              t.trees = (t.trees ?? 0) + res.trees.filter((x: { done?: boolean }) => x.done).length;
+            if (r.type === "rental") {
+              t.remoteMin = (t.remoteMin ?? 0) + num("remote_min");
+              t.remoteLegs = (t.remoteLegs ?? 0) + num("stops");
+            }
+            if (num("refills")) t.refills = (t.refills ?? 0) + num("refills");
+            log(
+              `${u.robot.name}: order ${r.orderId.slice(0, 8)} ${r.type} ${r.outcome}` +
+                (r.result ? ` ${JSON.stringify(r.result).slice(0, 160)}` : ""),
+            );
           } catch (e) {
             const message = e instanceof Error ? e.message : String(e);
             if (Date.now() >= stopAt - 1_000 || message === "fake robot: no order") break;
@@ -209,5 +323,10 @@ export async function runSim(o: RunSimOptions): Promise<RunSimResult> {
   for (const u of units) {
     for (const e of u.fake.errors) log(`${u.robot.name}: ${e.slice(0, 200)}`);
   }
-  return { report: await simReport(o.dbUrl, started), tally: units.map((u) => u.tally), started };
+  return {
+    report: await simReport(o.dbUrl, started),
+    tally: units.map((u) => u.tally),
+    prep,
+    started,
+  };
 }

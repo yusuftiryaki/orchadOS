@@ -1,7 +1,10 @@
 import { createClient, type RealtimeChannel, type SupabaseClient } from "@supabase/supabase-js";
 import {
   parseInstantAction,
+  parseMission,
+  type Mission,
   type MissionState,
+  type MissionType,
   type RobotAction,
 } from "../../src/lib/robots/protocol";
 import { resolveSupabaseEnv } from "../local-supabase";
@@ -12,7 +15,12 @@ import { resolveSupabaseEnv } from "../local-supabase";
 // order's area in a serpentine of lanes along y; by default its track has
 // synthetic timestamps (t + 1 s per point) and it does not sleep while
 // driving, so a mission takes a second or two. With pointMs it drives in real
-// time (the fleet sim against the hosted test project, scripts/fleet-sim). Used
+// time (the fleet sim against the hosted test project, scripts/fleet-sim). By
+// the order's mission (multi-service, docs/arayuzler.md "Görev türleri"): a
+// spraying coverage drives back to its refill point between tanks and reports
+// the mix applied; per_tree visits the trees and reports each; a rental goes
+// to the entry, waits for the window, is driven by a fake remote control (a
+// few legs) inside it and ends at the window's end. Used
 // by the web integration tests, the Playwright e2e and the fleet sim. Relative
 // imports only: Playwright and the fleet sim CLI load it too.
 
@@ -97,6 +105,7 @@ type Poly = Ring[]; // outer ring, then holes
 
 interface Order {
   order_id: string;
+  mission?: unknown;
   site: {
     features: {
       geometry: { type: string; coordinates: unknown };
@@ -121,6 +130,14 @@ function nextSeq(): number {
 
 const now = () => new Date().toISOString();
 
+export interface OrderOutcome {
+  orderId: string;
+  outcome: "done" | "aborted";
+  type: MissionType;
+  /** The result sent with robot_finish_order (none for a plain mowing). */
+  result: Record<string, unknown> | null;
+}
+
 export interface AnswerEntry {
   actionId: string;
   orderId: string;
@@ -144,6 +161,8 @@ export class FakeRobot {
   /** How each order arrived: the first fetch, a poll, or after the live nudge. */
   orderLog: { orderId: string; via: Via | "fetch"; at: number }[] = [];
   phase: RobotPhase = "stopped";
+  /** The result of the last order finished. */
+  lastResult: Record<string, unknown> | null = null;
 
   private readonly opts: Required<Omit<FakeRobotOptions, "url" | "anonKey" | "home">>;
   private readonly home: { lat: number; lon: number } | null;
@@ -233,16 +252,14 @@ export class FakeRobot {
     this.signal();
   }
 
-  async runNextOrder(
-    opts: RunOptions = {},
-  ): Promise<{ orderId: string; outcome: "done" | "aborted" }> {
+  async runNextOrder(opts: RunOptions = {}): Promise<OrderOutcome> {
     const coverFraction = opts.coverFraction ?? 1;
     const timeoutMs = opts.timeoutMs ?? 30_000;
     this.stopAt = opts.stopAt ?? null;
     const order = await this.awaitOrder(timeoutMs);
     const orderId = order.order_id;
     try {
-      const plan = planPath(order, this.opts.workWidthM);
+      const plan = planMission(order, this.opts.workWidthM, this.opts.pointMs);
       if (!plan) {
         await this.rpc("robot_ack_order", {
           p_ack: this.msg({
@@ -263,10 +280,14 @@ export class FakeRobot {
           agent_version: AGENT_VERSION,
         }),
       });
-      return {
+      const outcome = await this.drive(
         orderId,
-        outcome: await this.drive(orderId, plan, coverFraction, opts.pauseAfterPoints, timeoutMs),
-      };
+        plan,
+        coverFraction,
+        opts.pauseAfterPoints,
+        timeoutMs,
+      );
+      return { orderId, outcome, type: plan.type, result: this.lastResult };
     } finally {
       this.stopAt = null;
       this.currentOrder = null;
@@ -296,20 +317,24 @@ export class FakeRobot {
     let heading: number | null = null;
     this.progress = { index: 0, total };
     let atHome = false;
+    // Away from the path at a stop (a spraying's refill point).
+    let stopPos: { lat: number; lon: number } | null = null;
     const state = (mission_state: MissionState, index: number) =>
       this.msg({
         order_id: orderId,
         seq: nextSeq(),
         mission_state,
         progress: { index, total, lap: 1 },
-        work: atHome ? false : (last?.[3] ?? false),
+        work: atHome || stopPos ? false : (last?.[3] ?? false),
         position:
           atHome && this.home
             ? { lat: this.home.lat, lon: this.home.lon, fix: "rtk_fixed", sigma_m: 0.02 }
-            : last
-              ? { lat: last[1], lon: last[2], fix: "rtk_fixed", sigma_m: 0.02 }
-              : null,
-        heading_deg: atHome ? null : heading,
+            : stopPos
+              ? { lat: stopPos.lat, lon: stopPos.lon, fix: "rtk_fixed", sigma_m: 0.02 }
+              : last
+                ? { lat: last[1], lon: last[2], fix: "rtk_fixed", sigma_m: 0.02 }
+                : null,
+        heading_deg: atHome || stopPos ? null : heading,
         battery: { soc: 0.8, supervisor: "ok" },
         skipped: 0,
         errors: [],
@@ -331,21 +356,110 @@ export class FakeRobot {
     const finish = async (outcome: "done" | "aborted", index: number, message = "") => {
       await flush();
       await report(state(outcome, index));
-      await this.rpc("robot_finish_order", {
-        p_result: this.msg({
-          order_id: orderId,
-          outcome,
-          last_chunk_seq: chunkSeq - 1,
-          message,
-        }),
+      this.lastResult = plan.result ? plan.result(index, outcome === "done") : null;
+      const result = this.msg({
+        order_id: orderId,
+        outcome,
+        last_chunk_seq: chunkSeq - 1,
+        message,
+        ...(this.lastResult ? { result: this.lastResult } : {}),
       });
+      // The agent sends its result again after a transient failure (a lock
+      // wait past the statement timeout while the planner applies a plan).
+      for (let attempt = 1; ; attempt++) {
+        try {
+          await this.rpc("robot_finish_order", { p_result: result });
+          break;
+        } catch (e) {
+          if (attempt >= 3 || !/statement timeout|deadlock/.test(String(e))) throw e;
+          await new Promise((r) => setTimeout(r, 2_000 * attempt));
+        }
+      }
       return outcome;
     };
     const over = () => this.stopAt !== null && Date.now() >= this.stopAt;
 
+    this.lastResult = null;
     this.phase = "running";
     await this.rpc("robot_report_state", { p_state: state("starting", 0) });
     await this.rpc("robot_report_state", { p_state: state("running", 0) });
+
+    // Commands, live or polled, apply between points and during stops:
+    // "aborted" or "sim_end" ends the order, null goes on.
+    const commands = async (index: number): Promise<"aborted" | "sim_end" | null> => {
+      while (this.queue.length > 0) {
+        const c = this.queue.shift()!;
+        if (c.action === "abort") {
+          await this.ackAction(c, true);
+          return "aborted";
+        }
+        if (c.action === "resume") {
+          await this.ackAction(c, false, "not_paused");
+          continue;
+        }
+        // pause: until resume (or abort). With a station the robot goes home
+        // and waits there (the planner's evening pause).
+        await this.ackAction(c, true);
+        this.phase = "paused";
+        await flush();
+        atHome = this.home !== null;
+        await report(state("paused", index));
+        for (;;) {
+          const pausedLimit =
+            this.stopAt === null ? timeoutMs : Math.min(timeoutMs, this.stopAt - Date.now());
+          try {
+            await this.waitUntil(
+              () => this.queue.length > 0,
+              pausedLimit,
+              "resume while paused",
+              () => state("paused", index),
+            );
+          } catch (e) {
+            if (over()) return "sim_end";
+            throw e;
+          }
+          const next = this.queue.shift()!;
+          if (next.action === "pause") {
+            await this.ackAction(next, true);
+            continue;
+          }
+          await this.ackAction(next, true);
+          if (next.action === "abort") return "aborted";
+          this.phase = "running";
+          atHome = false;
+          await report(state("running", index));
+          break;
+        }
+      }
+      return null;
+    };
+    const ended = (why: "aborted" | "sim_end", index: number) =>
+      finish("aborted", index, why === "sim_end" ? "sim_end" : "");
+    // A stop of the plan (refill, a tree's work, a rental's wait): until its
+    // time is up (at once without a pace), answering commands meanwhile.
+    const hold = async (stop: Stop, index: number): Promise<"aborted" | "sim_end" | null> => {
+      if (stop.position) {
+        await flush();
+        stopPos = stop.position;
+        await report(state("running", index));
+      }
+      const until = Date.now() + (paced ? (stop.ms ?? 0) : 0);
+      const at = paced && stop.until !== undefined ? Math.max(until, stop.until) : until;
+      for (;;) {
+        const why = await commands(index);
+        if (why) return why;
+        if (over()) return "sim_end";
+        if (Date.now() >= at) break;
+        const woke = await this.sleep(
+          Math.min(at - Date.now(), this.opts.pollIntervalMs),
+          () => this.queue.length > 0 || over(),
+        );
+        await this.beat(() => state("running", index));
+        if (!woke && Date.now() < at) await this.poll();
+      }
+      stopPos = null;
+      return null;
+    };
 
     for (let i = 0; i < total; i++) {
       const [x, y, work] = plan.points[i];
@@ -373,51 +487,13 @@ export class FakeRobot {
         await this.waitUntil(() => this.queue.length > 0, timeoutMs, "a command while holding");
         this.phase = "running";
       }
-      // Commands, live or polled, apply between points.
-      while (this.queue.length > 0) {
-        const c = this.queue.shift()!;
-        if (c.action === "abort") {
-          await this.ackAction(c, true);
-          return finish("aborted", index);
-        }
-        if (c.action === "resume") {
-          await this.ackAction(c, false, "not_paused");
-          continue;
-        }
-        // pause: until resume (or abort). With a station the robot goes home
-        // and waits there (the planner's evening pause).
-        await this.ackAction(c, true);
-        this.phase = "paused";
-        await flush();
-        atHome = this.home !== null;
-        await report(state("paused", index));
-        for (;;) {
-          const pausedLimit =
-            this.stopAt === null ? timeoutMs : Math.min(timeoutMs, this.stopAt - Date.now());
-          try {
-            await this.waitUntil(
-              () => this.queue.length > 0,
-              pausedLimit,
-              "resume while paused",
-              () => state("paused", index),
-            );
-          } catch (e) {
-            if (over()) return finish("aborted", index, "sim_end");
-            throw e;
-          }
-          const next = this.queue.shift()!;
-          if (next.action === "pause") {
-            await this.ackAction(next, true);
-            continue;
-          }
-          await this.ackAction(next, true);
-          if (next.action === "abort") return finish("aborted", index);
-          this.phase = "running";
-          atHome = false;
-          await report(state("running", index));
-          break;
-        }
+      const stop = plan.stops?.get(i);
+      if (stop) {
+        const why = await hold(stop, index);
+        if (why) return ended(why, index);
       }
+      const why = await commands(index);
+      if (why) return ended(why, index);
     }
     return finish("done", total);
   }
@@ -661,10 +737,152 @@ export async function joinRobotChannel(
 // --- the path ---------------------------------------------------------------
 
 interface Plan {
-  /** Local metres east (x) and north (y), and whether the mower is on. */
+  type: MissionType;
+  /** Local metres east (x) and north (y), and whether the tool is on. */
   points: [number, number, boolean][];
   toLatLon(x: number, y: number): [number, number];
+  /** Stops after the point of this index (0-based). */
+  stops?: Map<number, Stop>;
+  /** The result for robot_finish_order after `index` points (done or not). */
+  result?: (index: number, done: boolean) => Record<string, unknown> | null;
 }
+
+/** A stop of the plan: ms of work (paced only), until a time, somewhere else. */
+interface Stop {
+  ms?: number;
+  /** Date.now() to wait for (paced only: the rental's window). */
+  until?: number;
+  position?: { lat: number; lon: number };
+}
+
+// Real-time pace of the stops, in points of the pace (one point ~1.1 s):
+// a tree's work about a minute; a refill five minutes at the tank besides the
+// way there and back at 4 km/h (0.4 × the work pace per metre).
+const TREE_WORK_POINTS = 55;
+const REFILL_POINTS = 270;
+const RENTAL_LEGS = 4;
+
+/** The robot's path and stops by the order's mission (coverage without one). */
+function planMission(order: Order, workWidthM: number, pointMs: number): Plan | null {
+  const mission: Mission | null = order.mission === undefined ? null : parseMission(order.mission);
+  const base = planPath(order, workWidthM);
+  if (!base) return null;
+  if (!mission || (mission.type === "coverage" && !mission.spray)) return base;
+  const toXY = base.toXY;
+  const lane = (from: XY, to: XY, work: boolean, out: [number, number, boolean][]) => {
+    const n = Math.max(1, Math.ceil(Math.hypot(to[0] - from[0], to[1] - from[1]) / POINT_STEP_M));
+    for (let s = 1; s <= n; s++)
+      out.push([
+        from[0] + ((to[0] - from[0]) * s) / n,
+        from[1] + ((to[1] - from[1]) * s) / n,
+        work,
+      ]);
+  };
+
+  if (mission.type === "coverage" && mission.spray) {
+    // The serpentine in `tanks` parts; back to the refill point between them.
+    const spray = mission.spray;
+    const tanks = Math.max(1, spray.tanks);
+    const n = base.points.length;
+    const mixL = (spray.water_l_per_donum * base.areaM2) / 1000;
+    const stops = new Map<number, Stop>();
+    let refills = 0;
+    for (let k = 1; k < tanks; k++) {
+      const at = Math.min(n - 1, Math.round((n * k) / tanks) - 1);
+      const [x, y] = base.points[at];
+      const away = spray.refill_at ? Math.hypot(...minus(toXY(spray.refill_at), [x, y])) : 0;
+      stops.set(at, {
+        ms: pointMs * (REFILL_POINTS + (2 * away * 0.4) / POINT_STEP_M),
+        position: spray.refill_at ?? undefined,
+      });
+    }
+    const refillAt = [...stops.keys()];
+    return {
+      ...base,
+      type: "coverage",
+      stops,
+      result: (index, done) => {
+        refills = refillAt.filter((at) => at < index).length;
+        const share = done ? 1 : index / Math.max(1, n);
+        return { applied_mix_l: Math.round(mixL * share * 10) / 10, refills };
+      },
+    };
+  }
+
+  if (mission.type === "per_tree") {
+    // From tree to tree (tool off), a minute's work at each (tool on).
+    const trees = mission.trees.map((t) => toXY(t));
+    const points: [number, number, boolean][] = [[trees[0][0], trees[0][1], true]];
+    const stops = new Map<number, Stop>([[0, { ms: pointMs * TREE_WORK_POINTS }]]);
+    const treeAt = [0];
+    for (let k = 1; k < trees.length; k++) {
+      lane(trees[k - 1], trees[k], false, points);
+      points[points.length - 1][2] = true;
+      stops.set(points.length - 1, { ms: pointMs * TREE_WORK_POINTS });
+      treeAt.push(points.length - 1);
+    }
+    return {
+      type: "per_tree",
+      points,
+      toLatLon: base.toLatLon,
+      stops,
+      result: (index, done) => ({
+        trees: mission.trees.map((t, k) =>
+          done || treeAt[k] < index
+            ? { id: t.id, done: true }
+            : { id: t.id, done: false, reason: "sim_end" },
+        ),
+      }),
+    };
+  }
+
+  if (mission.type !== "rental") return base;
+  // A rental: at the entry before the window; inside it the renter drives it
+  // with the remote (RENTAL_LEGS legs out and back within the area, spread
+  // over the window); at the window's end it goes home by itself.
+  const entry = toXY(mission.entry);
+  const start = Date.parse(mission.window_start);
+  const end = Date.parse(mission.window_end);
+  const box = base.box;
+  const targets: XY[] = [
+    [(box[0] + box[1]) / 2, (box[2] + box[3]) / 2],
+    [box[0] + (box[1] - box[0]) / 4, box[2] + (box[3] - box[2]) / 4],
+    [box[1] - (box[1] - box[0]) / 4, box[3] - (box[3] - box[2]) / 4],
+    [box[0] + (box[1] - box[0]) / 4, box[3] - (box[3] - box[2]) / 4],
+  ];
+  const points: [number, number, boolean][] = [[entry[0], entry[1], false]];
+  const stops = new Map<number, Stop>();
+  const legEnds: number[] = [];
+  const legLength: number[] = [];
+  for (let k = 0; k < RENTAL_LEGS; k++) {
+    stops.set(points.length - 1, { until: start + ((end - start) * k) / (RENTAL_LEGS + 1) });
+    const target = targets[k % targets.length];
+    const before = points.length;
+    lane(entry, target, true, points);
+    lane(target, entry, true, points);
+    legLength.push((points.length - before) * POINT_STEP_M);
+    legEnds.push(points.length - 1);
+  }
+  stops.set(points.length - 1, { until: end });
+  return {
+    type: "rental",
+    points,
+    toLatLon: base.toLatLon,
+    stops,
+    result: (index, done) => {
+      const legs = legEnds.filter((at) => at < index).length;
+      const distance = legLength.slice(0, legs).reduce((a, b) => a + b, 0);
+      const usedMs = pointMs > 0 ? Math.min(end, Date.now()) - start : done ? end - start : 0;
+      return {
+        remote_min: Math.max(0, Math.round(usedMs / 60_000)),
+        distance_m: Math.round(distance),
+        stops: legs,
+      };
+    },
+  };
+}
+
+const minus = (a: XY, b: XY): [number, number] => [a[0] - b[0], a[1] - b[1]];
 
 function polygons(geometry: { type: string; coordinates: unknown }): number[][][][] {
   if (geometry.type === "Polygon") return [geometry.coordinates as number[][][]];
@@ -690,7 +908,23 @@ const inPoly = (poly: Poly, x: number, y: number) =>
  * 0.8 × work width apart, points every 0.5 m (turns included). A point is
  * mowed unless it is outside the area, within a tree's radius or in a keepout.
  */
-function planPath(order: Order, workWidthM: number): Plan | null {
+interface BasePlan extends Plan {
+  toXY(p: { lat: number; lon: number }): XY;
+  /** The area's size (outer rings less holes), m². */
+  areaM2: number;
+  /** The area's box: min x, max x, min y, max y. */
+  box: [number, number, number, number];
+}
+
+const ringArea = (ring: Ring) =>
+  Math.abs(
+    ring.reduce((a, [x, y], i) => {
+      const [nx, ny] = ring[(i + 1) % ring.length];
+      return a + x * ny - nx * y;
+    }, 0) / 2,
+  );
+
+function planPath(order: Order, workWidthM: number): BasePlan | null {
   const features = order.site?.features ?? [];
   const area = features.filter((f) => f.properties?.kind === "area");
   if (area.length === 0) return null;
@@ -744,8 +978,15 @@ function planPath(order: Order, workWidthM: number): Plan | null {
     !keepouts.some((p) => inPoly(p, x, y)) &&
     !obstacles.some(({ c, r }) => Math.hypot(x - c[0], y - c[1]) <= r);
   return {
+    type: "coverage",
     points: path.map(([x, y]) => [x, y, mowed(x, y)]),
     toLatLon: (x, y) => [lat0 + y / M_PER_DEG, lon0 + x / kx],
+    toXY: ({ lat, lon }) => toXY([lon, lat]),
+    areaM2: areaPolys.reduce(
+      (a, p) => a + ringArea(p[0]) - p.slice(1).reduce((h, r) => h + ringArea(r), 0),
+      0,
+    ),
+    box: [minX, maxX, minY, maxY],
   };
 }
 
