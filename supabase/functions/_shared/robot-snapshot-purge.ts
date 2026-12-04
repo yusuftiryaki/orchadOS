@@ -7,11 +7,12 @@
 //   robot-snapshot-purge via pg_net)  -> 200 {rows, objects} | 401 |
 //   403 demo_read_only | 405 | 500 {error, rows, objects}
 //
-// Rounds of at most PAGE rows: robot_snapshot_purge_due -> the objects that
-// no younger row shares are deleted through the Storage API (never with SQL
-// on storage.objects) -> robot_snapshot_purge_done deletes the rows. Objects
-// first: a failure leaves rows that the next run retries, never a row
-// without its object. Logs carry codes and counts only.
+// Rounds of at most PAGE entries: robot_snapshot_purge_due (rows past 30
+// days, and orphan objects past 30 days that no row references, id null) ->
+// the objects that no younger row shares are deleted through the Storage API
+// (never with SQL on storage.objects) -> robot_snapshot_purge_done deletes
+// the rows. Objects first: a failure leaves rows that the next run retries,
+// never a row without its object. Logs carry codes and counts only.
 
 import { isDemoClaims, jwtClaims, timingSafeEqual } from "./signup.ts";
 
@@ -42,7 +43,8 @@ function json(body: unknown, status = 200): Response {
 }
 
 interface DueRow {
-  id: string;
+  // null: an orphan object (an upload whose report never landed).
+  id: string | null;
   storage_path: string;
   remove_object: boolean;
 }
@@ -87,8 +89,11 @@ export async function handleSnapshotPurge(req: Request, deps: PurgeDeps): Promis
         if (!res.ok) throw new Error(`storage_${res.status}`);
         objects += paths.length;
       }
-      const done = await rpc("robot_snapshot_purge_done", { p_ids: due.map((r) => r.id) });
-      rows += typeof done === "number" ? done : 0;
+      const ids = due.map((r) => r.id).filter((id): id is string => id !== null);
+      if (ids.length > 0) {
+        const done = await rpc("robot_snapshot_purge_done", { p_ids: ids });
+        rows += typeof done === "number" ? done : 0;
+      }
       if (due.length < PAGE) break;
     }
   } catch (error) {

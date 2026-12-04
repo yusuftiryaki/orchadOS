@@ -236,6 +236,42 @@ describe("robot-snapshot-purge", () => {
     expect(JSON.parse(String(calls[2].init!.body))).toEqual({ p_ids: ["s1", "s2"] });
   });
 
+  it("deletes orphan objects (no row) through the Storage API, with no row call for them", async () => {
+    const due = [
+      { id: null, storage_path: "o/r/orphan.jpg", remove_object: true },
+      { id: "s1", storage_path: "o/r/a.jpg", remove_object: true },
+    ];
+    let page = 0;
+    const { calls, fetchImpl } = fakeFetch({
+      "/rpc/robot_snapshot_purge_due": () => ok(page++ === 0 ? due : []),
+      "/storage/v1/object/robot-snapshots": () => ok([]),
+      "/rpc/robot_snapshot_purge_done": () => ok(1),
+    });
+    const res = await handleSnapshotPurge(purge(), {
+      env: PURGE_ENV,
+      fetchImpl,
+      log: () => undefined,
+    });
+    expect(await res.json()).toEqual({ rows: 1, objects: 2 });
+    expect(JSON.parse(String(calls[1].init!.body))).toEqual({
+      prefixes: ["o/r/orphan.jpg", "o/r/a.jpg"],
+    });
+    expect(JSON.parse(String(calls[2].init!.body))).toEqual({ p_ids: ["s1"] });
+
+    // Only orphans: no purge_done call at all.
+    const only = fakeFetch({
+      "/rpc/robot_snapshot_purge_due": () => ok([due[0]]),
+      "/storage/v1/object/robot-snapshots": () => ok([]),
+    });
+    const res2 = await handleSnapshotPurge(purge(), {
+      env: PURGE_ENV,
+      fetchImpl: only.fetchImpl,
+      log: () => undefined,
+    });
+    expect(await res2.json()).toEqual({ rows: 0, objects: 1 });
+    expect(only.calls.some((c) => c.url.includes("purge_done"))).toBe(false);
+  });
+
   it("keeps the rows when the objects could not be deleted", async () => {
     const { calls, fetchImpl } = fakeFetch({
       "/rpc/robot_snapshot_purge_due": () =>

@@ -295,9 +295,14 @@ reset role;
 set local session_replication_role = replica;
 update public.robot_snapshot set received_at = now() - interval '31 days' where id = md5('snap:auto')::uuid;
 set local session_replication_role = origin;
+-- An orphan object past 30 days (its report never landed: 'big' was refused),
+-- a young orphan ('pano') and an old object a young row still uses ('a').
+update storage.objects set created_at = now() - interval '32 days'
+where bucket_id = 'robot-snapshots' and name in (pg_temp.path('big'), pg_temp.path('a'));
 set local role service_role;
-select is((select array_agg(row(id, remove_object)::text) from public.robot_snapshot_purge_due(10)),
-  array[row(md5('snap:auto')::uuid, true)::text], 'retention: only photos past 30 days are due');
+select is((select array_agg(row(id, storage_path, remove_object)::text) from public.robot_snapshot_purge_due(10)),
+  array[row(null::uuid, pg_temp.path('big'), true)::text, row(md5('snap:auto')::uuid, pg_temp.path('auto'), true)::text],
+  'retention: photos past 30 days and orphan objects past 30 days are due; young or referenced objects are not');
 select is(public.robot_snapshot_purge_done(array[md5('snap:auto')::uuid, md5('snap:a')::uuid]), 1,
   'retention: the due row goes, a young one stays');
 reset role;

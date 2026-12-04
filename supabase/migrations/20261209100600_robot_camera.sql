@@ -31,7 +31,8 @@
 --    robot-snapshots: it reads no table, so it learns its org here) and
 --    camera_requests (pending, younger than 60 s); an older agent ignores both. On the channel the robot may also send
 --    video_signal (its answer, its bye).
--- 7. Retention: rows and objects older than 30 days go. pg_cron
+-- 7. Retention: rows and objects older than 30 days go, and objects older
+--    than 30 days that no row references (a report that never landed). pg_cron
 --    robot-snapshot-purge (daily) calls the robot-snapshot-purge Edge
 --    Function (Vault robot_snapshot_purge_url, cron secret), which deletes
 --    the objects through the Storage API and then the rows
@@ -720,8 +721,11 @@ $$;
 -- 7. Retention: 30 days
 -- ---------------------------------------------------------------------------
 
--- Rows past 30 days, oldest first, with their object; remove_object is false
--- while a younger row still points at the same object (the same image again).
+-- Rows past 30 days with their object (remove_object false while a younger
+-- row still points at the same object: the same image again), and orphan
+-- objects past 30 days that no row references (id null: an upload whose
+-- report never landed: refused, the robot deactivated meanwhile, the agent
+-- crashed, test rows purged), oldest first.
 create function public.robot_snapshot_purge_due(p_limit integer default 500)
 returns table (id uuid, storage_path text, remove_object boolean)
 language plpgsql
@@ -732,17 +736,26 @@ as $$
 begin
   perform private.assert_not_demo();
   return query
-  select s.id, s.storage_path, not exists (
-    select 1 from public.robot_snapshot t
-    where t.storage_path = s.storage_path and t.received_at >= now() - interval '30 days')
-  from public.robot_snapshot s
-  where s.received_at < now() - interval '30 days'
-  order by s.received_at, s.id
+  select d.id, d.storage_path, d.remove_object
+  from (
+    select s.id, s.storage_path, not exists (
+      select 1 from public.robot_snapshot t
+      where t.storage_path = s.storage_path and t.received_at >= now() - interval '30 days') as remove_object,
+      s.received_at as at
+    from public.robot_snapshot s
+    where s.received_at < now() - interval '30 days'
+    union all
+    select null::uuid, o.name, true, o.created_at
+    from storage.objects o
+    where o.bucket_id = 'robot-snapshots' and o.created_at < now() - interval '30 days'
+      and not exists (select 1 from public.robot_snapshot t where t.storage_path = o.name)
+  ) d
+  order by d.at, d.storage_path, d.id
   limit greatest(1, least(coalesce(p_limit, 500), 1000));
 end;
 $$;
 comment on function public.robot_snapshot_purge_due(integer) is
-  'Robot camera retention (service role): snapshots older than 30 days and whether their object may go.';
+  'Robot camera retention (service role): snapshots older than 30 days and whether their object may go, and objects older than 30 days that no snapshot row references (id null).';
 
 -- After the objects are gone: the rows (still past 30 days) of p_ids.
 create function public.robot_snapshot_purge_done(p_ids uuid[])
@@ -775,7 +788,11 @@ declare
   v_url text;
   v_secret text;
 begin
-  if not exists (select 1 from public.robot_snapshot s where s.received_at < now() - interval '30 days') then
+  if not exists (select 1 from public.robot_snapshot s where s.received_at < now() - interval '30 days')
+     and not exists (
+       select 1 from storage.objects o
+       where o.bucket_id = 'robot-snapshots' and o.created_at < now() - interval '30 days'
+         and not exists (select 1 from public.robot_snapshot t where t.storage_path = o.name)) then
     return null;
   end if;
   select s.decrypted_secret into v_url from vault.decrypted_secrets s where s.name = 'robot_snapshot_purge_url';
