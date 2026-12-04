@@ -186,6 +186,12 @@ export interface RunSimOptions {
   pointMs?: number;
   /** Today's spraying tanks at the start (default auto). */
   prepTanks?: PrepTanks;
+  /**
+   * The robots have a front camera (no live view, no 360°): photo requests
+   * are answered with a synthetic JPEG, and each order pauses itself once
+   * (an obstacle, CAMERA_SELF_PAUSE) with an automatic photo. Default off.
+   */
+  camera?: boolean;
   log?: (line: string) => void;
   /** After every robot is online (an idle state sent): the local test plans here. */
   onStarted?: () => Promise<void>;
@@ -204,6 +210,10 @@ const REAL_POINT_MS = 1110;
 // The simulated sprayer's boom: 1.2 m (lanes 0.96 m apart) is ~1500 m²/h,
 // its model's work rate (supabase/sim/multi-service.sql).
 const WORK_WIDTH_M: Record<string, number> = { maraba_i: 0.5, sim_sprayer_bot: 1.2 };
+// --camera: each order stops at 40 % of its path for a minute (a few seconds
+// with --fast), with no command, and goes on by itself; the fleet map lists
+// it as "paused itself" with the automatic photo meanwhile.
+const CAMERA_SELF_PAUSE = { atFraction: 0.4, ms: 60_000 };
 
 /**
  * Runs the sim org's robots for `hours` (every service: mowing, spraying with
@@ -279,6 +289,7 @@ export async function runSim(o: RunSimOptions): Promise<RunSimResult> {
       pollIntervalMs: o.fast ? 1_000 : 15_000,
       heartbeatMs: o.fast ? 5_000 : 60_000,
       home: r.home ?? undefined,
+      ...(o.camera ? { camera: { front: true, live: false, pano360: false } } : {}),
     }),
   }));
   passwords.clear();
@@ -297,7 +308,13 @@ export async function runSim(o: RunSimOptions): Promise<RunSimResult> {
       units.map(async (u) => {
         while (Date.now() < stopAt - 1_000) {
           try {
-            const r = await u.fake.runNextOrder({ timeoutMs: stopAt - Date.now(), stopAt });
+            const r = await u.fake.runNextOrder({
+              timeoutMs: stopAt - Date.now(),
+              stopAt,
+              ...(o.camera
+                ? { selfPause: { ...CAMERA_SELF_PAUSE, ms: o.fast ? 2_000 : CAMERA_SELF_PAUSE.ms } }
+                : {}),
+            });
             if (r.outcome === "done") u.tally.done += 1;
             else u.tally.aborted += 1;
             const type = u.fake.lastType;
@@ -330,6 +347,12 @@ export async function runSim(o: RunSimOptions): Promise<RunSimResult> {
   }
   for (const u of units) {
     for (const e of u.fake.errors) log(`${u.robot.name}: ${e.slice(0, 200)}`);
+  }
+  if (o.camera) {
+    for (const u of units) {
+      u.tally.photos = u.fake.snapshotsSent.length;
+      u.tally.selfPauses = u.fake.selfPauses;
+    }
   }
   return {
     report: await simReport(o.dbUrl, started),

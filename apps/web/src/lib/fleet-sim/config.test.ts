@@ -78,6 +78,7 @@ describe("parseArgs", () => {
       hours: 4,
       fast: false,
       prepTanks: "auto",
+      camera: false,
     });
     expect(parseArgs(["load"])).toMatchObject({ parcels: 24, robots: 4 });
   });
@@ -98,6 +99,11 @@ describe("parseArgs", () => {
     expect(() => parseArgs(["purge"])).toThrow(/usage/);
     expect(() => parseArgs(["status", "--hours", "2"])).toThrow(/unknown option/);
     expect(() => parseArgs(["load", "--parcels", "40"])).toThrow(/--parcels/);
+  });
+
+  it("takes --camera for run only", () => {
+    expect(parseArgs(["run", "--camera"]).camera).toBe(true);
+    expect(() => parseArgs(["load", "--camera"])).toThrow(/unknown option/);
   });
 
   it("takes --prep-tanks auto or off for run only", () => {

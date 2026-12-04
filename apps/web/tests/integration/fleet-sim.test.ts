@@ -177,6 +177,8 @@ describe("fleet-sim", () => {
       anonKey: env.anonKey,
       hours: 0.012, // ~43 s
       fast: true,
+      // --camera: a front camera, one self-pause per order with an automatic photo.
+      camera: true,
       log: (line) => lines.push(line),
       // The robots are online: the morning run sends each one its first job.
       onStarted: async () => {
@@ -201,8 +203,24 @@ describe("fleet-sim", () => {
     // Each drove its area: a track was sent.
     expect(missions!.every((m) => (m.last_chunk_seq ?? -1) >= 0)).toBe(true);
 
+    // --camera: every finished order paused itself once; the robots sent
+    // automatic photos (at most one per robot in two minutes), no others.
+    const pauses = result.tally.reduce((n, t) => n + (t.selfPauses ?? 0), 0);
+    expect(pauses).toBeGreaterThanOrEqual(done);
+    const photos = result.tally.reduce((n, t) => n + (t.photos ?? 0), 0);
+    expect(photos).toBeGreaterThan(0);
+    const { data: shots } = await admin
+      .from("robot_snapshot")
+      .select("reason, kind, mission_id")
+      .eq("org_id", SIM_ORG_ID)
+      .gte("received_at", result.started.toISOString());
+    expect(shots!.length).toBe(photos);
+    expect(shots!.every((x) => x.reason === "self_paused" && x.kind === "front")).toBe(true);
+    expect(shots!.every((x) => x.mission_id !== null)).toBe(true);
+
     const text = formatReport("fleet-sim run", result.report, result.tally);
     expect(text).toContain(`missions: done ${done}`);
+    expect(text).toContain("paused itself");
     const status = await simReport(DB_URL, result.started);
     expect(status.robots.every((r) => r.received_at !== null)).toBe(true);
   }, 120_000);
