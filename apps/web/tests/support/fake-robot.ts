@@ -9,10 +9,12 @@ import { resolveSupabaseEnv } from "../local-supabase";
 // A fake robot agent speaking orchados.robot/1 (docs/arayuzler.md "Robot görev
 // protokolü"; spec 2026-12-02-robot-koprusu-design.md §5.3–5.4, §5.7) over the
 // robot RPCs and its private Realtime channel robot:<robot_id>. It mows the
-// order's area in a serpentine of lanes along y; its track has synthetic
-// timestamps (t + 1 s per point) and it does not sleep while driving, so a
-// mission takes a second or two. Used by the web integration tests and the
-// Playwright e2e. Relative imports only: Playwright loads it too.
+// order's area in a serpentine of lanes along y; by default its track has
+// synthetic timestamps (t + 1 s per point) and it does not sleep while
+// driving, so a mission takes a second or two. With pointMs it drives in real
+// time (the fleet sim against the hosted test project, scripts/fleet-sim). Used
+// by the web integration tests, the Playwright e2e and the fleet sim. Relative
+// imports only: Playwright and the fleet sim CLI load it too.
 
 const SCHEMA = "orchados.robot/1";
 const AGENT_VERSION = "fake-robot/0.1.0";
@@ -50,6 +52,22 @@ export interface FakeRobotOptions {
    * agent's quiet-channel poll, 15 s). The robot also fetches after each chunk.
    */
   pollIntervalMs?: number;
+  /**
+   * Real time: this many ms per 0.5 m point while driving, and track
+   * timestamps from the clock. Default 0: no waiting, synthetic timestamps.
+   */
+  pointMs?: number;
+  /**
+   * While waiting for an order, holding or paused: robot_report_state every
+   * this many ms, as the agent's state keeps a robot online for the planner
+   * (silent for 15 minutes = offline). Default 0: off.
+   */
+  heartbeatMs?: number;
+  /**
+   * The robot's station: after a pause (the planner's evening pause) it
+   * reports itself there, as the agent returns home and charges.
+   */
+  home?: { lat: number; lon: number };
   /** Defaults: the local stack (tests/local-supabase.ts). */
   url?: string;
   anonKey?: string;
@@ -65,6 +83,11 @@ export interface RunOptions {
   pauseAfterPoints?: number;
   /** Longest wait for an order, a command while holding, or resume while paused. */
   timeoutMs?: number;
+  /**
+   * Date.now() at which an order still open ends as aborted with the message
+   * sim_end (the fleet sim's last minute), driving or paused.
+   */
+  stopAt?: number;
 }
 
 type Point = [t: number, lat: number, lon: number, work: boolean];
@@ -122,7 +145,9 @@ export class FakeRobot {
   orderLog: { orderId: string; via: Via | "fetch"; at: number }[] = [];
   phase: RobotPhase = "stopped";
 
-  private readonly opts: Required<Omit<FakeRobotOptions, "url" | "anonKey">>;
+  private readonly opts: Required<Omit<FakeRobotOptions, "url" | "anonKey" | "home">>;
+  private readonly home: { lat: number; lon: number } | null;
+  private lastBeat = 0;
   private readonly client: SupabaseClient;
   private channel: RealtimeChannel | null = null;
   // Applied or answered action ids; queued ones wait to be applied; checking:
@@ -134,6 +159,7 @@ export class FakeRobot {
   private nudged = false;
   private wake: (() => void) | null = null;
   private currentOrder: string | null = null;
+  private stopAt: number | null = null;
 
   constructor(opts: FakeRobotOptions) {
     this.opts = {
@@ -143,7 +169,10 @@ export class FakeRobot {
       live: opts.live ?? true,
       robotId: opts.robotId ?? SEED_ROBOT_ID,
       pollIntervalMs: opts.pollIntervalMs ?? 15_000,
+      pointMs: opts.pointMs ?? 0,
+      heartbeatMs: opts.heartbeatMs ?? 0,
     };
+    this.home = opts.home ?? null;
     const env =
       opts.url && opts.anonKey ? { url: opts.url, anonKey: opts.anonKey } : resolveSupabaseEnv();
     this.client = createClient(env.url, env.anonKey, {
@@ -188,6 +217,12 @@ export class FakeRobot {
     this.phase = "idle";
   }
 
+  /** An idle state to the server (the agent's state at start). */
+  async reportIdle(): Promise<void> {
+    this.lastBeat = Date.now();
+    await this.rpc("robot_report_state", { p_state: this.idleState() });
+  }
+
   async stop(): Promise<void> {
     if (this.stopped) return;
     if (this.channel) await this.client.removeChannel(this.channel);
@@ -203,6 +238,7 @@ export class FakeRobot {
   ): Promise<{ orderId: string; outcome: "done" | "aborted" }> {
     const coverFraction = opts.coverFraction ?? 1;
     const timeoutMs = opts.timeoutMs ?? 30_000;
+    this.stopAt = opts.stopAt ?? null;
     const order = await this.awaitOrder(timeoutMs);
     const orderId = order.order_id;
     try {
@@ -232,6 +268,7 @@ export class FakeRobot {
         outcome: await this.drive(orderId, plan, coverFraction, opts.pauseAfterPoints, timeoutMs),
       };
     } finally {
+      this.stopAt = null;
       this.currentOrder = null;
       this.progress = { index: 0, total: 0 };
       if (!this.stopped) this.phase = "idle";
@@ -251,21 +288,28 @@ export class FakeRobot {
       1,
       Math.round(plan.points.length * Math.min(1, Math.max(0, coverFraction))),
     );
+    const paced = this.opts.pointMs > 0;
     let t = Math.floor(Date.now() / 1000);
     let chunkSeq = 0;
     let pending: Point[] = [];
     let last: Point | null = null;
     let heading: number | null = null;
     this.progress = { index: 0, total };
+    let atHome = false;
     const state = (mission_state: MissionState, index: number) =>
       this.msg({
         order_id: orderId,
         seq: nextSeq(),
         mission_state,
         progress: { index, total, lap: 1 },
-        work: last?.[3] ?? false,
-        position: last ? { lat: last[1], lon: last[2], fix: "rtk_fixed", sigma_m: 0.02 } : null,
-        heading_deg: heading,
+        work: atHome ? false : (last?.[3] ?? false),
+        position:
+          atHome && this.home
+            ? { lat: this.home.lat, lon: this.home.lon, fix: "rtk_fixed", sigma_m: 0.02 }
+            : last
+              ? { lat: last[1], lon: last[2], fix: "rtk_fixed", sigma_m: 0.02 }
+              : null,
+        heading_deg: atHome ? null : heading,
         battery: { soc: 0.8, supervisor: "ok" },
         skipped: 0,
         errors: [],
@@ -284,7 +328,7 @@ export class FakeRobot {
       await this.rpc("robot_report_state", { p_state: s });
       await this.sendLive(s);
     };
-    const finish = async (outcome: "done" | "aborted", index: number) => {
+    const finish = async (outcome: "done" | "aborted", index: number, message = "") => {
       await flush();
       await report(state(outcome, index));
       await this.rpc("robot_finish_order", {
@@ -292,11 +336,12 @@ export class FakeRobot {
           order_id: orderId,
           outcome,
           last_chunk_seq: chunkSeq - 1,
-          message: "",
+          message,
         }),
       });
       return outcome;
     };
+    const over = () => this.stopAt !== null && Date.now() >= this.stopAt;
 
     this.phase = "running";
     await this.rpc("robot_report_state", { p_state: state("starting", 0) });
@@ -305,13 +350,19 @@ export class FakeRobot {
     for (let i = 0; i < total; i++) {
       const [x, y, work] = plan.points[i];
       const [lat, lon] = plan.toLatLon(x, y);
+      if (paced) {
+        await this.sleep(this.opts.pointMs, () => this.queue.length > 0 || over());
+        if (over()) return finish("aborted", i, "sim_end");
+        t = Math.max(t + 0.01, Math.round(Date.now() / 10) / 100);
+      }
       if (last) heading = headingDeg(last, lat, lon);
       last = [t, lat, lon, work];
-      t += 1;
+      if (!paced) t += 1;
       pending.push(last);
       const index = i + 1;
       this.progress = { index, total };
       if (index % STATE_EVERY === 0) await this.sendLive(state("running", index));
+      await this.beat(() => state("running", index));
       if (index % CHUNK_POINTS === 0) {
         await flush();
         await this.poll();
@@ -333,12 +384,27 @@ export class FakeRobot {
           await this.ackAction(c, false, "not_paused");
           continue;
         }
-        // pause: until resume (or abort).
+        // pause: until resume (or abort). With a station the robot goes home
+        // and waits there (the planner's evening pause).
         await this.ackAction(c, true);
         this.phase = "paused";
+        await flush();
+        atHome = this.home !== null;
         await report(state("paused", index));
         for (;;) {
-          await this.waitUntil(() => this.queue.length > 0, timeoutMs, "resume while paused");
+          const pausedLimit =
+            this.stopAt === null ? timeoutMs : Math.min(timeoutMs, this.stopAt - Date.now());
+          try {
+            await this.waitUntil(
+              () => this.queue.length > 0,
+              pausedLimit,
+              "resume while paused",
+              () => state("paused", index),
+            );
+          } catch (e) {
+            if (over()) return finish("aborted", index, "sim_end");
+            throw e;
+          }
           const next = this.queue.shift()!;
           if (next.action === "pause") {
             await this.ackAction(next, true);
@@ -347,6 +413,7 @@ export class FakeRobot {
           await this.ackAction(next, true);
           if (next.action === "abort") return finish("aborted", index);
           this.phase = "running";
+          atHome = false;
           await report(state("running", index));
           break;
         }
@@ -370,6 +437,7 @@ export class FakeRobot {
       this.phase = "waiting_order";
       const left = until - Date.now();
       if (left <= 0) throw new Error("fake robot: no order");
+      await this.beat(() => this.idleState());
       await this.sleep(Math.min(left, this.opts.pollIntervalMs), () => this.nudged);
       via = this.nudged ? "live" : "poll";
       this.nudged = false;
@@ -465,15 +533,49 @@ export class FakeRobot {
     this.answers.push({ actionId: c.action_id, orderId: c.order_id, ok, message });
   }
 
-  /** Waits for cond, polling robot_fetch_order every pollIntervalMs meanwhile. */
-  private async waitUntil(cond: () => boolean, timeoutMs: number, what: string) {
+  /**
+   * Waits for cond, polling robot_fetch_order every pollIntervalMs meanwhile
+   * (and reporting beatState, when given, every heartbeatMs).
+   */
+  private async waitUntil(
+    cond: () => boolean,
+    timeoutMs: number,
+    what: string,
+    beatState?: () => Record<string, unknown>,
+  ) {
     const until = Date.now() + timeoutMs;
     while (!cond()) {
       const left = until - Date.now();
       if (left <= 0 || this.stopped) throw new Error(`fake robot: no ${what}`);
+      if (beatState) await this.beat(beatState);
       const woke = await this.sleep(Math.min(left, this.opts.pollIntervalMs), cond);
       if (!woke && !cond()) await this.poll();
     }
+  }
+
+  /** robot_report_state when heartbeatMs has passed since the last beat. */
+  private async beat(state: () => Record<string, unknown>) {
+    if (this.opts.heartbeatMs <= 0 || Date.now() - this.lastBeat < this.opts.heartbeatMs) return;
+    this.lastBeat = Date.now();
+    await this.rpc("robot_report_state", { p_state: state() });
+  }
+
+  /** The state of a robot without an order, at its station when it has one. */
+  private idleState(): Record<string, unknown> {
+    return this.msg({
+      order_id: null,
+      seq: nextSeq(),
+      mission_state: "idle",
+      progress: null,
+      work: false,
+      position: this.home
+        ? { lat: this.home.lat, lon: this.home.lon, fix: "rtk_fixed", sigma_m: 0.02 }
+        : null,
+      heading_deg: null,
+      battery: { soc: 0.9, supervisor: "ok" },
+      skipped: 0,
+      errors: [],
+    });
   }
 
   /**

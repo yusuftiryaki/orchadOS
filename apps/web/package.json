@@ -16,7 +16,8 @@
     "test:integration": "vitest run --config vitest.integration.config.ts",
     "test:e2e": "playwright test",
     "typegen": "node scripts/typegen.mjs",
-    "office:dev-data": "node scripts/office-dev-data.mjs"
+    "office:dev-data": "node scripts/office-dev-data.mjs",
+    "fleet-sim": "tsx scripts/fleet-sim/cli.ts"
   },
   "dependencies": {
     "@photo-sphere-viewer/core": "5.15.1",
@@ -46,6 +47,7 @@
     "eslint-config-next": "16.4.2",
     "eslint-config-prettier": "10.1.8",
     "prettier": "3.9.10",
+    "tsx": "4.20.6",
     "typescript": "5.9.3",
     "vitest": "5.0.5"
   }

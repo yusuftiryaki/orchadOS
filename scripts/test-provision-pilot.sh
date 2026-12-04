@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # shellcheck disable=SC2016 # jq programs in single quotes
-# Tests scripts/provision-pilot-signup.sh, scripts/vault-signup-cleanup.sh and
-# scripts/weather-forecast-setup.sh against a mock Supabase Management API and Vercel API
+# Tests scripts/provision-pilot-signup.sh, scripts/vault-signup-cleanup.sh,
+# scripts/vault-fleet-planner.sh and scripts/weather-forecast-setup.sh against a mock Supabase Management API and Vercel API
 # (scripts/tests/provision_pilot_mock.py): opening sign-ups on a pilot without
 # them, an idempotent second run, Netgsm arriving, the Send SMS hook set up,
 # REQUIRE_SMS, a cron secret out of step, closing sign-ups, a dry run, and the
@@ -227,6 +227,23 @@ check "vault-signup-cleanup: an API error fails" bash -c "! env -i PATH='$PATH' 
 check "vault-signup-cleanup: refuses a bad ref" bash -c "! env -i PATH='$PATH' SUPABASE_ACCESS_TOKEN=x SUPABASE_PROJECT_REF='a;b' bash '$here/vault-signup-cleanup.sh' >/dev/null 2>&1"
 check "vault-signup-cleanup: no token in the output" bash -c "! grep -q sb-token-SECRET '$work/v1.vsc'"
 
+# --- scripts/vault-fleet-planner.sh -------------------------------------------
+vfp() {
+  ctl clear-log
+  env -i PATH="$PATH" SUPABASE_API="$base/sb" SUPABASE_ACCESS_TOKEN=sb-token-SECRET SUPABASE_PROJECT_REF="$2" \
+    bash "$here/vault-fleet-planner.sh" >"$work/$1.vfp" 2>&1
+}
+ctl reset
+check "vault-fleet-planner: sets the URL" vfp f1 $P
+curl -fsS "$base/__ctl/state" -X POST -d '{}' -H 'Content-Type: application/json' >"$work/f1.json"
+check "vault-fleet-planner: URL is this project's fleet-planner" J f1 --arg p $P '.vault.fleet_planner_url == "https://\($p).supabase.co/functions/v1/fleet-planner"'
+check "vault-fleet-planner: only the URL is written" J f1 '(.vault | keys) == ["fleet_planner_url"] and (.secrets | has("ORCHADOS_CRON_SECRET") | not)'
+check "vault-fleet-planner: runs again" vfp f2 $P
+check "vault-fleet-planner: an API error fails" bash -c "! env -i PATH='$PATH' SUPABASE_API='$base/sb' SUPABASE_ACCESS_TOKEN=sb-token-SECRET SUPABASE_PROJECT_REF=testref000000000000 bash '$here/vault-fleet-planner.sh' >/dev/null 2>&1"
+check "vault-fleet-planner: refuses a bad ref" bash -c "! env -i PATH='$PATH' SUPABASE_ACCESS_TOKEN=x SUPABASE_PROJECT_REF='a;b' bash '$here/vault-fleet-planner.sh' >/dev/null 2>&1"
+check "vault-fleet-planner: no token in the output" bash -c "! grep -q sb-token-SECRET '$work/f1.vfp'"
+ctl reset
+
 # --- scripts/weather-forecast-setup.sh ----------------------------------------
 UA_VALUE="app-SECRET/1.0 contact@example.com"
 wfs() { # NAME [VAR=value ...] [-- ARG]
@@ -262,7 +279,7 @@ ctl reset
 curl -fsS -X POST -d '{}' -H 'Content-Type: application/json' "$base/__ctl/queries" |
   jq '[.[] | select(test("public\\.org_billing_setting (\\(|set )|private\\.(dispatch_weather_forecast|weather_forecast_fetch)|net\\._http_response") | not)]' >"$work/queries.json"
 check "sql: read query, Vault upserts and the URL upsert were sent" jq -e '
-  any(.[]; test("as billing_table")) and any(.[]; test("orchados_cron_secret")) and any(.[]; test("contract_documents_sweep_url"))
+  any(.[]; test("as billing_table")) and any(.[]; test("orchados_cron_secret")) and any(.[]; test("contract_documents_sweep_url")) and any(.[]; test("fleet_planner_url"))
   and (length >= 3)' "$work/queries.json" >/dev/null
 if [ -n "${DB_URL:-}" ]; then
   check "sql: every query runs on Postgres" bash "$here/test-script-sql.sh" "$work/queries.json"
