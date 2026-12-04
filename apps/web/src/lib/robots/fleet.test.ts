@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { chunkFilter, formatSince, mergeCommands, parseSince } from "./fleet";
-import { mergeTracks, sinceOf } from "./fleet-tracks";
+import { addChunks, EMPTY_TRACK } from "./fleet-paint";
+import { appendLive, liveTail, mergeTracks, pruneLive, sinceOf } from "./fleet-tracks";
 import type { FleetSnapshot } from "./fleet";
 
 const row = (id: string, mission: string, at: string) => ({
@@ -82,5 +83,45 @@ describe("since: the contiguous high-water mark", () => {
     expect(parseSince(`${M1}:x,nope:1,${M2}:-2,${M2}:-1:a.0.3`)).toEqual(
       new Map([[M2, { after: -1, have: [0, 3] }]]),
     );
+  });
+});
+
+describe("live points: pruned after the stored track", () => {
+  const pt = (t: number) => ({ t, lat: 37, lon: 37, work: true });
+  const open = new Set([M1]);
+  const stored = (ts: number[]) =>
+    new Map([[M1, addChunks(EMPTY_TRACK, [{ seq: 0, points: ts.map(pt) }])]]);
+
+  it("drops live points at or before the last stored t, and closed missions", () => {
+    const live = new Map([
+      [M1, [pt(5), pt(10), pt(11), pt(12)]],
+      [M2, [pt(1)]],
+    ]);
+    const out = pruneLive(live, stored([0, 10]), open);
+    expect(out.get(M1)!.map((p) => p.t)).toEqual([11, 12]);
+    expect(out.has(M2)).toBe(false);
+    // Nothing to drop: the same map.
+    expect(pruneLive(out, stored([0, 10]), open)).toBe(out);
+    // Everything stored: the mission's list goes.
+    expect(pruneLive(out, stored([0, 12]), open).size).toBe(0);
+  });
+
+  it("appends a batch in time order, then prunes", () => {
+    const live = new Map([[M1, [pt(11), pt(13)]]]);
+    const pending = new Map([
+      [M1, [pt(12), pt(14)]],
+      [M2, [pt(1)]],
+    ]);
+    const out = appendLive(live, pending, stored([0, 10]), open);
+    expect(out.get(M1)!.map((p) => p.t)).toEqual([11, 12, 13, 14]);
+    expect(out.has(M2)).toBe(false);
+    expect(live.get(M1)!.map((p) => p.t)).toEqual([11, 13]);
+  });
+
+  it("the live tail starts at the stored track's last point", () => {
+    const tracks = stored([0, 10]);
+    expect(liveTail(tracks.get(M1), [pt(9), pt(11)]).map((p) => p.t)).toEqual([10, 11]);
+    expect(liveTail(tracks.get(M1), [pt(9)])).toEqual([]);
+    expect(liveTail(undefined, [pt(1)]).map((p) => p.t)).toEqual([1]);
   });
 });

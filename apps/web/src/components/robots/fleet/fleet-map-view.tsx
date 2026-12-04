@@ -71,7 +71,15 @@ const FIX_BADGE: Record<string, string> = {
 const MOVE_MS = 800;
 const ICON_PX = 2; // pixel ratio of the drawn images
 
-const SOURCES = ["parcels", "areas", "painted", "trail", "stations", "robots"] as const;
+const SOURCES = [
+  "parcels",
+  "areas",
+  "painted",
+  "painted-live",
+  "trail",
+  "stations",
+  "robots",
+] as const;
 
 const pos = (p: LatLon): Position => [p.lon, p.lat];
 
@@ -209,6 +217,7 @@ export function FleetMapView({
   parcels,
   areas,
   painted,
+  paintedLive,
   trail,
   selectedId,
   onSelect,
@@ -223,7 +232,10 @@ export function FleetMapView({
   parcels: readonly [number, number][][];
   // Bold: the open missions' site areas.
   areas: readonly LatLon[][];
+  // The stored tracks' painting (changes after a read) and the live tails
+  // after them (at most once a second).
   painted: GeoJSON.FeatureCollection;
+  paintedLive: GeoJSON.FeatureCollection;
   trail: GeoJSON.FeatureCollection;
   selectedId: string | null;
   onSelect: (robotId: string) => void;
@@ -283,17 +295,19 @@ export function FleetMapView({
           source: "areas",
           paint: { "line-color": MAP_COLORS.accent, "line-width": 3 },
         });
-        m.addLayer({
-          id: "painted",
-          type: "line",
-          source: "painted",
-          layout: { "line-cap": "round", "line-join": "round" },
-          paint: {
-            "line-color": MAP_COLORS.interstitial,
-            "line-opacity": 0.45,
-            "line-width": PAINTED_WIDTH as unknown as number,
-          },
-        });
+        for (const id of ["painted", "painted-live"]) {
+          m.addLayer({
+            id,
+            type: "line",
+            source: id,
+            layout: { "line-cap": "round", "line-join": "round" },
+            paint: {
+              "line-color": MAP_COLORS.interstitial,
+              "line-opacity": 0.45,
+              "line-width": PAINTED_WIDTH as unknown as number,
+            },
+          });
+        }
         m.addLayer({
           id: "trail",
           type: "line",
@@ -406,6 +420,10 @@ export function FleetMapView({
   useEffect(() => {
     if (ready) set("painted", painted);
   }, [ready, set, painted]);
+
+  useEffect(() => {
+    if (ready) set("painted-live", paintedLive);
+  }, [ready, set, paintedLive]);
 
   useEffect(() => {
     if (ready) set("trail", trail);

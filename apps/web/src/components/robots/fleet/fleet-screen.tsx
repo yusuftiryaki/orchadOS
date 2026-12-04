@@ -26,20 +26,21 @@ import {
   type FleetRobot,
   type FleetSnapshot,
 } from "@/lib/robots/fleet";
-import {
-  joinTrack,
-  paintedCoverage,
-  recentTrail,
-  trimTrail,
-  type TrackPoint,
-} from "@/lib/robots/fleet-paint";
+import { paintedCoverage, recentTrail, trimTrail, type TrackPoint } from "@/lib/robots/fleet-paint";
 import {
   batteryBand,
   batteryPercent,
   chargingByStation,
   markerTone,
 } from "@/lib/robots/fleet-view";
-import { mergeTracks, sinceOf } from "@/lib/robots/fleet-tracks";
+import {
+  appendLive,
+  liveTail,
+  mergeTracks,
+  pruneLive,
+  sinceOf,
+  type LivePaint,
+} from "@/lib/robots/fleet-tracks";
 import type { RobotState } from "@/lib/robots/protocol";
 import { availableLayers } from "@/components/map/terrain-layers";
 import type { FlowField } from "@/lib/terrain/flow";
@@ -60,16 +61,16 @@ interface Seen {
   notFixedSince: number | null;
   // Receipt time (ms): the trail of the last two minutes.
   trail: TrackPoint[];
-  // The robot's clock (state ts): live points painted after the stored track.
-  paint: Map<string, TrackPoint[]>;
 }
 
 const emptySeen = (): Seen => ({
   socHistory: [],
   notFixedSince: null,
   trail: [],
-  paint: new Map(),
 });
+
+// Live points are painted at most this often (not on every state).
+const PAINT_MS = 1000;
 
 // Robots with an open mission first (their channels matter most under the cap).
 function channelOrder(robots: readonly FleetRobot[], missions: readonly FleetMission[]): string[] {
@@ -136,6 +137,13 @@ export function FleetScreen({
   // a time (two with the same `since` would add the same chunks twice).
   // A live state of a mission this screen does not know yet (just sent)
   // asks for a read at once, at most every EARLY_READ_MS.
+  // Live states and what this browser keeps of them. Live points to paint
+  // gather in pendingPaint (no copy per state) and join livePaint at most
+  // once every PAINT_MS.
+  const [seen, setSeen] = useState<ReadonlyMap<string, Seen>>(new Map());
+  const [livePaint, setLivePaint] = useState<LivePaint>(new Map());
+  const pendingPaint = useRef(new Map<string, TrackPoint[]>());
+
   // tracksRef holds every chunk received and is updated inside `read` from
   // the response (not after a render): a read right after this one (a live
   // state of a new mission) asks with the new `since`, never adding a chunk
@@ -166,6 +174,14 @@ export function FleetScreen({
         knownMissions.current = new Set(next.missions.map((m) => m.id));
         setSnapshot(next);
         setTracks(merged);
+        // Live points the stored track now paints, closed missions and
+        // robots that left are dropped.
+        setLivePaint((prev) => pruneLive(prev, merged, knownMissions.current));
+        const robots = new Set(next.robots.map((r) => r.id));
+        setSeen((prev) => {
+          if ([...prev.keys()].every((id) => robots.has(id))) return prev;
+          return new Map([...prev].filter(([id]) => robots.has(id)));
+        });
       } catch {
         // The next read tries again.
       } finally {
@@ -184,8 +200,6 @@ export function FleetScreen({
     };
   }, []);
 
-  // Live states and what this browser keeps of them.
-  const [seen, setSeen] = useState<ReadonlyMap<string, Seen>>(new Map());
   const onState = useCallback((robotId: string, state: RobotState, at: number) => {
     if (state.order_id && !knownMissions.current.has(state.order_id)) readNow.current();
     setSeen((prev) => {
@@ -196,24 +210,31 @@ export function FleetScreen({
         lon: state.position.lon,
         work: state.work,
       };
-      const paint = new Map(s.paint);
-      const ts = Date.parse(state.ts);
-      if (state.position && state.order_id && Number.isFinite(ts)) {
-        const list = paint.get(state.order_id) ?? [];
-        paint.set(state.order_id, [
-          ...list,
-          { t: ts, lat: state.position.lat, lon: state.position.lon, work: state.work },
-        ]);
-      }
       const out = new Map(prev);
       out.set(robotId, {
         socHistory: trackSoc(s.socHistory, state, at),
         notFixedSince: nextFixOnset(s.notFixedSince, state, at),
         trail: point ? trimTrail([...s.trail, point], at) : s.trail,
-        paint,
       });
       return out;
     });
+    const ts = Date.parse(state.ts);
+    if (state.position && state.order_id && Number.isFinite(ts)) {
+      const pending = pendingPaint.current;
+      const list = pending.get(state.order_id);
+      const p = { t: ts, lat: state.position.lat, lon: state.position.lon, work: state.work };
+      if (list) list.push(p);
+      else pending.set(state.order_id, [p]);
+    }
+  }, []);
+  useEffect(() => {
+    const timer = setInterval(() => {
+      const pending = pendingPaint.current;
+      if (pending.size === 0) return;
+      pendingPaint.current = new Map();
+      setLivePaint((prev) => appendLive(prev, pending, tracksRef.current, knownMissions.current));
+    }, PAINT_MS);
+    return () => clearInterval(timer);
   }, []);
   const robotIds = useMemo(
     () => channelOrder(snapshot.robots, snapshot.missions),
@@ -319,19 +340,29 @@ export function FleetScreen({
     [snapshot.missions],
   );
 
+  // The stored tracks paint again only after a read; the live tails at most
+  // once a second (two map sources).
   const painted = useMemo(
     () =>
       paintedCoverage(
         snapshot.missions.map((m) => ({
           missionId: m.id,
           workWidthM: m.workWidthM,
-          points: joinTrack(
-            tracks.get(m.id)?.points ?? [],
-            seen.get(m.robotId)?.paint.get(m.id) ?? [],
-          ),
+          points: tracks.get(m.id)?.points ?? [],
         })),
       ),
-    [snapshot.missions, tracks, seen],
+    [snapshot.missions, tracks],
+  );
+  const paintedLive = useMemo(
+    () =>
+      paintedCoverage(
+        snapshot.missions.map((m) => ({
+          missionId: m.id,
+          workWidthM: m.workWidthM,
+          points: liveTail(tracks.get(m.id), livePaint.get(m.id)),
+        })),
+      ),
+    [snapshot.missions, tracks, livePaint],
   );
   const trail = useMemo(
     () =>
@@ -485,6 +516,7 @@ export function FleetScreen({
           parcels={parcelRings}
           areas={areas}
           painted={painted}
+          paintedLive={paintedLive}
           trail={trail}
           selectedId={selectedId}
           onSelect={select}
