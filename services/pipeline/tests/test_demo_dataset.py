@@ -170,8 +170,9 @@ def test_versions_are_cumulative():
     seeds. Version 8 re-renders the media and is a fresh start (loader); version 9 adds the
     synthetic satellite observations on top of it, version 10 parcel A's pruning advice;
     version 11 moves the parcels and is a fresh start again; version 12 adds the hourly
-    weather (no org row, no derived id)."""
-    assert dataset.DATASET_VERSION == dataset.HOURLY_WEATHER_VERSION == 12
+    weather (no org row, no derived id); version 13 the other services' rows (ids v13)."""
+    assert dataset.DATASET_VERSION == dataset.MULTI_SERVICE_VERSION == 13
+    assert dataset.HOURLY_WEATHER_VERSION == 12
     assert dataset.PLACE_VERSION == 11 and dataset.SEED_VERSION == 1
     assert dataset.SATELLITE_VERSION == 9 and dataset.ADVICE_VERSION == 10
     assert dataset.LOOK_VERSION == 8 and loader.FRESH_START_VERSION == dataset.PLACE_VERSION
@@ -322,3 +323,69 @@ def test_parcel_a_lies_on_its_real_place():
     assert max(ys[0], ys[1]) < 0 and min(ys[2], ys[3]) > a.width_m
     e, n = LocalFrame(a.origin_lat, a.origin_lon).to_en(b.origin_lat, b.origin_lon)
     assert 450 < math.hypot(float(e), float(n)) < 560
+
+
+def test_multi_service_jobs_hang_together():
+    """Version 13 (docs/demo-turu.md §8.2): the other services' jobs are done, unpriced,
+    inside their seasons, after the withdrawal period unless early performance was
+    asked, the rental inside 07.00-19.00, the prescription valid on the job day, and the
+    harvest helper after the spraying's pre-harvest interval."""
+    from datetime import date, timedelta
+
+    jobs = {j.service.code: j for j in dataset.ROBOT_JOBS}
+    assert set(jobs) == {"spraying", "tree_tillage", "harvest_helper"}
+    numbers = [j.number for j in dataset.ALL_SERVICE_JOBS]
+    assert numbers == [f"H-2026-{n:06d}" for n in range(1, len(numbers) + 1)]
+    for j in dataset.ROBOT_JOBS:
+        assert j.version == dataset.MULTI_SERVICE_VERSION and j.robot_model_id is None
+        assert j.requested_at < j.scheduled_at < j.mission.dispatched_at
+        assert j.mission.dispatched_at <= j.mission.accepted_at < j.mission.finished_at
+        assert j.mission.finished_at <= j.done_at
+        assert {p.phase for p in j.photos} == {"before", "after"}
+        sm, sd, em, ed = j.service.season
+        md = (j.requested_at.month, j.requested_at.day)
+        assert (
+            (sm, sd) <= md <= (em, ed) if (sm, sd) <= (em, ed) else md >= (sm, sd) or md <= (em, ed)
+        )
+        day = date.fromisoformat(j.scheduled_date)
+        earliest = j.requested_at.date() + timedelta(days=1 if j.early_performance else 15)
+        assert day >= earliest
+    rental = jobs["harvest_helper"]
+    start, end = rental.rental
+    assert (start + timedelta(hours=3)).hour >= 7 and (end + timedelta(hours=3)).hour <= 19
+    params = dict(rental.params)
+    assert params["date"] == rental.scheduled_date
+    assert (params["start"], params["end"]) == ("07:00", "13:00")
+    spray = jobs["spraying"]
+    x = spray.prescription
+    assert "ÖRNEK" in x.product_name and x.registration_no.startswith("DEMO")
+    prescribed = date.fromisoformat(x.prescribed_on)
+    assert prescribed + timedelta(days=x.valid_days) >= date.fromisoformat(spray.completed_on)
+    assert x.submitted_at < x.reviewed_at < x.received_at < x.prepared_at
+    assert x.prepared_at < spray.mission.accepted_at < x.returned_at
+    phi_end = spray.mission.finished_at + timedelta(days=x.phi_days)
+    assert phi_end < start
+    till = jobs["tree_tillage"]
+    assert dict(till.params)["excluded_rows"] == (2, 3, 4)
+    assert [c for c, _r in till.mission.skipped] == ["S1-5"]
+    assert {r for _c, r in till.mission.skipped} <= {"obstacle", "trunk_not_found", "soil_hard"}
+
+
+def test_multi_service_catalogue_is_unpriced_and_robotless():
+    """The other services' cards: unpriced, no robot model (MARABA-I mows)."""
+    assert [c.code for c in dataset.CATALOG] == [
+        "weed_mowing",
+        "spraying",
+        "tree_tillage",
+        "harvest_helper",
+    ]
+    for c in dataset.CATALOG[1:]:
+        assert c.row["param_schema"]["schema"] == "orchados.params/1"
+        assert c.row["recommend_from_weed_height"] is None
+        assert c.season == (
+            c.row["season_start_month"],
+            c.row["season_start_day"],
+            c.row["season_end_month"],
+            c.row["season_end_day"],
+        )
+        assert "MARABA" not in c.row["description"]

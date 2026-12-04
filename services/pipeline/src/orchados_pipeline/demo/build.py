@@ -71,13 +71,13 @@ from ..projection import gnomonic_crop
 from . import advice, closeups, ids, lidar, winter, world
 from . import weather as demo_weather
 from .dataset import (
+    ALL_SERVICE_JOBS,
     CAMERA_HEIGHT_M,
     DATASET_NAME,
     DATASET_VERSION,
     PRODUCER,
     PRODUCER_VERSION,
     SEED_VERSION,
-    SERVICE_JOBS,
     Dataset,
     Frame,
     ServiceJob,
@@ -853,10 +853,11 @@ def build_closeups(ds: Dataset, b: Builder) -> list[dict]:
 
 
 def build_service_photos(b: Builder) -> list[dict]:
-    """Before and after photos of the demo's mowing jobs (docs/MVP.md Module 6), filed
-    under the job's session like the photos ops_add_service_photo registers."""
+    """Before and after photos of the demo's service jobs (docs/MVP.md Module 6; the
+    other services since version 13), filed under the job's session like the photos
+    ops_add_service_photo registers."""
     out = []
-    for job in SERVICE_JOBS:
+    for job in ALL_SERVICE_JOBS:
         for photo in job.photos:
             key = photo.key(job)
             img = closeups.render_service_photo(photo.scene, job.key, key, b.profile.closeup)
@@ -879,6 +880,64 @@ def build_service_photos(b: Builder) -> list[dict]:
                     "bytes": ref.size,
                     "mime": "image/jpeg",
                     "time": photo.time.isoformat(),
+                }
+            )
+    return out
+
+
+def build_service_documents(b: Builder) -> list[dict]:
+    """Version 13: the spraying's e-prescription and product label (closeups.render_document),
+    stored in the private service-documents bucket at <org>/<parcel>/<sha256>.jpg as
+    customer_submit_prescription and ops_receive_chemical expect. Not media: kept out of
+    the manifest's files (no asset row, no mirror), checked and uploaded on their own."""
+    out = []
+    for job in ALL_SERVICE_JOBS:
+        x = job.prescription
+        if x is None:
+            continue
+        docs = (
+            (
+                "prescription",
+                (
+                    "E-RECETE (sentetik ornek)",
+                    f"Recete tarihi: {x.prescribed_on}  Gecerlilik: {x.valid_days} gun",
+                    "Urun: ORNEK-INSEKTISIT 10 EC   Ruhsat: DEMO-0000",
+                    f"Doz: {x.dose_per_donum:g} {x.dose_unit}/donum",
+                    f"Su: {x.water_l_per_donum:g} L/donum",
+                    "Hedef: Antep fistigi psili",
+                    f"Hasattan once bekleme: {x.phi_days} gun  Yeniden giris: {x.rei_hours} saat",
+                ),
+                (900, 1200),
+            ),
+            (
+                "label",
+                (
+                    "ORNEK-INSEKTISIT 10 EC",
+                    "Ruhsat: DEMO-0000",
+                    f"{x.received_qty:g} {x.dose_unit}",
+                ),
+                (900, 600),
+            ),
+        )
+        for kind, lines, full in docs:
+            key = f"{job.short}-{kind.upper()}"
+            size = full if b.profile.name == "full" else (full[0] // 3, full[1] // 3)
+            data = encode(
+                closeups.render_document(kind, lines, key, size), ".jpg", b.profile.jpeg_quality
+            )
+            sha = sha256_bytes(data)
+            path = b.out / "files" / sha
+            if not path.exists():
+                path.write_bytes(data)
+            out.append(
+                {
+                    "key": key,
+                    "job": job.key,
+                    "kind": kind,
+                    "sha256": sha,
+                    "bytes": len(data),
+                    "mime": "image/jpeg",
+                    "path": f"{ids.ORG_ID}/{job.parcel.id}/{sha}.jpg",
                 }
             )
     return out
@@ -979,6 +1038,7 @@ def build(
         weather_data = weather_job.result()
     photos = build_closeups(ds, b)
     service_photos = build_service_photos(b)
+    service_documents = build_service_documents(b)
     weather = build_weather(target, log, weather_data)
     manifest = {
         "dataset": DATASET_NAME,
@@ -992,6 +1052,7 @@ def build(
         "runs": runs,
         "closeups": photos,
         "service_photos": service_photos,
+        "service_documents": service_documents,
         "weather": weather,
     }
     manifest["dataset_sha256"] = manifest_sha(manifest)
