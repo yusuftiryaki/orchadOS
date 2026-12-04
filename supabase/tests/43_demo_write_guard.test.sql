@@ -5,7 +5,7 @@
 -- Seed: owner a0..01, ops a0..05 of org b0..01, parcel c0..01, tree S1-1.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(40);
+select plan(44);
 
 -- Rows other suites left behind (web, pipeline, AI worker tests, db:demo) are
 -- removed first; rolled back with the file (supabase/testing/reset.sql).
@@ -121,6 +121,25 @@ select throws_ok(
 select throws_ok(
   $$ select public.demo_start('d13a0000-0000-4000-8000-000000000011', 'h') $$,
   '42501', null, 'nor call the service role''s demo_start');
+-- Multi-service fleet (demo dataset version 13): a request with parameters, a
+-- prescription, its document upload and a cancellation are refused too.
+select throws_ok(
+  $$ select public.customer_request_service('d1310000-0000-4000-8000-000000000011', gen_random_uuid(),
+       'flexible', null, 'bakim-v2-taslak', true, null, '{"date": "2026-12-30", "start": "08:00", "end": "12:00"}') $$,
+  '42501', 'demo_read_only', 'nor request a service with parameters');
+select throws_ok(
+  $$ select public.customer_submit_prescription(gen_random_uuid(),
+       'd1300000-0000-4000-8000-000000000011/d1310000-0000-4000-8000-000000000011/' || repeat('0', 64) || '.pdf', '{}') $$,
+  '42501', 'demo_read_only', 'nor submit a prescription');
+select throws_ok(
+  $$ insert into storage.objects (bucket_id, name, owner)
+     values ('service-documents',
+       'd1300000-0000-4000-8000-000000000011/d1310000-0000-4000-8000-000000000011/' || repeat('1', 64) || '.pdf',
+       'd13a0000-0000-4000-8000-000000000011') $$,
+  '42501', null, 'nor upload a prescription document');
+select throws_ok(
+  $$ select public.customer_cancel_service_request(gen_random_uuid(), 'demo') $$,
+  '42501', 'demo_read_only', 'nor cancel a service request');
 
 -- Every customer writer. A visitor has no customer profile (not_customer);
 -- to show that the guard holds inside each function, the seed customer's own

@@ -24,6 +24,16 @@ const PARCEL_A = "de100000-0000-4000-8000-000000000001";
 const PARCEL_B = "de100000-0000-4000-8000-000000000002";
 // Parcel B's done mowing job (docs/demo-turu.md §8.1, dataset version 2).
 const MOWING_JOB = "de300000-0000-4000-8000-000000000001";
+// Version 13: the other services' done jobs (§8.1).
+const SPRAYING_JOB = "de300000-0000-4000-8000-000000000002";
+const HARVEST_JOB = "de300000-0000-4000-8000-000000000003";
+const TILLAGE_JOB = "de300000-0000-4000-8000-000000000004";
+const SERVICES = ["weed_mowing", "spraying", "tree_tillage", "harvest_helper"];
+const BUYABLE = ["recommended", "available", "pre_request"];
+const offerOf = (page: Page, parcel: string, service: string) =>
+  page.locator(
+    `[data-testid="service-offer"][data-offer-parcel-id="${parcel}"][data-offer-service="${service}"]`,
+  );
 const REPORT = `/portal/parsel/${PARCEL_A}`;
 const DEMO_ORG = "de000000-0000-4000-8000-000000000001";
 const MARKER = "orchadOS ornek rapor";
@@ -203,15 +213,21 @@ test("a visitor starts the demo from the landing page and takes the guided tour"
   await expect(page).toHaveURL(`${REPORT}/envanter?tur=envanter`);
   await page.getByTestId("tour-next").click();
 
-  // 9 hizmet-oneri: parcel A's mowing card, buyable on any day (in season a
-  // request, out of season a pre-request; no request is open), unpriced.
+  // 9 hizmet-oneri: parcel A's four cards (mowing, spraying, tillage, harvest
+  // helper), each buyable on any day (in season a request, out of season a
+  // pre-request; no request is open), unpriced.
   await expectStep(page, "hizmet-oneri", 9, ["service-offers"]);
   await expect(page).toHaveURL(`${REPORT}?tur=hizmet-oneri`);
-  const offer = page.locator(`[data-testid="service-offer"][data-offer-parcel-id="${PARCEL_A}"]`);
-  await expect(offer).toHaveCount(1);
-  expect(["recommended", "available", "pre_request"]).toContain(
-    await offer.getAttribute("data-state"),
-  );
+  await expect(page.getByTestId("guided-tour")).toContainText("ilaçlama");
+  await expect(
+    page.locator(`[data-testid="service-offer"][data-offer-parcel-id="${PARCEL_A}"]`),
+  ).toHaveCount(SERVICES.length);
+  for (const service of SERVICES) {
+    const card = offerOf(page, PARCEL_A, service);
+    await expect(card).toHaveCount(1);
+    expect(BUYABLE).toContain(await card.getAttribute("data-state"));
+  }
+  const offer = offerOf(page, PARCEL_A, "weed_mowing");
   await expect(offer.getByTestId("service-offer-action")).toBeVisible();
   await page.getByTestId("tour-next").click();
 
@@ -324,7 +340,7 @@ test("services: the request form writes nothing, the done job shows its proof", 
 
   // The offer card's button opens the real request form, unpriced.
   await page.goto(REPORT);
-  const offer = page.locator(`[data-testid="service-offer"][data-offer-parcel-id="${PARCEL_A}"]`);
+  const offer = offerOf(page, PARCEL_A, "weed_mowing");
   await offer.getByTestId("service-offer-action").click();
   await expect(page).toHaveURL(/\/portal\/hizmetler\/yeni\?/);
   await expect(page.getByTestId("service-request-summary")).toContainText(
@@ -342,7 +358,7 @@ test("services: the request form writes nothing, the done job shows its proof", 
   await expect(page).toHaveURL(/hata=demo_read_only/);
   const notice = page.getByTestId("demo-notice");
   await expect(notice).toContainText("Demoda talep gönderilmez");
-  await expect(notice).toContainText("ot biçme talep edin");
+  await expect(notice).toContainText("hizmet talep edin");
   await expect(page.getByTestId("service-request-error")).toHaveCount(0);
   await expect(notice.getByTestId("demo-notice-signup")).toBeVisible();
   expect(await demoRequests()).toBe(before);
@@ -373,6 +389,83 @@ test("services: the request form writes nothing, the done job shows its proof", 
   await expect(page).toHaveURL("/kayit");
   await page.goto("/portal");
   await expect(page).toHaveURL("/giris?next=%2Fportal");
+});
+
+test("other services: schema forms write nothing, done jobs show their records", async ({
+  page,
+}) => {
+  await startDemo(page);
+  const before = await demoRequests();
+  const send = async () => {
+    for (const name of ["pre_information", "terms"]) {
+      const box = page.locator(`input[name="${name}"]`);
+      if (await box.count()) await box.check();
+    }
+    await page.getByTestId("service-request-submit").click();
+    await expect(page).toHaveURL(/hata=demo_read_only/);
+    await expect(page.getByTestId("demo-notice")).toContainText("Demoda talep gönderilmez");
+  };
+
+  // Spraying: unpriced, the prescription comes on the request page.
+  await page.goto(REPORT);
+  await offerOf(page, PARCEL_A, "spraying").getByTestId("service-offer-action").click();
+  await expect(page.getByTestId("service-request-summary")).toContainText(
+    "Fiyat teklifle bildirilir",
+  );
+  await expect(page.getByTestId("service-request-spray-note")).toBeVisible();
+  await send();
+
+  // Tree-base tillage: the schema's own fields.
+  await page.goto(`/portal/parsel/${PARCEL_B}`);
+  await offerOf(page, PARCEL_B, "tree_tillage").getByTestId("service-offer-action").click();
+  await expect(page.locator("#s-p_radius_m")).toBeVisible();
+  await expect(page.locator("#s-p_depth_cm")).toBeVisible();
+  await send();
+
+  // Harvest helper: the rental window (day and hours), per hour, unpriced.
+  await page.goto(REPORT);
+  await offerOf(page, PARCEL_A, "harvest_helper").getByTestId("service-offer-action").click();
+  await expect(page.getByTestId("service-request-rental-note")).toBeVisible();
+  await expect(page.getByTestId("service-request-hourly")).toContainText(
+    "Fiyat teklifle bildirilir",
+  );
+  const day = new Date(Date.now() + 20 * 86400000).toISOString().slice(0, 10);
+  await page.locator("#s-p_date").fill(day);
+  await page.locator("#s-p_start").selectOption("08:00");
+  await page.locator("#s-p_end").selectOption("12:00");
+  await send();
+  expect(await demoRequests()).toBe(before);
+
+  // Hizmetlerim lists every done job.
+  await page.goto("/portal/hizmetler");
+  for (const n of ["H-2026-000001", "H-2026-000002", "H-2026-000003", "H-2026-000004"])
+    await expect(page.getByText(n)).toBeVisible();
+
+  // Spraying: the approved prescription (read only) and the application record
+  // with the end of the pre-harvest interval.
+  await page.goto(`/portal/hizmetler/${SPRAYING_JOB}`);
+  await expect(page.getByTestId("service-prescription-status")).toContainText("Onaylandı");
+  await expect(page.getByTestId("service-prescription")).toContainText("ÖRNEK-İNSEKTİSİT");
+  await expect(page.getByTestId("service-prescription-form")).toHaveCount(0);
+  const record = page.getByTestId("service-job-record");
+  await expect(record).toContainText("Uygulama kaydı");
+  await expect(record).toContainText("Hasat bu tarihten sonra");
+  await expect(record).toContainText("11 Ağu 2026");
+  await expectProofPhotos(page);
+
+  // Tree-base tillage: 7 of 8 trees, the skipped one with its reason.
+  await page.goto(`/portal/hizmetler/${TILLAGE_JOB}`);
+  await expect(page.getByTestId("service-job-record")).toContainText("7 / 8");
+  await expect(page.getByTestId("service-job-record")).toContainText("S1-5 (engel)");
+  await expectProofPhotos(page);
+
+  // Harvest helper: the window, the remote's minutes and the amount paid.
+  await page.goto(`/portal/hizmetler/${HARVEST_JOB}`);
+  await expect(page.getByTestId("service-job-record")).toContainText("Kiralama kaydı");
+  await expect(page.getByTestId("service-job-record")).toContainText("95 dk");
+  await expect(page.getByTestId("service-request-quote")).toContainText("5.400");
+  await expect(page.getByTestId("service-request-payment")).toBeVisible();
+  await expectProofPhotos(page);
 });
 
 test("a real user stays signed in after /demo/bitti", async ({ page }) => {

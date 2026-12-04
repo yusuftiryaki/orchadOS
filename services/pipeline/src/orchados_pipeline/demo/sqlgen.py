@@ -60,24 +60,30 @@ from . import world as demo_world
 from .build import frame_pose, read_weather
 from .dataset import (
     ADVICE_VERSION,
+    ALL_SERVICE_JOBS,
     CAMERA_HEIGHT_M,
+    CATALOG,
     DATASET_VERSION,
     DEMO_SPECIES,
     FIELD_PROTOCOL,
     FIELD_QUESTION_METHOD,
     LIDAR_VERSION,
     METHODOLOGY,
+    MULTI_SERVICE_VERSION,
+    PARCEL_A,
     PRICING_RULE,
     QUESTIONS,
     ROBOT_MODEL_CODE,
     ROBOT_MODEL_ID,
+    ROBOT_NAME,
     ROBOT_NOTES,
     SEASON_OF_MONTH,
     SERVICE_JOBS,
-    SERVICE_SEASON,
     SERVICE_TERMS_VERSION,
     SERVICE_TYPE,
     SERVICES_VERSION,
+    STATION_NAME,
+    TANK_L,
     UNSURE_LABELS,
     VERIFICATION,
     WEED_HEIGHTS,
@@ -518,6 +524,8 @@ def personas(script: Script) -> None:
                     "provider": "email",
                     "providers": ["email"],
                     "demo_persona": True,
+                    # Version 13: the robot unit's account, as robot-account marks one.
+                    **({"robot": True} if _role == "robot" else {}),
                 },
                 "raw_user_meta_data": {"display_name": name},
                 "created_at": CREATED,
@@ -781,9 +789,10 @@ def sessions(script: Script, ds: Dataset) -> None:
                 "camera_height_m": CAMERA_HEIGHT_M if v.frames else None,
             },
         )
-    for job in SERVICE_JOBS:
-        # As ops_schedule_service_request opens it and ops_complete_service_request
-        # closes it: captured, never published (not an audit visit).
+    for job in ALL_SERVICE_JOBS:
+        # As ops_schedule_service_request (fleet_commit) opens it and
+        # ops_complete_service_request closes it: captured, never published (not an
+        # audit visit); its kind by the service (version 13).
         script.insert(
             "sessions",
             "public.session",
@@ -791,7 +800,7 @@ def sessions(script: Script, ds: Dataset) -> None:
                 "id": job.id,
                 "org_id": ids.ORG_ID,
                 "parcel_id": job.parcel.id,
-                "kind": "mowing",
+                "kind": job.session_kind,
                 # Version 3: the robot did the job (internal; never shown to the owner).
                 "performer": job.performer,
                 "status": "captured",
@@ -1418,18 +1427,19 @@ PROOF_PIPELINE = ("service-proof", "v1")  # as ops_add_service_photo registers a
 
 
 def services(ctx: Context) -> None:
-    """The service layer switched on for the demo org, its catalogue row and season
-    per fruit species, the robot model that can do it (MARABA-I, version 3), the
-    done mowing job of parcel B with its history and proof photos, and the robot
-    notes.
+    """The service layer switched on for the demo org, its catalogue rows and their
+    seasons per fruit species, the robot model that can mow (MARABA-I, version 3),
+    the done mowing job of parcel B with its history and proof photos, and the robot
+    notes. Version 13: the other services' catalogue rows, the robot unit and the
+    station of their jobs, and one done job of each (dataset.ROBOT_JOBS).
 
-    No price list: the service is unpriced, so the portal shows "Fiyat teklifle
-    bildirilir" and the done job carries only the amount ops entered.
+    No price list: the services are unpriced, so the portal shows "Fiyat teklifle
+    bildirilir" and a done job carries only the amount ops entered.
 
-    Rows are written as the ops functions would leave them; nothing goes through the
-    functions, which refuse demo orgs and would queue messages. The billing setting
-    only turns the service layer on: sign-ups and fake payments stay off (the demo
-    billing guard refuses them).
+    Rows are written as the ops (and robot) functions would leave them; nothing goes
+    through the functions, which refuse demo orgs and would queue messages. The
+    billing setting only turns the service layer on: sign-ups and fake payments stay
+    off (the demo billing guard refuses them).
     """
     s, ds = ctx.script, ctx.ds
     o = ids.ORG_ID
@@ -1446,31 +1456,39 @@ def services(ctx: Context) -> None:
         },
         conflict="org_id",
     )
-    s.insert(
-        "services",
-        "public.service_type",
-        {
-            "id": SERVICE_TYPE_ID,
-            "org_id": o,
-            **SERVICE_TYPE,
-            "created_at": CREATED,
-            "updated_at": CREATED,
-        },
-    )
+    for svc in CATALOG:
+        row = dict(svc.row)
+        if "param_schema" in row:
+            row["param_schema"] = Raw(
+                lit(json.dumps(row["param_schema"], ensure_ascii=False)) + "::jsonb"
+            )
+        s.insert(
+            "services",
+            "public.service_type",
+            {
+                "id": svc.id,
+                "org_id": o,
+                **row,
+                "created_at": CREATED,
+                "updated_at": CREATED,
+            },
+        )
     # The season per fruit species, for every species there is (as the migration
     # seeds it for other orgs): a set-based insert, so a species added later is
     # covered too.
-    sm, sd, em, ed = SERVICE_SEASON
-    s.raw["services"].append(
-        "\\echo @insert public.service_type_season\n"
-        "insert into public.service_type_season (org_id, service_type_id, species, "
-        "season_start_month, season_start_day, season_end_month, season_end_day, updated_at)\n"
-        f"select {lit(o)}, {lit(SERVICE_TYPE_ID)}, f.code, {sm}, {sd}, {em}, {ed}, {lit(CREATED)}\n"
-        "from public.fruit_species f\n"
-        "on conflict (service_type_id, species) do nothing;\n"
-    )
+    for svc in CATALOG:
+        sm, sd, em, ed = svc.season
+        s.raw["services"].append(
+            "\\echo @insert public.service_type_season\n"
+            "insert into public.service_type_season (org_id, service_type_id, species, "
+            "season_start_month, season_start_day, season_end_month, season_end_day, updated_at)\n"
+            f"select {lit(o)}, {lit(svc.id)}, f.code, {sm}, {sd}, {em}, {ed}, {lit(CREATED)}\n"
+            "from public.fruit_species f\n"
+            "on conflict (service_type_id, species) do nothing;\n"
+        )
     # Version 3: MARABA-I can do the demo org's mowing (as the robot fleet migration
-    # links the weed mowing row of every org that had one).
+    # links the weed mowing row of every org that had one). Version 13's services
+    # have no model: the cards carry no robot badge.
     s.insert(
         "services",
         "public.service_type_robot_model",
@@ -1483,9 +1501,15 @@ def services(ctx: Context) -> None:
         },
         conflict="service_type_id, robot_model_id",
     )
+    robot_unit(s)
     photos = {p["key"]: p for p in ctx.manifest.get("service_photos", [])}
-    for job in SERVICE_JOBS:
+    docs = {(d["job"], d["kind"]): d for d in ctx.manifest.get("service_documents", [])}
+    for job in ALL_SERVICE_JOBS:
         service_job(ctx, job, photos)
+        if job.mission is not None:
+            robot_mission(s, job)
+        if job.prescription is not None:
+            spraying(s, job, docs)
     for key, (slope, stoniness, branch, note) in ROBOT_NOTES.items():
         p = ds.parcel(key)
         s.insert(
@@ -1504,6 +1528,356 @@ def services(ctx: Context) -> None:
             conflict="parcel_id",
         )
     s.raw["services"].append(robot_upgrade())
+
+
+# Version 13: the robot unit of the other services' jobs and its station.
+ROBOT_DEVICE = ids.did("device", "robot", MULTI_SERVICE_VERSION)
+ROBOT_ID = ids.did("robot", "unit-1", MULTI_SERVICE_VERSION)
+STATION_ID = ids.did("station", "station-1", MULTI_SERVICE_VERSION)
+# The robot's station: outside A's tree block, by its gate (ZONES "gate").
+STATION_XY = (-8.0, 21.0)
+
+
+def robot_unit(s: Script) -> None:
+    """A station with chemical storage (ops_save_station) and one MARABA-I unit at it
+    with the robot persona as its Auth user (ops_register_robot). No attachment row:
+    attachment models are a global lookup no hosted project has; the spraying
+    mission carries its tank as robot_dispatch snapshots it."""
+    o = ids.ORG_ID
+    lat, lon = PARCEL_A.to_latlon(*STATION_XY)
+    s.insert(
+        "services",
+        "public.device",
+        {
+            "id": ROBOT_DEVICE,
+            "org_id": o,
+            "kind": "robot",
+            "name": ROBOT_NAME,
+            "manufacturer": "orchadOS",
+            "model": ROBOT_MODEL_CODE,
+            "serial_number": "DEMO-ROBOT-1",
+            "firmware_version": None,
+            "created_at": CREATED,
+        },
+    )
+    s.insert(
+        "services",
+        "public.station",
+        {
+            "id": STATION_ID,
+            "org_id": o,
+            "name": STATION_NAME,
+            "location": _point(lat, lon),
+            "charge_slots": 2,
+            "active": True,
+            "chemical_storage": True,
+            "fill_point": None,
+            "created_by": ids.OPS,
+            "created_at": CREATED,
+            "updated_at": CREATED,
+        },
+    )
+    s.insert(
+        "services",
+        "public.robot",
+        {
+            "id": ROBOT_ID,
+            "org_id": o,
+            "device_id": ROBOT_DEVICE,
+            "robot_model_id": ROBOT_MODEL_ID,
+            "auth_user_id": ids.ROBOT,
+            "name": ROBOT_NAME,
+            "active": True,
+            "created_by": ids.OPS,
+            "home_station_id": STATION_ID,
+            "created_at": CREATED,
+            "updated_at": CREATED,
+        },
+    )
+
+
+def _job_boundary(job: ServiceJob) -> str:
+    return ids.did("boundary", f"{job.parcel.key}:1")
+
+
+def _utc_text(t: datetime) -> str:
+    return t.strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def robot_mission(s: Script, job: ServiceJob) -> None:
+    """The robot's done order of a version 13 job, as robot_dispatch snapshots it
+    (site: private.robot_site; mission: robot_mission_body by the work mode) and
+    robot_finish_order closes it (status done, result). No mission events: their ids
+    are an identity, so a reload could not skip them; staff only."""
+    m = job.mission
+    assert m is not None
+    p = job.parcel
+    number = lit(job.number)
+    mode = job.service.work_mode
+    if mode == "per_tree":
+        trees = f"private.service_trees({lit(p.id)}, {lit(json.dumps(_params_json(job)))}::jsonb)"
+        params = job.param_dict
+        body = Raw(
+            "jsonb_build_object('type', 'per_tree', 'area', "
+            f"{number}, 'trees', {trees}, 'params', jsonb_build_object("
+            f"'radius_m', {params['radius_m']!r}, 'depth_cm', {params['depth_cm']!r}))"
+        )
+        skipped = dict(m.skipped)
+        cases = " ".join(f"when {lit(code)} then {lit(r)}" for code, r in skipped.items())
+        names = lit("{" + ",".join(skipped) + "}") + "::text[]"
+        result = Raw(
+            "(select jsonb_build_object('trees', jsonb_agg(jsonb_strip_nulls(jsonb_build_object("
+            f"'id', e ->> 'id', 'done', not (e ->> 'name' = any ({names})), "
+            f"'reason', case e ->> 'name' {cases} end)) order by n)) "
+            f"from jsonb_array_elements({trees}) with ordinality x (e, n))"
+        )
+    elif mode == "hourly_rental":
+        assert job.rental is not None
+        start, end = job.rental
+        body = Raw(
+            "(select jsonb_build_object('type', 'rental', 'area', "
+            f"{number}, 'entry', jsonb_build_object("
+            "'lat', round(extensions.st_y(pt)::numeric, 8), "
+            "'lon', round(extensions.st_x(pt)::numeric, 8)), "
+            f"'window_start', {lit(_utc_text(start))}, 'window_end', {lit(_utc_text(end))}, "
+            "'remote_control', true, 'warn_before_end_min', 15) "
+            "from (select extensions.st_pointonsurface(b.geom) as pt from public.boundary b "
+            f"where b.id = {lit(_job_boundary(job))}) z)"
+        )
+        result = Raw(lit(json.dumps(m.result)) + "::jsonb")
+    else:
+        x = job.prescription
+        assert x is not None
+        tanks = (
+            "(select max(k.tanks) from private.spray_tanks("
+            f"(select r.area_m2 from public.service_request r where r.id = {lit(job.request_id)}), "
+            f"{x.dose_per_donum!r}, {x.water_l_per_donum!r}, {TANK_L!r}) k)"
+        )
+        body = Raw(
+            "(select jsonb_build_object('type', 'coverage', 'area', "
+            f"{number}, 'params', jsonb_build_object('spray', jsonb_build_object("
+            f"'product', {lit(x.product_name)}, 'registration_no', {lit(x.registration_no)}, "
+            f"'dose_per_donum', {x.dose_per_donum!r}, 'dose_unit', {lit(x.dose_unit)}, "
+            f"'water_l_per_donum', {x.water_l_per_donum!r}, 'tank_l', {TANK_L!r}, "
+            f"'tanks', {tanks}, 'refill_at', jsonb_build_object("
+            "'lat', round(extensions.st_y(st.location)::numeric, 8), "
+            "'lon', round(extensions.st_x(st.location)::numeric, 8))))) "
+            f"from public.station st where st.id = {lit(STATION_ID)})"
+        )
+        result = Raw(lit(json.dumps(m.result)) + "::jsonb")
+    s.insert(
+        "services",
+        "public.robot_mission",
+        {
+            "id": job.mission_id,
+            "org_id": ids.ORG_ID,
+            "robot_id": ROBOT_ID,
+            "service_request_id": job.request_id,
+            "session_id": job.id,
+            "parcel_id": p.id,
+            "boundary_id": _job_boundary(job),
+            "site": Raw(f"private.robot_site({lit(p.id)}, {number}, {m.tree_radius_m!r}::real)"),
+            "mission": body,
+            "status": "done",
+            "reason": None,
+            "last_chunk_seq": -1,
+            "dispatched_by": ids.OPS,
+            "dispatched_at": m.dispatched_at,
+            "accepted_at": m.accepted_at,
+            "finished_at": m.finished_at,
+            "result": result,
+        },
+    )
+
+
+def _params_json(job: ServiceJob) -> dict:
+    return {k: list(v) if isinstance(v, tuple) else v for k, v in job.params}
+
+
+def spraying(s: Script, job: ServiceJob, docs: dict) -> None:
+    """The spraying's prescription chain, as the functions leave it: the owner's
+    prescription (customer_submit_prescription) approved by ops
+    (ops_review_prescription), the request's current one; the product received at the
+    station with its label (ops_receive_chemical); the tanks of the job day
+    (ops_record_spray_preparation, private.spray_tanks) used when the robot finished;
+    the application record (spray_record_application); the unopened rest returned to
+    the owner (ops_return_chemical). Raw statements after the step's inserts, in
+    foreign key order; each skips a row that exists."""
+    x = job.prescription
+    assert x is not None and job.mission is not None
+    v, o, p, rq = job.version, ids.ORG_ID, job.parcel, job.request_id
+    doc, label = docs.get((job.key, "prescription")), docs.get((job.key, "label"))
+    if doc is None or label is None:
+        raise ValueError(f"build has no service documents of {job.key}; rebuild it")
+    rx = ids.did("prescription", job.key, v)
+    stock = ids.did("chemical_stock", job.key, v)
+    raw = s.raw["services"]
+    raw.append(
+        Statement(
+            "public.prescription",
+            (
+                "id",
+                "org_id",
+                "parcel_id",
+                "service_request_id",
+                "document_path",
+                "product_name",
+                "registration_no",
+                "dose_per_donum",
+                "dose_unit",
+                "water_l_per_donum",
+                "target_pest",
+                "phi_days",
+                "rei_hours",
+                "prescribed_on",
+                "valid_days",
+                "status",
+                "submitted_by",
+                "submitted_at",
+                "reviewed_by",
+                "reviewed_at",
+                "reject_reason",
+            ),
+            [
+                (
+                    rx,
+                    o,
+                    p.id,
+                    rq,
+                    doc["path"],
+                    x.product_name,
+                    x.registration_no,
+                    x.dose_per_donum,
+                    x.dose_unit,
+                    x.water_l_per_donum,
+                    x.target_pest,
+                    x.phi_days,
+                    x.rei_hours,
+                    x.prescribed_on,
+                    x.valid_days,
+                    "approved",
+                    ids.OWNER,
+                    x.submitted_at,
+                    ids.OPS,
+                    x.reviewed_at,
+                    None,
+                )
+            ],
+            "id",
+        ).sql()
+    )
+    # The request's current prescription: the request was inserted before it (the
+    # foreign keys point both ways); set only while still empty.
+    raw.append(
+        f"update public.service_request set prescription_id = {lit(rx)}\n"
+        f"where id = {lit(rq)} and prescription_id is null;"
+    )
+    raw.append(
+        Statement(
+            "public.chemical_stock",
+            (
+                "id",
+                "org_id",
+                "station_id",
+                "parcel_id",
+                "service_request_id",
+                "prescription_id",
+                "product_name",
+                "registration_no",
+                "unit",
+                "label_path",
+                "received_by",
+                "received_at",
+                "note",
+            ),
+            [
+                (
+                    stock,
+                    o,
+                    STATION_ID,
+                    p.id,
+                    rq,
+                    rx,
+                    x.product_name,
+                    x.registration_no,
+                    x.dose_unit,
+                    label["path"],
+                    ids.FIELD,
+                    x.received_at,
+                    None,
+                )
+            ],
+            "id",
+        ).sql()
+    )
+    mv = lambda key: ids.did("chemical_stock_movement", f"{job.key}:{key}", v)  # noqa: E731
+    tank_ids = ", ".join(
+        lit(ids.did("spray_preparation", f"{job.key}:{n}", v)) for n in range(1, 11)
+    )
+    move_ids = ", ".join(lit(mv(f"prepared:{n}")) for n in range(1, 11))
+    raw.append(
+        "\\echo @insert public.chemical_stock_movement\n"
+        "insert into public.chemical_stock_movement (id, org_id, stock_id, kind, quantity, "
+        "preparation_id, at_our_cost, reason, created_by, created_at)\n"
+        f"values ({lit(mv('receipt'))}, {lit(o)}, {lit(stock)}, 'receipt', {x.received_qty!r}, "
+        f"null, null, null, {lit(ids.FIELD)}, {lit(x.received_at)})\n"
+        "on conflict (id) do nothing;"
+    )
+    area = f"(select r.area_m2 from public.service_request r where r.id = {lit(rq)})"
+    raw.append(
+        "\\echo @insert public.spray_preparation\n"
+        "insert into public.spray_preparation (id, org_id, parcel_id, service_request_id, "
+        "prescription_id, stock_id, station_id, robot_id, day, tank_no, tanks, product_qty, "
+        "water_l, status, prepared_by, prepared_at, ended_at, end_reason, at_our_cost)\n"
+        f"select (array[{tank_ids}])[k.tank_no]::uuid, {lit(o)}, {lit(p.id)}, {lit(rq)}, "
+        f"{lit(rx)}, {lit(stock)}, {lit(STATION_ID)}, {lit(ROBOT_ID)}, {lit(job.completed_on)}, "
+        "k.tank_no, k.tanks, k.product_qty, k.water_l, 'used', "
+        f"{lit(ids.FIELD)}, {lit(x.prepared_at)}::timestamptz + k.tank_no * interval '5 minutes', "
+        f"{lit(job.mission.finished_at)}, 'applied', null\n"
+        f"from private.spray_tanks({area}, {x.dose_per_donum!r}, {x.water_l_per_donum!r}, "
+        f"{TANK_L!r}) k\n"
+        "on conflict (id) do nothing;"
+    )
+    raw.append(
+        "\\echo @insert public.chemical_stock_movement\n"
+        "insert into public.chemical_stock_movement (id, org_id, stock_id, kind, quantity, "
+        "preparation_id, at_our_cost, reason, created_by, created_at)\n"
+        f"select (array[{move_ids}])[t.tank_no]::uuid, t.org_id, t.stock_id, 'prepared', "
+        "t.product_qty, t.id, null, null, t.prepared_by, t.prepared_at\n"
+        f"from public.spray_preparation t where t.service_request_id = {lit(rq)}\n"
+        "on conflict (id) do nothing;"
+    )
+    prepared = (
+        "(select coalesce(sum(t.product_qty), 0) from public.spray_preparation t "
+        f"where t.service_request_id = {lit(rq)})"
+    )
+    raw.append(
+        "\\echo @insert public.chemical_stock_movement\n"
+        "insert into public.chemical_stock_movement (id, org_id, stock_id, kind, quantity, "
+        "preparation_id, at_our_cost, reason, created_by, created_at)\n"
+        f"select {lit(mv('returned'))}, {lit(o)}, {lit(stock)}, 'returned', "
+        f"{x.received_qty!r} - {prepared}, null, null, null, {lit(ids.FIELD)}, "
+        f"{lit(x.returned_at)}\n"
+        f"where {x.received_qty!r} > {prepared}\n"
+        "on conflict (id) do nothing;"
+    )
+    m = job.mission
+    raw.append(
+        "\\echo @insert public.spray_application\n"
+        "insert into public.spray_application (id, org_id, parcel_id, service_request_id, "
+        "prescription_id, mission_id, robot_id, product_name, registration_no, product_qty, "
+        "product_unit, mix_l, area_m2, started_at, finished_at, weather, phi_days, rei_hours, "
+        "created_at)\n"
+        f"select {lit(ids.did('spray_application', job.key, v))}, {lit(o)}, {lit(p.id)}, "
+        f"{lit(rq)}, {lit(rx)}, {lit(job.mission_id)}, {lit(ROBOT_ID)}, "
+        f"{lit(x.product_name)}, {lit(x.registration_no)}, {prepared}, {lit(x.dose_unit)}, "
+        f"{m.result['applied_mix_l']!r}, {area}, {lit(m.accepted_at)}, {lit(m.finished_at)}, "
+        # The demo parcels have no forecast (weather_fetch_points leaves them out), so
+        # job_weather's answer for these hours.
+        "'{\"missing\": true}'::jsonb, "
+        f"{x.phi_days}, {x.rei_hours}, {lit(m.finished_at)}\n"
+        "on conflict (id) do nothing;"
+    )
 
 
 def robot_upgrade() -> str:
@@ -1555,7 +1929,7 @@ def service_job(ctx: Context, job: ServiceJob, photos: dict[str, dict]) -> None:
         f = photos.get(photo.key(job))
         if f is None:
             raise ValueError(f"build has no service photo {photo.key(job)}; rebuild it")
-        aid = ids.did("asset", f["key"], SERVICES_VERSION)
+        aid = ids.did("asset", f["key"], job.version)
         lat, lon = p.to_latlon(p.length_m * 0.4, p.row_spacing_m * 1.5)
         s.insert(
             "services",
@@ -1588,7 +1962,7 @@ def service_job(ctx: Context, job: ServiceJob, photos: dict[str, dict]) -> None:
             "org_id": o,
             "parcel_id": p.id,
             "session_id": job.id,
-            "kind": SERVICE_TYPE["operation_kind"],
+            "kind": job.service.operation_kind,
             "performer": job.performer,
             "performed_by": None,
             "started_at": job.work_start,
@@ -1596,9 +1970,11 @@ def service_job(ctx: Context, job: ServiceJob, photos: dict[str, dict]) -> None:
             "details": {
                 "service_request_id": job.request_id,
                 "service_request_number": job.number,
-                "service_code": SERVICE_TYPE["code"],
+                "service_code": job.service.code,
                 "by": "orchados",
-                "robot_model": ROBOT_MODEL_CODE,
+                # The request's model (ops_complete_service_request): MARABA-I for the
+                # mowing, none for version 13's services.
+                "robot_model": ROBOT_MODEL_CODE if job.robot_model_id == ROBOT_MODEL_ID else None,
             },
             "notes": None,
             "created_by": ids.OPS,
@@ -1612,7 +1988,7 @@ def service_job(ctx: Context, job: ServiceJob, photos: dict[str, dict]) -> None:
             "id": job.request_id,
             "org_id": o,
             "parcel_id": p.id,
-            "service_type_id": SERVICE_TYPE_ID,
+            "service_type_id": job.service.id,
             "number": job.number,
             "status": "done",
             "requested_by": ids.OWNER,
@@ -1648,6 +2024,23 @@ def service_job(ctx: Context, job: ServiceJob, photos: dict[str, dict]) -> None:
             "created_at": job.requested_at,
             "updated_at": job.done_at,
             "robot_model_id": job.robot_model_id,
+            # Version 13 (multi-service fleet), as customer_request_service writes them;
+            # the mowing request of version 2 keeps the defaults.
+            **(
+                {
+                    "params": Raw(
+                        "private.service_params_check((select t.param_schema from "
+                        f"public.service_type t where t.id = {lit(job.service.id)}), "
+                        f"{lit(json.dumps(_params_json(job)))}::jsonb)"
+                    ),
+                    "param_schema_version": job.service.row["param_schema"]["version"],
+                    "price_unit": "hour" if job.service.work_mode == "hourly_rental" else "donum",
+                    "rental_start": job.rental[0] if job.rental else None,
+                    "rental_end": job.rental[1] if job.rental else None,
+                }
+                if job.version >= MULTI_SERVICE_VERSION
+                else {}
+            ),
         },
     )
     for n, (frm, to, actor, role, at) in enumerate(
@@ -1661,7 +2054,7 @@ def service_job(ctx: Context, job: ServiceJob, photos: dict[str, dict]) -> None:
             "services",
             "public.service_request_event",
             {
-                "id": ids.did("service_request_event", f"{job.key}:{n}", SERVICES_VERSION),
+                "id": ids.did("service_request_event", f"{job.key}:{n}", job.version),
                 "org_id": o,
                 "parcel_id": p.id,
                 "request_id": job.request_id,
@@ -1678,9 +2071,7 @@ def service_job(ctx: Context, job: ServiceJob, photos: dict[str, dict]) -> None:
             "services",
             "public.service_request_photo",
             {
-                "id": ids.did(
-                    "service_request_photo", f"{job.key}:{aid}:{phase}", SERVICES_VERSION
-                ),
+                "id": ids.did("service_request_photo", f"{job.key}:{aid}:{phase}", job.version),
                 "org_id": o,
                 "parcel_id": p.id,
                 "request_id": job.request_id,

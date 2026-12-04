@@ -235,7 +235,7 @@ export const servicesText = {
       "Talep için ön bilgilendirmeyi okuduğunuzu ve ek sözleşmeyi onayladığınızı işaretleyin.",
     cancel_confirm_missing: "İptal için onay kutusunu işaretleyin.",
     demo_read_only:
-      "Demoda kapalı: gerçek hesabınızda ot biçme talep edebilir ve iptal edebilirsiniz.",
+      "Demoda kapalı: gerçek hesabınızda hizmet talep edebilir ve iptal edebilirsiniz.",
     robot_model:
       "Seçtiğiniz robot bu hizmeti şu anda yapamıyor. Listeden başka bir robot seçip yeniden gönderin.",
     not_found: "Talep, bahçe ya da hizmet bulunamadı. Bahçe sayfanızdan yeniden deneyin.",
