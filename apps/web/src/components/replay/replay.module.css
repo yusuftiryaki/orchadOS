@@ -52,6 +52,19 @@
   gap: var(--space-2);
 }
 
+.headActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+}
+
+/* Everything under the head (in the 3D world, Küçült hides most of it). */
+.body {
+  display: grid;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
 .head h3 {
   margin: 0;
   font-size: var(--text-base);
