@@ -83,6 +83,7 @@ export const RobotVideo = forwardRef<RobotVideoHandle, { robotId: string; onClos
     const session = useRef<VideoSession | null>(null);
     const [status, setStatus] = useState<VideoStatus | null>(null);
     const [now, setNow] = useState<number | null>(null);
+    const [extendFailed, setExtendFailed] = useState(false);
     const unsupported = typeof window !== "undefined" && !("RTCPeerConnection" in window);
 
     useImperativeHandle(ref, () => ({
@@ -159,9 +160,21 @@ export const RobotVideo = forwardRef<RobotVideoHandle, { robotId: string; onClos
             {ENDED[status?.reason ?? ""] ?? V.ended}
           </p>
         )}
+        {extendFailed && (phase === "live" || phase === "connecting") && (
+          <p className={styles.hint} role="alert" data-testid="robot-video-extend-failed">
+            {V.extendFailed}
+          </p>
+        )}
         <div className={styles.actions}>
           {(phase === "live" || phase === "connecting") && (
-            <Button size="sm" variant="secondary" onClick={() => void session.current?.extend()}>
+            <Button
+              size="sm"
+              variant="secondary"
+              onClick={() => {
+                setExtendFailed(false);
+                session.current?.extend().catch(() => setExtendFailed(true));
+              }}
+            >
               {V.extend}
             </Button>
           )}

@@ -302,6 +302,7 @@ export const opsRobotsText = {
       live: "Canlı",
       remaining: (time: string) => `Kalan süre ${time}`,
       extend: "Devam",
+      extendFailed: "Süre uzatılamadı. Yeniden deneyin; canlı görüntü en çok 30 dakika açık kalır.",
       stop: "Kapat",
       fullscreen: "Tam ekran",
       noConnection: "Bağlantı kurulamadı. Robotun hattı zayıf olabilir; fotoğraf isteyebilirsiniz.",
