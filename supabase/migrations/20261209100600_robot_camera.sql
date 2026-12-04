@@ -27,8 +27,9 @@
 --    ops_robot_video_signal, ops_robot_video_extend, ops_robot_video_close
 --    (the session's opener). Every public function starts with
 --    private.assert_not_demo().
--- 6. robot_fetch_order gains camera_requests (pending, younger than 60 s); an
---    older agent ignores the field. On the channel the robot may also send
+-- 6. robot_fetch_order gains snapshot_prefix (the robot's folder in
+--    robot-snapshots: it reads no table, so it learns its org here) and
+--    camera_requests (pending, younger than 60 s); an older agent ignores both. On the channel the robot may also send
 --    video_signal (its answer, its bye).
 -- 7. Retention: rows and objects older than 30 days go. pg_cron
 --    robot-snapshot-purge (daily) calls the robot-snapshot-purge Edge
@@ -683,7 +684,9 @@ begin
       select jsonb_agg(private.robot_instant_action_message(c) order by c.requested_at, c.id)
       from public.robot_mission_command c
       where c.robot_id = rb.id and c.status = 'pending'), '[]'::jsonb),
-    -- Camera (additive): pending photo requests younger than 60 s.
+    -- Camera (additive): where the robot uploads its photos, and pending
+    -- photo requests younger than 60 s.
+    'snapshot_prefix', rb.org_id || '/' || rb.id || '/',
     'camera_requests', coalesce((
       select jsonb_agg(private.robot_camera_request_message(c) order by c.requested_at, c.id)
       from public.robot_camera_request c
@@ -692,7 +695,7 @@ begin
 end;
 $$;
 comment on function public.robot_fetch_order() is
-  'Robot bridge (robot): {"order": the open order message or null, "commands": pending instant_action messages, oldest first, "camera_requests": pending camera_request messages younger than 60 s}.';
+  'Robot bridge (robot): {"order": the open order message or null, "commands": pending instant_action messages, oldest first, "snapshot_prefix": "<org_id>/<robot_id>/" in robot-snapshots, "camera_requests": pending camera_request messages younger than 60 s}.';
 
 -- The robot sends its state and its video signals (answer, bye); see the
 -- identity migration for what Realtime enforces on the wire.

@@ -10,7 +10,7 @@
 -- a0..05, robot user a0..07 (robot 92..01). One transaction.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(68);
+select plan(69);
 
 select testing.reset_to_seed();
 
@@ -117,6 +117,8 @@ select is((select status from public.robot_camera_request where id = pg_temp.id(
 select pg_temp.as_user('a0000000-0000-4000-8000-000000000007');
 select is((select jsonb_agg(r ->> 'request_id') from jsonb_array_elements(public.robot_fetch_order() -> 'camera_requests') r),
   jsonb_build_array(pg_temp.id('q2')), 'fetch: camera_requests lists the young pending request only');
+select is(public.robot_fetch_order() ->> 'snapshot_prefix',
+  'b0000000-0000-4000-8000-000000000001/92000000-0000-4000-8000-000000000001/', 'fetch: the robot''s upload folder');
 select is((public.robot_fetch_order() -> 'camera_requests' -> 0) - 'ts',
   jsonb_build_object('schema', 'orchados.robot/1', 'robot_id', '92000000-0000-4000-8000-000000000001',
     'request_id', pg_temp.id('q2'), 'kind', 'front'), 'fetch: a camera_request message, no requester');

@@ -552,7 +552,7 @@ Tasarım: [superpowers/specs/2026-12-04-filo-haritasi-design.md](superpowers/spe
 - `robot_video_session(oturum)` (robot) → `{session_id, expires_at}`; kapalı ya da süresi dolmuşsa `invalid_status`. `robot-video` (`ice`) çağırır.
 - `ops_robot_video_signal(oturum, tür, yük)`: yalnız oturumu açan (başkasına `not_found`); oturum açık değilse `invalid_status`; tür `offer` (`{sdp}`, en çok 16 KB) ya da `ice` (`{candidate}`); `answer` robotundur, `bye` kapanışla gider (`type`). Robota `video_signal` yayını.
 - `ops_robot_video_extend(oturum)` → yeni bitiş: +5 dk, en çok açılış +30 dk. `ops_robot_video_close(oturum, gerekçe = 'closed')`: açan kapatır (`closed`, `no_connection`, `robot_ended`; süresi geçmişse `expired`), denetim `robot.video_closed` (`duration_s` ile), robota `bye`; kapalıysa bir şey yapmaz.
-- `robot_fetch_order()` cevabına `camera_requests`: 60 sn'den genç `pending` isteklerin `camera_request` mesajları.
+- `robot_fetch_order()` cevabına `snapshot_prefix` (`"<org_id>/<robot_id>/"`: robotun kovadaki klasörü; robot tablo okumaz) ve `camera_requests`: 60 sn'den genç `pending` isteklerin `camera_request` mesajları.
 
 **Saklama (30 gün):** pg_cron `robot-snapshot-purge` (her gün 02.53 UTC) 30 günden eski satır varsa Edge Function `robot-snapshot-purge`'ü çağırır (Vault `robot_snapshot_purge_url`, `orchados_cron_secret`). Fonksiyon servis rolüyle `robot_snapshot_purge_due(limit)` (eski satırlar ve nesnesi silinebilir mi: aynı nesneye bağlı genç satır yoksa) okur, nesneleri Storage API ile siler, sonra `robot_snapshot_purge_done(kimlikler)` satırları siler. İstek ve oturum satırları (görüntü yok) silinmez.
 
