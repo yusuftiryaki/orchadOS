@@ -9,8 +9,13 @@ export const workabilityText = {
   title: "Çalışma takvimi",
   lead: "Önümüzdeki 9 günün planlı işleri ve o günün hava tahmini. Takvim önerir, planlamayı engellemez.",
   strip: {
-    label: (activity: "scan" | "mowing") =>
-      activity === "mowing" ? "Ot biçme için gün gün tahmin" : "Tarama için gün gün tahmin",
+    label: (activity: "scan" | "mowing" | "spraying" | "tillage") =>
+      ({
+        scan: "Tarama için gün gün tahmin",
+        mowing: "Ot biçme için gün gün tahmin",
+        spraying: "İlaçlama için gün gün tahmin",
+        tillage: "Toprak işleme için gün gün tahmin",
+      })[activity],
     today: "Bugün",
     planned: "Planlı",
     chosen: "Seçili",
@@ -63,6 +68,13 @@ export const workabilityText = {
     coarse_steps: () => "6 saatlik tahmin; saatler yaklaşık.",
     fire_watch: () =>
       "Kuru ot: söndürücü ve su bulundurun, iş bitince 30 dk gözcü bırakın, taşlı yerde misina kullanın.",
+    // workability-v2, 11.5.
+    calm_inversion: () =>
+      "Rüzgâr çok zayıf, sabah ya da akşam: ilaç yere yakın asılı kalıp uzağa gidebilir.",
+    dry_air: (v) => `Hava kuru ve sıcak; damlalar buharlaşır (ΔT ${v.dt} °C).`,
+    rain_after: (v) =>
+      `Uygulamadan sonraki ${v.hours} saatte yağmur bekleniyor (${v.mm} mm); ilaç yıkanabilir.`,
+    cold: (v) => `Hava soğuk (${v.t} °C); bazı ürünlerin etkisi düşer, etikete bakın.`,
   } satisfies Record<ReasonCode, (v: Record<string, string | null>) => string>,
   // 9, general principle; on every screen.
   note: "Tahmin yaklaşık 9 km'lik bir alan içindir. Son karar sahada verilir.",
@@ -70,6 +82,8 @@ export const workabilityText = {
   notKnown: {
     scan: "Ziyaretler arası en az 3 hafta, ilaçlama, hasat ve çöpleme kuralları ayrıca kontrol edilir.",
     mowing: "İlaçlama, hasat ve sulama ayrıca kontrol edilir.",
+    spraying: "Reçete, etiket (arı uyarısı) ve hasat öncesi bekleme ayrıca kontrol edilir.",
+    tillage: "Damla sulama hatları ve gövdeye uzaklık sahada kontrol edilir.",
   },
   banCheck:
     "Haziran–Ekim: valilik ve orman idaresinin yangın kısıtlarını kontrol edin; yasak varsa gün uygun değildir.",

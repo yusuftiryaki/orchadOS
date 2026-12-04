@@ -499,6 +499,11 @@ verify_jwt = false
 [functions.weather-forecast]
 verify_jwt = false
 
+# Fleet planner (stage 2 of the robot fleet): called by pg_cron and the
+# planner's triggers (pg_net); the cron secret is checked in code.
+[functions.fleet-planner]
+verify_jwt = false
+
 [analytics]
 # Not needed for IP1 (also pulls logflare + vector).
 enabled = false

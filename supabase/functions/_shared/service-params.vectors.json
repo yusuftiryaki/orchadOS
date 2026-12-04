@@ -1,0 +1,58 @@
+{
+  "about": "orchados.params/1 check vectors: the web checker (service-params.ts) and private.service_params_check give these answers (apps/web/src/lib/services/params.test.ts, supabase/tests/97_multi_service_catalog.test.sql).",
+  "schemas": {
+    "tillage": {
+      "schema": "orchados.params/1",
+      "version": 1,
+      "fields": [
+        { "key": "radius_m", "type": "number", "label": "Gövdeden yarıçap", "unit": "m", "optional": true, "min": 0.3, "max": 1.5, "step": 0.1 },
+        { "key": "depth_cm", "type": "number", "label": "Derinlik", "unit": "cm", "optional": true, "min": 5, "max": 20, "step": 1 },
+        { "key": "excluded_rows", "type": "row_list", "label": "İşlenmeyecek sıralar", "optional": true }
+      ]
+    },
+    "rental": {
+      "schema": "orchados.params/1",
+      "version": 1,
+      "fields": [
+        { "key": "date", "type": "date", "label": "Tarih" },
+        { "key": "start", "type": "time", "label": "Başlangıç", "step": 30 },
+        { "key": "end", "type": "time", "label": "Bitiş", "step": 30 },
+        { "key": "operator_name", "type": "text", "label": "Kumandayı kullanacak kişi", "optional": true, "max_length": 80 }
+      ]
+    },
+    "choice": {
+      "schema": "orchados.params/1",
+      "version": 2,
+      "fields": [
+        { "key": "pattern", "type": "choice", "label": "Desen", "options": [ { "value": "lanes", "label": "Şerit" }, { "value": "spiral", "label": "Sarmal" } ] }
+      ]
+    },
+    "empty": { "schema": "orchados.params/1", "version": 1, "fields": [] }
+  },
+  "cases": [
+    { "name": "tillage empty", "schema": "tillage", "params": {}, "ok": true, "out": {} },
+    { "name": "tillage null params", "schema": "tillage", "params": null, "ok": true, "out": {} },
+    { "name": "tillage full", "schema": "tillage", "params": { "radius_m": 0.8, "depth_cm": 12, "excluded_rows": [3, 1, 3] }, "ok": true, "out": { "radius_m": 0.8, "depth_cm": 12, "excluded_rows": [1, 3] } },
+    { "name": "tillage step fraction", "schema": "tillage", "params": { "radius_m": 0.7000000000000001 }, "ok": true, "out": { "radius_m": 0.7 } },
+    { "name": "tillage empty row list is none", "schema": "tillage", "params": { "excluded_rows": [] }, "ok": true, "out": {} },
+    { "name": "tillage radius too small", "schema": "tillage", "params": { "radius_m": 0.2 }, "ok": false, "field": "radius_m", "code": "min" },
+    { "name": "tillage radius too big", "schema": "tillage", "params": { "radius_m": 1.6 }, "ok": false, "field": "radius_m", "code": "max" },
+    { "name": "tillage radius off step", "schema": "tillage", "params": { "radius_m": 0.85 }, "ok": false, "field": "radius_m", "code": "step" },
+    { "name": "tillage radius string", "schema": "tillage", "params": { "radius_m": "0.8" }, "ok": false, "field": "radius_m", "code": "type" },
+    { "name": "tillage bad row", "schema": "tillage", "params": { "excluded_rows": [0] }, "ok": false, "field": "excluded_rows", "code": "type" },
+    { "name": "tillage row not integer", "schema": "tillage", "params": { "excluded_rows": [1.5] }, "ok": false, "field": "excluded_rows", "code": "type" },
+    { "name": "unknown key", "schema": "tillage", "params": { "speed": 2 }, "ok": false, "field": "speed", "code": "unknown" },
+    { "name": "params not an object", "schema": "tillage", "params": [1], "ok": false, "field": "params", "code": "type" },
+    { "name": "rental ok", "schema": "rental", "params": { "date": "2026-12-20", "start": "09:00", "end": "13:30", "operator_name": "  Ali  " }, "ok": true, "out": { "date": "2026-12-20", "start": "09:00", "end": "13:30", "operator_name": "Ali" } },
+    { "name": "rental blank name is none", "schema": "rental", "params": { "date": "2026-12-20", "start": "09:00", "end": "13:30", "operator_name": "   " }, "ok": true, "out": { "date": "2026-12-20", "start": "09:00", "end": "13:30" } },
+    { "name": "rental missing date", "schema": "rental", "params": { "start": "09:00", "end": "13:30" }, "ok": false, "field": "date", "code": "required" },
+    { "name": "rental bad date", "schema": "rental", "params": { "date": "2026-02-30", "start": "09:00", "end": "13:30" }, "ok": false, "field": "date", "code": "type" },
+    { "name": "rental bad time", "schema": "rental", "params": { "date": "2026-12-20", "start": "9:00", "end": "13:30" }, "ok": false, "field": "start", "code": "type" },
+    { "name": "rental time off step", "schema": "rental", "params": { "date": "2026-12-20", "start": "09:15", "end": "13:30" }, "ok": false, "field": "start", "code": "step" },
+    { "name": "rental name too long", "schema": "rental", "params": { "date": "2026-12-20", "start": "09:00", "end": "13:30", "operator_name": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx" }, "ok": false, "field": "operator_name", "code": "length" },
+    { "name": "choice ok", "schema": "choice", "params": { "pattern": "spiral" }, "ok": true, "out": { "pattern": "spiral" } },
+    { "name": "choice unknown option", "schema": "choice", "params": { "pattern": "zigzag" }, "ok": false, "field": "pattern", "code": "option" },
+    { "name": "empty schema takes nothing", "schema": "empty", "params": {}, "ok": true, "out": {} },
+    { "name": "empty schema refuses a key", "schema": "empty", "params": { "x": 1 }, "ok": false, "field": "x", "code": "unknown" }
+  ]
+}

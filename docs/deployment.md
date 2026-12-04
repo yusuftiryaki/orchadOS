@@ -141,6 +141,32 @@ select grid_lat, grid_lon, max(issued_at) as issued_at, count(*) as runs
 
 Kapatmak için GitHub secret'ı (yoksa sonraki dağıtım yeniden yazar) ve Vault'taki `weather_forecast_url` silinir; kayıtlı koşular kalır.
 
+## Filo planlayıcısı (filo Aşama 2)
+
+Tasarım: [superpowers/specs/2026-12-03-filo-planlayici-design.md](superpowers/specs/2026-12-03-filo-planlayici-design.md), veri [veri-modeli.md](veri-modeli.md) "Filo planlayıcısı". `pg_cron` işi `fleet-planner` 10 dakikada bir `private.dispatch_fleet_planner()` ile `fleet-planner` Edge Function'ını çağırır; planlayıcının tetikleyicileri de aynı adrese `event` gönderir. Hiçbir org'da anahtar (`fleet_planner_enabled`) açık değilse iş hiçbir şey göndermez.
+
+**Kurulum (kendiliğinden):** `deploy-db` ve `deploy-db-pilot` her çalışmada Vault'a `fleet_planner_url` = `https://<ref>.supabase.co/functions/v1/fleet-planner` yazar ya da yanlışsa düzeltir (`scripts/vault-fleet-planner.sh`, `vault-signup-cleanup.sh` gibi). Yalnız adres yazılır: anahtar org başına kapalı kaldığından pilotta ops bir org'da açana kadar hiçbir şey değişmez. `orchados_cron_secret` zaten var ve Edge `ORCHADOS_CRON_SECRET` ile aynı olmalı. Fonksiyonun başka secret'ı yok (`SUPABASE_URL` ve servis anahtarı platformdan gelir). Vault adresi yokken anahtar açılabilir ama planlayıcı çalışmaz: ops ekranı "Şimdi planla"da bunu söyler.
+
+Denetim: `select trigger, mode, status, started_at, result_summary from public.plan_run order by started_at desc limit 10;`. Kapatmak için ops ekranından anahtar kapatılır (atamalar kalır, elle yol çalışır); Vault adresi silinirse hiçbir org planlanmaz.
+
+### Test projesinde deneme (`fleet-sim`)
+
+Tasarım: [superpowers/specs/2026-12-03-robot-aksam-donus-design.md](superpowers/specs/2026-12-03-robot-aksam-donus-design.md) §3. Planlayıcıyı test projesinde sahte bir filoyla dener; yalnız elle tetiklenir (`fleet-sim` iş akışı, `main`'den, `test` ortamında). Pilot projesi iki kez reddedilir: iş akışı `PILOT_SUPABASE_URL`'in ref'ini test ref'iyle karşılaştırır, komut satırı aracı (`apps/web/scripts/fleet-sim/`) da hem API adresine hem veritabanı adresine bakar.
+
+| Komut | Ne yapar |
+| --- | --- |
+| `gh workflow run fleet-sim.yml --ref main -f action=load` | Ayrı, sentetik "Filo sim" org'unu yükler ya da tamamlar (`f5000000-…-0001`): bir istasyon (37,2 K, 37,6 D, 2 şarj yeri), 4 MARABA-I robotu ve robot hesapları (`fleet-sim-<n>@robots.orchados.invalid`), onaylı sınırlı ve altı konumlu ağaçlı 24 kare parsel (400–2400 m², istasyona en çok ~1,7 km), her parselde fiyatlı ve erken ifa işaretli bir `requested` biçme talebi. Planlayıcı anahtarı yalnız bu org'da açılır. Tekrar çalıştırılabilir: olan kalır, eksik eklenir, açık talebi kalmamış parsele yeni talep açılır. Gerçek sahip, telefon ya da kişisel veri yok; sınırları "onaylayan" hiçbir şeye erişimi olmayan sentetik bir hesaptır, sahibe bildirim gitmez |
+| `gh workflow run fleet-sim.yml --ref main -f action=run -f hours=4` | Sahte robotları gerçek saatte çalıştırır (`hours` varsayılan 4, en çok 5,5): her robot herkese açık robot RPC'leri ve Realtime ile siparişini alır, 0,5 m kesimle ~600 m²/sa hızında biçer gibi ilerler, durum, iz ve sonuç gönderir, dakikada bir durum bildirir (planlayıcı için çevrimiçi), akşam duraklatmasında istasyon konumunu bildirip sabah sürdürmeyi bekler. Süre dolunca açık sipariş `aborted` (`sim_end`) kapanır. Robotlar her koşuda yeni, rastgele ve yalnız bellekte tutulan bir parolayla girer. Sonunda iş akışı özetine yazar: planlayıcı çalıştırmaları, gönderilen, biten ve kapanan görevler, atamalar, uyarılar |
+| `gh workflow run fleet-sim.yml --ref main -f action=status` | Son 24 saatin özeti (salt okuma): çalıştırmalar, atamalar, son planın uyarıları, görevler, robotların son durumu, hücrenin tahmini |
+
+**Sıra:** bir gün `load` (gece 20.00 planı yarının işlerini kesinleştirir), ertesi gün 07.00–19.00 arasında `run` (planlayıcı pg_cron ile 10 dakikada bir çalışır; robot çevrimiçi olunca sıradaki işi gönderir). Aynı gün iş yok kuralı değişmez. Sonuçları `/operasyon/plan`'da da görmek için ops hesabınıza "Filo sim" org'unda `ops` rolü verin.
+
+**Önkoşullar:** `deploy-db` bir kez geçmiş olmalı (Edge Function `fleet-planner` ve Vault `fleet_planner_url`); Vault `orchados_cron_secret` Edge `ORCHADOS_CRON_SECRET` ile aynı; hava tahmini kurulu (`WEATHER_FORECAST_USER_AGENT`). "Filo sim" parselleri gerçek bir tahmin hücresine (37,2, 37,6) düşer ve saatlik `weather-forecast` işi bu hücreyi kendiliğinden çeker; tahmin yokken planlayıcı hiçbir işi kesinleştirmez ve göndermez (`status` bunu yazar). Secret'lar `test` ortamında: `SUPABASE_ACCESS_TOKEN`, `SUPABASE_PROJECT_REF`, `SUPABASE_DB_PASSWORD`, `SUPABASE_URL`, `SUPABASE_ANON_KEY` ve pilotu reddetmek için `PILOT_SUPABASE_URL`. Veritabanına `demo-data` gibi oturum havuzundan `psql` ile yazılır; servis rolü anahtarı kullanılmaz.
+
+**Yerelde:** `pnpm db:start && pnpm db:reset`, sonra `SUPABASE_URL=http://127.0.0.1:54321 FLEET_SIM_DB_URL=postgresql://postgres@127.0.0.1:54322/postgres PGPASSWORD=postgres pnpm fleet-sim load` (`run` için ayrıca `SUPABASE_ANON_KEY`; `--fast` beklemeden sürer). Yerelde pg_cron planlayıcıyı çağırmaz (Vault adresi yok); uçtan uca deneme `apps/web/tests/integration/fleet-sim.test.ts`'tedir.
+
+**Kaldırma:** iş akışı org'u silmez (insert-only tablolar ve saklama kuralları). Denemeyi durdurmak için "Filo sim"in anahtarını kapatın: `update public.fleet_planner_org set fleet_planner_enabled = false where org_id = 'f5000000-0000-4000-8000-000000000001';` ya da ops ekranından.
+
 ## Ödeme ve kayıt (İP12)
 
 Tasarım: [musteri-yonetimi.md](musteri-yonetimi.md) §7, §8, §13–§15. Kart ödemesi iyzico Checkout Form ile, üç Edge Function üzerinden yürür: `payments` (başlatma, iade, mutabakat), `payment-callback` (iyzico'nun tarayıcıyı geri gönderdiği adres) ve `payment-webhook`. Üçünde de `verify_jwt = false`; kimlik kodda doğrulanır (müşteri ve ops JWT'si `/auth/v1/user` ile, mutabakat `x-orchados-cron-secret` başlığıyla, webhook imzayla). `deploy-db` ve `deploy-db-pilot` `supabase/functions` altındaki bütün fonksiyonları dağıtır. Kart verisi sistemimize hiç gelmez; alıcı bilgisi yalnızca iyzico isteği sırasında bellekte durur, loglanmaz ve olay kayıtlarına yazılmaz.

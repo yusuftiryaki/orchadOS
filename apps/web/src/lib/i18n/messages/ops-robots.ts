@@ -35,7 +35,27 @@ export const opsRobotsText = {
   enable: "Etkinleştir",
   notices: {
     active_changed: "Robotun durumu güncellendi.",
+    home_station_saved: "Robotun ana istasyonu kaydedildi.",
+    attachment_saved: "Robotun aparatı güncellendi; planlayıcı planı yeniden yapar.",
   } as Record<string, string>,
+  // Multi-service fleet: the attachment mounted on a robot (ops mounts and
+  // removes it by hand).
+  attachment: {
+    column: "Aparat",
+    none: "Aparat takılı değil",
+    noneOption: "Aparat yok (sök)",
+    kind: {
+      sprayer: "ilaçlama",
+      tiller: "toprak işleme",
+      carrier: "taşıma",
+    } as Record<string, string>,
+    tank: (litres: string) => `${litres} L tank`,
+    mountedAt: (when: string) => `takıldı: ${when}`,
+    label: (name: string) => `${name} için aparat`,
+    save: "Değiştir",
+    hint: "Açık görevi olan robotun aparatı değiştirilemez. Değişiklikten sonra planlayıcı planı yeniden yapar.",
+    readOnly: "Aparatı yalnız operasyon değiştirebilir.",
+  },
   register: {
     title: "Robot kaydet",
     lead: "Robotu kaydeder ve robotun kendi hesabını açar. Hesabın e-postasını ve parolasını sistem üretir; kayıttan sonra robotun ortam dosyası (robot.env) bir kez gösterilir.",
@@ -83,6 +103,10 @@ export const opsRobotsText = {
     not_found: "Robot bulunamadı. Sayfayı yenileyin.",
     account_unavailable:
       "Robot hesabı şu an açılamıyor. Biraz sonra yeniden deneyin; sürerse teknik ekibe haber verin.",
+    // ops_set_robot_attachment: invalid_input attachment / robot_busy.
+    attachment: "Bu aparat seçilemez: kayıtlı değil ya da kullanımdan kalktı.",
+    attachment_busy:
+      "Robotun açık bir görevi var; aparat görev bitince ya da görev iptal edilince değiştirilebilir.",
     // ops_set_robot_active: invalid_status / robot_busy.
     robot_busy:
       'Robotun açık bir görevi var; pasifleştirilirse görevi kapatamaz. Görev bitsin ya da talep sayfasından iptal edin. Robot yanıt vermiyorsa talep sayfasında görevi "Görevi robotsuz kapat" ile kapatın, sonra pasifleştirin.',
@@ -96,6 +120,8 @@ export const opsRobotsText = {
     | "not_found"
     | "account_unavailable"
     | "robot_busy"
+    | "attachment"
+    | "attachment_busy"
     | "generic",
     string
   >,
@@ -215,6 +241,8 @@ export const opsRobotsText = {
       not_current_order: "Komut robotun o anki görevine ait değildi; uygulanmadı.",
       order_closed: "Görev kapandığı için komut robota gitmedi.",
       agent_restarted: "Robot yeniden başladı; komutu yeniden gönderin.",
+      undock_failed:
+        "Robot sabah istasyondan çıkamadı; görev duraklamış kaldı. Robotu ve istasyonu kontrol edip sürdürün.",
     } as Record<string, string>,
   },
   // ops_close_robot_mission.

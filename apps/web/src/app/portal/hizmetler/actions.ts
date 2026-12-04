@@ -1,11 +1,16 @@
 "use server";
 
+import { createHash } from "node:crypto";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { requireSection } from "@/lib/auth/session";
 import { SERVICE_TERMS_VERSION } from "@/lib/legal/versions";
 import { formReader } from "@/lib/operations/validation";
-import { findServiceOffer } from "@/lib/services/data";
+import { findServiceOffer, fleetPlannerEnabled } from "@/lib/services/data";
+import { istanbulToday } from "@/lib/portal-billing/gardens";
+import { checkParamForm, paramProblemOf } from "@/lib/services/param-form";
+import { documentPath, parsePrescriptionForm } from "@/lib/services/prescription";
+import { EMPTY_SCHEMA, type ParamSchema } from "@/lib/services/params";
 import { REASON_MAX, parseRequestForm, serviceErrorOf } from "@/lib/services/requests";
 import { serviceHref } from "@/lib/services/urls";
 import { isUuid } from "@/lib/supabase/query";
@@ -28,7 +33,8 @@ export async function requestServiceAction(form: FormData) {
   if (!isUuid(parcelId) || !isUuid(serviceTypeId)) {
     redirect(serviceHref.list({ hata: "not_found" }));
   }
-  const back = (hata: string) => serviceHref.newRequest(parcelId, serviceTypeId, { hata });
+  const back = (hata: string, extra: Record<string, string> = {}) =>
+    serviceHref.newRequest(parcelId, serviceTypeId, { hata, ...extra });
   if (user.demo) redirect(back("demo_read_only"));
 
   const supabase = await createClient();
@@ -39,6 +45,14 @@ export async function requestServiceAction(form: FormData) {
   }
   const parsed = parseRequestForm(read, offer.in_season);
   if (!parsed.ok) redirect(back(parsed.error));
+  // The service's own fields (multi-service fleet); the database checks again.
+  const schema = (offer.param_schema as unknown as ParamSchema | null) ?? EMPTY_SCHEMA;
+  const params = checkParamForm(schema, read);
+  if (!params.ok) redirect(back("params", { alan: params.field, neden: params.code }));
+  // Fleet planner on: the planner picks the robot; the request names no model.
+  const robotModelId = (await fleetPlannerEnabled(supabase, parcelId))
+    ? null
+    : parsed.value.robotModelId;
 
   const { data, error } = await supabase.rpc("customer_request_service", {
     p_parcel_id: parcelId,
@@ -48,9 +62,13 @@ export async function requestServiceAction(form: FormData) {
     p_terms_version: SERVICE_TERMS_VERSION,
     p_early_performance: parsed.value.earlyPerformance,
     // Null: the service's default model (the form always sends one when the
-    // service has robot models).
-    ...(parsed.value.robotModelId ? { p_robot_model_id: parsed.value.robotModelId } : {}),
+    // service has robot models), or none with the fleet planner on.
+    ...(robotModelId ? { p_robot_model_id: robotModelId } : {}),
+    p_params: params.params as never,
   });
+  const problem = paramProblemOf(error);
+  if (problem) redirect(back("params", { alan: problem.field, neden: problem.code }));
+  if (error?.message === "withdrawal_period") redirect(back("withdrawal_period"));
   if (error || !data) redirect(back(serviceErrorOf(error)));
   revalidatePath("/portal", "layout");
   redirect(
@@ -78,4 +96,53 @@ export async function cancelServiceRequestAction(form: FormData) {
   if (error) redirect(serviceHref.request(id, { hata: serviceErrorOf(error) }));
   revalidatePath("/portal", "layout");
   redirect(serviceHref.request(id, { bilgi: "iptal_edildi" }));
+}
+
+// The owner's spraying prescription (multi-service fleet): the document goes
+// to the private bucket service-documents under the parcel, addressed by its
+// hash (an existing object is the same file); the fields and the path to
+// customer_submit_prescription, which checks them again.
+export async function submitPrescriptionAction(form: FormData) {
+  const user = await requireSection("portal");
+  const read = formReader(form);
+  const id = read("request_id");
+  if (!isUuid(id)) redirect(serviceHref.list({ hata: "not_found" }));
+  if (user.demo) redirect(serviceHref.request(id, { hata: "demo_read_only" }));
+  const fields = parsePrescriptionForm(read, istanbulToday());
+  if (!fields.ok) redirect(serviceHref.request(id, { hata: "prescription_fields" }));
+  const supabase = await createClient();
+  const { data: r } = await supabase
+    .from("service_request")
+    .select("org_id, parcel_id")
+    .eq("id", id)
+    .maybeSingle();
+  if (!r) redirect(serviceHref.request(id, { hata: "not_found" }));
+  const file = form.get("document");
+  if (!(file instanceof File) || file.size === 0)
+    redirect(serviceHref.request(id, { hata: "prescription_document" }));
+  const bytes = new Uint8Array(await (file as File).arrayBuffer());
+  const sha = createHash("sha256").update(bytes).digest("hex");
+  const path = documentPath(r!.org_id, r!.parcel_id, sha, (file as File).type, bytes.length);
+  if (!path) redirect(serviceHref.request(id, { hata: "prescription_document" }));
+  const { error: upload } = await supabase.storage
+    .from("service-documents")
+    .upload(path!, bytes, { contentType: (file as File).type, upsert: false });
+  if (upload && !/exists|duplicate/i.test(upload.message))
+    redirect(serviceHref.request(id, { hata: "prescription_document" }));
+  const { error } = await supabase.rpc("customer_submit_prescription", {
+    p_request_id: id,
+    p_document_path: path!,
+    p_fields: (fields.ok ? fields.value : {}) as never,
+  });
+  if (error) {
+    const code =
+      error.message === "invalid_input"
+        ? error.details === "document"
+          ? "prescription_document"
+          : "prescription_fields"
+        : serviceErrorOf(error);
+    redirect(serviceHref.request(id, { hata: code }));
+  }
+  revalidatePath("/portal", "layout");
+  redirect(serviceHref.request(id, { bilgi: "recete_gonderildi" }));
 }

@@ -1,0 +1,79 @@
+name: fleet-sim-data
+
+# Loads the multi-service simulation (simulated robot models, attachments,
+# robots, a station with chemical storage, services and sample requests;
+# supabase/sim/multi-service.sql via scripts/fleet-sim-load.sh) into one org of
+# the hosted TEST project (docs/superpowers/specs/2026-12-03-coklu-hizmet-design.md
+# §5.9). Manual only, from main, in the `test` GitHub Environment; there is no
+# pilot option, and the loader refuses a database URL naming the pilot
+# project's ref. Idempotent.
+
+on:
+  workflow_dispatch:
+    inputs:
+      org_id:
+        description: "Org (uuid) of the test project to load the simulation into"
+        type: string
+        required: true
+
+concurrency:
+  group: fleet-sim-data-test
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  fleet-sim-data:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    environment: test
+    steps:
+      - name: Check the org and the secrets
+        id: guard
+        env:
+          ORG_ID: ${{ inputs.org_id }}
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          PROJECT_REF: ${{ secrets.SUPABASE_PROJECT_REF }}
+          PGPASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
+        run: |
+          if ! printf '%s' "$ORG_ID" | grep -Eq '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'; then
+            echo "::error::org_id must be a uuid"
+            exit 1
+          fi
+          if [ -z "$SUPABASE_ACCESS_TOKEN" ] || [ -z "$PROJECT_REF" ] || [ -z "$PGPASSWORD" ]; then
+            echo "::error::Secrets of the test project are missing in the test environment."
+            exit 1
+          fi
+
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+
+      - name: Link project
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          PROJECT_REF: ${{ secrets.SUPABASE_PROJECT_REF }}
+          PGPASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
+        run: pnpm exec supabase link --project-ref "$PROJECT_REF" --password "$PGPASSWORD"
+
+      - name: Load
+        env:
+          ORG_ID: ${{ inputs.org_id }}
+          PGPASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
+          PILOT_SUPABASE_PROJECT_REF: ${{ vars.PILOT_SUPABASE_PROJECT_REF }}
+        run: |
+          if [ ! -s supabase/.temp/pooler-url ]; then
+            echo "::error::supabase/.temp/pooler-url is missing after supabase link."
+            exit 1
+          fi
+          url=$(tr -d '\n' < supabase/.temp/pooler-url | sed -E 's#:6543/#:5432/#')
+          FLEET_SIM_DB_URL="$url" scripts/fleet-sim-load.sh --target test --org "$ORG_ID"

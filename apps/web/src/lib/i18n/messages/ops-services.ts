@@ -221,6 +221,31 @@ export const opsServicesText = {
   historyColumns: { at: "Zaman", from: "Önceki durum", to: "Yeni durum", by: "Kim", note: "Not" },
   created: "Talep oluşturuldu",
 
+  prescription: {
+    title: "İlaç reçetesi",
+    lead: "Sahibin yüklediği belgeyle girdiği bilgileri karşılaştırın. İçeriği tarımsal olarak değerlendirmeyiz; onaylanan reçete değişmez, yenisi yeni kayıttır.",
+    none: "Sahip henüz reçete yüklemedi; iş kesinleşmez (no_prescription).",
+    document: "Belgeyi aç",
+    noDocument: "Belge açılamadı",
+    approve: "Belgeyle uyuşuyor, onayla",
+    reject: "Reddet",
+    reason: "Ret gerekçesi (sahip görür)",
+    history: "Önceki reçeteler",
+    status: { pending: "İnceleniyor", approved: "Onaylandı", rejected: "Reddedildi" } as Record<
+      string,
+      string
+    >,
+    product: "Ürün",
+    dose: "Doz",
+    water: "Su",
+    target: "Hedef",
+    phi: "Hasat öncesi bekleme",
+    rei: "Yeniden girme",
+    prescribedOn: "Reçete tarihi",
+    validDays: "Geçerlilik",
+    rejectReason: "Gerekçe",
+    record: "İş kaydı",
+  },
   notices: {
     scheduled: "Tutar ve gün onaylandı; sahibe bildirildi.",
     rescheduled: "Yeni gün kaydedildi.",
@@ -234,8 +259,12 @@ export const opsServicesText = {
       "Katalog kaydedildi. Yeni sezon ve öneri kuralı yeni kartlara ve taleplere uygulanır.",
     season_saved: "Türün sezonu kaydedildi.",
     robot_note_saved: "Robot uygunluk notu kaydedildi.",
+    prescription_approved: "Reçete onaylandı; planlayıcı işi kesinleştirebilir.",
+    prescription_rejected: "Reçete gerekçesiyle reddedildi; sahip yeni reçete yükleyebilir.",
     robot_dispatched: "Görev robota gönderildi. Robot kabul edince durumu burada görünür.",
     robot_command_sent: "Komut robota gönderildi.",
+    // Fleet planner: ops_set_service_quote.
+    quote_saved: "Tutar kaydedildi. Filo planlayıcısı talebi artık kesinleştirebilir.",
     robot_mission_closed:
       "Görev robotsuz kapatıldı. Robot durdurulmadı; çalışıyorsa sahada durdurun. Artık pasifleştirilebilir.",
   } as Record<string, string>,

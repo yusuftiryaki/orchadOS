@@ -5,7 +5,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { requireSection } from "@/lib/auth/session";
 import type { BoFormState } from "@/lib/back-office/form-state";
-import { formReader } from "@/lib/back-office/validation";
+import { formReader, parseAmount } from "@/lib/back-office/validation";
 import { formatDate } from "@/lib/i18n";
 import {
   earliestServiceDate,
@@ -329,6 +329,25 @@ export async function saveRobotNoteAction(
   done(`${opsHref.parcel(parcel.id)}?bilgi=robot_note_saved#robot`);
 }
 
+// Fleet planner (owner decision 7): the amount of an unpriced request, once,
+// so the planner can commit it. ops_set_service_quote takes only a requested
+// request without an estimate; the day stays the planner's.
+export async function setServiceQuoteAction(
+  _prev: BoFormState,
+  form: FormData,
+): Promise<BoFormState> {
+  const supabase = await context();
+  const id = requestId(form);
+  if (!id) return notFound;
+  const quote = parseAmount(formReader(form)("quote_total"), { allowZero: true });
+  if (quote == null) return fail({ error: "invalid_input", field: "quote_total" });
+  const { error } = await supabase.rpc("ops_set_service_quote", {
+    p_id: id,
+    p_quote_total_kurus: quote,
+  });
+  return settle(id, error, "quote_saved");
+}
+
 // Robot bridge (spec §5.8): sends a scheduled mowing request to a robot.
 // ops_dispatch_robot_mission checks the request, the robot, the site and that
 // neither has an open mission.
@@ -403,4 +422,27 @@ export async function robotCloseMissionAction(
   });
   if (error) return { error: robotErrorText(serviceFailureOf(error), "close", formatDate) };
   done(serviceHref.request(mission.service_request_id, "robot_mission_closed"));
+}
+
+// Multi-service fleet: ops approves the request's pending prescription after
+// comparing it with its document, or rejects it with a reason (final).
+export async function reviewPrescriptionAction(
+  _prev: BoFormState,
+  form: FormData,
+): Promise<BoFormState> {
+  const supabase = await context();
+  const id = requestId(form);
+  const read = formReader(form);
+  const prescription = read("prescription_id");
+  if (!id || !isUuid(prescription)) return notFound;
+  const approve = read("decision") === "approve";
+  const reason = read("reason").trim();
+  if (!approve && (reason.length === 0 || reason.length > 500))
+    return fail({ error: "invalid_input", field: "reason" });
+  const { error } = await supabase.rpc("ops_review_prescription", {
+    p_id: prescription,
+    p_approve: approve,
+    ...(approve ? {} : { p_reason: reason }),
+  });
+  return settle(id, error, approve ? "prescription_approved" : "prescription_rejected");
 }

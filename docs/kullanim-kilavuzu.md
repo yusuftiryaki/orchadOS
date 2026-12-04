@@ -490,6 +490,28 @@ Denetimin yanında sahip bahçesi için hizmet de alabilir; bugün tek hizmet ya
 | Hizmet talepleri kuyruğu, katalog, fotoğraf bağlama, ödeme kaydı, robot uygunluk notları | 🟡 Yazılıyor (İP15) |
 | Barındırılan projelerde açılış | ✅ Her ortamda açık (sahip kararı, 2 Kasım 2026); avukat incelemesi (T34) ve fiyat sonra. Fiyat yayımlanana kadar "Fiyat teklifle bildirilir" |
 
+## 4b. Hizmetler: ilaçlama, ağaç dibi toprak işleme, hasat yardımcısı
+
+**Kim:** Sahip, operasyon, istasyon sorumlusu (org'un ops ve saha personeli) · **Tasarım:** [superpowers/specs/2026-12-03-coklu-hizmet-design.md](superpowers/specs/2026-12-03-coklu-hizmet-design.md)
+
+Ot biçmenin yanında üç hizmet daha var; hepsini robot filosu yapar ve filo planlayıcısı planlar. Bugün yalnız test ortamında ve simülasyon robotlarıyla çalışır; gerçek robot tarafı (maraba) sonraki iştir.
+
+1. **Talep formu (sahip):** Hizmetin kendi alanları formda çıkar (alanlar hizmetin tanımından gelir, sunucu aynı kurallarla denetler).
+   - **Ağaç dibi toprak işleme:** gövdeden yarıçap (m) ve derinlik (cm) isteğe bağlıdır; boş bırakılırsa aparatın varsayılanı kullanılır. İşlenmeyecek sıraları virgülle yazabilirsiniz; varsayılan olarak bahçedeki bütün konumlu ağaçlar işlenir.
+   - **Hasat yardımcısı:** gün, başlangıç ve bitiş saati (07.00–19.00; en az süre ve saat adımı formda yazar) ve isteğe bağlı olarak kumandayı kullanacak kişinin adı. Ücret saatliktir; en az ücret uygulanır. Cayma süresi kuralı geçerlidir: işin cayma süresinde yapılmasını işaretlemezseniz gün en erken talepten 15 gün sonradır, işaretlerseniz ertesi gün.
+   - **İlaçlama:** formda ek alan yoktur; talepten sonra talep sayfasında reçeteyi yüklersiniz.
+2. **Reçete (sahip, ilaçlama):** Talep sayfasındaki "İlaç reçetesi" bölümünde kendi ziraat mühendisinizin yazdığı e-reçeteyi (PDF ya da fotoğraf) yükler, ürün adını, ruhsat numarasını, dönüm başına dozu ve suyu, hedef zararlıyı, hasattan önce bekleme süresini (gün), bahçeye yeniden girme süresini (saat), reçete tarihini ve geçerliliğini girersiniz. Reçeteyi biz yazmayız ve değerlendirmeyiz; operasyon belgeyle bilgileri karşılaştırıp onaylar ya da gerekçesiyle reddeder. Onaylanan reçete değişmez; yenisi yeni kayıttır. Belge yalnız sizde ve bizde görünür.
+3. **Ürün (sahip, ilaçlama):** Ürünü istasyona bırakırsınız (ya da biz alırız). İstasyon sorumlusu teslim alırken etiketin fotoğrafını çeker ve ruhsat numarasının reçeteyle aynı olduğunu denetler. Ürün yalnız sizin işinizde kullanılır; açılmamış kalanı size iade edilir.
+4. **Planlama:** Onaylı reçetesi ve istasyonda yeterli ürünü olmayan ilaçlama kesinleşmez. İş günü bir gün önce kesinleşir ve size tek SMS gider ("… ilaçlama işi … günü için planlandı"). Hasat yardımcısının günü ve saatleri sizin seçtiğinizdir, değişmez; robot sağlanamazsa "robot sağlanamadı" mesajı gider, ücret alınmaz ve size yeni bir saat önerilir. İlaçlamanın hasat öncesi bekleme süresi içinde hasat yardımcısı planlanmaz; hasat yardımcısı rezervasyonunuz varken ilaçlama o günlere yazılmaz.
+5. **İş günü:** İlaçlamada istasyon sorumlusu tankları reçeteye göre hazırlar; robot tanklar hazırlanmadan ve o saatlerin rüzgâr ve yağış tahmini uygun olmadan çıkmaz. Parsel bir tanka sığmazsa robot dolum için istasyona döner. Bahçede bulunmanız gerekmez. Toprak işlemede robot ağaçları sırayla gezer; işleyemediği ağacı atlar ve nedenini yazar. Hasat yardımcısında robot saatinizden önce bahçenin girişinde hazır olur; kumanda yalnız seçtiğiniz saatler içinde çalışır, robot parsel sınırında ve geçilmez bölgelerde durur, ölü adam düğmesi bırakılınca durur; bitişten 15 dakika önce sesli uyarı verir, süre bitince istasyona kendisi döner.
+6. **Kayıt (sahip):** Talep sayfasında iş bitince: ilaçlamada **uygulama kaydı** (ürün ve ruhsat, atılan miktar, karışım, saatler, "hasat bu tarihten sonra", "bahçeye giriş bu saatten sonra"); toprak işlemede işlenen ağaç sayısı ve atlanan ağaçlar; hasat yardımcısında kumandanın kullanıldığı süre, gidilen yol ve duruşlar.
+
+| Adım | Durum |
+| --- | --- |
+| Şemadan talep formu, reçete yükleme, iş kaydı (sahip) | 🟡 Yazıldı; yalnız simülasyonla sınandı |
+| Reçete onayı, aparat takma, istasyon deposu, istasyon ekranı (ops, istasyon sorumlusu) | 🟡 Yazıldı; yalnız simülasyonla sınandı |
+| Gerçek robotta ağaç başına görev, kiralık oturum, kumanda penceresi, ilaçlama aparatı | ⬜ maraba'da sonraki iş |
+
 ## Kişisel veri başvuruları ve görüntü gizleme
 
 **Kim:** Operasyon, geliştirici · **Tasarım:** [hukuk/kvkk-basvuru-proseduru.md](hukuk/kvkk-basvuru-proseduru.md)

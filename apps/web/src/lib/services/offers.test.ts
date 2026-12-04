@@ -47,6 +47,12 @@ const offer = (over: Partial<ServiceOffer> = {}): ServiceOffer => ({
   robot_model_code: ROBOT.code,
   robot_model_name: ROBOT.name,
   robot: ROBOT,
+  work_mode: "area_coverage",
+  price_unit: "donum",
+  param_schema: { schema: "orchados.params/1", version: 1, fields: [] },
+  notice_name: "ot biçme",
+  rental_min_minutes: null,
+  rental_step_minutes: null,
   ...over,
 });
 

@@ -31,7 +31,11 @@ type Nullable =
   // No robot model can do the service.
   | "robot_model_id"
   | "robot_model_code"
-  | "robot_model_name";
+  | "robot_model_name"
+  // Multi-service fleet: only hourly rentals have them; no notice name.
+  | "notice_name"
+  | "rental_min_minutes"
+  | "rental_step_minutes";
 export type ServiceOffer = Omit<OfferRow, Nullable> & {
   [K in Nullable]: OfferRow[K] | null;
 } & {
