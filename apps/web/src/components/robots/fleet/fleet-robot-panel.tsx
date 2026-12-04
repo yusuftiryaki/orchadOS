@@ -24,20 +24,21 @@ import styles from "./fleet.module.css";
 const M = R.mission;
 const NONE = "—";
 
-// What the camera block (spec §5, work package B/C) gets when it is mounted
-// in the panel: the robot, its newest state (state.camera says what it can
-// do) and whether it is silent (no camera buttons then).
+// What the camera block (spec §5) gets in the panel: the robot, its newest
+// state (state.camera says what it can do), whether it is silent (no camera
+// buttons then) and its open mission (its photos carry a mark).
 export interface FleetCameraSlotProps {
   robot: FleetRobot;
   state: RobotState | null;
   stale: boolean;
+  missionId: string | null;
 }
 
 // The selected robot (spec §4.2): name and model, mission state, progress,
 // battery, position quality, last heard, the request page, the mission
 // commands (the live card's buttons and ops_robot_command; ops of the
-// robot's org only) and the camera slot. The camera block is not built here:
-// a host passes `cameraSlot` once it exists (package C mounts it).
+// robot's org only) and the camera slot: the host passes the camera block
+// (FleetScreen mounts RobotCamera there).
 export function FleetRobotPanel({
   robot,
   state,
@@ -171,10 +172,10 @@ export function FleetRobotPanel({
       {mission && allowed.length > 0 && !canCommand && (
         <p className={liveStyles.hint}>{F.panel.commandsOpsOnly}</p>
       )}
-      {/* Camera (spec §5): mounted by package C; nothing until then. */}
+      {/* Camera (spec §5.7): empty (and hidden) while the robot reports none or is silent. */}
       {cameraSlot && (
         <div className={styles.cameraSlot} data-testid="fleet-camera-slot">
-          {cameraSlot({ robot, state, stale })}
+          {cameraSlot({ robot, state, stale, missionId: mission?.id ?? null })}
         </div>
       )}
     </section>

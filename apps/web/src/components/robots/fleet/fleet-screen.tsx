@@ -51,6 +51,7 @@ import type { RobotState } from "@/lib/robots/protocol";
 import { availableLayers } from "@/components/map/terrain-layers";
 import type { FlowField } from "@/lib/terrain/flow";
 import type { TerrainLayer } from "@/lib/terrain/layers";
+import { RobotCamera } from "../robot-camera";
 import { newerState } from "../robot-live-card";
 import {
   FleetMapView,
@@ -91,6 +92,22 @@ function channelOrder(robots: readonly FleetRobot[], missions: readonly FleetMis
   );
 }
 
+// The selected robot's camera block (spec §5.7): the request page's
+// self-contained RobotCamera, reading and asking with the user's own session
+// (ops and field staff of the robot's org). Keyed by robot: a request, a
+// photo shown or a live view never carries over to another robot.
+function fleetCamera({ robot, state, stale, missionId }: FleetCameraSlotProps) {
+  return (
+    <RobotCamera
+      key={robot.id}
+      robotId={robot.id}
+      state={state}
+      stale={stale}
+      missionId={missionId}
+    />
+  );
+}
+
 function minutes(ms: number): string {
   const m = Math.floor(ms / 60_000);
   return m < 1 ? F.attention.justNow : F.attention.minutes(formatNumber(m));
@@ -102,7 +119,6 @@ export function FleetScreen({
   opsOrgIds,
   initialRobotId,
   notice,
-  cameraSlot,
 }: {
   initial: FleetSnapshot;
   parcels: FleetParcel[];
@@ -110,8 +126,6 @@ export function FleetScreen({
   opsOrgIds: string[];
   initialRobotId: string | null;
   notice: string | null;
-  // The camera block (spec §5), mounted by package C.
-  cameraSlot?: (props: FleetCameraSlotProps) => React.ReactNode;
 }) {
   // The server's data: the page's render, then the 30-second reads. A new
   // render of the page (after a command) starts again from it.
@@ -623,7 +637,7 @@ export function FleetScreen({
             canCommand={opsOrgIds.includes(selected.robot.orgId)}
             now={now}
             onClose={() => select(null)}
-            cameraSlot={cameraSlot}
+            cameraSlot={fleetCamera}
           />
         )}
       </div>

@@ -210,6 +210,10 @@
   border-top: 1px solid var(--color-border);
 }
 
+.cameraSlot:empty {
+  display: none;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .row {
     transition: none;
