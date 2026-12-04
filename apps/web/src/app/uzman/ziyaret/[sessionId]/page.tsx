@@ -10,6 +10,8 @@ import { parseFilter } from "@/lib/expert/urls";
 import { t } from "@/lib/i18n";
 import { loadStaffWorld, loadTreeLidar } from "@/lib/lidar/staff";
 import { createMediaSigner } from "@/lib/media/signer";
+import { staffSignScope } from "@/lib/portal/tour-sign";
+import { loadTree3d } from "@/lib/portal/tree-3d-data";
 import { loadOwnWork } from "@/lib/services/data";
 import { createClient } from "@/lib/supabase/server";
 
@@ -34,7 +36,7 @@ export default async function Page({
     ctx.trees.find((tree) => matchesFilter(tree, filter)) ??
     null;
   const visitIds = [ctx.session.id, ...(ctx.previous ? [ctx.previous.id] : [])];
-  const [detail, followups, ownWork, lidar, world] = await Promise.all([
+  const [detail, followups, ownWork, lidar, world, tree3d] = await Promise.all([
     selected
       ? loadTreeDetail(supabase, ctx, selected.id, createMediaSigner(supabase, { scope: user.id }))
       : null,
@@ -42,6 +44,14 @@ export default async function Page({
     loadOwnWork(supabase, ctx.session.parcelId, ctx.session.time),
     selected ? loadTreeLidar(supabase, ctx.session.parcelId, visitIds, selected.id) : null,
     loadStaffWorld(supabase, ctx.session.parcelId),
+    // The selected tree's 3D (docs/3d-dunya.md §12), the reviewed visit first.
+    selected
+      ? loadTree3d(supabase, ctx.session.parcelId, selected.id, {
+          audience: "staff",
+          scope: staffSignScope(user.id),
+          preferredVisitId: ctx.session.id,
+        })
+      : null,
   ]);
 
   const r = t.expert.review;
@@ -72,6 +82,7 @@ export default async function Page({
       lidar={lidar}
       lidarMessage={typeof query.lidar === "string" ? query.lidar : null}
       world={world}
+      tree3d={tree3d}
       canDecideLidar={user.roles.orgRoles.includes("ops")}
       notice={<OwnWorkNotice days={ownWork} />}
     />

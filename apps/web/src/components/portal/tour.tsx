@@ -118,13 +118,19 @@ const tt = t.portal.tour;
 // default ([]) is a new array on every render: the tour passes a stable one.
 const NO_FINDINGS: [] = [];
 const NO_CROWNS = {};
+// Field of view of the world opened from a tree's 3D before the panorama
+// viewer reports its own (the tour's overview zoom).
+const WORLD_START_FOV_DEG = 60;
 
 export interface TourStart {
   panoramaId: string | null;
   // Turn towards this point when the tour opens (e.g. the tree to look at).
   lookAt: Position | null;
-  // The visit to open (staff tour, ?ziyaret=).
+  // The visit to open (?ziyaret=).
   visitId?: string | null;
+  // Open the visit's 3D world at once in the single-tree mode on this tree
+  // (?agac=…&dunya=agac: the tree's 3D, "Bahçede gör"; docs/3d-dunya.md §12).
+  worldTreeId?: string | null;
 }
 
 export function Tour({
@@ -208,6 +214,8 @@ export function Tour({
     // Opened after the descent from the map: above the orchard.
     fromAbove: boolean;
     ready: boolean;
+    // Opened from a tree's 3D: this tree, in the single-tree mode.
+    treeId?: string;
   } | null>(null);
   // The descent from the map (İP21), and the world it leads to.
   const [descending, setDescending] = useState<{
@@ -567,6 +575,44 @@ export function Tour({
     else setWorld({ ...next, fromAbove: false, ready: false });
   }, [worldAssetId, tourVisit, current, fullUrl, image, hasBounds]);
 
+  // ?dunya=agac: the world opens at once (no descent from the map) in the
+  // single-tree mode on the tree, from the panorama the tour opened with
+  // (the one nearest the tree, turned towards it), once the viewer reports
+  // its view; it waits at most a moment for it.
+  const worldTreeStart = useRef(start.worldTreeId ?? null);
+  useEffect(() => {
+    const treeId = worldTreeStart.current;
+    worldTreeStart.current = null;
+    if (!treeId || !worldAssetId || !tourVisit) return;
+    let tries = 0;
+    let timer = 0;
+    const open = () => {
+      const v = viewRef.current?.();
+      if (!v && tries++ < 50) {
+        timer = window.setTimeout(open, 100);
+        return;
+      }
+      setWorld({
+        visitId: tourVisit.visit.id,
+        start: {
+          position: current.position,
+          headingDeg: current.headingDeg,
+          yawDeg: v?.yawDeg ?? startPoint.lookYawDeg,
+          pitchDeg: v?.pitchDeg ?? TOUR_DEFAULT_PITCH,
+          fovDeg: v?.fovDeg ?? WORLD_START_FOV_DEG,
+          photoUrl: v?.kind === "full" && fullUrl ? fullUrl : image,
+        },
+        fromAbove: false,
+        ready: false,
+        treeId,
+      });
+    };
+    open();
+    return () => window.clearTimeout(timer);
+    // Once, on opening: the address asked for it.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   // The map has reached the orchard: its 3D world opens under the map (once).
   const openBelow = useCallback(() => {
     if (!descending) return;
@@ -673,6 +719,8 @@ export function Tour({
                       visits={worldVisitList}
                       visitId={world.visitId}
                       start={world.start}
+                      focusTreeId={world.treeId ?? null}
+                      focusTreeMode={!!world.treeId}
                       enterAbove={world.fromAbove}
                       covered={!!descending}
                       onReady={() => setWorld((w) => w && { ...w, ready: true })}

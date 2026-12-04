@@ -1,0 +1,327 @@
+"use client";
+
+import Link from "next/link";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { Button, buttonClass } from "@/components/ui/button";
+import { formatDate, t } from "@/lib/i18n";
+import { prefersReducedMotion } from "@/lib/map/motion";
+import { crownGuide } from "@/lib/portal/crown-guide";
+import {
+  treeWorldHref,
+  worldVisitFor,
+  type SignedTreeClouds,
+  type Tree3d,
+} from "@/lib/portal/tree-3d";
+import { sliceText } from "@/lib/world/slice-text";
+import { SLICE_STEP_M, type SliceKind } from "@/lib/world/tree-focus";
+import { loadTreeCloud } from "@/lib/world/tree-viewer";
+import { TreeViewerScene, type SliceRanges } from "./tree-viewer-scene";
+import styles from "./tree-viewer.module.css";
+
+// The tree's 3D on its card and in the expert's review (docs/3d-dunya.md
+// §12): one visit's points of the tree from its tree clouds file, loaded in
+// steps (tree-viewer.ts loadTreeCloud), with the single-tree mode's controls:
+// Döndür (turntable), Kesit, the visit's crown measurement lines, fullscreen,
+// and "Bahçede gör" into the tour's 3D world. Loaded by tree-3d-section.tsx
+// on the client only (three.js stays out of the page's first bundle).
+
+const c = t.tree3d;
+const tm = t.portal.tour.world.treeMode;
+const SLICES: SliceKind[] = ["none", "horizontal", "vertical"];
+// Keyboard on the canvas: a turn step (degrees) and a zoom step.
+const KEY_TURN_DEG = 15;
+const KEY_ZOOM = 1.15;
+
+type Status = "loading" | "partial" | "ready" | "failed" | "capped" | "absent";
+
+export interface TreeViewerProps {
+  data: Tree3d;
+  treeCode: string;
+  // Signs a visit's tree clouds file (the page's server action).
+  sign: (parcelId: string, assetId: string) => Promise<SignedTreeClouds>;
+  // The tour page ("…/gezi") when the parcel's tour has a 3D world.
+  worldBase: string | null;
+}
+
+export default function TreeViewer({ data, treeCode, sign, worldBase }: TreeViewerProps) {
+  const stageRef = useRef<HTMLDivElement>(null);
+  const canvasRef = useRef<HTMLDivElement>(null);
+  const sceneRef = useRef<TreeViewerScene | null>(null);
+  const [visitId, setVisitId] = useState(data.initialVisitId);
+  const [status, setStatus] = useState<Status>("loading");
+  const [turning, setTurning] = useState(false);
+  const [slice, setSlice] = useState<{ kind: SliceKind; value: number }>({
+    kind: "none",
+    value: 0,
+  });
+  const [ranges, setRanges] = useState<SliceRanges | null>(null);
+  const [fullscreen, setFullscreen] = useState(false);
+  const [canFullscreen] = useState(
+    () => typeof document !== "undefined" && !!document.fullscreenEnabled,
+  );
+  // The turntable starts by itself once, with the first points.
+  const spunRef = useRef(false);
+  const signRef = useRef(sign);
+  useEffect(() => {
+    signRef.current = sign;
+  });
+
+  const visit = data.visits.find((v) => v.id === visitId) ?? data.visits[0];
+  const guide = crownGuide(visit?.crown ?? null);
+
+  // The scene lives as long as the viewer.
+  useEffect(() => {
+    if (!canvasRef.current) return;
+    const scene = new TreeViewerScene({
+      container: canvasRef.current,
+      onTurntable: setTurning,
+      onRanges: setRanges,
+    });
+    sceneRef.current = scene;
+    return () => {
+      scene.dispose();
+      sceneRef.current = null;
+    };
+  }, []);
+
+  // A visit's tree: signed, then the header, then the block (chunk 0 first
+  // when it is large).
+  useEffect(() => {
+    const scene = sceneRef.current;
+    if (!scene || !visit) return;
+    const abort = new AbortController();
+    setStatus("loading");
+    scene.reset();
+    const show = (block: Parameters<TreeViewerScene["setBlock"]>[0], voxel: number) => {
+      if (abort.signal.aborted) return;
+      scene.setBlock(block, crownGuide(visit.crown), voxel);
+      if (!spunRef.current) {
+        spunRef.current = true;
+        const spin = !prefersReducedMotion();
+        scene.setTurntable(spin);
+        setTurning(spin);
+      }
+    };
+    (async () => {
+      const signed = await signRef.current(data.parcelId, visit.assetId);
+      if (abort.signal.aborted) return;
+      if (!signed.url) {
+        setStatus(signed.capped ? "capped" : "failed");
+        return;
+      }
+      const loaded = await loadTreeCloud(signed.url, data.treeId, {
+        signal: abort.signal,
+        onPartial: (block, header) => {
+          show(block, header.voxel_m);
+          setStatus("partial");
+        },
+      });
+      if (abort.signal.aborted) return;
+      if (!loaded.block) {
+        setStatus("absent");
+        return;
+      }
+      show(loaded.block, loaded.header.voxel_m);
+      setStatus("ready");
+    })().catch(() => {
+      if (!abort.signal.aborted) setStatus("failed");
+    });
+    return () => abort.abort();
+  }, [visit, data.parcelId, data.treeId]);
+
+  // A switch keeps the slice kind and moves its value into the new range.
+  useEffect(() => {
+    if (!ranges || slice.kind === "none") return;
+    const r = ranges[slice.kind];
+    const v = Math.min(r.max, Math.max(r.min, slice.value));
+    sceneRef.current?.setSlice(slice.kind, v);
+  }, [ranges, slice]);
+
+  useEffect(() => {
+    const onChange = () => setFullscreen(document.fullscreenElement === stageRef.current);
+    document.addEventListener("fullscreenchange", onChange);
+    return () => document.removeEventListener("fullscreenchange", onChange);
+  }, []);
+
+  const toggleTurntable = useCallback(() => {
+    const next = !turning;
+    sceneRef.current?.setTurntable(next);
+    setTurning(next);
+  }, [turning]);
+
+  const chooseSlice = useCallback(
+    (kind: SliceKind, value?: number) => {
+      const range = kind === "none" ? null : ranges?.[kind];
+      const v = range ? Math.min(range.max, Math.max(range.min, value ?? range.initial)) : 0;
+      sceneRef.current?.setSlice(kind, v);
+      setSlice({ kind, value: v });
+      // A slice stops the turntable.
+      if (kind !== "none" && turning) {
+        sceneRef.current?.setTurntable(false);
+        setTurning(false);
+      }
+    },
+    [ranges, turning],
+  );
+
+  const toggleFullscreen = useCallback(() => {
+    const stage = stageRef.current;
+    if (!stage) return;
+    if (document.fullscreenElement) void document.exitFullscreen().catch(() => undefined);
+    else void stage.requestFullscreen().catch(() => undefined);
+  }, []);
+
+  const onKey = useCallback((event: React.KeyboardEvent) => {
+    const scene = sceneRef.current;
+    if (!scene) return;
+    const moves: Record<string, [number, number]> = {
+      ArrowLeft: [-KEY_TURN_DEG, 1],
+      ArrowRight: [KEY_TURN_DEG, 1],
+      ArrowUp: [0, 1 / KEY_ZOOM],
+      ArrowDown: [0, KEY_ZOOM],
+      "+": [0, 1 / KEY_ZOOM],
+      "-": [0, KEY_ZOOM],
+    };
+    const move = moves[event.key];
+    if (!move) return;
+    event.preventDefault();
+    scene.nudge(move[0], move[1]);
+  }, []);
+
+  const sliceRange = slice.kind === "none" ? null : (ranges?.[slice.kind] ?? null);
+  const sliceValue = sliceRange
+    ? Math.min(sliceRange.max, Math.max(sliceRange.min, slice.value))
+    : slice.value;
+  const worldVisit = worldBase ? worldVisitFor(visitId, data.worldVisitIds) : null;
+  const shown = status === "ready" || status === "partial";
+  const note =
+    status === "loading"
+      ? c.loading
+      : status === "partial"
+        ? c.partial
+        : status === "failed"
+          ? c.failed
+          : status === "capped"
+            ? c.capped
+            : status === "absent"
+              ? tm.absent
+              : null;
+  const date = visit ? formatDate(visit.time) : "";
+
+  return (
+    <div
+      className={styles.viewer}
+      data-testid="tree-3d-viewer"
+      data-status={status}
+      data-visit={visitId}
+      data-slice={slice.kind}
+    >
+      <div ref={stageRef} className={styles.stage}>
+        <div
+          ref={canvasRef}
+          className={styles.canvas}
+          role="img"
+          aria-label={c.canvas(treeCode, date)}
+          tabIndex={0}
+          onKeyDown={onKey}
+          data-testid="tree-3d-canvas"
+        />
+        {note && (
+          <p
+            className={styles.status}
+            role={status === "failed" || status === "capped" ? "alert" : "status"}
+            data-testid="tree-3d-note"
+          >
+            {note}
+          </p>
+        )}
+        {canFullscreen && (
+          <Button
+            variant="secondary"
+            size="sm"
+            className={styles.fullscreen}
+            onClick={toggleFullscreen}
+            aria-pressed={fullscreen}
+            aria-label={fullscreen ? c.exitFullscreen : c.fullscreen}
+            title={fullscreen ? c.exitFullscreen : c.fullscreen}
+            data-testid="tree-3d-fullscreen"
+          >
+            <span aria-hidden="true">⛶</span>
+          </Button>
+        )}
+      </div>
+
+      <div className={styles.controls} role="group" aria-label={c.controls}>
+        {data.visits.length > 1 && (
+          <label className={styles.field}>
+            {c.visit}
+            <select
+              value={visitId}
+              onChange={(e) => setVisitId(e.target.value)}
+              data-testid="tree-3d-visit"
+            >
+              {data.visits.map((v) => (
+                <option key={v.id} value={v.id}>
+                  {c.visitOption(formatDate(v.time), v.inReview)}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
+        <Button
+          variant="secondary"
+          onClick={toggleTurntable}
+          aria-pressed={turning}
+          disabled={!shown}
+          data-testid="tree-3d-turntable"
+        >
+          {tm.turn}
+        </Button>
+        <label className={styles.field}>
+          {tm.slice}
+          <select
+            value={slice.kind}
+            onChange={(e) => chooseSlice(e.target.value as SliceKind)}
+            disabled={!shown}
+            data-testid="tree-3d-slice"
+          >
+            {SLICES.map((k) => (
+              <option key={k} value={k}>
+                {tm.slices[k]}
+              </option>
+            ))}
+          </select>
+        </label>
+        {worldVisit && (
+          <Link
+            href={treeWorldHref(worldBase!, worldVisit, data.treeId)}
+            className={buttonClass({ variant: "secondary" })}
+            title={c.inGardenHint}
+            data-testid="tree-3d-world"
+          >
+            {c.inGarden}
+          </Link>
+        )}
+      </div>
+      {sliceRange && (
+        <label className={styles.slider}>
+          <span className="sr-only">{tm.sliceValue}</span>
+          <input
+            type="range"
+            min={sliceRange.min}
+            max={sliceRange.max}
+            step={SLICE_STEP_M}
+            value={sliceValue}
+            onChange={(e) => chooseSlice(slice.kind, Number(e.target.value))}
+            aria-valuetext={sliceText(slice.kind, sliceValue)}
+            data-testid="tree-3d-slice-value"
+          />
+          <output data-testid="tree-3d-slice-text">{sliceText(slice.kind, sliceValue)}</output>
+        </label>
+      )}
+      <p className={`muted ${styles.note}`} data-testid="tree-3d-measures">
+        {guide ? c.measures : c.noMeasures}
+      </p>
+    </div>
+  );
+}

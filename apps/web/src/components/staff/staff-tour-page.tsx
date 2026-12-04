@@ -8,6 +8,7 @@ import { t } from "@/lib/i18n";
 import { getTour } from "@/lib/portal/data";
 import { signStaffTourImages } from "@/lib/portal/tour-sign";
 import { idsToSign, tourNeighbours, tourStart, type TourSection } from "@/lib/portal/tour-view";
+import { tourWorldTree } from "@/lib/portal/tree-3d";
 import { createClient } from "@/lib/supabase/server";
 
 // The garden tour of the expert and ops (docs/superpowers/specs/
@@ -18,7 +19,9 @@ import { createClient } from "@/lib/supabase/server";
 // parcel it hides is a 404.
 //
 // ?ziyaret=<visit id> opens that visit; ?agac=<tree id> the panorama nearest
-// the tree, turned towards it; ?panorama=<asset id> that panorama.
+// the tree, turned towards it; ?panorama=<asset id> that panorama; with
+// ?dunya=agac the 3D world opens at once in the single-tree mode on the
+// ?agac= tree (the expert's tree 3D, "Bahçede gör").
 export async function StaffTourPage({
   user,
   section,
@@ -28,7 +31,12 @@ export async function StaffTourPage({
   user: SessionUser;
   section: TourSection;
   parcelId: string;
-  query: { panorama?: string | string[]; agac?: string | string[]; ziyaret?: string | string[] };
+  query: {
+    panorama?: string | string[];
+    agac?: string | string[];
+    ziyaret?: string | string[];
+    dunya?: string | string[];
+  };
 }) {
   const supabase = await createClient();
   const data = await getTour(supabase, parcelId, { audience: "staff" });
@@ -40,6 +48,7 @@ export async function StaffTourPage({
     panoramaId: first(query.panorama) ?? null,
     lookAt: tree?.position ?? null,
     visitId: first(query.ziyaret) ?? null,
+    worldTreeId: tourWorldTree(first(query.dunya), treeId, data.trees),
   };
   const point = tourStart(data.visits, start);
   const images = point

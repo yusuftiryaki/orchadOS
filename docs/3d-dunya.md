@@ -282,7 +282,7 @@ Sahibin dünyasıyla aynı bileşendir (`world-view.tsx`, `world-scene.ts`). Far
 
 ## 11. Tek ağaç kipi
 
-**İstek (4 Aralık 2026, sahip):** Sahip ve uzman tek bir ağacın 3D'siyle oynayabilsin: çevirsin, döndürsün, içine baksın. Tasarım: [2026-12-04-tek-agac-design.md](superpowers/specs/2026-12-04-tek-agac-design.md) §2 (Aşama 1, iş A). Veri, tablo ve yetki değişmedi: `world.owc` her noktanın ağacını zaten taşır. Ağaç karnesindeki 3D (Aşama 2, işler B ve C) ayrı yapılacak.
+**İstek (4 Aralık 2026, sahip):** Sahip ve uzman tek bir ağacın 3D'siyle oynayabilsin: çevirsin, döndürsün, içine baksın. Tasarım: [2026-12-04-tek-agac-design.md](superpowers/specs/2026-12-04-tek-agac-design.md) §2 (Aşama 1, iş A). Veri, tablo ve yetki değişmedi: `world.owc` her noktanın ağacını zaten taşır. Ağaç karnesindeki 3D (Aşama 2, işler B ve C): §12.
 
 ### 11.1 Davranış
 
@@ -312,3 +312,37 @@ Sahibin dünyasıyla aynı bileşendir (`world-view.tsx`, `world-scene.ts`). Far
 - Tarayıcı: `demo-tour.spec.ts` › "3D world" › "only this tree…": ağaç seçimi, "Yalnız bu ağaç", `data-tree-mode`, odağın "Döndür"e ve geri "Yalnız bu ağaç"a taşınması, gizlenen düğmeler ve etiketler, "Döndür" etiketi sabit ve `aria-pressed`, Yatay kesit ve kaydırıcı, Dikey kesit (kaydırıcı tam 0'da), 2025 denetimine geçişte kipin ve kesitin kalması, Escape ile çıkış ve seçimin kalması, "Bahçeye dön", 44 px. `staff-lidar.spec.ts`: uzman dünyasında bir kez açılış ve "Bahçeye dön".
 - Görsel denetim (ayırmanın, kesitin ve dönüşün ekranda nasıl göründüğü) insan gözüyle yapılmadı.
 
+
+## 12. Ağaç karnesinde 3D
+
+**İstek (4 Aralık 2026, sahip):** Sahip ve uzman bir ağacın 3D'sini, bahçenin bütün bulutunu indirmeden ağacın kendi sayfasında görsün. Tasarım: [2026-12-04-tek-agac-design.md](superpowers/specs/2026-12-04-tek-agac-design.md) §3.4 (iş C). Veri ağaç bulutları dosyasıdır (`tree_clouds`, [arayuzler.md](arayuzler.md#ağaç-bulutları), iş B). Yeni tablo, migration ya da yetki kuralı yok: okuma ve imza `world_cloud`'unkiyle aynı yoldan gider (§5).
+
+### 12.1 Davranış
+
+- **Nerede:** sahibin ağaç karnesi (`/portal/parsel/<parsel>/agac/<ağaç>`; hissedar ve demo ziyaretçisi dahil) ve uzmanın ziyaret incelemesinde seçili ağacın ayrıntısı (`/uzman/ziyaret/<ziyaret>?agac=<ağaç>`, "Bu ağacı incele"nin açtığı yer; uzmanın ayrı ağaç sayfası yok).
+- **Ne zaman çıkar:** Ağaç bulutları dosyası ağacı içeren bir ziyaret varsa. Sayfa (sunucuda) okuyabildiği ziyaretlerin dosyalarının başlığını okur ve ağacın bloğu olanları listeler. Sahip yalnız yayımlanmış ziyaretleri (LiDAR kaydı kapısı dahil) görür; uzman incelemedekileri de. Ziyaret başına `(ziyaret, pose.registration_id)` için en yeni satır (`created_at`, eşitlikte `id`) alınır; uzmanın gördüğü birden çok kayıt varsa ziyaretin en yeni satırı. Başlıklar dosyanın içerik hash'iyle sunucuda önbelleğe alınır (dosya değişmez); en çok 12 ziyaretin başlığı okunur. Başlığı okunamayan ziyaret listede kalır, görüntüleyici açamazsa not yazar.
+- **Açılış:** en yeni ziyaret; uzmanda incelenen ziyaret. Seçici birden çok ziyaret varsa çıkar, incelemedekiler "(İncelemede)" etiketlidir.
+- **Yükleme:** İmza sayfanın sunucu eylemiyle alınır (sahip: `signTreeCloudsAction`, demo ziyaretçisinde `demo_hit('sign')` ve herkese açık `demo-media` aynası; uzman: `signStaffTreeCloudsAction`, personel imzası). Sonra aralık istekleri: ilk 8 bayt, başlık, ağacın bloğu. Blok 200 KB'tan büyükse önce parça 0 (ağaç noktalarının dörtte biri) gösterilir, sonra parça 1 (kalanı ve bağlam). Sunucu aralığa 200 ile cevap verirse (bütün dosya) ağaç o gövdeden kesilir, başka istek yapılmaz.
+- **Görünüm:** Ağacın noktaları tam parlaklıkta, bağlam zemini %40. Görüntüleyici ağacın kendi düzleminde çalışır: gövde orijin, zemin 0 (GPU'da büyük koordinat yok). Kamera, yakınlaştırma sınırları, kaydırma kutusu, zeminin 0,2 m altı sınırı, Döndür (40 sn'de bir tur, `aria-pressed`, az hareket tercihinde kendiliğinden başlamaz, sürükleme ya da tuş durdurur) ve Kesit (Yok, Yatay, Dikey; 0,3 m dilim, dilim dışı %8; kesit dönüşü durdurur; dikey dilim kameraya dönüktür) §11'deki tek ağaç kipinin `tree-focus.ts` kurallarıdır. Ölçü çizgileri o ziyaretin `lidar_crown` ölçülerinden: boy çizgisi, taç çapı halkası, kesikli taç tabanı (dünyadaki çizimin aynısı); ölçü yoksa çizgi yok ve not bunu söyler.
+- **Klavye:** Tuval odaklanabilir (`role="img"`, etiketinde ağaç kodu ve denetim tarihi); sol ve sağ ok çevirir, yukarı ok ve `+` yaklaştırır, aşağı ok ve `-` uzaklaştırır. Düğmeler gerçek düğmedir; tam ekran düğmesi etiketlidir.
+- **"Bahçede gör":** Gezide 3D dünyası olan ziyaret varsa çıkar. Adres `…/gezi?ziyaret=<ziyaret>&agac=<ağaç>&dunya=agac` (sahipte `/portal/…`, uzmanda `/uzman/…`): ekrandaki ziyaretin dünyası varsa o, yoksa en yeni dünyası olan ziyaret. Gezi, ağaca en yakın panoramadan, haritadan iniş olmadan dünyayı açar ve dünya açılınca tek ağaç kipine girer (`WorldView` `focusTreeMode`); ağacın o bulutta noktası yoksa ağaç yalnız seçilir ve kamera ona uçar. `dunya` parametresi ops gezisinde de çalışır.
+- **WebGL yoksa** bölüm hiç çıkmaz; imza ya da indirme başarısızsa "3D görünüm açılamadı" yazar; demo oturumunun sınırı dolduysa bunu söyler.
+- **Performans:** three.js ve sahne yalnız bölüm görünürken istemcide yüklenir (`next/dynamic`, SSR yok). Sahne yalnız değişince ya da dönüş sürerken çizilir; kapanınca WebGL bağlamı hemen bırakılır.
+
+### 12.2 Kod
+
+| Dosya | Görevi |
+| --- | --- |
+| `apps/web/src/lib/world/tree-viewer.ts` | Saf: aralık planı (`planTreeFetch`, 200 KB eşiği), kademeli indirme ve 200 geri dönüşü (`loadTreeCloud`), parçaların birleşimi, ağaç düzlemi, ağacın kutusu (`tree-focus.ts` `treeBox` ile), ölçü çizgileri (`measureLines`, `crownGuide` ile), kameranın yatay yönü |
+| `apps/web/src/lib/portal/tree-3d.ts` | Saf: ziyaret başına en yeni satır, ağacı içeren ziyaretler, açılış ziyareti, "Bahçede gör" adresi ve ziyareti, gezinin `?dunya=agac` okuması |
+| `apps/web/src/lib/portal/tree-3d-data.ts` | Sunucu: ziyaretler, satırlar, başlık okuma ve önbellek, ölçüler, imza (sahip, demo, personel) |
+| `apps/web/src/components/portal/tree-3d-section.tsx` | Bölüm: WebGL denetimi, başlık, görüntüleyicinin dinamik yüklenmesi |
+| `apps/web/src/components/portal/tree-viewer.tsx`, `tree-viewer-scene.ts` | Görüntüleyici ve three.js sahnesi (gölgelendirici, OrbitControls, dönüş, kesit, ölçü çizgileri, tam ekran) |
+| `apps/web/src/lib/world/slice-text.ts` | "Yükseklik 2,4 m", "Gövdeden 0,6 m" (dünya ve karne ortak) |
+
+### 12.3 Test
+
+- Birim: `src/lib/world/tree-viewer.test.ts` (aralık planı, 8 bayt–başlık–blok sırası, büyük blokta önce parça 0, 200 geri dönüşü her istekte, hata ve kısa aralık, ağaç düzlemi, kutu, ölçü çizgileri) ve `src/lib/portal/tree-3d.test.ts` (en yeni satır, ziyaret listesi, açılış ziyareti, "Bahçede gör" ziyareti ve adresi, `?dunya=agac`).
+- Entegrasyon: `tests/integration/tree-3d.test.ts` (sahip yayımlanmış ziyaretin dosyasını listeler, imzalar ve ağacın bloğunu aralıkla okur; incelemedekini imzalayamaz; uzman ikisini de, incelenen ziyaret önce; başka org'un uzmanı hiçbirini; demo ziyaretçisi demo ziyaretinin dosyasını `demo-media` aynasından okur, başka org'unkini imzalayamaz). Test dosyası ortak sentetik örneğin ağaçları yeniden adlandırılmış hâlidir (`tests/tree-clouds-fixture.ts`).
+- Tarayıcı: `demo-tour.spec.ts` › "tree card 3D" (demo karnesinde 3D bölümü, Döndür ve `aria-pressed`, ok tuşu, Kesit ve kaydırıcı, ziyaret değiştirme, tam ekran düğmesi, "Bahçede gör" ile dünyanın `data-tree-mode`'da açılması; WebGL yokken bölümün olmaması) ve `staff-tour.spec.ts` (uzman: incelemedeki ziyaretle açılış, dosyada olmayan ağaçta bölüm yok, "Bahçede gör" ile uzman gezisinde tek ağaç kipi).
+- Görsel denetim (renk, nokta boyu, kesitin görünüşü) insan gözüyle yapılmadı; tarayıcı testi tuvalin boş olmadığına bakar.

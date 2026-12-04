@@ -28,6 +28,9 @@ import { Table } from "@/components/ui/table";
 import layout from "./page.module.css";
 import styles from "./parcel.module.css";
 import { hasPistachioMethodology } from "@/lib/species";
+import type { Tree3d } from "@/lib/portal/tree-3d";
+import { signTreeCloudsAction } from "@/app/portal/parsel/[parcelId]/agac/[treeId]/actions";
+import { Tree3dSection } from "./tree-3d-section";
 
 // Tree card: identity, latest class and who gave it, class and measurement
 // history per visit, photos per visit and direction, findings.
@@ -44,7 +47,16 @@ export interface QuestionState {
   readOnly?: boolean;
 }
 
-export function TreeCardView({ card, questions }: { card: TreeCard; questions: QuestionState }) {
+export function TreeCardView({
+  card,
+  questions,
+  tree3d = null,
+}: {
+  card: TreeCard;
+  questions: QuestionState;
+  // The tree's 3D (docs/3d-dunya.md §12); null: no visit's file holds it.
+  tree3d?: Tree3d | null;
+}) {
   const { tree, latest } = card;
   const v = t.tree.values;
   const base = `/portal/parsel/${card.parcel.id}`;
@@ -130,6 +142,16 @@ export function TreeCardView({ card, questions }: { card: TreeCard; questions: Q
           />
         </Panel>
       </div>
+
+      {tree3d && (
+        <Tree3dSection
+          data={tree3d}
+          treeCode={tree.code}
+          sign={signTreeCloudsAction}
+          worldBase={`${base}/gezi`}
+          className={`${styles.group} ${styles.noPrint}`}
+        />
+      )}
 
       <section className={styles.group} aria-labelledby="bulgu-baslik">
         <div className={styles.groupHead}>
