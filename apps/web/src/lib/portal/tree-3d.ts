@@ -1,3 +1,4 @@
+import { pickCloud } from "@/lib/lidar/pick-cloud";
 import type { CrownValues } from "./crown-guide";
 
 // The 3D section of a tree's page (docs/3d-dunya.md §12, design
@@ -17,10 +18,15 @@ export interface TreeCloudRow {
 
 // The row to read per visit. The readers' rule (docs/arayuzler.md "Ağaç
 // bulutları"): per (session, pose.registration_id) the newest by created_at,
-// ties by the larger id; a visit with files of several runs (staff only: row
+// ties by the larger id. A visit with files of several runs (staff only: row
 // level security shows parcel readers the accepted run's alone) shows the
-// newest of those.
-export function newestTreeClouds(rows: Iterable<TreeCloudRow>): Map<string, TreeCloudRow> {
+// run the staff world shows (lib/lidar/pick-cloud.ts): the one on the visit's
+// registration band (`bandRun`: visit id -> the band's run, the run under
+// review or the newest), else the newest file.
+export function newestTreeClouds(
+  rows: Iterable<TreeCloudRow>,
+  bandRun: Map<string, string | null> = new Map(),
+): Map<string, TreeCloudRow> {
   const newer = (a: TreeCloudRow, b: TreeCloudRow) => {
     const ta = Date.parse(a.created_at);
     const tb = Date.parse(b.created_at);
@@ -32,10 +38,20 @@ export function newestTreeClouds(rows: Iterable<TreeCloudRow>): Map<string, Tree
     const seen = perRun.get(key);
     if (!seen || newer(row, seen)) perRun.set(key, row);
   }
-  const out = new Map<string, TreeCloudRow>();
+  const perVisit = new Map<string, TreeCloudRow[]>();
   for (const row of perRun.values()) {
-    const seen = out.get(row.session_id);
-    if (!seen || newer(row, seen)) out.set(row.session_id, row);
+    const list = perVisit.get(row.session_id) ?? [];
+    list.push(row);
+    perVisit.set(row.session_id, list);
+  }
+  const out = new Map<string, TreeCloudRow>();
+  for (const [visit, list] of perVisit) {
+    list.sort((a, b) => (newer(a, b) ? -1 : newer(b, a) ? 1 : 0));
+    const picked = pickCloud(
+      list.map((row) => ({ row, registrationId: row.registration_id })),
+      bandRun.get(visit) ?? null,
+    );
+    if (picked) out.set(visit, picked.row);
   }
   return out;
 }

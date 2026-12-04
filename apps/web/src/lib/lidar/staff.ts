@@ -9,6 +9,7 @@ import { fetchAll, UUID_RE } from "@/lib/supabase/query";
 import type { Client } from "@/lib/supabase/types";
 import type { WorldVisit } from "@/lib/world/visits";
 import { LIDAR_FACT_CODES, lidarFactsBySession, type LidarFacts } from "./facts";
+import { pickCloud } from "./pick-cloud";
 import { loadRegistrations, registrationBand, type RegistrationBand } from "./registration";
 import { latestSuggestions, type AgeClass, type SizeSuggestion } from "./size-class";
 
@@ -221,20 +222,7 @@ async function worldCloudsOf(supabase: Client, sessionIds: string[]) {
   return out;
 }
 
-// The cloud the staff world shows for a visit: the one of the registration
-// on the band (the run under review, or the newest run), so the reviewer
-// looks at what is being decided; otherwise the visit's newest cloud (a run
-// without a cloud yet, or clouds without a registration).
-export function pickCloud(
-  clouds: WorldCloudRow[],
-  registrationId: string | null,
-): WorldCloudRow | null {
-  return (
-    (registrationId ? clouds.find((c) => c.registrationId === registrationId) : undefined) ??
-    clouds[0] ??
-    null
-  );
-}
+export { pickCloud };
 
 async function crownsOf(supabase: Client, sessionIds: string[]) {
   const defs = await metricIds(supabase, CROWN_METRIC_CODES);

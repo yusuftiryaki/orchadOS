@@ -579,10 +579,11 @@ export function Tour({
   // single-tree mode on the tree, from the panorama the tour opened with
   // (the one nearest the tree, turned towards it), once the viewer reports
   // its view; it waits at most a moment for it.
+  // The ref is cleared only once the world is opened: under StrictMode the
+  // effect's first run is cleaned up (its retry timer cleared) and runs again.
   const worldTreeStart = useRef(start.worldTreeId ?? null);
   useEffect(() => {
     const treeId = worldTreeStart.current;
-    worldTreeStart.current = null;
     if (!treeId || !worldAssetId || !tourVisit) return;
     let tries = 0;
     let timer = 0;
@@ -592,6 +593,7 @@ export function Tour({
         timer = window.setTimeout(open, 100);
         return;
       }
+      worldTreeStart.current = null;
       setWorld({
         visitId: tourVisit.visit.id,
         start: {

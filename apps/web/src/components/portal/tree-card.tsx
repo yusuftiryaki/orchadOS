@@ -30,7 +30,7 @@ import styles from "./parcel.module.css";
 import { hasPistachioMethodology } from "@/lib/species";
 import type { Tree3d } from "@/lib/portal/tree-3d";
 import { signTreeCloudsAction } from "@/app/portal/parsel/[parcelId]/agac/[treeId]/actions";
-import { Tree3dSection } from "./tree-3d-section";
+import { Tree3dAsync } from "./tree-3d-async";
 
 // Tree card: identity, latest class and who gave it, class and measurement
 // history per visit, photos per visit and direction, findings.
@@ -54,8 +54,9 @@ export function TreeCardView({
 }: {
   card: TreeCard;
   questions: QuestionState;
-  // The tree's 3D (docs/3d-dunya.md §12); null: no visit's file holds it.
-  tree3d?: Tree3d | null;
+  // The tree's 3D (docs/3d-dunya.md §12), still loading: the section shows
+  // when it resolves (null: no visit's file holds the tree).
+  tree3d?: Promise<Tree3d | null> | null;
 }) {
   const { tree, latest } = card;
   const v = t.tree.values;
@@ -144,7 +145,8 @@ export function TreeCardView({
       </div>
 
       {tree3d && (
-        <Tree3dSection
+        <Tree3dAsync
+          key={tree.id}
           data={tree3d}
           treeCode={tree.code}
           sign={signTreeCloudsAction}

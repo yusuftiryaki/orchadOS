@@ -21,16 +21,18 @@ export default async function Page({
   const media = await demoMediaOptions(user);
   const card = await getTreeCard(supabase, parcelId, treeId, user.id, media);
   if (!card) notFound();
-  const [threads, status, tree3d] = await Promise.all([
+  // The tree's 3D (docs/3d-dunya.md §12): published visits whose file holds
+  // it. Not awaited here: the section streams in behind <Suspense>
+  // (tree-3d-async.tsx), so slow header reads do not hold the card.
+  const tree3d = loadTree3d(supabase, parcelId, treeId, {
+    audience: "owner",
+    scope: user.id,
+    publicMirror: media.publicMirror,
+  }).catch(() => null);
+  const [threads, status] = await Promise.all([
     listThreads(supabase, user.id, { parcelId, treeId }),
     // IP14: a removed garden is read-only (docs/bahce-yonetimi.md §5.4).
     user.demo ? null : getParcelServiceStatus(supabase, parcelId),
-    // The tree's 3D (docs/3d-dunya.md §12): published visits whose file holds it.
-    loadTree3d(supabase, parcelId, treeId, {
-      audience: "owner",
-      scope: user.id,
-      publicMirror: media.publicMirror,
-    }),
   ]);
   return (
     <TreeCardView

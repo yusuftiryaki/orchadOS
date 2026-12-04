@@ -1786,6 +1786,8 @@ export const tr = {
     visitOption: (date: string, inReview: boolean) => (inReview ? `${date} (İncelemede)` : date),
     canvas: (code: string, date: string) =>
       `${code} ağacının ${date} taramasından 3D nokta bulutu. Sürükleyerek ya da ok tuşlarıyla çevirin.`,
+    canvasRole: "3D görünüm",
+    keys: "Sol ve sağ ok tuşları ağacı çevirir; yukarı ok ya da artı yakınlaştırır, aşağı ok ya da eksi uzaklaştırır.",
     controls: "3D görünüm denetimleri",
     fullscreen: "Tam ekran",
     exitFullscreen: "Tam ekrandan çık",

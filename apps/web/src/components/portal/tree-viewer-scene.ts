@@ -200,10 +200,21 @@ export class TreeViewerScene {
     this.dirty = true;
   }
 
-  // Back to the framing view (a new visit's tree).
+  // Back to an empty scene and the framing view (a new visit's tree): the
+  // old visit's points and measurement lines go, so a switch that fails
+  // (download error, demo cap) does not leave them on screen.
   reset() {
     this.box = null;
     this.focus = null;
+    if (this.points) {
+      this.scene.remove(this.points);
+      this.points.geometry.dispose();
+      this.points = null;
+    }
+    this.guide = null;
+    this.clearLines();
+    this.options.onRanges(null);
+    this.dirty = true;
   }
 
   setTurntable(on: boolean) {

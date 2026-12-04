@@ -21,10 +21,11 @@ const TreeViewer = dynamic(() => import("./tree-viewer"), {
   ),
 });
 
-// WebGL does not come and go: asked once per page.
+// WebGL does not come and go: asked once per page. The viewer drives three.js
+// directly, which needs WebGL 2 (the panorama viewers' probe accepts WebGL 1).
 let webglKnown: boolean | null = null;
 function hasWebgl(): boolean {
-  webglKnown ??= webglAvailable();
+  webglKnown ??= webglAvailable({ webgl2: true });
   return webglKnown;
 }
 const noSubscription = () => () => undefined;
@@ -57,7 +58,10 @@ export function Tree3dSection({
     >
       <Heading id="agac-3d-baslik">{t.tree3d.title}</Heading>
       <p className="muted">{t.tree3d.intro}</p>
+      {/* Keyed by tree: a soft navigation to another tree (the expert's list,
+          save-and-next) starts on its default visit and turns again. */}
       <TreeViewer
+        key={data.treeId}
         data={data}
         treeCode={treeCode}
         sign={sign}

@@ -36,7 +36,16 @@ export default async function Page({
     ctx.trees.find((tree) => matchesFilter(tree, filter)) ??
     null;
   const visitIds = [ctx.session.id, ...(ctx.previous ? [ctx.previous.id] : [])];
-  const [detail, followups, ownWork, lidar, world, tree3d] = await Promise.all([
+  // The selected tree's 3D (docs/3d-dunya.md §12), the reviewed visit first.
+  // Not awaited: it streams in behind <Suspense> (tree-3d-async.tsx).
+  const tree3d = selected
+    ? loadTree3d(supabase, ctx.session.parcelId, selected.id, {
+        audience: "staff",
+        scope: staffSignScope(user.id),
+        preferredVisitId: ctx.session.id,
+      }).catch(() => null)
+    : null;
+  const [detail, followups, ownWork, lidar, world] = await Promise.all([
     selected
       ? loadTreeDetail(supabase, ctx, selected.id, createMediaSigner(supabase, { scope: user.id }))
       : null,
@@ -44,14 +53,6 @@ export default async function Page({
     loadOwnWork(supabase, ctx.session.parcelId, ctx.session.time),
     selected ? loadTreeLidar(supabase, ctx.session.parcelId, visitIds, selected.id) : null,
     loadStaffWorld(supabase, ctx.session.parcelId),
-    // The selected tree's 3D (docs/3d-dunya.md §12), the reviewed visit first.
-    selected
-      ? loadTree3d(supabase, ctx.session.parcelId, selected.id, {
-          audience: "staff",
-          scope: staffSignScope(user.id),
-          preferredVisitId: ctx.session.id,
-        })
-      : null,
   ]);
 
   const r = t.expert.review;

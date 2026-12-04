@@ -22,7 +22,20 @@
   background: #141813;
 }
 
-.stage:fullscreen {
+/* Fullscreen: the whole viewer, the canvas filling what its controls leave. */
+.viewer:fullscreen {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-2);
+  background: var(--color-bg);
+  color: var(--color-text);
+  overflow: auto;
+}
+
+.viewer:fullscreen .stage {
+  flex: 1 1 auto;
+  min-height: 200px;
   max-height: none;
   aspect-ratio: auto;
   border-radius: 0;

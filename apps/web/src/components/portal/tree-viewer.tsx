@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { Button, buttonClass } from "@/components/ui/button";
 import { formatDate, t } from "@/lib/i18n";
 import { prefersReducedMotion } from "@/lib/map/motion";
@@ -44,7 +44,8 @@ export interface TreeViewerProps {
 }
 
 export default function TreeViewer({ data, treeCode, sign, worldBase }: TreeViewerProps) {
-  const stageRef = useRef<HTMLDivElement>(null);
+  // Fullscreen takes the whole viewer: the canvas and its controls.
+  const viewerRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLDivElement>(null);
   const sceneRef = useRef<TreeViewerScene | null>(null);
   const [visitId, setVisitId] = useState(data.initialVisitId);
@@ -56,6 +57,7 @@ export default function TreeViewer({ data, treeCode, sign, worldBase }: TreeView
   });
   const [ranges, setRanges] = useState<SliceRanges | null>(null);
   const [fullscreen, setFullscreen] = useState(false);
+  const keysId = useId();
   const [canFullscreen] = useState(
     () => typeof document !== "undefined" && !!document.fullscreenEnabled,
   );
@@ -69,14 +71,23 @@ export default function TreeViewer({ data, treeCode, sign, worldBase }: TreeView
   const visit = data.visits.find((v) => v.id === visitId) ?? data.visits[0];
   const guide = crownGuide(visit?.crown ?? null);
 
-  // The scene lives as long as the viewer.
+  // The scene lives as long as the viewer. A WebGL context that cannot be
+  // made (blocked, lost, too many) leaves the viewer saying so, not a crash.
   useEffect(() => {
     if (!canvasRef.current) return;
-    const scene = new TreeViewerScene({
-      container: canvasRef.current,
-      onTurntable: setTurning,
-      onRanges: setRanges,
-    });
+    let scene: TreeViewerScene;
+    try {
+      scene = new TreeViewerScene({
+        container: canvasRef.current,
+        onTurntable: setTurning,
+        onRanges: setRanges,
+      });
+    } catch {
+      // The external system (the WebGL context) reporting it failed, once.
+      // eslint-disable-next-line react-hooks/set-state-in-effect
+      setStatus("failed");
+      return;
+    }
     sceneRef.current = scene;
     return () => {
       scene.dispose();
@@ -138,7 +149,7 @@ export default function TreeViewer({ data, treeCode, sign, worldBase }: TreeView
   }, [ranges, slice]);
 
   useEffect(() => {
-    const onChange = () => setFullscreen(document.fullscreenElement === stageRef.current);
+    const onChange = () => setFullscreen(document.fullscreenElement === viewerRef.current);
     document.addEventListener("fullscreenchange", onChange);
     return () => document.removeEventListener("fullscreenchange", onChange);
   }, []);
@@ -165,10 +176,10 @@ export default function TreeViewer({ data, treeCode, sign, worldBase }: TreeView
   );
 
   const toggleFullscreen = useCallback(() => {
-    const stage = stageRef.current;
-    if (!stage) return;
+    const viewer = viewerRef.current;
+    if (!viewer) return;
     if (document.fullscreenElement) void document.exitFullscreen().catch(() => undefined);
-    else void stage.requestFullscreen().catch(() => undefined);
+    else void viewer.requestFullscreen().catch(() => undefined);
   }, []);
 
   const onKey = useCallback((event: React.KeyboardEvent) => {
@@ -210,22 +221,29 @@ export default function TreeViewer({ data, treeCode, sign, worldBase }: TreeView
 
   return (
     <div
+      ref={viewerRef}
       className={styles.viewer}
       data-testid="tree-3d-viewer"
       data-status={status}
       data-visit={visitId}
       data-slice={slice.kind}
     >
-      <div ref={stageRef} className={styles.stage}>
+      <div className={styles.stage}>
+        {/* An interactive canvas: arrow keys turn and zoom (described). */}
         <div
           ref={canvasRef}
           className={styles.canvas}
-          role="img"
+          role="application"
+          aria-roledescription={c.canvasRole}
           aria-label={c.canvas(treeCode, date)}
+          aria-describedby={keysId}
           tabIndex={0}
           onKeyDown={onKey}
           data-testid="tree-3d-canvas"
         />
+        <p id={keysId} className="sr-only">
+          {c.keys}
+        </p>
         {note && (
           <p
             className={styles.status}

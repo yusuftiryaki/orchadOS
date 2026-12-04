@@ -6,6 +6,7 @@ import {
   PanoramaLoadError,
   prefetchPanoramas,
   type BlobCache,
+  webglAvailable,
 } from "./runtime";
 
 function memoryCache(): BlobCache & { items: Map<string, Blob> } {
@@ -116,5 +117,29 @@ describe("viewer teardown", () => {
     expect(isAbortError(new Error("Loading was interrupted"))).toBe(true);
     expect(isAbortError(new PanoramaLoadError("u", 404))).toBe(false);
     expect(isAbortError("abort")).toBe(false);
+  });
+});
+
+describe("webglAvailable", () => {
+  // A canvas that gives only the listed contexts.
+  const canvas = (kinds: string[]) => () => ({
+    getContext: ((kind: string) =>
+      kinds.includes(kind) ? { getExtension: () => null } : null) as never,
+  });
+
+  it("accepts WebGL 1 for the panorama viewers, not for the tree's 3D", () => {
+    expect(webglAvailable({}, canvas(["webgl"]))).toBe(true);
+    expect(webglAvailable({ webgl2: true }, canvas(["webgl"]))).toBe(false);
+    expect(webglAvailable({ webgl2: true }, canvas(["webgl2", "webgl"]))).toBe(true);
+    expect(webglAvailable({}, canvas([]))).toBe(false);
+  });
+
+  it("is false when the canvas throws", () => {
+    const broken = () => ({
+      getContext: (() => {
+        throw new Error("blocked");
+      }) as never,
+    });
+    expect(webglAvailable({ webgl2: true }, broken)).toBe(false);
   });
 });

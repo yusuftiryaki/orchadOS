@@ -1,4 +1,4 @@
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, inject, it } from "vitest";
 import type { SessionUser } from "@/lib/auth/session";
 import { requestDemoStart } from "@/lib/demo/start";
@@ -11,7 +11,7 @@ import {
 } from "@/lib/portal/tree-3d-data";
 import type { Client } from "@/lib/supabase/types";
 import { loadTreeCloud } from "@/lib/world/tree-viewer";
-import { purgeDemoAttempts, purgeOrg, registerDemoOrg } from "../local-db";
+import { exhaustDemoCaps, purgeDemoAttempts, purgeOrg, registerDemoOrg } from "../local-db";
 import { treeCloudsFile } from "../tree-clouds-fixture";
 import { createDemoFixture, DEMO_FX, purgeDemoFixture } from "./demo-fixture";
 import { anonClient, serviceClient } from "./fixtures";
@@ -19,9 +19,12 @@ import { createPortalFixture, PORTAL, purgePortalFixture, treeId } from "./porta
 
 // The tree's 3D on its card and in the expert's review (docs/3d-dunya.md §12)
 // against the local database: the owner lists and signs the tree clouds file
-// of a published visit, never the one in review; the expert both; a demo
-// visitor its demo visit's file through the public mirror, within its cap;
-// an expert of another org nothing. The file is the shared synthetic sample
+// of a published visit, never the one in review; the expert both; an expert
+// of another org nothing. A visit with files of two LiDAR runs: the owner
+// sees and signs the accepted run's alone, the expert the run under review
+// (the staff world's choice, pickCloud). A demo visitor reads its demo
+// visit's file through the public mirror, and is refused (capped) once its
+// session's signing cap is used up. The file is the shared synthetic sample
 // with the fixture's tree ids.
 
 const admin = serviceClient();
@@ -32,6 +35,12 @@ const ASSETS = {
   pub: "f8600000-0000-4000-8000-0000000000a1",
   review: "f8600000-0000-4000-8000-0000000000a2",
   demo: "f8600000-0000-4000-8000-0000000000a3",
+  runAccepted: "f8600000-0000-4000-8000-0000000000a4",
+  runPending: "f8600000-0000-4000-8000-0000000000a5",
+};
+const RUNS = {
+  accepted: "f8700000-0000-4000-8000-0000000000b1",
+  pending: "f8700000-0000-4000-8000-0000000000b2",
 };
 const TREE = treeId("S1-1");
 const OTHER_TREE = treeId("S1-2");
@@ -48,6 +57,7 @@ async function addTreeClouds(
   session: string,
   bytes: Buffer,
   buckets: string[] = ["media"],
+  registrationId: string | null = null,
 ) {
   const hash = createHash("sha256").update(bytes).digest("hex");
   const path = `org/${org}/parcel/${parcel}/${hash}`;
@@ -71,7 +81,12 @@ async function addTreeClouds(
       mime_type: "application/vnd.orchados.tree-clouds",
       pipeline: "orchados-pipeline",
       pipeline_version: "test",
-      pose: { schema: "orchados.tree_clouds/1", tree_count: 2, crs: "local_enu" },
+      pose: {
+        schema: "orchados.tree_clouds/1",
+        tree_count: 2,
+        crs: "local_enu",
+        ...(registrationId ? { registration_id: registrationId } : {}),
+      },
     }),
     `tree clouds ${id}`,
   );
@@ -227,6 +242,91 @@ describe("expert", () => {
   });
 });
 
+describe("a visit with files of two LiDAR runs", () => {
+  // The OLD visit (published): an accepted run and a newer one waiting for
+  // review, each with its tree clouds file holding the tree.
+  beforeAll(async () => {
+    const run = (id: string, status: string, verdict: string, created: string) => ({
+      id,
+      run_id: randomUUID(),
+      org_id: PORTAL.org,
+      parcel_id: PORTAL.parcelA,
+      session_id: PORTAL.visitOld,
+      method: "point_lio+gtsam_ppk",
+      method_version: "web-test",
+      params_hash: "0123456789abcdef",
+      ppk_status: "ppk",
+      auto_verdict: verdict,
+      status,
+      created_at: created,
+    });
+    check(
+      await admin
+        .from("lidar_registration")
+        .insert([
+          run(RUNS.accepted, "accepted", "accepted_auto", "2026-09-02T10:00:00Z"),
+          run(RUNS.pending, "pending_review", "review", "2026-09-03T10:00:00Z"),
+        ]),
+      "registrations",
+    );
+    // The run under review's file is written first: the accepted run's (a
+    // rerun of its products) is the visit's newest, so the expert's choice
+    // follows the band, not the newest file.
+    await addTreeClouds(
+      ASSETS.runPending,
+      PORTAL.org,
+      PORTAL.parcelA,
+      PORTAL.visitOld,
+      treeCloudsFile([OTHER_TREE, TREE]),
+      ["media"],
+      RUNS.pending,
+    );
+    await addTreeClouds(
+      ASSETS.runAccepted,
+      PORTAL.org,
+      PORTAL.parcelA,
+      PORTAL.visitOld,
+      treeCloudsFile([TREE, OTHER_TREE]),
+      ["media"],
+      RUNS.accepted,
+    );
+  }, 30_000);
+
+  it("shows the owner the accepted run's file only", async () => {
+    const { client, user } = users.owner;
+    const data = await loadTree3d(client, PORTAL.parcelA, TREE, {
+      audience: "owner",
+      scope: user.id,
+    });
+    expect(data?.visits.map((v) => [v.id, v.assetId])).toEqual([
+      [PORTAL.visitPub, ASSETS.pub],
+      [PORTAL.visitOld, ASSETS.runAccepted],
+    ]);
+    expect(
+      (await signTreeCloudsAsOwner(client, user, PORTAL.parcelA, ASSETS.runPending)).url,
+    ).toBeNull();
+    expect(
+      (await signTreeCloudsAsOwner(client, user, PORTAL.parcelA, ASSETS.runAccepted)).url,
+    ).toMatch(/^http/);
+  });
+
+  it("shows the expert the run under review, as the staff world does", async () => {
+    const { client, user } = users.expert;
+    const data = await loadTree3d(client, PORTAL.parcelA, TREE, {
+      audience: "staff",
+      scope: staffSignScope(user.id),
+    });
+    expect(data?.visits.map((v) => [v.id, v.assetId])).toEqual([
+      [PORTAL.visitReview, ASSETS.review],
+      [PORTAL.visitPub, ASSETS.pub],
+      [PORTAL.visitOld, ASSETS.runPending],
+    ]);
+    expect(
+      (await signTreeCloudsAsStaff(client, user, PORTAL.parcelA, ASSETS.runPending)).url,
+    ).toMatch(/^http/);
+  });
+});
+
 describe("demo visitor", () => {
   let previous: string | null = null;
   let visitor: { client: Client; user: SessionUser } | null = null;
@@ -303,5 +403,16 @@ describe("demo visitor", () => {
       publicMirror: mirror,
     });
     expect(signed.url).toBeNull();
+  });
+
+  it("is refused once the session's signing cap is used up", async () => {
+    const { client, user } = visitor!;
+    const mirror = { orgId: DEMO_FX.org, baseUrl: inject("supabase").url };
+    await exhaustDemoCaps([user.id]);
+    expect(
+      await signTreeCloudsAsOwner(client, user, DEMO_FX.parcel, ASSETS.demo, {
+        publicMirror: mirror,
+      }),
+    ).toEqual({ url: null, capped: true });
   });
 });

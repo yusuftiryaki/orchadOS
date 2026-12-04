@@ -13,7 +13,12 @@ import {
 import { staffSignScope } from "@/lib/portal/tour-sign";
 import type { Client } from "@/lib/supabase/types";
 import { UUID_RE } from "@/lib/supabase/query";
-import { parseTreeCloudsHeader, treeCloudsHeaderBytes } from "@/lib/world/tree-clouds";
+import { loadRegistrations, registrationBand } from "@/lib/lidar/registration";
+import {
+  MAX_TREE_CLOUDS_HEADER_BYTES,
+  parseTreeCloudsHeader,
+  treeCloudsHeaderBytes,
+} from "@/lib/world/tree-clouds";
 import {
   initialTree3dVisit,
   newestTreeClouds,
@@ -30,7 +35,8 @@ export type { SignedTreeClouds, Tree3d };
 // tree clouds file holds the tree, read and signed as the signed-in user, so
 // row level security and the storage policy (authz.parcel_reader_media_object,
 // the same rule as the 3D world cloud) decide: parcel readers see published
-// visits whose LiDAR run, if any, is accepted; staff see all of their org.
+// visits whose LiDAR run, if any, is accepted; staff see all of their org,
+// a visit's run picked as the staff world picks it (lib/lidar/pick-cloud.ts).
 
 // Tree ids per file (content hash): files never change, so a header is read
 // once per server. Bounded, oldest out.
@@ -39,6 +45,33 @@ const headerCache = new Map<string, Set<string>>();
 // A header read waits this long at most; then the visit stays listed and the
 // viewer says if the file does not open.
 const HEADER_TIMEOUT_MS = 5000;
+// A header that could not be read is not tried again for this long (per file),
+// so a storage outage does not hold every tree page for the timeout.
+export const HEADER_FAILURE_TTL_MS = 60_000;
+const failedHeaders = new Map<string, number>();
+
+function failedRecently(hash: string, now = Date.now()): boolean {
+  const until = failedHeaders.get(hash);
+  if (until === undefined) return false;
+  if (until > now) return true;
+  failedHeaders.delete(hash);
+  return false;
+}
+
+function rememberFailure(hash: string, now = Date.now()) {
+  while (failedHeaders.size >= HEADER_CACHE_MAX) {
+    const oldest = failedHeaders.keys().next().value;
+    if (oldest === undefined) break;
+    failedHeaders.delete(oldest);
+  }
+  failedHeaders.set(hash, now + HEADER_FAILURE_TTL_MS);
+}
+
+// For tests: forget every cached header and failure.
+export function clearTreeCloudsHeaderCache() {
+  headerCache.clear();
+  failedHeaders.clear();
+}
 
 function remember(hash: string, ids: Set<string>) {
   while (headerCache.size >= HEADER_CACHE_MAX) {
@@ -50,12 +83,16 @@ function remember(hash: string, ids: Set<string>) {
 }
 
 // The first `n` bytes of a file: a range request, or (a server ignoring
-// ranges) the start of the whole body, the rest left unread.
+// ranges) the start of the whole body, the rest left unread. `n` is capped
+// (MAX_TREE_CLOUDS_HEADER_BYTES + 8): nothing larger is allocated.
 export async function readPrefix(
   url: string,
   n: number,
   fetchImpl: typeof fetch = fetch,
 ): Promise<ArrayBuffer> {
+  if (!Number.isInteger(n) || n <= 0 || n > MAX_TREE_CLOUDS_HEADER_BYTES + 8) {
+    throw new Error(`refusing to read ${n} bytes`);
+  }
   const res = await fetchImpl(url, {
     headers: { Range: `bytes=0-${n - 1}` },
     signal: AbortSignal.timeout(HEADER_TIMEOUT_MS),
@@ -77,19 +114,31 @@ export async function readPrefix(
   return out.buffer.slice(0, got);
 }
 
-// The tree ids of a tree clouds file (its header); null when it cannot be read.
-async function headerTreeIds(url: string): Promise<Set<string> | null> {
+// The tree ids of a tree clouds file (its header); null when it cannot be
+// read. A header length past the cap is refused before anything is read
+// (treeCloudsHeaderBytes).
+export async function headerTreeIds(
+  url: string,
+  fetchImpl: typeof fetch = fetch,
+): Promise<Set<string> | null> {
   try {
-    const end = treeCloudsHeaderBytes(await readPrefix(url, 8));
-    const header = parseTreeCloudsHeader(await readPrefix(url, end));
+    const end = treeCloudsHeaderBytes(await readPrefix(url, 8, fetchImpl));
+    const header = parseTreeCloudsHeader(await readPrefix(url, end, fetchImpl));
     return new Set(header.trees.map((t) => t.tree_id));
   } catch {
     return null;
   }
 }
 
-// The visible tree_clouds rows of the given visits, newest per visit.
-async function treeCloudRows(supabase: Client, parcelId: string, visitIds: string[]) {
+// The visible tree_clouds rows of the given visits, one per visit
+// (newestTreeClouds). Staff see every run's files: the visit's registration
+// band picks the run, as in the staff world (lib/lidar/staff.ts).
+async function treeCloudRows(
+  supabase: Client,
+  parcelId: string,
+  visitIds: string[],
+  audience: TourAudience,
+) {
   if (visitIds.length === 0) return new Map<string, TreeCloudRow>();
   const { data, error } = await supabase
     .from("asset")
@@ -98,9 +147,14 @@ async function treeCloudRows(supabase: Client, parcelId: string, visitIds: strin
     .eq("parcel_id", parcelId)
     .in("session_id", visitIds);
   if (error) throw error;
-  return newestTreeClouds(
-    (data ?? []).map((r) => ({ ...r, registration_id: r.registration_id ?? null })),
-  );
+  const rows = (data ?? []).map((r) => ({ ...r, registration_id: r.registration_id ?? null }));
+  const bandRun = new Map<string, string | null>();
+  if (audience === "staff" && rows.length > 0) {
+    const runs = await loadRegistrations(supabase, [...new Set(rows.map((r) => r.session_id))]);
+    for (const [visit, list] of runs)
+      bandRun.set(visit, registrationBand(list)?.current.id ?? null);
+  }
+  return newestTreeClouds(rows, bandRun);
 }
 
 export interface Tree3dOptions {
@@ -126,6 +180,7 @@ export async function loadTree3d(
     supabase,
     parcelId,
     visitRows.map((v) => v.id),
+    options.audience,
   );
   // Newest visits first; a page reads a bounded number of headers.
   const candidates = visitRows.filter((v) => clouds.has(v.id)).slice(0, TREE_3D_MAX_VISITS);
@@ -137,7 +192,8 @@ export async function loadTree3d(
     .filter((row) => {
       const ids = headerCache.get(row.content_hash);
       if (ids) holds.set(row.id, ids.has(treeId));
-      return !ids;
+      else if (failedRecently(row.content_hash)) holds.set(row.id, null);
+      return !ids && !holds.has(row.id);
     });
   if (unknown.length > 0) {
     const urls = await createMediaSigner(supabase, {
@@ -149,6 +205,7 @@ export async function loadTree3d(
         const url = urls.get(row.uri);
         const ids = url ? await headerTreeIds(url) : null;
         if (ids) remember(row.content_hash, ids);
+        else rememberFailure(row.content_hash);
         holds.set(row.id, ids ? ids.has(treeId) : null);
       }),
     );
@@ -199,10 +256,9 @@ export async function signTreeClouds(
   media: { publicMirror?: PublicMirror; audience?: TourAudience } = {},
 ): Promise<string | null> {
   if (!UUID_RE.test(parcelId) || !UUID_RE.test(assetId)) return null;
-  const visitIds = (await tourVisitRows(supabase, [parcelId], media.audience ?? "owner")).map(
-    (v) => v.id,
-  );
-  const row = [...(await treeCloudRows(supabase, parcelId, visitIds)).values()].find(
+  const audience = media.audience ?? "owner";
+  const visitIds = (await tourVisitRows(supabase, [parcelId], audience)).map((v) => v.id);
+  const row = [...(await treeCloudRows(supabase, parcelId, visitIds, audience)).values()].find(
     (r) => r.id === assetId,
   );
   if (!row) return null;

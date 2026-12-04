@@ -38,13 +38,33 @@ describe("newestTreeClouds", () => {
     expect(picked.get("v2")?.id).toBe("b2");
   });
 
-  it("shows a visit's newest run when staff see several", () => {
+  it("shows a visit's newest run when no band names a run", () => {
     const picked = newestTreeClouds([
       row("old-run", "v1", "2026-11-03T10:00:00Z", "r1"),
       row("new-run", "v1", "2026-11-04T10:00:00Z", "r2"),
       row("old-run-rerun", "v1", "2026-11-03T12:00:00Z", "r1"),
     ]);
     expect(picked.get("v1")?.id).toBe("new-run");
+  });
+
+  it("shows the band's run, as the staff world does (pickCloud)", () => {
+    const rows = [
+      row("accepted", "v1", "2026-11-03T10:00:00Z", "r1"),
+      row("accepted-rerun", "v1", "2026-11-03T12:00:00Z", "r1"),
+      row("rejected", "v1", "2026-11-04T10:00:00Z", "r2"),
+      row("only", "v2", "2026-11-04T10:00:00Z", "r3"),
+    ];
+    const picked = newestTreeClouds(
+      rows,
+      new Map([
+        ["v1", "r1"],
+        ["v2", "r9"],
+      ]),
+    );
+    expect(picked.get("v1")?.id).toBe("accepted-rerun");
+    // A band run without a file: the visit's newest file.
+    expect(picked.get("v2")?.id).toBe("only");
+    expect(newestTreeClouds(rows, new Map([["v1", null]])).get("v1")?.id).toBe("rejected");
   });
 });
 

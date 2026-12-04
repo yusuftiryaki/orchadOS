@@ -33,7 +33,7 @@ import { LidarBlock } from "./lidar-block";
 import { decideLidarRegistrationAction } from "@/components/staff/actions";
 import { StaffWorldButton } from "@/components/staff/staff-world";
 import { signStaffTreeCloudsAction, signStaffWorldAction } from "@/app/uzman/actions";
-import { Tree3dSection } from "@/components/portal/tree-3d-section";
+import { Tree3dAsync } from "@/components/portal/tree-3d-async";
 import type { Tree3d } from "@/lib/portal/tree-3d";
 import type { StaffWorld, TreeLidar } from "@/lib/lidar/staff";
 import { staffTourHref } from "@/lib/portal/tour-view";
@@ -164,8 +164,8 @@ export function ReviewView({
   world?: StaffWorld | null;
   // The user is ops too: the world's LiDAR registration band offers the decision.
   canDecideLidar?: boolean;
-  // The selected tree's 3D (docs/3d-dunya.md §12); null: no file holds it.
-  tree3d?: Tree3d | null;
+  // The selected tree's 3D, still loading (docs/3d-dunya.md §12).
+  tree3d?: Promise<Tree3d | null> | null;
 }) {
   const r = t.expert.review;
   const s = ctx.session;
@@ -417,7 +417,8 @@ export function ReviewView({
               )}
 
               {tree3d && (
-                <Tree3dSection
+                <Tree3dAsync
+                  key={selected.id}
                   data={tree3d}
                   treeCode={selected.code}
                   sign={signStaffTreeCloudsAction}

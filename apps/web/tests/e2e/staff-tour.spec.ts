@@ -28,8 +28,10 @@ const EXPERT = "portal-tour-expert@example.test";
 const OPS = "portal-tour-ops@example.test";
 const WORLD_ASSET = "f8500000-0000-4000-8000-0000000000e2";
 // The tree's 3D (docs/3d-dunya.md §12): a tree clouds file of the visit in
-// review holding S1-1, whose points the world cloud has too.
+// review holding S1-1, whose points the world cloud has too, and one of the
+// published visit.
 const TREE_CLOUDS_ASSET = "f8500000-0000-4000-8000-0000000000e3";
+const TREE_CLOUDS_PUB_ASSET = "f8500000-0000-4000-8000-0000000000e4";
 
 function check<T extends { error: unknown }>(result: T, what: string): T {
   if (result.error) throw new Error(`${what}: ${JSON.stringify(result.error)}`);
@@ -123,31 +125,37 @@ test.beforeAll(async () => {
     }),
     "world cloud asset",
   );
-  const trees = treeCloudsFile([treeId("S1-1"), treeId("S1-2")]);
-  const treesHash = createHash("sha256").update(trees).digest("hex");
-  const treesPath = `org/${PORTAL.org}/parcel/${PORTAL.parcelA}/${treesHash}`;
-  check(
-    await admin.storage
-      .from("media")
-      .upload(treesPath, trees, { contentType: "application/octet-stream", upsert: true }),
-    "upload tree clouds",
-  );
-  check(
-    await admin.from("asset").insert({
-      id: TREE_CLOUDS_ASSET,
-      org_id: PORTAL.org,
-      parcel_id: PORTAL.parcelA,
-      session_id: PORTAL.visitReview,
-      kind: "tree_clouds",
-      uri: `storage://media/${treesPath}`,
-      content_hash: treesHash,
-      mime_type: "application/vnd.orchados.tree-clouds",
-      pipeline: "orchados-pipeline",
-      pipeline_version: "test",
-      pose: { schema: "orchados.tree_clouds/1", tree_count: 2, crs: "local_enu" },
-    }),
-    "tree clouds asset",
-  );
+  // Tree clouds files: the visit in review holds S1-1 and S1-2; the
+  // published visit S1-1 and S2-1 (S1-1 has two visits, S1-2 one).
+  const addTreeClouds = async (id: string, session: string, ids: string[]) => {
+    const trees = treeCloudsFile(ids);
+    const treesHash = createHash("sha256").update(trees).digest("hex");
+    const treesPath = `org/${PORTAL.org}/parcel/${PORTAL.parcelA}/${treesHash}`;
+    check(
+      await admin.storage
+        .from("media")
+        .upload(treesPath, trees, { contentType: "application/octet-stream", upsert: true }),
+      "upload tree clouds",
+    );
+    check(
+      await admin.from("asset").insert({
+        id,
+        org_id: PORTAL.org,
+        parcel_id: PORTAL.parcelA,
+        session_id: session,
+        kind: "tree_clouds",
+        uri: `storage://media/${treesPath}`,
+        content_hash: treesHash,
+        mime_type: "application/vnd.orchados.tree-clouds",
+        pipeline: "orchados-pipeline",
+        pipeline_version: "test",
+        pose: { schema: "orchados.tree_clouds/1", tree_count: 2, crs: "local_enu" },
+      }),
+      "tree clouds asset",
+    );
+  };
+  await addTreeClouds(TREE_CLOUDS_ASSET, PORTAL.visitReview, [treeId("S1-1"), treeId("S1-2")]);
+  await addTreeClouds(TREE_CLOUDS_PUB_ASSET, PORTAL.visitPub, [treeId("S1-1"), treeId("S2-1")]);
 });
 
 test.afterAll(() => purgePortalFixture());
@@ -249,6 +257,31 @@ test("the expert's tree 3D: the visit in review first, and into the tour's world
   await expect(world).toHaveAttribute("data-tree-mode", tree);
   await expect(world).toHaveAttribute("data-visit", PORTAL.visitReview);
   await expect(page.getByTestId("world-turntable")).toBeVisible();
+});
+
+test("the expert's tree 3D starts afresh on the next tree (soft navigation)", async ({ page }) => {
+  test.setTimeout(150_000);
+  await login(page, EXPERT);
+  await page.goto(`/uzman/ziyaret/${PORTAL.visitReview}?agac=${treeId("S1-1")}`);
+  const viewer = page.getByTestId("tree-3d-viewer");
+  await expect(viewer).toHaveAttribute("data-status", "ready", { timeout: 60_000 });
+  const turn = page.getByTestId("tree-3d-turntable");
+  await expect(turn).toHaveAttribute("aria-pressed", "true");
+  // S1-1: the published visit chosen, the turntable stopped.
+  await page.getByTestId("tree-3d-visit").selectOption(PORTAL.visitPub);
+  await expect(viewer).toHaveAttribute("data-visit", PORTAL.visitPub);
+  await expect(viewer).toHaveAttribute("data-status", "ready", { timeout: 60_000 });
+  await turn.click();
+  await expect(turn).toHaveAttribute("aria-pressed", "false");
+  // S1-2 from the tree list (a client-side navigation): only the visit in
+  // review holds it; the viewer opens on it and turns again by itself.
+  await page.getByTestId("tree-list").locator('a[data-tree-code="S1-2"]').click();
+  await expect(page).toHaveURL(new RegExp(`agac=${treeId("S1-2")}`));
+  await expect(page.getByTestId("tree-3d-canvas")).toHaveAttribute("aria-label", /S1-2/);
+  await expect(viewer).toHaveAttribute("data-visit", PORTAL.visitReview);
+  await expect(viewer).toHaveAttribute("data-status", "ready", { timeout: 60_000 });
+  await expect(turn).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByTestId("tree-3d-visit")).toHaveCount(0);
 });
 
 test("ops opens the tour from the parcel page, with no owner tree card", async ({ page }) => {
