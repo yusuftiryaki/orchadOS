@@ -51,6 +51,7 @@ import styles from "./fleet.module.css";
 
 // The server's data is read again this often (spec §4.3).
 export const REFRESH_MS = 30_000;
+const EARLY_READ_MS = 5_000;
 
 interface Track {
   lastSeq: number;
@@ -152,22 +153,29 @@ export function FleetScreen({
     };
   }, []);
 
-  // The 30-second read: new chunks only (since), the rest whole.
+  // The 30-second read: new chunks only (since), the rest whole. One read at
+  // a time (two with the same `since` would add the same chunks twice).
+  // A live state of a mission this screen does not know yet (just sent)
+  // asks for a read at once, at most every EARLY_READ_MS.
   const tracksRef = useRef(tracks);
+  const knownMissions = useRef(new Set(snapshot.missions.map((m) => m.id)));
   useEffect(() => {
     tracksRef.current = tracks;
+    knownMissions.current = new Set(snapshot.missions.map((m) => m.id));
   });
+  const readNow = useRef<() => void>(() => {});
   useEffect(() => {
     let stopped = false;
+    let busy = false;
+    let lastEarly = 0;
     const read = async () => {
-      if (document.visibilityState === "hidden") return;
+      if (busy || document.visibilityState === "hidden") return;
+      busy = true;
       const since = new Map([...tracksRef.current].map(([id, t]) => [id, t.lastSeq]));
       try {
         const res = await fetch(
           `/operasyon/filo/veri?since=${encodeURIComponent(formatSince(since))}`,
-          {
-            cache: "no-store",
-          },
+          { cache: "no-store" },
         );
         if (!res.ok || stopped) return;
         const next = (await res.json()) as FleetSnapshot;
@@ -176,7 +184,14 @@ export function FleetScreen({
         setTracks((prev) => mergeTracks(prev, next));
       } catch {
         // The next read tries again.
+      } finally {
+        busy = false;
       }
+    };
+    readNow.current = () => {
+      if (Date.now() - lastEarly < EARLY_READ_MS) return;
+      lastEarly = Date.now();
+      void read();
     };
     const timer = setInterval(read, REFRESH_MS);
     return () => {
@@ -188,6 +203,7 @@ export function FleetScreen({
   // Live states and what this browser keeps of them.
   const [seen, setSeen] = useState<ReadonlyMap<string, Seen>>(new Map());
   const onState = useCallback((robotId: string, state: RobotState, at: number) => {
+    if (state.order_id && !knownMissions.current.has(state.order_id)) readNow.current();
     setSeen((prev) => {
       const s = prev.get(robotId) ?? emptySeen();
       const point = state.position && {

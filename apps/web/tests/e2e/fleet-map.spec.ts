@@ -71,6 +71,20 @@ async function dispatchAndHold() {
   return run;
 }
 
+// Whether the page has joined the robot's private channel: the Realtime
+// server's ok reply to the join of realtime:robot:<id>. Listens from now on.
+function channelJoins(page: Page, robotId: string): () => number {
+  let joins = 0;
+  const topic = `realtime:robot:${robotId}`;
+  page.on("websocket", (ws) => {
+    ws.on("framereceived", ({ payload }) => {
+      const text = typeof payload === "string" ? payload : payload.toString();
+      if (text.includes(topic) && text.includes("phx_reply") && text.includes('"ok"')) joins += 1;
+    });
+  });
+  return () => joins;
+}
+
 // The robots drawn on the map (its "robots" GeoJSON source).
 async function robotsOnMap(page: Page): Promise<string[]> {
   const map = page.getByTestId("fleet-map");
@@ -104,17 +118,26 @@ test("ops sees the robot on the map and in the list, selects it and pauses it", 
   browser,
 }) => {
   test.setTimeout(120_000);
-  const run = dispatchAndHold();
-  await expect.poll(() => robot!.phase, { timeout: 20_000 }).toBe("holding");
-
-  const { context, page } = await signedIn(browser, "ops@example.com", "/operasyon/filo");
+  // The page listens on the robot's channel before the robot drives (it
+  // drives without delay and sends its positions live).
+  const context = await browser.newContext();
+  const page = await context.newPage();
+  await stubTiles(page);
+  const joined = channelJoins(page, fx.robot_id);
+  await login(page, "ops@example.com", "/operasyon/filo");
   await expect(
-    page.getByRole("navigation", { name: "Operasyon" }).getByRole("link", { name: "Filo" }),
+    page
+      .getByRole("navigation", { name: "Operasyon" })
+      .getByRole("link", { name: "Filo", exact: true }),
   ).toHaveAttribute("aria-current", "page");
   const row = page.getByTestId("fleet-robots").locator(`[data-robot-id="${fx.robot_id}"]`);
   await expect(row).toContainText("MARABA-I sim");
-  await expect(row).toContainText("Çalışıyor");
-  await expect.poll(() => robotsOnMap(page)).toContain(fx.robot_id);
+  await expect.poll(joined, { timeout: 15_000 }).toBeGreaterThan(0);
+
+  const run = dispatchAndHold();
+  await expect(row).toContainText("Çalışıyor", { timeout: 20_000 });
+  await expect.poll(() => robotsOnMap(page), { timeout: 15_000 }).toContain(fx.robot_id);
+  await expect(page.getByTestId("fleet-map")).toHaveAttribute("data-robots", fx.robot_id);
 
   await row.click();
   await expect(page).toHaveURL(new RegExp(`robot=${fx.robot_id}`));
@@ -133,7 +156,8 @@ test("ops sees the robot on the map and in the list, selects it and pauses it", 
   ).toBeVisible();
 
   await robot!.stop();
-  await run.catch(() => {});
+  // A paused robot waits for resume between polls; the run ends on its own.
+  void run.catch(() => {});
   await context.close();
 });
 
