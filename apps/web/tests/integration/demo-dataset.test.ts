@@ -15,6 +15,11 @@ const ORG = "de000000-0000-4000-8000-000000000001";
 const PARCEL_A = "de100000-0000-4000-8000-000000000001";
 const SCAN_A_2026 = "de200000-0000-4000-8000-000000000003";
 const SCAN_A_2025 = "de200000-0000-4000-8000-000000000002";
+const PARCEL_B = "de100000-0000-4000-8000-000000000002";
+// Dataset version 13: the other services' done jobs (§8.1).
+const SPRAYING_JOB = "de300000-0000-4000-8000-000000000002";
+const HARVEST_JOB = "de300000-0000-4000-8000-000000000003";
+const TILLAGE_JOB = "de300000-0000-4000-8000-000000000004";
 
 const { data: loaded } = await serviceClient().from("org").select("id").eq("id", ORG).maybeSingle();
 
@@ -115,5 +120,82 @@ describe.skipIf(!loaded)("demo dataset", () => {
     const inventory = await loadInventoryReport(visitor.client, PARCEL_A);
     expect(inventory?.inventory?.approvedAt).toBeTruthy();
     expect(inventory!.confidence.panoramas).toBeGreaterThan(0);
+  });
+
+  it("both parcels show four unpriced service cards and no open request", async () => {
+    const { data, error } = await visitor.client.rpc("service_offers");
+    if (error) throw error;
+    for (const parcel of [PARCEL_A, PARCEL_B]) {
+      const mine = data.filter((o) => o.parcel_id === parcel);
+      expect(mine.map((o) => o.service_code).sort()).toEqual(
+        ["harvest_helper", "spraying", "tree_tillage", "weed_mowing"].sort(),
+      );
+      for (const o of mine) {
+        expect(["recommended", "available", "pre_request"]).toContain(o.state);
+        expect(o.open_request_id).toBeNull();
+        expect(o.estimate_total_kurus).toBeNull();
+        expect(o.price_per_donum_kurus).toBeNull();
+      }
+    }
+  });
+
+  it("the done jobs' records: application, rental use and trees", async () => {
+    const record = async (id: string) => {
+      const { data, error } = await visitor.client.rpc("service_job_record", { p_request_id: id });
+      if (error) throw error;
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      return data as Record<string, any>;
+    };
+    const spray = await record(SPRAYING_JOB);
+    expect(spray.application.product_name).toBe("ÖRNEK-İNSEKTİSİT 10 EC");
+    expect(spray.application.registration_no).toBe("DEMO-0000");
+    expect(spray.application.phi_days).toBe(21);
+    expect(spray.application.phi_until.slice(0, 10)).toBe("2026-08-11");
+    const rental = await record(HARVEST_JOB);
+    expect(rental.rental.remote_min).toBe(95);
+    const trees = await record(TILLAGE_JOB);
+    expect(trees.trees).toEqual({
+      total: 8,
+      done: 7,
+      skipped: [{ name: "S1-5", reason: "obstacle" }],
+    });
+    const { data: rx } = await visitor.client
+      .from("prescription")
+      .select("status")
+      .eq("service_request_id", SPRAYING_JOB);
+    expect(rx).toEqual([{ status: "approved" }]);
+  });
+
+  it("every write of the services is refused to the visitor", async () => {
+    const { data: offers } = await visitor.client.rpc("service_offers", { p_parcel_id: PARCEL_A });
+    const rental = offers!.find((o) => o.service_code === "harvest_helper")!;
+    const day = new Date(Date.now() + 30 * 86400000).toISOString().slice(0, 10);
+    const request = await visitor.client.rpc("customer_request_service", {
+      p_parcel_id: PARCEL_A,
+      p_service_type_id: rental.service_type_id,
+      p_window: "flexible",
+      p_note: null as never,
+      p_terms_version: "bakim-v2-taslak",
+      p_early_performance: true,
+      p_params: { date: day, start: "08:00", end: "12:00" },
+    });
+    expect(request.error?.message).toBe("demo_read_only");
+    const prescription = await visitor.client.rpc("customer_submit_prescription", {
+      p_request_id: SPRAYING_JOB,
+      p_document_path: `${ORG}/${PARCEL_A}/${"0".repeat(64)}.pdf`,
+      p_fields: {},
+    });
+    expect(prescription.error?.message).toBe("demo_read_only");
+    const upload = await visitor.client.storage
+      .from("service-documents")
+      .upload(`${ORG}/${PARCEL_A}/${"1".repeat(64)}.pdf`, new Blob(["%PDF-1.4"]), {
+        contentType: "application/pdf",
+      });
+    expect(upload.error).not.toBeNull();
+    const cancel = await visitor.client.rpc("customer_cancel_service_request", {
+      p_id: TILLAGE_JOB,
+      p_reason: "demo",
+    });
+    expect(cancel.error?.message).toBe("demo_read_only");
   });
 });

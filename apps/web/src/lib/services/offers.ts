@@ -58,6 +58,7 @@ export interface OfferCard {
   parcelId: string;
   parcelName: string;
   serviceTypeId: string;
+  serviceCode: string;
   // Sentences of the card, in order.
   lines: string[];
   // Recommended and available: the estimate, or "Fiyat teklifle bildirilir".
@@ -147,6 +148,7 @@ export function offerCard(offer: ServiceOffer, today: string): OfferCard | null 
     parcelId: offer.parcel_id,
     parcelName: offer.parcel_name,
     serviceTypeId: offer.service_type_id,
+    serviceCode: offer.service_code,
     robot: offer.robot ?? null,
   };
   const request = {

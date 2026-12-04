@@ -68,13 +68,18 @@ export async function getMultiServiceDetail(
 ): Promise<MultiServiceDetail | null> {
   const { data: r } = await supabase
     .from("service_request")
-    .select(
-      "params, rental_start, rental_end, prescription_id, service_type:service_type_id (code, operation_kind, work_mode, param_schema)",
-    )
+    .select("params, rental_start, rental_end, prescription_id, service_type_id")
     .eq("id", id)
     .maybeSingle();
   if (!r) return null;
-  const t = r.service_type as unknown as {
+  // Read on its own: service_request's key to service_type is composite
+  // (service_type_id, org_id), so PostgREST cannot embed it by the column.
+  const { data: type } = await supabase
+    .from("service_type")
+    .select("code, operation_kind, work_mode, param_schema")
+    .eq("id", r.service_type_id)
+    .maybeSingle();
+  const t = type as unknown as {
     code: string;
     operation_kind: string;
     work_mode: string;

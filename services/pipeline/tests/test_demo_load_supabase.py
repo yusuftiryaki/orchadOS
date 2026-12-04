@@ -85,6 +85,8 @@ def test_first_load_writes_rows_and_media(loaded):
     first, _second, _again = loaded
     assert first.inserted["public.asset"] > 0 and first.inserted["public.measurement"] > 0
     assert first.uploaded == first.files
+    # Version 13: the spraying's prescription and label in the private bucket.
+    assert first.documents == 2
 
 
 def test_reload_is_a_no_op(loaded):

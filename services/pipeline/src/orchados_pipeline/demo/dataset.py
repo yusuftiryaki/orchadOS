@@ -50,7 +50,7 @@ from ..geo import LocalFrame
 from . import ids
 
 DATASET_NAME = "orchados-demo"
-DATASET_VERSION = 12
+DATASET_VERSION = 13
 # Media and value seeds stay those of version 1, so the rows and files of version
 # 1 come out the same in every later version (cumulative versions, §10.3).
 SEED_VERSION = 1
@@ -98,6 +98,12 @@ PLACE_VERSION = 11
 # private.record_weather_hourly. No org row, no derived id, no media: a target at
 # version 11 gains the rows.
 HOURLY_WEATHER_VERSION = 12
+# The version that added the multi-service fleet's other services (spraying, tree-base
+# tillage, harvest helper; docs/superpowers/specs/2026-12-03-coklu-hizmet-design.md):
+# their unpriced catalogue rows and seasons, the robot unit and station that did the
+# jobs, and one done job of each (request, prescription and application record,
+# mission and per-tree results, rental window), with proof photos; ids v13.
+MULTI_SERVICE_VERSION = 13
 # Fruit species of the demo parcels (public.fruit_species): pistachio, the
 # species the methodology covers.
 DEMO_SPECIES = "antep_fistigi"
@@ -1176,6 +1182,175 @@ ROBOT_MODEL_CODE = "maraba_i"
 
 
 @dataclass(frozen=True)
+class CatalogService:
+    """A row of the demo org's catalogue (public.service_type) and its season per
+    fruit species (public.service_type_season), with the version of its derived id."""
+
+    row: dict
+    season: tuple[int, int, int, int]
+    version: int
+
+    @property
+    def code(self) -> str:
+        return self.row["code"]
+
+    @property
+    def id(self) -> str:
+        return ids.did("service_type", self.code, self.version)
+
+    @property
+    def operation_kind(self) -> str:
+        return self.row["operation_kind"]
+
+    @property
+    def work_mode(self) -> str:
+        return self.row.get("work_mode", "area_coverage")
+
+
+MOWING = CatalogService(SERVICE_TYPE, SERVICE_SEASON, SERVICES_VERSION)
+
+# Version 13: the multi-service fleet's other services (docs/superpowers/specs/
+# 2026-12-03-coklu-hizmet-design.md §5.1-5.2), as supabase/sim/multi-service.sql
+# defines them for the simulation, with the demo's own words and seasons (the
+# agronomist's advice, docs/uzman-ajan-onerileri.md "Demo turu: çok hizmetli örnek
+# işler"). Unpriced like mowing; no robot model is linked (MARABA-I mows; the
+# simulation models are never on a hosted project), so the cards carry no robot badge.
+PARAMS_SCHEMA = "orchados.params/1"
+SPRAYING = CatalogService(
+    {
+        "code": "spraying",
+        "name": "İlaçlama",
+        "description": "Robot, sizin ziraat mühendisinizin yazdığı e-reçetedeki ürünü "
+        "reçetedeki doz ve su miktarıyla bahçenize uygular. Reçeteyi siz getirirsiniz; biz "
+        "reçete yazmaz, ilaç önermeyiz. Uygulamanın kaydını (ürün, miktar, saat) ve hasattan "
+        "önce bekleme süresini talep sayfasında görürsünüz.",
+        "operation_kind": "spraying",
+        "season_start_month": 2,
+        "season_start_day": 15,
+        "season_end_month": 11,
+        "season_end_day": 15,
+        "recommend_from_weed_height": None,
+        "observation_max_age_days": 60,
+        "sort_order": 20,
+        "work_mode": "area_coverage",
+        "param_schema": {"schema": PARAMS_SCHEMA, "version": 1, "fields": []},
+        "notice_name": "ilaçlama",
+        "rental_min_minutes": None,
+        "rental_step_minutes": None,
+    },
+    (2, 15, 11, 15),
+    MULTI_SERVICE_VERSION,
+)
+TILLAGE = CatalogService(
+    {
+        "code": "tree_tillage",
+        "name": "Ağaç dibi toprak işleme",
+        "description": "Robot, ağaçlarınızın dibini gövdenin çevresinde seçtiğiniz genişlik "
+        "ve derinlikte frezeyle işler. Yaklaşamadığı ağacı atlar ve nedenini yazar; hangi "
+        "ağaçların işlendiğini talep sayfasında görürsünüz.",
+        "operation_kind": "tillage",
+        "season_start_month": 10,
+        "season_start_day": 1,
+        "season_end_month": 5,
+        "season_end_day": 15,
+        "recommend_from_weed_height": None,
+        "observation_max_age_days": 60,
+        "sort_order": 30,
+        "work_mode": "per_tree",
+        "param_schema": {
+            "schema": PARAMS_SCHEMA,
+            "version": 1,
+            "fields": [
+                {
+                    "key": "radius_m",
+                    "type": "number",
+                    "label": "Gövdeden yarıçap",
+                    "unit": "m",
+                    "optional": True,
+                    "min": 0.3,
+                    "max": 1.5,
+                    "step": 0.1,
+                    "help": "Boş bırakırsanız aparatın varsayılanı.",
+                },
+                {
+                    "key": "depth_cm",
+                    "type": "number",
+                    "label": "Derinlik",
+                    "unit": "cm",
+                    "optional": True,
+                    "min": 5,
+                    "max": 20,
+                    "step": 1,
+                },
+                {
+                    "key": "excluded_rows",
+                    "type": "row_list",
+                    "label": "İşlenmeyecek sıralar",
+                    "optional": True,
+                },
+            ],
+        },
+        "notice_name": "ağaç dibi toprak işleme",
+        "rental_min_minutes": None,
+        "rental_step_minutes": None,
+    },
+    (10, 1, 5, 15),
+    MULTI_SERVICE_VERSION,
+)
+HARVEST_HELPER = CatalogService(
+    {
+        "code": "harvest_helper",
+        "name": "Hasat yardımcısı",
+        "description": "Seçtiğiniz gün ve saatlerde kumandalı bir taşıyıcı robot bahçenize "
+        "gelir, dolan çuvalları ağaçların arasından yükleme yerine taşır. Robot fıstık "
+        "toplamaz; kumandayı sizin ekibiniz kullanır. Ücret kiralanan saate göredir.",
+        "operation_kind": "harvest",
+        "season_start_month": 8,
+        "season_start_day": 5,
+        "season_end_month": 9,
+        "season_end_day": 30,
+        "recommend_from_weed_height": None,
+        "observation_max_age_days": 60,
+        "sort_order": 40,
+        "work_mode": "hourly_rental",
+        "param_schema": {
+            "schema": PARAMS_SCHEMA,
+            "version": 1,
+            "fields": [
+                {"key": "date", "type": "date", "label": "Tarih"},
+                {"key": "start", "type": "time", "label": "Başlangıç", "step": 30},
+                {"key": "end", "type": "time", "label": "Bitiş", "step": 30},
+                {
+                    "key": "operator_name",
+                    "type": "text",
+                    "label": "Kumandayı kullanacak kişi",
+                    "optional": True,
+                    "max_length": 80,
+                },
+            ],
+        },
+        "notice_name": "hasat yardımcısı",
+        "rental_min_minutes": 120,
+        "rental_step_minutes": 30,
+    },
+    (8, 5, 9, 30),
+    MULTI_SERVICE_VERSION,
+)
+CATALOG = (MOWING, SPRAYING, TILLAGE, HARVEST_HELPER)
+# Session kind of a job by its operation (fleet_commit, ops_schedule_service_request).
+JOB_SESSION_KIND = {"mowing": "mowing", "tillage": "tillage", "spraying": "spraying"}
+
+# Version 13: the robot unit and the station of the demo org's jobs. The robot is a
+# MARABA-I unit (the one robot model every project has; robot_model is a global
+# lookup and the simulation models never reach a hosted project); the owner never
+# reads robots, only the job record. Its Auth user is the robot persona (ids.ROBOT).
+ROBOT_NAME = "Örnek robot"
+STATION_NAME = "Örnek istasyon (ilaç depolu)"
+# The sprayer's tank (as the simulation's 200 L tank; the mission carries it).
+TANK_L = 200.0
+
+
+@dataclass(frozen=True)
 class ServicePhoto:
     phase: str  # before | after
     scene: str  # closeups.SERVICE_SCENES
@@ -1186,17 +1361,62 @@ class ServicePhoto:
 
 
 @dataclass(frozen=True)
-class ServiceJob:
-    """A done weed mowing job: request, schedule, the robot's day, proof photos, payment.
+class RobotMission:
+    """Version 13: the robot's order of a job as robot_dispatch snapshots it and
+    robot_finish_order closes it (done). The site and the mission body are made in SQL
+    by the database's own functions (robot_site, service_trees, the boundary's point);
+    `result` is order_result's result for coverage and rental missions; per_tree
+    missions report every tree done except `skipped` (slot code -> reason)."""
 
-    In the 2026 season, after B's inventory and
-    before its July scan; the request needs the walked boundary's area. The
-    service was not priced, so the request froze no estimate and ops entered the
-    amount when scheduling. The owner asked for an early job inside the 14-day
-    withdrawal period (H37), so the day is nine days after the request. The owner
-    chose MARABA-I (the service's only model) and the robot did the job (version 3):
-    the operation and the job session record the robot as the performer, as
+    dispatched_at: datetime
+    accepted_at: datetime
+    finished_at: datetime
+    result: dict = field(default_factory=dict)
+    skipped: tuple[tuple[str, str], ...] = ()
+    tree_radius_m: float = 1.0
+
+
+@dataclass(frozen=True)
+class Prescription:
+    """Version 13: the owner's e-prescription of a spraying (synthetic product and
+    registration number; the agronomist's values, docs/uzman-ajan-onerileri.md §12),
+    ops' approval, the product received at the station, the tanks prepared on the job
+    day and the unopened rest returned to the owner."""
+
+    product_name: str
+    registration_no: str
+    dose_per_donum: float
+    dose_unit: str
+    water_l_per_donum: float
+    target_pest: str
+    phi_days: int
+    rei_hours: int
+    prescribed_on: str
+    valid_days: int
+    submitted_at: datetime
+    reviewed_at: datetime
+    received_at: datetime  # at the station, with its label photo
+    received_qty: float  # one bottle, in dose_unit
+    prepared_at: datetime  # the tanks, on the job day
+    returned_at: datetime  # the rest of the bottle, to the owner
+
+
+@dataclass(frozen=True)
+class ServiceJob:
+    """A done robot job: request, schedule, the robot's day, proof photos, payment.
+
+    Version 2: B's weed mowing in the 2026 season, after B's inventory and before its
+    July scan; the request needs the walked boundary's area. The service was not
+    priced, so the request froze no estimate and ops entered the amount when
+    scheduling. The owner asked for an early job inside the 14-day withdrawal period
+    (H37), so the day is nine days after the request. The owner chose MARABA-I (the
+    service's only model) and the robot did the job (version 3): the operation and
+    the job session record the robot as the performer, as
     ops_complete_service_request does by default for mowing.
+
+    Version 13: one done job of each other service, unpriced the same way, with the
+    robot's mission (spraying also its prescription chain, the rental its window);
+    no robot model on the request (none is linked to these services).
     """
 
     key: str
@@ -1218,21 +1438,42 @@ class ServiceJob:
     # price in a published price list, so the request froze no estimate.
     quote_total_kurus: int
     photos: tuple[ServicePhoto, ...]
-    # Fixed ids (docs/demo-turu.md §8.1): the job's session (kind mowing, media
-    # are filed under it) and the request (the guided tour opens its page).
+    # Fixed ids (docs/demo-turu.md §8.1): the job's session (media are filed under
+    # it) and the request (the guided tour and the tests open its page).
     id: str
     request_id: str
     # Version 3: the robot model the owner chose and who did the job (internal).
-    robot_model_id: str = ROBOT_MODEL_ID
+    robot_model_id: str | None = ROBOT_MODEL_ID
     performer: str = "robot"
+    # Version 13: the catalogue row, the version of the job's derived ids, the
+    # request's parameters (as service_params_check normalizes them), the rental
+    # window, the robot's mission and the spraying's prescription.
+    service: CatalogService = MOWING
+    version: int = SERVICES_VERSION
+    params: tuple[tuple[str, object], ...] = ()
+    rental: tuple[datetime, datetime] | None = None
+    mission: RobotMission | None = None
+    prescription: Prescription | None = None
 
     @property
     def operation_id(self) -> str:
-        return ids.did("operation", self.key, SERVICES_VERSION)
+        return ids.did("operation", self.key, self.version)
 
     @property
     def season_year(self) -> int:
         return self.requested_at.year
+
+    @property
+    def session_kind(self) -> str:
+        return JOB_SESSION_KIND.get(self.service.operation_kind, "manual_entry")
+
+    @property
+    def param_dict(self) -> dict:
+        return dict(self.params)
+
+    @property
+    def mission_id(self) -> str:
+        return ids.did("robot_mission", self.key, self.version)
 
 
 SERVICE_JOBS = (
@@ -1261,6 +1502,139 @@ SERVICE_JOBS = (
         request_id=ids.B_MOWING_2026_REQUEST,
     ),
 )
+
+# Version 13: one done job of each other service (the agronomist's dates and values,
+# docs/uzman-ajan-onerileri.md §12; synthetic, uncalibrated, no real product). The
+# order of the season: A's spraying against psyllid after its July scan (the owner's
+# own agronomist prescribed it; the demo never claims orchadOS recommended it), A's
+# harvest helper once the pre-harvest interval is over, B's tree-base tillage after
+# the first autumn rain (one row; the owner excluded the others).
+ROBOT_JOBS = (
+    ServiceJob(
+        key="A-SPR26",
+        short="A26S",
+        parcel=PARCEL_A,
+        number="H-2026-000002",
+        requested_at=utc("2026-07-17 16:40"),
+        preferred_window="asap",
+        customer_note="Ziraat mühendisimizin reçetesi ektedir; sabah erken uygulanmasını istiyoruz.",
+        early_performance=True,
+        scheduled_at=utc("2026-07-19 07:30"),
+        scheduled_date="2026-07-21",
+        work_start=utc("2026-07-21 05:00"),
+        done_at=utc("2026-07-21 10:15"),
+        completed_on="2026-07-21",
+        payment_on="2026-07-24",
+        payment_method="transfer",
+        quote_total_kurus=420000,
+        photos=(
+            ServicePhoto("before", "spray_before", utc("2026-07-21 02:52")),
+            ServicePhoto("after", "spray_after", utc("2026-07-21 06:41")),
+        ),
+        id=ids.A_SPRAYING_2026,
+        request_id=ids.A_SPRAYING_2026_REQUEST,
+        robot_model_id=None,
+        service=SPRAYING,
+        version=MULTI_SERVICE_VERSION,
+        mission=RobotMission(
+            dispatched_at=utc("2026-07-21 02:40"),
+            accepted_at=utc("2026-07-21 03:00"),
+            finished_at=utc("2026-07-21 06:30"),
+            # 548 L of the 560 L mix (three tanks, two refills).
+            result={"applied_mix_l": 548, "refills": 2},
+        ),
+        prescription=Prescription(
+            product_name="ÖRNEK-İNSEKTİSİT 10 EC",
+            registration_no="DEMO-0000",
+            dose_per_donum=50.0,
+            dose_unit="ml",
+            water_l_per_donum=100.0,
+            target_pest="Antep fıstığı psili (Agonoscena pistaciae)",
+            phi_days=21,
+            rei_hours=24,
+            prescribed_on="2026-07-17",
+            valid_days=30,
+            submitted_at=utc("2026-07-17 16:45"),
+            reviewed_at=utc("2026-07-18 07:10"),
+            received_at=utc("2026-07-18 14:20"),
+            received_qty=1000.0,
+            prepared_at=utc("2026-07-21 02:15"),
+            returned_at=utc("2026-07-24 09:00"),
+        ),
+    ),
+    ServiceJob(
+        key="A-HRV26",
+        short="A26H",
+        parcel=PARCEL_A,
+        number="H-2026-000003",
+        requested_at=utc("2026-08-12 18:05"),
+        preferred_window="flexible",
+        customer_note=None,
+        early_performance=False,
+        scheduled_at=utc("2026-09-01 15:00"),
+        scheduled_date="2026-09-02",
+        work_start=utc("2026-09-02 05:00"),
+        done_at=utc("2026-09-02 12:20"),
+        completed_on="2026-09-02",
+        payment_on="2026-09-04",
+        payment_method="transfer",
+        # Six hours; ops entered the amount (unpriced service).
+        quote_total_kurus=540000,
+        photos=(
+            ServicePhoto("before", "harvest_before", utc("2026-09-02 03:58")),
+            ServicePhoto("after", "harvest_after", utc("2026-09-02 10:05")),
+        ),
+        id=ids.A_HARVEST_2026,
+        request_id=ids.A_HARVEST_2026_REQUEST,
+        robot_model_id=None,
+        service=HARVEST_HELPER,
+        version=MULTI_SERVICE_VERSION,
+        params=(("date", "2026-09-02"), ("start", "07:00"), ("end", "13:00")),
+        # 07.00-13.00 Turkey time.
+        rental=(utc("2026-09-02 04:00"), utc("2026-09-02 10:00")),
+        mission=RobotMission(
+            dispatched_at=utc("2026-09-02 03:10"),
+            accepted_at=utc("2026-09-02 03:12"),
+            finished_at=utc("2026-09-02 10:25"),
+            result={"remote_min": 95, "distance_m": 1900, "stops": 78},
+        ),
+    ),
+    ServiceJob(
+        key="B-TIL26",
+        short="B26T",
+        parcel=PARCEL_B,
+        number="H-2026-000004",
+        requested_at=utc("2026-10-05 09:30"),
+        preferred_window="flexible",
+        customer_note="Yalnız dereye bakan ilk sıra işlensin.",
+        early_performance=False,
+        scheduled_at=utc("2026-10-19 08:00"),
+        scheduled_date="2026-10-22",
+        work_start=utc("2026-10-22 05:00"),
+        done_at=utc("2026-10-22 08:10"),
+        completed_on="2026-10-22",
+        payment_on="2026-10-26",
+        payment_method="transfer",
+        quote_total_kurus=96000,
+        photos=(
+            ServicePhoto("before", "till_before", utc("2026-10-22 05:52")),
+            ServicePhoto("after", "till_after", utc("2026-10-22 06:51")),
+        ),
+        id=ids.B_TILLAGE_2026,
+        request_id=ids.B_TILLAGE_2026_REQUEST,
+        robot_model_id=None,
+        service=TILLAGE,
+        version=MULTI_SERVICE_VERSION,
+        params=(("radius_m", 1.0), ("depth_cm", 10), ("excluded_rows", (2, 3, 4))),
+        mission=RobotMission(
+            dispatched_at=utc("2026-10-22 05:40"),
+            accepted_at=utc("2026-10-22 05:55"),
+            finished_at=utc("2026-10-22 06:45"),
+            skipped=(("S1-5", "obstacle"),),
+        ),
+    ),
+)
+ALL_SERVICE_JOBS = SERVICE_JOBS + ROBOT_JOBS
 
 # Robot suitability notes per parcel (staff only): slope, stoniness, lowest branch.
 ROBOT_NOTES = {

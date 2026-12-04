@@ -148,16 +148,25 @@ def test_only_the_code_version_is_loaded():
 class FakePsql:
     target = "local"
 
-    def __init__(self, existing: list[str] | None = None, referenced: list[str] | None = None):
+    def __init__(
+        self,
+        existing: list[str] | None = None,
+        referenced: list[str] | None = None,
+        documents: list[str] | None = None,
+    ):
         self.sql: list[str] = []
         self.existing = existing or []
         self.referenced = referenced or []
+        # Version 13: objects stored in the private service-documents bucket.
+        self.documents = documents or []
 
     def run(self, sql: str, single: bool = True) -> str:
         self.sql.append(sql)
         return ""
 
     def query(self, sql: str) -> list[str]:
+        if loader.DOCUMENTS in sql:
+            return list(self.documents)
         if "storage.objects" in sql:
             return list(self.existing)
         return list(self.referenced)
@@ -165,6 +174,10 @@ class FakePsql:
 
 def _refs(manifest: dict) -> list[str]:
     return [loader._key(f) for f in manifest["files"]]
+
+
+def _docs(manifest: dict) -> list[str]:
+    return [d["path"] for d in manifest.get("service_documents", [])]
 
 
 class Boom(RuntimeError):
@@ -197,7 +210,9 @@ def test_nothing_to_upload_still_leaves_the_lock_to_load_demo(built):
     root, manifest = built
     keys = [loader._key(f) for f in manifest["files"]]
     db = FakePsql(
-        [f"media:{k}" for k in keys] + [f"{loader.MIRROR}:{k}" for k in keys], referenced=keys
+        [f"media:{k}" for k in keys] + [f"{loader.MIRROR}:{k}" for k in keys],
+        referenced=keys,
+        documents=_docs(manifest),
     )
     loader.upload_media(db, ENV, root, manifest, True, loader.LoadReport(), lambda _m: None)
     assert db.sql == []
@@ -318,6 +333,7 @@ def test_superseded_build_files_are_not_uploaded(built):
     db = FakePsql(
         [f"media:{k}" for k in stored] + [f"{loader.MIRROR}:{k}" for k in stored],
         referenced=stored,
+        documents=_docs(manifest),
     )
     report = loader.LoadReport()
     loader.upload_media(db, ENV, root, manifest, True, report, lambda _m: None)
@@ -357,3 +373,20 @@ def test_remote_reset_runs_session_copies_of_the_local_cleanup():
     assert "session_replication_role = replica" in sql
     assert sql.rstrip().endswith(f"pg_temp.purge_org('{ids.ORG_ID}') where deleted > 0;")
     assert loader.FRESH_START_VERSION == dataset.PLACE_VERSION <= dataset.DATASET_VERSION
+
+
+def test_missing_documents_are_uploaded_by_the_ops_persona(built, monkeypatch):
+    """Version 13: every media object stored, the two spraying documents not: the ops
+    persona is unlocked to upload them (and relocked)."""
+    root, manifest = built
+    if not manifest.get("service_documents"):
+        pytest.skip("build without service documents")
+    keys = _refs(manifest)
+    db = FakePsql(
+        [f"media:{k}" for k in keys] + [f"{loader.MIRROR}:{k}" for k in keys], referenced=keys
+    )
+    monkeypatch.setattr(loader, "SupabaseClient", _no_client)
+    with pytest.raises(Boom):
+        loader.upload_media(db, ENV, root, manifest, True, loader.LoadReport(), lambda _m: None)
+    assert "banned_until = null" in db.sql[0]  # unlocked for the upload
+    assert "encrypted_password = ''" in db.sql[-1]  # and locked again
