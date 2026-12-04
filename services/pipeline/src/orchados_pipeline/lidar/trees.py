@@ -152,6 +152,46 @@ def _shuffled(idx: np.ndarray, cap: int, seed: tuple[int, ...]) -> np.ndarray:
     return idx[g.permutation(len(idx))]
 
 
+class NearIndex:
+    """Points of a horizontal plane bucketed in square cells (sorted by column, then
+    row), for the points within a radius of a centre without scanning them all: one
+    contiguous run of cells per column of the radius's square, then the exact
+    distance."""
+
+    def __init__(self, xy: np.ndarray, cell_m: float = 1.0):
+        self.xy = np.asarray(xy, dtype=np.float64).reshape(-1, 2)
+        self.cell = float(cell_m)
+        if len(self.xy):
+            ij = np.floor(self.xy / self.cell).astype(np.int64)
+            self.lo = ij.min(0)
+            ij -= self.lo
+            self.rows = int(ij[:, 1].max()) + 1
+            key = ij[:, 0] * self.rows + ij[:, 1]
+            self.order = np.argsort(key, kind="stable")
+            self.keys = key[self.order]
+            self.cols = int(ij[:, 0].max()) + 1
+
+    def within(self, center, radius: float) -> np.ndarray:
+        """Indices (ascending) of the points at most radius from center,
+        as np.flatnonzero(((xy - center) ** 2).sum(1) <= radius**2)."""
+        if not len(self.xy):
+            return np.zeros(0, dtype=np.int64)
+        c = np.array([float(center[0]), float(center[1])])
+        pad = radius * (1 + 1e-9) + 1e-9  # a little wider; the distance below is exact
+        i0, j0 = np.floor((c - pad) / self.cell).astype(np.int64) - self.lo
+        i1, j1 = np.floor((c + pad) / self.cell).astype(np.int64) - self.lo
+        i0, i1 = max(int(i0), 0), min(int(i1), self.cols - 1)
+        j0, j1 = max(int(j0), 0), min(int(j1), self.rows - 1)
+        if i0 > i1 or j0 > j1:
+            return np.zeros(0, dtype=np.int64)
+        cols = np.arange(i0, i1 + 1) * self.rows
+        starts = np.searchsorted(self.keys, cols + j0, side="left")
+        stops = np.searchsorted(self.keys, cols + j1, side="right")
+        cand = np.concatenate([self.order[a:b] for a, b in zip(starts, stops, strict=True)])
+        d = ((self.xy[cand] - c) ** 2).sum(1)
+        return np.sort(cand[d <= radius * radius])
+
+
 def build_tree_clouds(
     points: np.ndarray,
     meta: CloudMeta,
@@ -174,6 +214,7 @@ def build_tree_clouds(
     pts = voxel_centroids(pts, p.voxel_m)
     tree, centers, planes = assign_trees(pts, meta, trees, w)
     ctx = voxel_centroids(pts[tree == NO_TREE], p.context_voxel_m)
+    ctx_index = NearIndex(ctx[:, :2])
     tree_idx = np.flatnonzero(tree != NO_TREE)
     order = tree_idx[np.argsort(tree[tree_idx], kind="stable")]
     starts = np.searchsorted(tree[order], np.arange(len(trees) + 1))
@@ -188,7 +229,7 @@ def build_tree_clouds(
             if t.tree_id in radii
             else p.default_context_radius_m
         )
-        near = np.flatnonzero(((ctx[:, :2] - centers[i]) ** 2).sum(1) <= radius * radius)
+        near = ctx_index.within(centers[i], radius)
         near = _shuffled(near, p.max_context_points, (p.seed, i, 1))
         chosen.append((i, own, near, radius))
     # Colour every point of some block at once (the world stage's rule over them).

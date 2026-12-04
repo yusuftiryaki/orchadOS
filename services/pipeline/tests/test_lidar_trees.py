@@ -26,6 +26,7 @@ from orchados_pipeline.lidar.synthetic import make_plot, write_plot_session
 from orchados_pipeline.lidar.trees import (
     MAGIC,
     SCHEMA,
+    NearIndex,
     TreeCloudsParams,
     block_length,
     build_tree_clouds,
@@ -219,6 +220,32 @@ def test_chunk_counts_of_small_trees():
     (e,) = f.header["trees"]
     assert e["point_count"] == 3 and [c["count"] for c in e["chunks"]] == [3, e["context_count"]]
     assert np.array_equal(f.block(e["tree_id"]).color, tc.blocks[0].color)
+
+
+def test_context_search_matches_a_full_scan():
+    rng = np.random.default_rng(11)
+    xy = np.round(rng.uniform(-20, 20, size=(20_000, 2)), 2)  # ties and points on the circle
+    index = NearIndex(xy)
+    cases = [(0.0, 0.0, 2.5), (3.0, -4.0, 5.0), (19.9, 19.9, 1.0), (50, 50, 3), (0, 0, 0.5)]
+    for cx, cy, r in cases:
+        scan = np.flatnonzero(((xy - (cx, cy)) ** 2).sum(1) <= r * r)
+        assert np.array_equal(index.within((cx, cy), r), scan)
+    # The stage's output equals the full-scan method's on a synthetic plot.
+    plot = make_plot([["young", "productive"]], np.random.default_rng(8), leafy=True)
+    p = TreeCloudsParams(voxel_m=0.08, context_voxel_m=0.2, max_context_points=500)
+    new = build_tree_clouds(plot.points, plot.meta, plot.positions, [], p)
+
+    def scan_within(self, center, radius):
+        return np.flatnonzero(((self.xy - center) ** 2).sum(1) <= radius * radius)
+
+    orig = NearIndex.within
+    try:
+        NearIndex.within = scan_within
+        old = build_tree_clouds(plot.points, plot.meta, plot.positions, [], p)
+    finally:
+        NearIndex.within = orig
+    assert encode_tree_clouds(new) == encode_tree_clouds(old)
+    assert any(b.context_count for b in new.blocks)
 
 
 def test_tree_order_is_shuffled_and_capped():
