@@ -1,7 +1,7 @@
 "use client";
 
 import type { Map as MapLibreMap, MapMouseEvent, SymbolLayerSpecification } from "maplibre-gl";
-import { useEffect, useMemo, useRef } from "react";
+import { useEffect, useMemo, useRef, type RefObject } from "react";
 import { MapStatus } from "@/components/map/map-status";
 import mapStyles from "@/components/map/map.module.css";
 import { TERRAIN_SOURCES, useTerrainLayers } from "@/components/map/terrain-layers";
@@ -43,6 +43,12 @@ export interface MapRobot {
   // rtk_fixed, or the badge to show.
   fix: string;
   stale: boolean;
+}
+
+// Where the map looks (kept across a basemap change).
+export interface FleetMapViewport {
+  center: [number, number];
+  zoom: number;
 }
 
 export interface MapStation {
@@ -233,6 +239,7 @@ export function FleetMapView({
   terrainField,
   terrainLayers,
   basemap,
+  viewRef,
   label,
 }: {
   robots: readonly MapRobot[];
@@ -252,9 +259,11 @@ export function FleetMapView({
   fitKey: number;
   terrainField: FlowField | null;
   terrainLayers: readonly TerrainLayer[];
-  // Satellite (default) or the street map; a change rebuilds the map in the
-  // same view.
+  // Satellite (default) or the street map. The caller remounts this
+  // component on a change (key) and keeps the view in `viewRef`, so the new
+  // map opens where the old one was.
   basemap: FleetBasemap;
+  viewRef: RefObject<FleetMapViewport | null>;
   label: string;
 }) {
   const containerRef = useRef<HTMLDivElement>(null);
@@ -274,9 +283,6 @@ export function FleetMapView({
   useEffect(() => {
     fitRef.current = fitPositions;
   });
-
-  // The view, kept across a basemap change.
-  const viewRef = useRef<{ center: [number, number]; zoom: number } | null>(null);
 
   const state = useMapLibre(
     containerRef,
@@ -430,7 +436,7 @@ export function FleetMapView({
         }
       },
     },
-    [basemap],
+    [],
   );
   const { mapRef, ready, setData: set } = state;
 

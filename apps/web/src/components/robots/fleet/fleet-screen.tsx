@@ -52,7 +52,12 @@ import { availableLayers } from "@/components/map/terrain-layers";
 import type { FlowField } from "@/lib/terrain/flow";
 import type { TerrainLayer } from "@/lib/terrain/layers";
 import { newerState } from "../robot-live-card";
-import { FleetMapView, type MapRobot, type MapStation } from "./fleet-map-view";
+import {
+  FleetMapView,
+  type FleetMapViewport,
+  type MapRobot,
+  type MapStation,
+} from "./fleet-map-view";
 import { FleetRobotPanel, type FleetCameraSlotProps } from "./fleet-robot-panel";
 import { useFleetChannels } from "./use-fleet-channels";
 import styles from "./fleet.module.css";
@@ -128,6 +133,9 @@ export function FleetScreen({
   const [terrainLayers, setTerrainLayers] = useState<TerrainLayer[]>([]);
   // Satellite unless this browser chose the street map (localStorage).
   const basemap = useSyncExternalStore(subscribeBasemap, currentBasemap, () => DEFAULT_BASEMAP);
+  // The map is remounted on a basemap change (a fresh map and its overlays)
+  // and opens in the view of the old one.
+  const mapViewport = useRef<FleetMapViewport | null>(null);
 
   // The clock, only in the browser.
   const [now, setNow] = useState<number | null>(null);
@@ -533,6 +541,7 @@ export function FleetScreen({
 
       <div className={styles.mapArea}>
         <FleetMapView
+          key={basemap}
           robots={mapRobots}
           stations={mapStations}
           parcels={parcelRings}
@@ -546,6 +555,7 @@ export function FleetScreen({
           terrainField={terrainField}
           terrainLayers={terrainLayers}
           basemap={basemap}
+          viewRef={mapViewport}
           label={F.mapLabel}
         />
         <div className={styles.controls}>
