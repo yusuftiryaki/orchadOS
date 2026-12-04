@@ -12,9 +12,11 @@
 --   tree_tillage    Sim 4 and Sim 5 (six located trees each);
 --   harvest_helper  Sim 6, an hourly rental 10:00-12:00 Istanbul on
 --                   fleet_sim.rental_day (default: tomorrow; the planner has
---                   no rest day) when no open rental is still ahead.
+--                   no rest day).
 -- A parcel without an open request of the service gets a new one (a done one
--- a successor), as the mowing requests. Synthetic product, no document file.
+-- a successor), as the mowing requests. An open rental whose window has passed
+-- (missed) stays open until ops cancel it (it is never moved); the summary's
+-- missed_rental says so. Synthetic product, no document file.
 
 do $$
 declare
@@ -48,18 +50,11 @@ begin
     if v_service is null or not exists (select 1 from public.parcel p where p.id = v_parcel) then
       raise exception 'fleet_sim: service % or parcel % missing', v_code, v_parcel;
     end if;
-    if v_code = 'harvest_helper' then
-      -- One open rental still ahead at a time; a missed one stays as it is.
-      -- And never a second open request on the parcel (service_request_open_uq):
-      -- a rental whose window has passed today is still open until ops closes it.
-      if exists (select 1 from public.service_request r
-                 where r.service_type_id = v_service and r.status in ('pre_request', 'requested', 'scheduled')
-                   and (r.rental_end > now() or r.parcel_id = v_parcel)) then
-        continue;
-      end if;
-    elsif exists (select 1 from public.service_request r
-                  where r.parcel_id = v_parcel and r.service_type_id = v_service
-                    and r.status in ('pre_request', 'requested', 'scheduled')) then
+    -- One open request per parcel and service (service_request_open_uq),
+    -- whatever the wall clock: a missed rental is not replaced here.
+    if exists (select 1 from public.service_request r
+               where r.parcel_id = v_parcel and r.service_type_id = v_service
+                 and r.status in ('pre_request', 'requested', 'scheduled')) then
       continue;
     end if;
     select p.estimated_area_m2 into v_area from public.parcel p where p.id = v_parcel;
@@ -115,7 +110,7 @@ select json_build_object(
   'planner_enabled', private.fleet_planner_enabled('f5000000-0000-4000-8000-000000000001'),
   'services', (select coalesce(json_object_agg(x.code, json_build_object(
       'robots', x.robots, 'new', coalesce((current_setting('fleet_sim.new_services')::jsonb ->> x.code)::integer, 0),
-      'open', x.open, 'next_rental', x.next_rental)), '{}'::json)
+      'open', x.open, 'next_rental', x.next_rental, 'missed_rental', x.missed_rental)), '{}'::json)
     from (
       select t.code,
         (select count(*) from public.robot rb join public.service_type_robot_model sm
@@ -125,7 +120,10 @@ select json_build_object(
          where r.service_type_id = t.id and r.status in ('requested', 'scheduled')) as open,
         (select min(r.rental_start) from public.service_request r
          where r.service_type_id = t.id and r.status in ('requested', 'scheduled') and r.rental_end > now())
-          as next_rental
+          as next_rental,
+        (select min(r.rental_start) from public.service_request r
+         where r.service_type_id = t.id and r.status in ('requested', 'scheduled') and r.rental_end <= now())
+          as missed_rental
       from public.service_type t
       where t.org_id = 'f5000000-0000-4000-8000-000000000001' and t.code <> 'weed_mowing') x)
 );
