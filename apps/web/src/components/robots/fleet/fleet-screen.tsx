@@ -136,10 +136,13 @@ export function FleetScreen({
   // a time (two with the same `since` would add the same chunks twice).
   // A live state of a mission this screen does not know yet (just sent)
   // asks for a read at once, at most every EARLY_READ_MS.
+  // tracksRef holds every chunk received and is updated inside `read` from
+  // the response (not after a render): a read right after this one (a live
+  // state of a new mission) asks with the new `since`, never adding a chunk
+  // twice.
   const tracksRef = useRef(tracks);
   const knownMissions = useRef(new Set(snapshot.missions.map((m) => m.id)));
   useEffect(() => {
-    tracksRef.current = tracks;
     knownMissions.current = new Set(snapshot.missions.map((m) => m.id));
   });
   const readNow = useRef<() => void>(() => {});
@@ -158,8 +161,11 @@ export function FleetScreen({
         if (!res.ok || stopped) return;
         const next = (await res.json()) as FleetSnapshot;
         if (stopped) return;
+        const merged = mergeTracks(tracksRef.current, next);
+        tracksRef.current = merged;
+        knownMissions.current = new Set(next.missions.map((m) => m.id));
         setSnapshot(next);
-        setTracks((prev) => mergeTracks(prev, next));
+        setTracks(merged);
       } catch {
         // The next read tries again.
       } finally {
