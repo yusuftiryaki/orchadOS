@@ -49,7 +49,11 @@ async function main(): Promise<number> {
         ...Object.entries(r.services).map(
           ([code, s]) =>
             `${code}: ${s.robots} robot(s), requests ${s.new} new, ${s.open} open` +
-            (s.next_rental ? `; next rental from ${s.next_rental} (10:00-12:00 Istanbul)` : ""),
+            (s.next_rental ? `; next rental from ${s.next_rental} (10:00-12:00 Istanbul)` : "") +
+            (s.missed_rental
+              ? `; the rental from ${s.missed_rental} was missed and is still open:` +
+                " cancel it (ops) for the next load to open a new one"
+              : ""),
         ),
         "The requests are committed by tonight's plan (20:00 Istanbul) and go out from 07:00 tomorrow:",
         "run `fleet-sim run` then.",

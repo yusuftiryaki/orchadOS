@@ -6,6 +6,7 @@
 **workability-v1 (29 Kasım 2026):** Bölüm 9, hava tahmininden çalışma takvimi (İP20). Uzman ajan kararı; henüz uygulanmadı, bir ziraat mühendisi tarafından doğrulanmadı.
 **terrain-v1 (2 Aralık 2026):** Bölüm 10, arazi katmanı (yükseklik verisinden parsel göstergeleri). Uzman ajan önerisi, 10.10'daki soruları bir bahçe sahibi ajanının cevaplarıyla düzeltildi (10.11); işletme talimatıyla ajanların kararı nihai kabul edildi. Henüz uygulanmadı; bir ziraat mühendisi tarafından doğrulanmadı, sahada ölçülmedi.
 **Robot ilaçlama ve toprak işleme havası (3 Aralık 2026):** Bölüm 11, çok hizmetli filonun ilaçlama ve ağaç dibi toprak işleme işleri için `workability` eşikleri ve ilaçlamada gönderme anı denetimi. Uzman ajan kararı; kalibre edilmedi, insan ziraat mühendisi onaylamadı. Henüz uygulanmadı.
+**Demo turu, çok hizmetli örnek işler (4 Aralık 2026, sürüm 13):** Bölüm 12, demo turunun üç tamamlanmış örnek işinin (ilaçlama, ağaç dibi toprak işleme, hasat yardımcısı) tarihleri, sayıları, sezon pencereleri ve katalog metinleri. Uzman ajan kararı; sentetik, kalibre edilmedi, gerçek ürün yok; bir ziraat mühendisi tarafından doğrulanmadı.
 **Tarih:** 27 Ekim 2026 · **Dayanak:** `docs/metodoloji.md` (methodology-v0), `docs/MVP.md`, `docs/mvp-denetimi.md`
 
 **Nasıl okunur:**
@@ -27,6 +28,7 @@
 9. [Çalışma takvimi için hava tahmini (İP20): `workability-v1`](#9-çalışma-takvimi-için-hava-tahmini-i̇p20-workability-v1)
 10. [Arazi katmanı: `terrain-v1`](#10-arazi-katmanı-terrain-v1)
 11. [Robot ilaçlama ve ağaç dibi toprak işleme için hava kuralları](#11-robot-ilaçlama-ve-ağaç-dibi-toprak-işleme-için-hava-kuralları-kalibre-edilmedi-insan-ziraat-mühendisi-onaylamadı)
+12. [Demo turu: çok hizmetli örnek işler (sürüm 13)](#12-demo-turu-çok-hizmetli-örnek-işler-sürüm-13)
 
 ---
 
@@ -647,6 +649,10 @@ Aşağıdaki her satır bir SVG'ye dönüşür. "Mesafe" ağacın gövdesine ola
 32. (Toprak işleme, bölüm 11) Kırmızı killi kıraç bahçede yağmurdan kaç gün sonra çapa ya da freze tava gelir; traktör girişinden kaç gün sonra?
 33. (Toprak işleme, bölüm 11) Gövdeye en fazla kaç cm yaklaşılır; 10–15 cm derinlikte fıstığın kılcal köklerine zarar olur mu? Yaz kuruluğunda ağaç dibi işlenir mi?
 34. (Toprak işleme, bölüm 11) Damla sulamalı bahçede ağaç dibi işlenirken lateral hatlar ne yapılıyor?
+35. (Demo örnek işleri, bölüm 12) Gaziantep'te psilleye karşı yaz ilaçlaması en çok hangi haftalarda yapılıyor; yetişkin, kıraç bir fıstık bahçesinde kara ilaçlamada dönüme kaç litre su atıyorsunuz?
+36. (Demo örnek işleri, bölüm 12) Ağaç dibini işlerken yetişkin ağaçta gövdeden kaç metreye kadar ve kaç cm derinlikte işliyorsunuz? Sonbahar işlemesini ilk yağmurdan kaç gün sonra yaparsınız?
+37. (Demo örnek işleri, bölüm 12) Uzun ve Kırmızı'nın hasadı Nizip–Araban–Oğuzeli arasında hangi tarihlerde başlar ve biter? Ekip günde kaç saat çalışır, çuval yol kenarına nasıl taşınır?
+38. (Demo örnek işleri, bölüm 12) Fıstıkta kullanılan insektisitlerde hasattan önce bekleme süresi ve yeniden girme süresi genelde kaç gündür ve kaç saattir? Bitki koruma ürünü e-reçetesi kaç gün geçerlidir?
 
 ---
 
@@ -1588,4 +1594,163 @@ Ekim–Mayıs: `spraying` gün doğumu + 30 dk – gün batımı − 30 dk; `til
 7. Gövdeye en fazla kaç cm yaklaşırsınız; 10–15 cm derinlikte gövde yakınında kök zararı olur mu? Yazın ağaç dibini işler misiniz? *11.8/3, `dry_soil`.*
 8. Damla sulamalı bahçede ağaç dibi işlenirken lateral hatlar ne yapılıyor? *11.8/4.*
 9. Arı uyarılı bir ürünü çiçekli ot varken hangi saatte atarsınız; kovan sahiplerine kim haber veriyor? *11.7/1.*
+
+---
+
+## 12. Demo turu: çok hizmetli örnek işler (sürüm 13)
+
+**Tarih:** 4 Aralık 2026 · **Durum:** Uzman ajan kararı; bir ziraat mühendisi tarafından doğrulanmadı. **Sentetik, kalibre edilmedi, gerçek ürün yok.** Ürün adı ve ruhsat numarası uydurmadır; doz, su, bekleme süreleri ve iş sayıları gerçekçi görünsün diye seçildi, hiçbir ürünün etiketine dayanmaz ve bir bahçede uygulanmak için değildir. · **Dayanak:** [demo turu](demo-turu.md), [çok hizmetli filo tasarımı](superpowers/specs/2026-12-03-coklu-hizmet-design.md) §5.2–5.7, [kullanım kılavuzu](kullanim-kilavuzu.md) §4b, bölüm 11.
+
+**Demo verisinden sabitler:** A "Örnek Bahçe – Kuzey" (~5,6 dönüm, 72 yer, yetişkin, kıraç; yaz taraması 2026-07-14, psil belirtisi; 2026 yok yılı). B "Örnek Bahçe – Dere" (~1,3 dönüm, 32 yer, dereye hafif eğimli; envanter 2026-06-09, ot biçme 2026-06-24, yaz taraması 2026-07-16). Bütün tarihler bugünden (2026-12-04) önce ve sabittir. Saatler yerel (TRT, UTC+3).
+
+**Hangi parselde:** İlaçlama ve hasat yardımcısı **A**'da (psil bulgusu orada; hasattan önce bekleme süresinin aynı parselde dolduğu görülsün). Toprak işleme **B**'de (ağaç başına iş; küçük parselde atlanan ağaç haritada kolay görülür).
+
+**Demoda dil:** Psil bulgusu ile ilaçlama arasında "orchadOS önerdi" bağı kurulmamalı. Hikâye şu: tarama psil belirtisini gösterdi; sahibin kendi ziraat mühendisi bahçeye baktı ve e-reçete yazdı; sahip reçeteyi yükledi; robot uyguladı. Biz reçete yazmayız, ilaç önermeyiz (tasarım §2).
+
+### 12.1 Tarihler ve saatler (soru a)
+
+**Öneri:**
+
+| İş | Parsel | Tarih | Saat | Not |
+| --- | --- | --- | --- | --- |
+| Reçete tarihi | A | 2026-07-17 (Cuma) | — | Taramadan 3 gün sonra, sahibin mühendisinin bahçe ziyareti |
+| İlaçlama (psil) | A | 2026-07-21 (Salı) | 06.00–09.30 | Gün doğumu ~05.27; pencere gün doğumu + 30 dk'da açılır (11.1). 3 tank turu |
+| Ağaç dibi toprak işleme | B | 2026-10-22 (Perşembe) | 09.00–09.45 | Gün doğumu ~06.46; çiy kalktıktan sonra. İlk sonbahar yağmurundan birkaç gün sonra |
+| Hasat yardımcısı | A | 2026-09-02 (Çarşamba) | 07.00–13.00 | Gün doğumu ~06.01; öğle sıcağından önce biter |
+
+**Gerekçe:**
+- *İlaçlama.* Gaziantep'te psil yazın birkaç döl verir; nüfus Haziran sonundan Ağustos'a kadar yüksektir ve yaz ilaçlamaları çoğunlukla Temmuz'a düşer. 14 Temmuz taramasında belirti görüldü; mühendis ziyareti, reçete, ürünün istasyona teslimi ve planlama bir haftaya sığar. Temmuz'da öğleden sonra batı rüzgârı açılır, hava 32 °C'yi geçer; sabah erken bu yüzden tek akla yatkın penceredir (11.1, 11.2). Yaklaşık 08.30'dan sonra ΔT 8'i geçebilir ve saatler `risky` olur; bu engellemez, uygulama kaydına yazılır (11.4). Demo uygulama kaydında "o anki hava" için şunlar tutarlı olur: 06.00'da 21 °C, RH %55, rüzgâr 10 m'de 1,5 m/s; 09.30'da 28 °C, RH %35, 2,5 m/s.
+- *Hasat yardımcısı.* Uzun ve Kırmızı'nın hasadı Gaziantep'te rakıma ve yıla göre Ağustos ortası–Eylül başıdır (11.7/2). Mestaatto civarı kıraç bir bahçe için 2 Eylül ortalamanın içindedir. Hasat ekipleri sabah erken başlar, öğle sıcağında çoğu zaman ara verir; robot kiralaması için sabah yarım günü en doğal seçimdir.
+- *Toprak işleme.* Yörede ağaç dibi işleme ilkbaharda (Mart–Mayıs) ve hasattan sonra, ilk sonbahar yağmurlarından sonra yapılır. Yaz sonunda kırmızı killi toprak taş gibidir, freze inmez (11.3, `dry_soil`). Gaziantep'te ilk etkili sonbahar yağmuru çoğu yıl Ekim'in ikinci yarısındadır; 22 Ekim bu yüzden makuldür. Eylül sonu kuru toprak yüzünden kötü bir örnek olur. Demoyu Temmuz'a sabitlemek gerekirse ilkbahar örneği (ör. 2026-04-15) de olur, ama B'nin envanteri 2026-06-09'da yapıldığı için konumlu ağaçlar o tarihten önce yoktur; Haziran'dan sonra ilk mantıklı tarih Ekim'dir.
+
+**Tutarlılık denetimi (ana ajan için):**
+- Reçete 2026-07-17 + geçerlilik 30 gün → 2026-08-16'ya kadar geçerli; ilaçlama 07-21 içinde.
+- İlaçlama bitişi 2026-07-21 09.30 + bekleme 21 gün → 2026-08-11 09.30. Hasat yardımcısı 2026-09-02; 22 gün pay var, `phi_conflict` çıkmaz.
+- Yeniden girme 24 saat → 2026-07-22 09.30'a kadar parsele insanlı iş yok. A'nın Ağustos taraması varsa çakışmaz.
+- Demo hava verisi (`weather_daily`, saatlik veri) 2026-10-22'yi kapsıyorsa toprak işlemeden 4–7 gün önce 10–20 mm bir yağış ve iş günü kuru hava görünmeli; yoksa `workability` o günü `mud` ya da `dry_soil` ile işaretleyebilir. Kapsamıyorsa `mud_unknown` tavanı (en iyi `risky`) demoda görünür; bu da kabul edilebilir ama tuhaf durur.
+
+**Güven:** İlaçlamanın ayı ve sabah penceresi: **orta–yüksek**. Hasat tarihi: **orta** (yıla ve rakıma göre iki hafta oynar). Toprak işlemenin ayı: **orta** (ilk yağmurun tarihi yıldan yıla değişir).
+
+**Gerçek uzmana soru:** Gaziantep'te psile karşı yaz ilaçlamasını en çok hangi haftalarda yapıyorsunuz? Sonbahar ağaç dibi işlemesini ilk yağmurdan kaç gün sonra yaparsınız?
+
+### 12.2 İlaçlama reçetesi (soru b)
+
+**Öneri:** *Sentetik, kalibre edilmedi, gerçek ürün yok.*
+
+| Alan | Değer |
+| --- | --- |
+| Ürün adı | `ÖRNEK-İNSEKTİSİT 10 EC` |
+| Ruhsat no | `DEMO-0000` |
+| Doz | 50 ml/dönüm (100 L suya 50 ml'ye denk) |
+| Su | 100 L/dönüm |
+| Hedef zararlı | Antep fıstığı psili (*Agonoscena pistaciae*) |
+| Hasattan önce bekleme süresi (PHI) | 21 gün |
+| Yeniden girme süresi (REI) | 24 saat |
+| Reçete tarihi | 2026-07-17 |
+| Geçerlilik | 30 gün |
+
+**A için türetilen değerler** (5,6 dönüm): ürün 280 ml; ilaçlı su 560 L; 200 L tankla 3 tur (200 + 200 + 160 L; son tur artık kalmayacak kadar, tasarım §5.4). Demo uygulama kaydında atılan miktar hedefin %97–100'ü (ör. 548 L ve 274 ml) olursa gerçekçi durur; tam 560 L "fazla temiz" görünür.
+
+**Gerekçe:**
+- *Su.* A'da 72 yer 5,6 dönümde, ağaç başına ~78 m² (yaklaşık 9 × 9 m), dönümde ~13 ağaç. Yetişkin fıstıkta kara ilaçlamada ağaç başına 7–12 L ilaçlı su yaygındır; bu dönümde 90–150 L eder. Hava akımlı (turbo) pülverizatör daha az, tabancayla elle ilaçlama daha çok su atar. 100 L/dönüm aralığın alt ortasıdır; robot pülverizatörüne uygun bir değer.
+- *Doz.* Türkiye'de bahçe insektisitlerinin etiket dozu çoğunlukla "100 L suya ml" verilir; EC formülasyonlu insektisitlerde 25–75 ml/100 L sık görülen aralıktır. 100 L/dönüm suyla 50 ml/100 L, 50 ml/dönüm eder.
+- *PHI.* Fıstıkta kullanılan insektisitlerde hasat öncesi bekleme süreleri çoğunlukla 14–30 gündür. 21 gün ortadadır ve demoda bekleme süresinin hasat yardımcısıyla ilişkisini göstermeye yeter.
+- *REI.* Birçok insektisitte etiket "ilaçlı su kuruyana kadar" ile 24–48 saat arası bir süre verir. 24 saat demo için yeterince temkinli ve sade.
+- *Geçerlilik.* 2011 tarihli "Bitki Koruma Ürünlerinin Reçeteli Satış Usul ve Esasları Hakkında Yönetmelik" yazılan reçetenin kullanım süresini bir ay sayıyordu. E-reçeteye geçilen yeni düzenlemede (13 Aralık 2025 tarihli yönetmelik) süreyi doğrulayamadım. 30 gün demo için makul; gerçek ürün tanımlanırken doğrulanmalı.
+
+**Güven:** Su 100 L/dönüm: **orta**. Doz 50 ml/dönüm: **düşük–orta** (ürüne göre çok değişir; sentetik). PHI 21 gün: **orta**. REI 24 saat: **orta**. Geçerlilik 30 gün: **orta** (eski yönetmelik; e-reçete için doğrulanmadı).
+
+**Gerçek uzmana soru:** Yetişkin kıraç fıstık bahçesinde kara ilaçlamada dönüme kaç litre su atıyorsunuz? Psil için kullandığınız ürünlerde bekleme süresi genelde kaç gün?
+
+### 12.3 Ağaç dibi toprak işleme (soru c)
+
+**Öneri:** *Sentetik, kalibre edilmedi.*
+
+| Parametre | Değer |
+| --- | --- |
+| Gövdeden yarıçap | 1,0 m |
+| Derinlik | 10 cm |
+| İşlenen ağaç | B'de 8 ağaçtan 7'si işlendi, 1'i atlandı |
+| Atlama nedeni kodu | `obstacle` (11.6'daki kod) |
+| Atlama nedeni metni | "Gövde dibinde iri taş; freze yaklaşamadı" (40 karakter) |
+
+**8 ağaç ne demek:** B'de 32 yer var. 8 ağaç, sahibin diğer sıraları hariç tuttuğu tek bir sıra (ör. dereye en yakın, otun en çok bastığı alt sıra) olarak anlatılırsa tutarlıdır (tasarım §5.2, "hariç tutulan sıralar"). Bütün parsel istenirse 32 ağaçtan 30'u işlendi, 2'si atlandı (biri `obstacle` taş, biri `obstacle` alçak dal: "Alçak dal; robot gövdeye giremedi", 33 karakter) önerilir. İşlenen ağaçlar boş yer ya da kuru ağaç olmamalı; envanterde kuru görünen bir yer varsa atlanan o olmasın, hariç tutulsun.
+
+**Süre:** 8 ağaç için yaklaşık 40–45 dakika (ağaç başına 4–5 dk işleme ve ağaçtan ağaca geçiş) tutarlıdır; 09.00–09.45.
+
+**Gerekçe:**
+- *Yarıçap.* Tasarım 0,5–1,0 m aralığı veriyor. Yetişkin fıstıkta ağaç dibi çanağı genelde 1–1,5 m yarıçapındadır; B'nin ağaçları envanterde yetişkin değilse 0,75 m daha doğru olur. Gövde yüzeyinden ilk 0,3 m'lik halka işlenmemelidir (11.8/3, iç güvenlik yarıçapı); demo görselinde işlenen halka gövdeye değmemeli.
+- *Derinlik.* Fıstığın yüzlek kökleri gövde yakınında üst 10–20 cm'dedir; sonbahar işlemesinde amaç otu ve kaymak tabakasını kırmak, yağmuru tutmaktır. 10 cm, tasarımın 10–15 cm aralığının temkinli ucudur.
+- *Atlama nedeni.* Kıraç Gaziantep bahçelerinde gövde dibinde iri kalker taşı en sık rastlanan engeldir; B dereye yakın ve eğimli olduğu için taş ya da dere çakılı akla yatkın. Damla borusu nedeni B'nin sulamalı olduğu bilinmediği için seçilmedi.
+
+**Güven:** Yarıçap 1,0 m: **orta**. Derinlik 10 cm: **orta**. Atlama nedeni: **yüksek** (örnek olarak).
+
+**Gerçek uzmana soru:** Yetişkin ağaçta gövdeden kaç metreye kadar ve kaç cm derinlikte işliyorsunuz? Gövdeye en çok kaç cm yaklaşıyorsunuz?
+
+### 12.4 Hasat yardımcısı (soru d)
+
+**Öneri:** *Sentetik, kalibre edilmedi.*
+
+| Kayıt | Değer |
+| --- | --- |
+| Kiralama penceresi | 2026-09-02, 07.00–13.00 (6 saat) |
+| Kumandanın kullanıldığı süre | 95 dk |
+| Gidilen yol | 1.900 m |
+| Duruş sayısı | 78 |
+
+**Gerekçe (sayıların birbirine uyumu):**
+- 2026 A için yok yılı: ağaç başına hasat azdır, ekip parseli bir sabahta bitirir. Var yılında aynı parsel bir buçuk–iki gün sürebilirdi.
+- Robot ekiple ağaçtan ağaca ilerler: 72 yer × ~9 m ≈ 650 m. Dolan çuvalları yol kenarındaki yükleme noktasına ~8 tur götürür: 8 × 2 × ~70 m ≈ 1.100 m. Giriş noktasından parsele ve geri ~150 m. Toplam ~1.900 m.
+- Duruş: her ağaçta bir (~70) ve her boşaltmada bir (~8) ≈ 78.
+- Kumanda süresi: 1.900 m'yi ~0,5 m/s ile gitmek ~63 dk; manevra, yanaşma ve geri gitmeyle ~95 dk. Pencerenin geri kalanında robot ağacın yanında bekler (sepet dolarken); kumanda süresi pencerenin yaklaşık dörtte biri olur. Bu oran "robot hep çalıştı" izlenimi vermediği için dürüst bir örnektir.
+- "Kumandanın kullanıldığı süre"nin tanımı (yalnız robot hareket ederken mi, ölü adam düğmesi basılıyken mi) tasarımda yazmıyor; burada **robot hareket komutu alırken geçen süre** varsayıldı (12.7/3).
+
+**Güven:** Pencere 6 saat: **orta**. Yol ve duruş: **düşük–orta** (robotun hızına, dikim düzenine ve yükleme noktasının yerine bağlı; tahmin). Kumanda süresi: **düşük**.
+
+**Gerçek uzmana soru:** Hasat ekibi günde kaç saat çalışır; çuvallar bugün yol kenarına nasıl taşınıyor (sırtta, el arabasıyla, traktörle)?
+
+### 12.5 Sezon pencereleri (soru e)
+
+**Öneri** (`service_type.season_*`; pencere yıl sonunu geçebilir, `20261106100100_service_layer.sql`):
+
+| Hizmet | Başlangıç (ay/gün) | Bitiş (ay/gün) | Gerekçe |
+| --- | --- | --- | --- |
+| İlaçlama (Antep fıstığı) | 02/15 | 11/15 | Kış sonu uygulamaları (Şubat sonu–Mart), ilkbahar (karazenk, çiçek sonrası), yaz (psil, göz kurdu) ve hasat sonrası uygulamalar. Reçete hangi uygulamanın yapılacağını söyler; pencere yalnız robotun gideceği mevsimi sınırlar. Kış ortasında soğuk, don ve çamur (11.2) zaten çoğu günü keser |
+| Ağaç dibi toprak işleme | 10/01 | 05/15 | Yılı aşar: sonbahar (ilk yağmurlardan sonra) ve ilkbahar (Mart–Mayıs) işlemesi. Aralık–Şubat'ta çoğu gün çamur ve donmuş toprak (11.3) keser. Mayıs ortasından Eylül sonuna toprak kuru ve serttir, hasat da bu dönemdedir |
+| Hasat yardımcısı | 08/05 | 09/30 | Uzun ve Kırmızı Ağustos ortası–Eylül başı; erken yıllar ve yüksek rakımlı ya da geç çeşitli bahçeler için iki uçta pay |
+
+**Güven:** İlaçlama: **orta** (kış uygulamalarının yöre pratiği soruluyor). Toprak işleme: **orta**. Hasat yardımcısı: **orta–yüksek**.
+
+**Gerçek uzmana soru:** Kış ilaçlamasını (yağ, bakırlı) Gaziantep'te hangi tarihlerde yapıyorsunuz? Hasat Eylül sonundan sonra sürdüğü bahçe görüyor musunuz?
+
+### 12.6 Katalog açıklamaları (soru f)
+
+**Öneri** (sahibe gösterilen `service_type.description`):
+
+- **İlaçlama:** "Robot, sizin ziraat mühendisinizin yazdığı e-reçetedeki ürünü reçetedeki doz ve su miktarıyla bahçenize uygular. Reçeteyi siz getirirsiniz; biz reçete yazmaz, ilaç önermeyiz. Uygulamanın kaydını (ürün, miktar, saat, hava) bahçenizin geçmişinde görürsünüz."
+- **Ağaç dibi toprak işleme:** "Robot, ağaçlarınızın dibini gövdenin çevresinde seçtiğiniz genişlik ve derinlikte frezeyle işler. Yaklaşamadığı ağacı atlar ve nedenini yazar; hangi ağacın işlendiğini haritada görürsünüz."
+- **Hasat yardımcısı:** "Seçtiğiniz gün ve saatlerde kumandalı bir taşıyıcı robot bahçenize gelir, dolan çuvalları ağaçların arasından yükleme yerine taşır. Robot fıstık toplamaz; kumandayı sizin ekibiniz kullanır. Ücret kiralanan saate göredir."
+
+**Gerekçe:** Robotun yaptığını söylüyor, yapmadığını açıkça ayırıyor (reçete yazmayız; fıstık toplamaz). "Verimi artırır", "zararlıyı yok eder" gibi ölçmediğimiz sonuç iddiası yok.
+
+**Güven:** **yüksek** (metin olarak; hukuki ifade ayrıca gözden geçirilebilir).
+
+### 12.7 Belgelerdeki çelişki ve eksikler (ana ajan için)
+
+1. **Doz birimi.** Reçete alanı dozu "dönüm başına" istiyor (tasarım §5.4). Türkiye'de etiket ve reçetelerde bahçe ilaçlarının dozu çoğunlukla "100 L suya ml/g" yazılır. Sahip çeviri yaparken hata yapabilir (ör. 50 ml/100 L'yi 50 ml/dönüm sanmak, su 150 L/dönüm ise %50 eksik doz). Öneri: form iki biçimi de kabul etsin ya da girilen dönüm dozunu "100 L suya ... ml" karşılığıyla göstersin; ops reçete onayında bu karşılığı belgeyle karşılaştırsın.
+2. **Tek sezon penceresi.** Ağaç dibi toprak işlemenin iki mevsimi var (ilkbahar ve sonbahar); şema tek aralık tutuyor. Yılı aşan 10/01–05/15 kışı da içine alıyor; kışı hava kuralları kesiyor. İki pencereli şema bu paket için gerekmez ama not edildi.
+3. **Kumanda süresinin tanımı.** "Kumandanın kullanıldığı süre" tasarımda tanımlı değil (§5.5). İtiraz kanıtı olacağı için tanım net olmalı: hareket komutu alınan süre mi, ölü adam düğmesinin basılı kaldığı süre mi? Bu bölümde ilki varsayıldı.
+4. **Demo hava verisiyle uyum.** Toprak işleme (2026-10-22) ve ilaçlama (2026-07-21) günlerinin sentetik havası 12.1'deki değerlerle çelişmemeli; demo turunda hava ve iş kaydı yan yana görülürse çelişki dikkat çeker.
+5. **Gerçek ürün izlenimi.** Sentetik ürün adı ("ÖRNEK-İNSEKTİSİT 10 EC") ve ruhsat ("DEMO-0000") reçete belgesi görselinde de aynen kullanılmalı; belgede gerçek bir kurum logosu, bayi ya da mühendis adı olmamalı. Belge görselinin köşesinde "Örnek, gerçek reçete değildir" yazısı önerilir.
+
+### 12.8 Pilot uzmana sorular
+
+1. Gaziantep'te psile karşı yaz ilaçlaması en çok hangi haftalarda yapılıyor; sabah kaçta bırakılıyor? *12.1.*
+2. Yetişkin kıraç fıstık bahçesinde kara ilaçlamada dönüme kaç litre su atıyorsunuz? *12.2, 100 L/dönüm.*
+3. Fıstıkta kullandığınız insektisitlerde hasattan önce bekleme süresi ve yeniden girme süresi genelde ne kadar? E-reçete kaç gün geçerli? *12.2, 21 gün, 24 saat, 30 gün.*
+4. Ağaç dibini gövdeden kaç metreye kadar, kaç cm derinlikte işliyorsunuz; sonbaharda ilk yağmurdan kaç gün sonra? *12.3, 1,0 m, 10 cm; 12.1.*
+5. Hasat Nizip–Araban–Oğuzeli arasında hangi tarihlerde başlar ve biter; ekip günde kaç saat çalışır, çuval yol kenarına nasıl taşınır? *12.4, 12.5.*
+6. Kış ilaçlamasını hangi tarihlerde yapıyorsunuz? *12.5, ilaçlama penceresinin başı 02/15.*
+
+**Kaynaklar:** Bitki Koruma Ürünlerinin Reçeteli Satış Usul ve Esasları Hakkında Yönetmelik (Resmî Gazete, 21 Nisan 2011; reçetenin kullanım süresi bir ay); Bitki Koruma Ürünlerinin Toptan ve Perakende Satılması ile Depolanması Hakkında Yönetmelik (Resmî Gazete, 13 Aralık 2025; e-reçete sistemi, geçerlilik süresi doğrulanmadı). Doz, su, bekleme süreleri, hasat ve işleme tarihleri kaynaksızdır; genel saha bilgisine dayanır.
 

@@ -104,7 +104,7 @@ export const demoText = {
     boundary: closed("ölçülen sınırı onaylayabilirsiniz"),
     billing: closed("başvuru, teklif ve ödeme işlemleri yapılabilir"),
     // The service request form is shown as it is; sending it lands here.
-    services: "Demoda talep gönderilmez. Kayıt olun, kendi bahçeniz için ot biçme talep edin.",
+    services: "Demoda talep gönderilmez. Kayıt olun, kendi bahçeniz için hizmet talep edin.",
     images: "Bu demo oturumunun görüntü sınırına ulaşıldı. Yeni bir demo başlatabilirsiniz.",
     pdfLimit: "Bu demo oturumunun PDF sınırına ulaşıldı. Yeni bir demo başlatabilirsiniz.",
   },
@@ -163,7 +163,7 @@ export const demoText = {
       },
       "hizmet-oneri": {
         title: "Hizmet önerisi",
-        body: "Bahçenizin durumuna ve mevsime göre iş öneriyoruz. Son ziyarette otun boyunu not ettik; ot biçme talebini buradan açabilirsiniz. Otları otonom robotumuz MARABA-I biçer. Sezon dışında bağlayıcı olmayan bir ön talep bırakılır.",
+        body: "Bahçenizin durumuna ve mevsime göre iş öneriyoruz. Son ziyarette otun boyunu not ettik; ot biçme talebini buradan açabilirsiniz. Otları otonom robotumuz MARABA-I biçer. Ot biçmenin yanında ilaçlama, ağaç dibi toprak işleme ve hasatta taşıyıcı robot kiralama da var. Sezon dışında bağlayıcı olmayan bir ön talep bırakılır.",
       },
       "hizmet-sonuc": {
         title: "Yapılan işin kanıtı",

@@ -545,3 +545,29 @@
 .replayBar > section {
   margin-top: 0;
 }
+
+/* The single-tree mode (docs/3d-dunya.md §11): the visit, the winter or
+   "not in this scan" note, and the slice's slider in the tree panel. */
+.treeModeNote {
+  margin: 0;
+  font-size: var(--text-xs);
+}
+
+.slider {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-2);
+}
+
+.slider input[type="range"] {
+  flex: 1 1 160px;
+  min-height: 44px;
+  accent-color: #ffcf4d;
+}
+
+.slider output {
+  min-width: 9em;
+  font-weight: 600;
+  white-space: nowrap;
+}

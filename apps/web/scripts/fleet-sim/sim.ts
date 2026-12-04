@@ -52,7 +52,14 @@ export interface LoadResult {
   /** The other services of the org by code (spraying, tree_tillage, harvest_helper). */
   services: Record<
     string,
-    { robots: number; new: number; open: number; next_rental: string | null }
+    {
+      robots: number;
+      new: number;
+      open: number;
+      next_rental: string | null;
+      /** An open rental whose window has passed: no new one until ops cancel it. */
+      missed_rental: string | null;
+    }
   >;
 }
 
