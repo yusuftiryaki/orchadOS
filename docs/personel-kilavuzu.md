@@ -137,6 +137,8 @@ Filo planlayıcısı açıksa hangi biçme işini hangi robotun hangi gün yapac
 7. **Tutarı olmayan talep kesinleşmez.** Yayımlı fiyatı olmayan bir talep gelince talep sayfasındaki "Tutar" kutusuna KDV dahil tutarı bir kez girin.
 8. "Şimdi planla" kilitli işlere dokunmadan planı hemen yeniden yapar (yarını gece planı kesinleştirir). Yeni gelen talepler gece planına girer; 20.00'den sonra gelen talep, siz taşımazsanız yarına eklenmez.
 
+Test sitesinde planlayıcıyı denemek için sentetik bir "Filo sim" org'u ve sahte robotları vardır (gerçek bahçe ya da sahip yok). Yönetici `fleet-sim` iş akışıyla bir gün yükler, ertesi gün robotları birkaç saat çalıştırır ([deployment.md](deployment.md) "Test projesinde deneme"). Sonuçları görmek için "Filo sim" org'unda `ops` rolünüz olmalı; bu org'un işleri gerçek değildir, sahibine bildirim gitmez.
+
 ## Saha personeli
 
 Sahadaki her ziyaret aynı sırayla yürür: görevi aç, ön kontrolü bitir, saati eşle, tara, yakın plan çek, ziyareti bitir. Uygulama internetsiz çalışır; kayıtlar internet olunca kendiliğinden gönderilir.
