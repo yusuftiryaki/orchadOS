@@ -149,6 +149,13 @@ Tasarım: [superpowers/specs/2026-12-03-filo-planlayici-design.md](superpowers/s
 
 Denetim: `select trigger, mode, status, started_at, result_summary from public.plan_run order by started_at desc limit 10;`. Kapatmak için ops ekranından anahtar kapatılır (atamalar kalır, elle yol çalışır); Vault adresi silinirse hiçbir org planlanmaz.
 
+### Robot kamerası
+
+Tasarım: [superpowers/specs/2026-12-04-filo-haritasi-design.md](superpowers/specs/2026-12-04-filo-haritasi-design.md) §5, veri [veri-modeli.md](veri-modeli.md) "Robot kamerası". Edge Function'lar `robot-video` (`verify_jwt = true`) ve `robot-snapshot-purge` (`verify_jwt = false`, cron sırrı) `deploy-db` ve `deploy-db-pilot` ile dağıtılır.
+
+- **TURN (isteğe bağlı):** `robot-video` ICE sunucusu olarak her zaman Cloudflare STUN'u (`stun:stun.cloudflare.com:3478`) verir. Mobil hatta (CGNAT) doğrudan bağlantı çoğu zaman kurulamaz; Cloudflare TURN için sahibin Cloudflare hesabında bir TURN anahtarı açılır ve iki Edge secret'ı girilir: `supabase secrets set CF_TURN_KEY_ID=… CF_TURN_KEY_API_TOKEN=… --project-ref <ref>`. Varsa her açılışta 31 dakika geçerli kısa ömürlü kimlik üretilir (`/v1/turn/keys/<id>/credentials/generate-ice-servers`); yoksa ya da Cloudflare cevap vermezse yalnız STUN ile denenir ve ekran bağlantı kurulamazsa "Fotoğraf iste" der. Sırlar repoya ve loglara girmez; maliyet Cloudflare TURN'ün trafik ücretidir.
+- **Saklama (30 gün):** `pg_cron` işi `robot-snapshot-purge` (her gün 02.53 UTC) 30 günden eski fotoğraf varsa Vault `robot_snapshot_purge_url`'deki fonksiyonu `orchados_cron_secret` ile çağırır; fonksiyon nesneleri Storage API ile, sonra satırları siler. `deploy-db` ve `deploy-db-pilot` Vault adresini her çalışmada yazar ya da düzeltir (`scripts/vault-robot-snapshot-purge.sh`). Denetim: `select count(*) from public.robot_snapshot where received_at < now() - interval '31 days';` (0 olmalı).
+
 ### Test projesinde deneme (`fleet-sim`)
 
 Tasarım: [superpowers/specs/2026-12-03-robot-aksam-donus-design.md](superpowers/specs/2026-12-03-robot-aksam-donus-design.md) §3. Planlayıcıyı test projesinde sahte bir filoyla dener; yalnız elle tetiklenir (`fleet-sim` iş akışı, `main`'den, `test` ortamında). Pilot projesi iki kez reddedilir: iş akışı `PILOT_SUPABASE_URL`'in ref'ini test ref'iyle karşılaştırır, komut satırı aracı (`apps/web/scripts/fleet-sim/`) da hem API adresine hem veritabanı adresine bakar.
