@@ -1,8 +1,9 @@
 import { signOut } from "@/app/actions";
 import { AppShell } from "@/components/ui/app-shell";
-import { accessibleSections, type Section } from "@/lib/auth/roles";
+import { shellLinks, type Section } from "@/lib/auth/roles";
 import type { SessionUser } from "@/lib/auth/session";
 import { t } from "@/lib/i18n";
+import { fleetMapText } from "@/lib/i18n/messages/fleet-map";
 import styles from "./section-shell.module.css";
 
 // Frame of a signed-in section: the sections the user may open, the account
@@ -17,7 +18,7 @@ export function SectionShell({
   section: Section;
   children: React.ReactNode;
 }) {
-  const sections = accessibleSections(user.roles);
+  const links = shellLinks(user.roles, section);
   const initial = (user.email ?? "?").slice(0, 1).toLocaleUpperCase("tr-TR");
 
   return (
@@ -26,7 +27,11 @@ export function SectionShell({
       // Staff screens are dense desktop work (docs/tasarim-sistemi.md §Personel).
       dense={section !== "portal"}
       navLabel={t.nav.sections}
-      nav={sections.map((s) => ({ href: `/${s}`, label: t.sections[s], current: s === section }))}
+      nav={links.map((l) => ({
+        href: l.href,
+        label: l.key === "fleet" ? fleetMapText.nav : t.sections[l.key],
+        current: l.current,
+      }))}
       account={
         <>
           <span className={styles.avatar} aria-hidden>

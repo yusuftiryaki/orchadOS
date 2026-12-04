@@ -6,6 +6,7 @@ import {
   isSection,
   SECTION_ACCESS,
   SECTIONS,
+  shellLinks,
   type UserRoles,
 } from "./roles";
 
@@ -49,5 +50,27 @@ describe("section access", () => {
   it("recognises section slugs", () => {
     expect(isSection("uzman")).toBe(true);
     expect(isSection("admin")).toBe(false);
+  });
+});
+
+describe("shell links", () => {
+  it("field staff get the fleet map, current in the operations frame", () => {
+    const field = roles(["field_staff"]);
+    expect(shellLinks(field, "ofis")).toEqual([
+      { href: "/ofis", key: "ofis", current: true },
+      { href: "/operasyon/filo", key: "fleet", current: false },
+    ]);
+    expect(shellLinks(field, "operasyon")).toEqual([
+      { href: "/ofis", key: "ofis", current: false },
+      { href: "/operasyon/filo", key: "fleet", current: true },
+    ]);
+  });
+
+  it("ops reach the fleet through operations; owners never see it", () => {
+    expect(shellLinks(roles(["ops"]), "operasyon").map((l) => l.key)).toEqual([
+      "ofis",
+      "operasyon",
+    ]);
+    expect(shellLinks(roles([], ["owner"]), "portal").map((l) => l.key)).toEqual(["portal"]);
   });
 });

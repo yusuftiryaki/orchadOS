@@ -32,6 +32,7 @@ on:
       - "scripts/retention-check.sh"
       - "scripts/vault-signup-cleanup.sh"
       - "scripts/vault-fleet-planner.sh"
+      - "scripts/vault-robot-snapshot-purge.sh"
       - "scripts/weather-forecast-setup.sh"
   workflow_dispatch:
 
@@ -136,6 +137,14 @@ jobs:
       - name: Set Vault fleet_planner_url
         if: ${{ !cancelled() && steps.guard.outputs.ready == 'true' && steps.link.outcome == 'success' }}
         run: scripts/vault-fleet-planner.sh
+
+      # Robot camera retention (docs/deployment.md › Robot kamerası): Vault
+      # robot_snapshot_purge_url, the address the daily pg_cron job
+      # robot-snapshot-purge calls (photos older than 30 days). Not a secret;
+      # created or corrected on every run.
+      - name: Set Vault robot_snapshot_purge_url
+        if: ${{ !cancelled() && steps.guard.outputs.ready == 'true' && steps.link.outcome == 'success' }}
+        run: scripts/vault-robot-snapshot-purge.sh
 
       # T09 (docs/hukuk/kararlar.md H25): while an org accepts sign-ups, the
       # pg_cron job signup-cleanup, Vault signup_cleanup_url and an

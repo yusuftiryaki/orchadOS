@@ -36,7 +36,8 @@ const LANDING: [string, string, string, string[]][] = [
   // IP15: owners of a parcel with the service layer on also get Hizmetlerim.
   ["owner@example.com", "/portal", "Hesap", OWNER_PAGES],
   ["viewer@example.com", "/portal", "Hesap", PORTAL_PAGES],
-  ["field@example.com", "/ofis", "Bölümler", ["Ofis"]],
+  // Field staff also reach the fleet map (/operasyon/filo).
+  ["field@example.com", "/ofis", "Bölümler", ["Ofis", "Filo"]],
   ["expert@example.com", "/uzman", "Bölümler", ["Uzman paneli"]],
   ["ops@example.com", "/ofis", "Bölümler", ["Ofis", "Operasyon"]],
 ];

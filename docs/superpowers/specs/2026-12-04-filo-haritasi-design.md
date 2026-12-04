@@ -84,7 +84,7 @@ Kurallar saf bir modülde (`apps/web/src/lib/robots/fleet-alerts.ts`), birim tes
 | Hata | Son durumda `errors` boş değil | kritik |
 | Sessiz | Açık görevi var ve `isStale` | kritik |
 | Batarya kritik | `soc` < 0,15 ve görev `running` | kritik |
-| Kendini duraklattı | `mission_state` `paused` ve görev için son 10 dakikada ops ya da planlayıcı `pause` komutu yok | uyarı |
+| Kendini duraklattı | `mission_state` `paused` ve görevin en son `pause`/`resume` komutu (yaşı ne olursa olsun) `pause` değil: hiç yok ya da en sonuncusu `resume` | uyarı |
 | Komut ulaşmadı | Bugünkü `unreachedCommand` | uyarı |
 | Batarya düşük | `soc` < 0,25 ve görev `running` | uyarı |
 | Batarya hızlı düşüyor | Tarayıcının bu oturumda gördüğü durumlarda 10 dakikada 10 puandan fazla düşüş, görev `running` | uyarı |
@@ -159,3 +159,34 @@ Robot görevi kendisi duraklattığında (engel, takılma) ve yeni bir hata kodu
 - Pi'da VP8 yazılım kodlamasının işlemci yükü; gerekirse donanım H.264.
 - Insta360 `photo` komutunun gerçek kamerada denenmesi.
 - Avukat: robot kamerası için aydınlatma ve saklama (T kaydı).
+
+## 9. Uygulama kararları (A, 4 Aralık 2026)
+
+Tasarımın sustuğu yerlerde uygulayıcının kararları (`claude/filo-haritasi`):
+
+- **Saha personelinin erişimi:** Operasyon bölümü bugüne kadar yalnız `ops`'a açıktı. Bölüm çerçevesi (`app/operasyon/layout.tsx`) artık `field_staff`'ı da alır ama menüde yalnız "Filo" gösterir; öteki her operasyon sayfası kendi `requireSection("operasyon")` denetimini korur (birim testi her `page.tsx`'i denetler). Komut düğmeleri yalnız robotun org'unda `ops` olana görünür (`ops_robot_command` zaten yalnız ops'a izin verir); talep sayfası bağlantısı da yalnız ops'a.
+- **Liste:** Yalnız etkin robotlar (pasif robotun açık görevi olamaz).
+- **İstasyondaki şarj sayısı:** Ana istasyonu o istasyon olan ve `mission_state` `charging` ya da `battery.supervisor` `CHARGING` olan robotlar.
+- **Dikkat listesinde süre:** Kuralın kendi başlangıcı varsa o (sessiz: son haber; komut: istek zamanı; konum kalitesi: başlangıç), yoksa bu tarayıcının kuralı ilk gördüğü an. "Batarya düşük", "batarya kritik" varken ayrıca yazılmaz. "Kendini duraklattı" yalnız açık görevde; görevin en son `pause`/`resume` komutu `pause` ise (ops ya da planlayıcının, örneğin gece `planner_evening`, yaşı ne olursa olsun) kural susar (sahip kararı, 4 Aralık 2026: önceki "son 10 dakika" kuralı planlayıcının gece duraklatmasında bütün gece ve 10 dakikadan eski her ops duraklatmasında yanlış uyarı veriyordu). Bunun için açık her görevin en son `pause`/`resume` komutu yaşından bağımsız okunur. Konumsuz çalışan robot "RTK fixed değil" sayılır.
+- **Boyama:** Kayıtlı iz parçaları ve canlı durumlar robotun saatiyle (`t`, `ts`) birleşir; canlı noktalardan son parçanın son noktasından eski olanlar atılır. 15 m'den ya da 60 sn'den büyük boşlukta boyama kesilir. `work_width_m` henüz yoksa (robot kabul etmeden) 1 m. Genişlik, MapLibre'nin 512 px'lik karolarına göre zoom 0 ve 24'teki piksel değerleri arasında 2 tabanlı üstel ara değerle verilir (her zoomda kesin).
+- **İz:** Yalnız bu tarayıcının canlı aldığı konumlar, alış zamanıyla (iz parçaları yaklaşık 10 dakikada bir geldiği için son 2 dakikaya katkıları yok).
+- **Harita yazısı:** Altlık stilinde yazı tipi (glyphs) olmadığı için haritada yazı katmanı yok; rozetler ve istasyon sayısı tuvalde çizilen simgelerdir; robot adları listede ve panelde.
+- **Arazi:** Aynı anda tek parselin arazisi: seçili robotun açık görevinin parseli (sunucu eylemiyle `parcel_flow_field`); robot seçilmemişse ekran bunu söyler.
+- **Yenileme:** `/operasyon/filo/veri` (rota, oturum sahibinin RLS'li okuması); sekme gizliyken okumaz. Parseller yalnız sayfa açılışında okunur.
+- **Kamera yuvası:** `FleetRobotPanel`'in `cameraSlot` özelliği (robot, son durum, sessiz mi); C paketi kamera bloğunu buraya bağlar. Dikkat satırındaki küçük resim de C'de.
+- **Dar ekran:** Harita, sonra panel, sonra listeler.
+- **Altlık (sahip kararı, 4 Aralık 2026):** Varsayılan uydu (`satelliteStyle`, gezideki uydu görüntüsüyle aynı kaynak ve vekil); "Uydu" düğmesi sokak haritasına (OSM, öteki operasyon haritalarıyla aynı) geçirir. Seçim bu tarayıcıda hatırlanır (`localStorage`, `orchados.fleet.basemap`); depolama yoksa varsayılan kalır. Geçişte harita aynı görünümde yeniden kurulur.
+- **Akıcılık ve bellek:** İşaret yalnız hedef konumu değişince kayar (aynı konumla yeniden çizim geçişi baştan başlatmaz); hareket yokken kare döngüsü çalışmaz. Canlı boyama noktaları en sık saniyede bir eklenir; kayıtlı iz parçası gelince onun kapsadığı canlı noktalar, kapanan görevler ve listeden çıkan robotlar atılır. Kayıtlı iz ve canlı kuyruk iki ayrı harita kaynağıdır.
+- **İz parçalarının sırası:** Robotun giden kutusu N'yi N+1'den sonra teslim edebilir. Tarayıcı aldığı parçaları görev başına tutar; sonraki okuma kesintisiz en yüksek sıradan (bütün küçükleri alınmış en büyük `chunk_seq`) ister ve üstünde elindekileri adlandırır; tekrar gelen parça atılır, noktalar zamana göre sıralanır; zamanın geri gittiği adım da boşluk sayılır.
+
+### Uygulama kararları (C, 4 Aralık 2026)
+
+`claude/filo-kamera`:
+
+- **Ortak kanal:** `useFleetChannels` artık B'nin `robot-channel-hub.ts`'ini kullanır: tarayıcıda robot konusu başına tek abonelik, dinleyici sayısıyla; filo ekranı ve kamera bölümü birbirinin olayını düşürmez, biri ayrılınca öteki kapanmaz. Hub her robot için oturumu ayrıca okur (A'da istemci başına bir kez); 100 robotta yerel bir okuma, sorun değil.
+- **Kamera bölümü:** `FleetScreen` panelin `cameraSlot`'una `RobotCamera`'yı robot kimliğiyle anahtarlı takar (başka robota geçince istek, büyük görünüm ve canlı görüntü taşınmaz); açık görev kimliği "bu görevde" işareti için verilir. Bölüm boşken yuva gizlenir (`:empty`).
+- **Küçük resmin penceresi:** sunucunun saatiyle (`received_at`): uyarının başlangıcı ile şimdiden 10 dakika öncesinin erkeni. Robotun saati yanlış olabilir; uyarının başlangıcı çoğu kuralda bu tarayıcının kuralı ilk gördüğü an olduğundan sayfa yenilenince 10 dakika kuralı devreye girer. Satırdaki uyarının başlangıcı en eski kuralınki.
+- **Okuma:** tarayıcı 30 sn'lik okumada dikkat listesindeki robotları ve uyarı başlangıçlarını gönderir (`alerts=<robot>:<ms>,…`, en çok 100); sunucu bunların en yeni `self_paused`/`error` fotoğrafını RLS'li okur. Listeye yeni giren robot hemen bir okuma ister (en sık 5 sn'de bir; sıra bekleyen istek artık düşmez, bekler). İlk sayfa çiziminde küçük resim yok, ilk erken okumayla gelir.
+- **İmzalı adres tarayıcıda:** B'deki gibi kullanıcının oturumuyla (`createSignedUrls`, 10 dk); adres yaşadıkça tutulur, bitmesine 2 dk kala yenilenir, böylece her 30 sn'lik okumada resim yeniden inmez.
+- **Büyük görünüm:** B'nin diyaloğu ortak bileşen oldu (`RobotSnapshotDialog`); 360° panorama görüntüleyicide.
+- **fleet-sim `--camera`:** sahte robot hiç kendini duraklatmıyordu; bayrakla her görev yolun %40'ında bir kez komutsuz duraklar (1 dk, `--fast`'te 2 sn) ve kendiliğinden fotoğraf gönderir (gerekçe başına 2 dakikada en çok bir), sonra kendisi sürer; araya gelen `pause` komutu bunu ops duraklatmasına çevirir. Bayraksız davranış aynı.

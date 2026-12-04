@@ -1,5 +1,7 @@
+import { createHash, randomUUID } from "node:crypto";
 import { createClient, type RealtimeChannel, type SupabaseClient } from "@supabase/supabase-js";
 import {
+  parseCameraRequest,
   parseInstantAction,
   parseMission,
   type Mission,
@@ -8,6 +10,7 @@ import {
   type RobotAction,
 } from "../../src/lib/robots/protocol";
 import { resolveSupabaseEnv } from "../local-supabase";
+import { FAKE_FRONT_JPEG, FAKE_PANO_JPEG } from "./fake-robot-images";
 
 // A fake robot agent speaking orchados.robot/1 (docs/arayuzler.md "Robot görev
 // protokolü"; spec 2026-12-02-robot-koprusu-design.md §5.3–5.4, §5.7) over the
@@ -76,6 +79,16 @@ export interface FakeRobotOptions {
    * reports itself there, as the agent returns home and charges.
    */
   home?: { lat: number; lon: number };
+  /**
+   * Robot camera (docs/arayuzler.md "Kamera"): states carry
+   * camera {front, pano360, live} (live is only reported, default false: the
+   * fake robot streams no video; a test sets it to open a session),
+   * and a camera_request (live, or in robot_fetch_order) is answered with a
+   * synthetic JPEG uploaded to robot-snapshots and robot_report_snapshot, or
+   * camera_result camera_unavailable for a kind it lacks. Default: none, as
+   * before (the fleet sim does not set it).
+   */
+  camera?: { front?: boolean; pano360?: boolean; live?: boolean };
   /** Defaults: the local stack (tests/local-supabase.ts). */
   url?: string;
   anonKey?: string;
@@ -96,6 +109,14 @@ export interface RunOptions {
    * sim_end (the fleet sim's last minute), driving or paused.
    */
   stopAt?: number;
+  /**
+   * The robot pauses itself once (an obstacle) after this many points, or at
+   * this share of the path, sends mission_state paused with no command and,
+   * with a front camera, an automatic photo (reason self_paused); it resumes
+   * by itself after `ms` (a resume or abort command ends the pause sooner; a
+   * pause command makes it an ops pause, waiting for resume). Default: never.
+   */
+  selfPause?: { afterPoints?: number; atFraction?: number; ms: number };
 }
 
 type Point = [t: number, lat: number, lon: number, work: boolean];
@@ -130,6 +151,9 @@ function nextSeq(): number {
 
 const now = () => new Date().toISOString();
 
+// Automatic photos: at most one per reason in this long (spec §5.6).
+const AUTO_SNAPSHOT_EVERY_MS = 120_000;
+
 export interface AnswerEntry {
   actionId: string;
   orderId: string;
@@ -157,9 +181,21 @@ export class FakeRobot {
   lastType: MissionType | null = null;
   /** The result sent for the last order finished (none for a plain mowing). */
   lastResult: Record<string, unknown> | null = null;
+  /** Camera: snapshot ids reported, and failures answered (request id, code). */
+  snapshotsSent: string[] = [];
+  /** Automatic photos reported (self_paused, error), also in snapshotsSent. */
+  autoSnapshotsSent: string[] = [];
+  /** Times the robot paused itself (RunOptions.selfPause). */
+  selfPauses = 0;
+  cameraFailures: { requestId: string; message: string }[] = [];
 
-  private readonly opts: Required<Omit<FakeRobotOptions, "url" | "anonKey" | "home">>;
+  private readonly opts: Required<Omit<FakeRobotOptions, "url" | "anonKey" | "home" | "camera">>;
   private readonly home: { lat: number; lon: number } | null;
+  private readonly camera: { front: boolean; live: boolean; pano360: boolean } | null;
+  private snapshotPrefix: string | null = null;
+  private readonly cameraSeen = new Set<string>();
+  // Last automatic photo per reason: at most one in two minutes (spec §5.6).
+  private readonly lastAuto = new Map<string, number>();
   private lastBeat = 0;
   private readonly client: SupabaseClient;
   private channel: RealtimeChannel | null = null;
@@ -186,6 +222,13 @@ export class FakeRobot {
       heartbeatMs: opts.heartbeatMs ?? 0,
     };
     this.home = opts.home ?? null;
+    this.camera = opts.camera
+      ? {
+          front: opts.camera.front ?? false,
+          live: opts.camera.live ?? false,
+          pano360: opts.camera.pano360 ?? false,
+        }
+      : null;
     const env =
       opts.url && opts.anonKey ? { url: opts.url, anonKey: opts.anonKey } : resolveSupabaseEnv();
     this.client = createClient(env.url, env.anonKey, {
@@ -220,6 +263,14 @@ export class FakeRobot {
           this.nudged = true;
           this.signal();
         },
+        ...(this.camera
+          ? {
+              camera_request: (payload: unknown) =>
+                void this.onCameraRequest(payload).catch((e: unknown) =>
+                  this.fail(`camera_request: ${String(e)}`),
+                ),
+            }
+          : {}),
       });
       if (joined.status !== "SUBSCRIBED") {
         await this.client.removeChannel(joined.channel);
@@ -282,6 +333,7 @@ export class FakeRobot {
         coverFraction,
         opts.pauseAfterPoints,
         timeoutMs,
+        opts.selfPause,
       );
       return { orderId, outcome };
     } finally {
@@ -300,6 +352,7 @@ export class FakeRobot {
     coverFraction: number,
     holdAfter: number | undefined,
     timeoutMs: number,
+    selfPauseOpt?: RunOptions["selfPause"],
   ): Promise<"done" | "aborted"> {
     const total = Math.max(
       1,
@@ -312,6 +365,10 @@ export class FakeRobot {
     let last: Point | null = null;
     let heading: number | null = null;
     this.progress = { index: 0, total };
+    const selfPauseAt = !selfPauseOpt
+      ? null
+      : (selfPauseOpt.afterPoints ??
+        Math.max(1, Math.round(total * Math.min(1, Math.max(0, selfPauseOpt.atFraction ?? 0.5)))));
     let atHome = false;
     // Away from the path at a stop (a spraying's refill point).
     let stopPos: { lat: number; lon: number } | null = null;
@@ -334,6 +391,7 @@ export class FakeRobot {
         battery: { soc: 0.8, supervisor: "ok" },
         skipped: 0,
         errors: [],
+        ...this.cameraState(),
       });
     const flush = async () => {
       if (pending.length === 0) return;
@@ -430,6 +488,49 @@ export class FakeRobot {
       }
       return null;
     };
+    // The robot pauses itself (an obstacle): paused with no command, an
+    // automatic photo with a front camera, and on by itself after the pause
+    // (or a resume). A pause command meanwhile is put back for commands():
+    // the robot stays paused, now for ops, until resume.
+    const selfPause = async (index: number): Promise<"aborted" | "sim_end" | null> => {
+      await flush();
+      this.phase = "paused";
+      this.selfPauses += 1;
+      await report(state("paused", index));
+      if (this.camera?.front) {
+        await this.autoSnapshot("self_paused", last, heading).catch((e: unknown) =>
+          this.fail(`auto snapshot: ${String(e)}`),
+        );
+      }
+      const until = Date.now() + (selfPauseOpt?.ms ?? 0);
+      for (;;) {
+        if (over()) return "sim_end";
+        const next = this.queue.shift();
+        if (next?.action === "abort") {
+          await this.ackAction(next, true);
+          return "aborted";
+        }
+        if (next?.action === "pause") {
+          this.queue.unshift(next);
+          return null;
+        }
+        if (next) {
+          await this.ackAction(next, true);
+          break;
+        }
+        if (Date.now() >= until) break;
+        const woke = await this.sleep(
+          Math.min(until - Date.now(), this.opts.pollIntervalMs),
+          () => this.queue.length > 0 || over(),
+        );
+        if (this.stopped) throw new Error("fake robot: stopped");
+        await this.beat(() => state("paused", index));
+        if (!woke && Date.now() < until) await this.poll();
+      }
+      this.phase = "running";
+      await report(state("running", index));
+      return null;
+    };
     const ended = (why: "aborted" | "sim_end", index: number) =>
       finish("aborted", index, why === "sim_end" ? "sim_end" : "");
     // A stop of the plan (refill, a tree's work, a rental's wait): until its
@@ -484,6 +585,10 @@ export class FakeRobot {
         await this.waitUntil(() => this.queue.length > 0, timeoutMs, "a command while holding");
         this.phase = "running";
       }
+      if (selfPauseAt !== null && index === selfPauseAt) {
+        const why = await selfPause(index);
+        if (why) return ended(why, index);
+      }
       const stop = plan.stops?.get(i);
       if (stop) {
         const why = await hold(stop, index);
@@ -524,7 +629,17 @@ export class FakeRobot {
     const data = (await this.rpc("robot_fetch_order", {})) as {
       order: Order | null;
       commands: unknown[];
+      snapshot_prefix?: string;
+      camera_requests?: unknown[];
     };
+    if (typeof data.snapshot_prefix === "string") this.snapshotPrefix = data.snapshot_prefix;
+    if (this.camera) {
+      for (const r of data.camera_requests ?? []) {
+        void this.onCameraRequest(r).catch((e: unknown) =>
+          this.fail(`camera_request: ${String(e)}`),
+        );
+      }
+    }
     // The open order is the one the robot takes: its commands are current.
     if (data.order && this.currentOrder === null) {
       this.currentOrder = data.order.order_id;
@@ -648,7 +763,106 @@ export class FakeRobot {
       battery: { soc: 0.9, supervisor: "ok" },
       skipped: 0,
       errors: [],
+      ...this.cameraState(),
     });
+  }
+
+  // --- camera ---------------------------------------------------------------
+
+  private cameraState(): Record<string, unknown> {
+    return this.camera ? { camera: { ...this.camera } } : {};
+  }
+
+  /**
+   * A camera_request (once per request id): a synthetic JPEG into the
+   * robot's folder (an object already there counts as uploaded), then
+   * robot_report_snapshot; a kind the robot lacks gets camera_unavailable.
+   */
+  private async onCameraRequest(raw: unknown): Promise<void> {
+    const req = parseCameraRequest(raw);
+    if (!req || !this.camera || this.cameraSeen.has(req.request_id)) return;
+    this.cameraSeen.add(req.request_id);
+    if (!this.camera[req.kind]) {
+      await this.rpc("robot_report_camera_result", {
+        p_result: this.msg({
+          request_id: req.request_id,
+          ok: false,
+          message: "camera_unavailable",
+        }),
+      });
+      this.cameraFailures.push({ requestId: req.request_id, message: "camera_unavailable" });
+      return;
+    }
+    const id = await this.uploadSnapshot(req.kind, "requested", req.request_id, null, null);
+    if (id === null) {
+      await this.rpc("robot_report_camera_result", {
+        p_result: this.msg({ request_id: req.request_id, ok: false, message: "upload_failed" }),
+      });
+      this.cameraFailures.push({ requestId: req.request_id, message: "upload_failed" });
+    }
+  }
+
+  /**
+   * An automatic photo (spec §5.6) from the front camera: the robot paused
+   * itself or hit an error; at most one per reason in two minutes.
+   */
+  private async autoSnapshot(
+    reason: "self_paused" | "error",
+    at: Point | null,
+    heading: number | null,
+  ): Promise<void> {
+    if (!this.camera?.front) return;
+    const last = this.lastAuto.get(reason);
+    if (last !== undefined && Date.now() - last < AUTO_SNAPSHOT_EVERY_MS) return;
+    this.lastAuto.set(reason, Date.now());
+    const position = at ? { lat: at[1], lon: at[2], fix: "rtk_fixed", sigma_m: 0.02 } : null;
+    const id = await this.uploadSnapshot("front", reason, null, position, heading);
+    if (id) this.autoSnapshotsSent.push(id);
+  }
+
+  /**
+   * A synthetic JPEG into the robot's folder (an object already there counts
+   * as uploaded), then robot_report_snapshot. Null when the upload failed.
+   */
+  private async uploadSnapshot(
+    kind: "front" | "pano360",
+    reason: "requested" | "self_paused" | "error",
+    requestId: string | null,
+    at: Record<string, unknown> | null,
+    heading: number | null,
+  ): Promise<string | null> {
+    if (!this.snapshotPrefix) await this.fetch("poll");
+    const image = kind === "front" ? FAKE_FRONT_JPEG : FAKE_PANO_JPEG;
+    const bytes = Buffer.from(image.base64, "base64");
+    const sha256 = createHash("sha256").update(bytes).digest("hex");
+    const path = `${this.snapshotPrefix}${sha256}.jpg`;
+    const { error } = await this.client.storage
+      .from("robot-snapshots")
+      .upload(path, bytes, { contentType: "image/jpeg", upsert: false });
+    if (error && !/exists|duplicate/i.test(error.message)) return null;
+    const snapshotId = randomUUID();
+    await this.rpc("robot_report_snapshot", {
+      p_snapshot: this.msg({
+        snapshot_id: snapshotId,
+        request_id: requestId,
+        kind,
+        reason,
+        sha256,
+        bytes: bytes.length,
+        width: image.width,
+        height: image.height,
+        taken_at: now(),
+        order_id: this.currentOrder,
+        position:
+          at ??
+          (this.home
+            ? { lat: this.home.lat, lon: this.home.lon, fix: "rtk_fixed", sigma_m: 0.02 }
+            : null),
+        heading_deg: heading,
+      }),
+    });
+    this.snapshotsSent.push(snapshotId);
+    return snapshotId;
   }
 
   /**

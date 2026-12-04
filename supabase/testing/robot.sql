@@ -48,6 +48,8 @@ begin
   set local session_replication_role = replica;
   v_missions := array(select id from public.robot_mission where parcel_id = v_parcel);
   delete from public.robot_state where mission_id = any(v_missions);
+  -- Robot camera: photos taken on these missions (their objects stay; content-addressed).
+  delete from public.robot_snapshot where mission_id = any(v_missions);
   delete from public.robot_track_chunk where mission_id = any(v_missions);
   delete from public.robot_mission_coverage where mission_id = any(v_missions);
   delete from public.robot_mission_command where mission_id = any(v_missions);
@@ -125,6 +127,35 @@ as $$
   select private.robot_broadcast(p_robot_id, p_event, p_payload);
 $$;
 
+-- Ages a robot's last state by p_seconds (received_at, the server's clock),
+-- so a test sees a robot that has gone silent without waiting a minute.
+create or replace function testing.age_robot_state(p_robot_id uuid, p_seconds integer)
+returns void
+language sql
+security definer
+set search_path = ''
+as $$
+  update public.robot_state
+  set received_at = received_at - make_interval(secs => p_seconds)
+  where robot_id = p_robot_id;
+$$;
+
+-- Robot camera: moves a robot's photo requests back in time (the 10 s
+-- too_soon window, the 60 s expiry) for the web integration tests.
+create or replace function testing.age_robot_camera_requests(p_robot_id uuid, p_seconds integer)
+returns void
+language sql
+security definer
+set search_path = ''
+as $$
+  update public.robot_camera_request
+  set requested_at = requested_at - make_interval(secs => p_seconds),
+      answered_at = case when answered_at is null then null
+                         else greatest(answered_at - make_interval(secs => p_seconds),
+                                       requested_at - make_interval(secs => p_seconds)) end
+  where robot_id = p_robot_id;
+$$;
+
 revoke all on function testing._robot_sim_point(double precision, double precision) from public;
 revoke all on function testing._robot_sim_box(double precision, double precision, double precision, double precision) from public;
 revoke all on function testing.purge_robot_sim() from public;
@@ -133,3 +164,7 @@ grant execute on function testing.seed_robot_sim() to service_role;
 grant execute on function testing.purge_robot_sim() to service_role;
 revoke all on function testing.robot_broadcast(uuid, text, jsonb) from public;
 grant execute on function testing.robot_broadcast(uuid, text, jsonb) to service_role;
+revoke all on function testing.age_robot_state(uuid, integer) from public;
+grant execute on function testing.age_robot_state(uuid, integer) to service_role;
+revoke all on function testing.age_robot_camera_requests(uuid, integer) from public;
+grant execute on function testing.age_robot_camera_requests(uuid, integer) to service_role;

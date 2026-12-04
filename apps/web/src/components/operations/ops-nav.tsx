@@ -9,6 +9,7 @@ import { visitsText } from "@/lib/i18n/messages/visits";
 import { pruningText } from "@/lib/i18n/messages/pruning";
 import { satelliteText } from "@/lib/i18n/messages/satellite";
 import { workabilityText } from "@/lib/i18n/messages/workability";
+import { fleetMapText } from "@/lib/i18n/messages/fleet-map";
 import { fleetPlannerText } from "@/lib/i18n/messages/fleet-planner";
 import { opsRobotsText } from "@/lib/i18n/messages/ops-robots";
 import { opsServicesText } from "@/lib/i18n/messages/ops-services";
@@ -28,7 +29,7 @@ interface Item {
   also?: string[];
 }
 
-const groups: { label: string; items: Item[] }[] = [
+const allGroups: { label: string; items: Item[] }[] = [
   {
     label: B.groupField,
     items: [
@@ -40,6 +41,8 @@ const groups: { label: string; items: Item[] }[] = [
       { href: serviceHref.queue(), label: opsServicesText.nav },
       // Robot bridge: registered robots and their state.
       { href: opsHref.robots(), label: opsRobotsText.nav },
+      // Fleet map: every robot on one map, the attention list first.
+      { href: opsHref.fleet(), label: fleetMapText.nav },
       // Fleet planner: the robots' plan, warnings and stations.
       { href: opsHref.plan(), label: fleetPlannerText.nav },
       // Multi-service fleet: tank preparations, products and stock.
@@ -81,11 +84,17 @@ function matches(path: string, href: string) {
   return href === "/operasyon" ? path === href : path === href || path.startsWith(`${href}/`);
 }
 
+// Field staff see only the fleet map (the one operations screen they open).
+const fleetGroups: typeof allGroups = [
+  { label: B.groupField, items: [{ href: opsHref.fleet(), label: fleetMapText.nav }] },
+];
+
 // The operations screens, grouped: a sidebar on wide screens, a menu that
 // opens under the section header on narrow ones. Actions ("Yeni sahip") are
 // not here; each screen puts its own in its header.
-export function OpsNav() {
+export function OpsNav({ fleetOnly = false }: { fleetOnly?: boolean }) {
   const path = usePathname() ?? "";
+  const groups = fleetOnly ? fleetGroups : allGroups;
   const isCurrent = (item: Item) =>
     matches(path, item.href) || (item.also ?? []).some((a) => matches(path, a));
   const current = groups.flatMap((g) => g.items).find(isCurrent);
