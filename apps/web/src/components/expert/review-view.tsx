@@ -32,7 +32,9 @@ import { ValuesList } from "./values-list";
 import { LidarBlock } from "./lidar-block";
 import { decideLidarRegistrationAction } from "@/components/staff/actions";
 import { StaffWorldButton } from "@/components/staff/staff-world";
-import { signStaffWorldAction } from "@/app/uzman/actions";
+import { signStaffTreeCloudsAction, signStaffWorldAction } from "@/app/uzman/actions";
+import { Tree3dAsync } from "@/components/portal/tree-3d-async";
+import type { Tree3d } from "@/lib/portal/tree-3d";
 import type { StaffWorld, TreeLidar } from "@/lib/lidar/staff";
 import { staffTourHref } from "@/lib/portal/tour-view";
 
@@ -143,6 +145,7 @@ export function ReviewView({
   lidarMessage = null,
   world = null,
   canDecideLidar = false,
+  tree3d = null,
 }: {
   ctx: ReviewContext;
   filter: Filter;
@@ -161,6 +164,8 @@ export function ReviewView({
   world?: StaffWorld | null;
   // The user is ops too: the world's LiDAR registration band offers the decision.
   canDecideLidar?: boolean;
+  // The selected tree's 3D, still loading (docs/3d-dunya.md §12).
+  tree3d?: Promise<Tree3d | null> | null;
 }) {
   const r = t.expert.review;
   const s = ctx.session;
@@ -408,6 +413,18 @@ export function ReviewView({
                   lidar={lidar}
                   metrics={ctx.allMetrics}
                   message={lidarMessage}
+                />
+              )}
+
+              {tree3d && (
+                <Tree3dAsync
+                  key={selected.id}
+                  data={tree3d}
+                  treeCode={selected.code}
+                  sign={signStaffTreeCloudsAction}
+                  worldBase={`/uzman/parsel/${s.parcelId}/gezi`}
+                  headingLevel={3}
+                  className={styles.block}
                 />
               )}
 
