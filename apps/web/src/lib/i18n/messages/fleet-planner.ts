@@ -155,6 +155,10 @@ export const fleetPlannerText = {
       horizon: "15 günlük planın dışına taşıyor",
       phi_conflict: "hasat öncesi bekleme süresi çakışıyor",
       too_late: "bugün için saat geçti",
+      robot_charging: "robot o saatte şarjda",
+      charging: "robot şarjda",
+      rejected: "robot bugün bir işi reddetti",
+      failed: "robot bugün bir işi düşürdü",
     } as Record<string, string>,
     none: "Gerekçe kaydı yok.",
     unknownRobot: "bilinmeyen robot",
@@ -214,7 +218,7 @@ export const fleetPlannerText = {
         "Robot görevini kendisi duraklattı; robotu ve talep sayfasındaki görevi kontrol edin.",
       robot_offline: "Robot bağlantıda değil; bugün ona iş verilmiyor.",
       robot_rejected:
-        "Robot bugün bir görevi reddetti ya da başarısız oldu; bugün ona iş verilmiyor.",
+        "Robot bugün bir görevi reddetti ya da başarısız oldu; bugün ona iş verilmiyor. Şarj yüzünden reddettiyse hazır olacağı saate kadar iş verilmiyor.",
       robot_no_station:
         "Robotun ana istasyonu ya da modelinin planlama değerleri yok; planlamaya alınmıyor.",
       dispatch_failed: "Planlayıcı işi robota gönderemedi; talep sayfasından elle gönderin.",
@@ -235,6 +239,7 @@ export const fleetPlannerText = {
       deadline: (day: string) => `son gün: ${day}`,
       locked: "kilitli iş",
       why: (why: string) => `neden: ${why}`,
+      readyAt: (time: string) => `hazır: ${time}`,
       noStation: "ana istasyon yok",
       noFigures: "model değerleri yok",
       error: (text: string) => `hata: ${text}`,

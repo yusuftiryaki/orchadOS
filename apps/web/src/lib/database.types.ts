@@ -3992,6 +3992,7 @@ export type Database = {
           order_update: number;
           org_id: string;
           parcel_id: string;
+          ready_at: string | null;
           reason: string | null;
           result: Json | null;
           robot_id: string;
@@ -4014,6 +4015,7 @@ export type Database = {
           order_update?: number;
           org_id: string;
           parcel_id: string;
+          ready_at?: string | null;
           reason?: string | null;
           result?: Json | null;
           robot_id: string;
@@ -4035,6 +4037,7 @@ export type Database = {
           order_update?: number;
           org_id?: string;
           parcel_id?: string;
+          ready_at?: string | null;
           reason?: string | null;
           result?: Json | null;
           robot_id?: string;
@@ -4082,6 +4085,7 @@ export type Database = {
           message: string | null;
           mission_id: string;
           org_id: string;
+          reason: string | null;
           requested_at: string;
           requested_by: string | null;
           resolved_at: string | null;
@@ -4095,6 +4099,7 @@ export type Database = {
           message?: string | null;
           mission_id: string;
           org_id: string;
+          reason?: string | null;
           requested_at?: string;
           requested_by?: string | null;
           resolved_at?: string | null;
@@ -4107,6 +4112,7 @@ export type Database = {
           message?: string | null;
           mission_id?: string;
           org_id?: string;
+          reason?: string | null;
           requested_at?: string;
           requested_by?: string | null;
           resolved_at?: string | null;

@@ -308,6 +308,12 @@ describe("warnings", () => {
       "2 aday elendi",
     );
     expect(warningDetail({ error: "robot_busy", detail: null })).toBe("hata: robot_busy");
+    // A charging robot: why, and when it works again (Turkey's time).
+    expect(warningDetail({ why: "charging", ready_at: "2027-05-10T06:10:00.000Z" })).toBe(
+      "neden: robot şarjda · hazır: 09:10",
+    );
+    expect(warningDetail({ why: "rejected" })).toBe("neden: robot bugün bir işi reddetti");
+    expect(warningDetail({ why: "charging", ready_at: "not a time" })).toBe("neden: robot şarjda");
   });
 
   it("requests without assignment and warning wait for the nightly plan", () => {

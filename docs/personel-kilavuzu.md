@@ -137,6 +137,8 @@ Filo planlayıcısı açıksa hangi biçme işini hangi robotun hangi gün yapac
 7. **Tutarı olmayan talep kesinleşmez.** Yayımlı fiyatı olmayan bir talep gelince talep sayfasındaki "Tutar" kutusuna KDV dahil tutarı bir kez girin.
 8. "Şimdi planla" kilitli işlere dokunmadan planı hemen yeniden yapar (yarını gece planı kesinleştirir). Yeni gelen talepler gece planına girer; 20.00'den sonra gelen talep, siz taşımazsanız yarına eklenmez.
 
+Test sitesinde planlayıcıyı denemek için sentetik bir "Filo sim" org'u ve sahte robotları vardır (gerçek bahçe ya da sahip yok). Yönetici `fleet-sim` iş akışıyla bir gün yükler, ertesi gün robotları birkaç saat çalıştırır ([deployment.md](deployment.md) "Test projesinde deneme"). Sonuçları görmek için "Filo sim" org'unda `ops` rolünüz olmalı; bu org'un işleri gerçek değildir, sahibine bildirim gitmez.
+
 ### Çok hizmetli filo: ilaçlama, toprak işleme, hasat yardımcısı
 
 Ot biçmenin yanında ilaçlama (alan kapsama), ağaç dibi toprak işleme (ağaç başına) ve hasat yardımcısı (saatlik kiralama) da filo planlayıcısıyla yürür. Bugün yalnız test ortamında simülasyon robotlarıyla (`pnpm db:fleet-sim`; test projesinde `fleet-sim-data` iş akışı).

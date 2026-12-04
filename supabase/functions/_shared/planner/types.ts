@@ -51,6 +51,15 @@ export interface OpenMission {
 // Why a robot cannot take work for the rest of today.
 export type RobotDownReason = "offline" | "rejected" | "failed";
 
+// Its latest `charging` refusal of one of today's jobs, on the planning clock
+// (docs/superpowers/specs/2026-12-03-robot-aksam-donus-design.md §2): off work
+// until readyAt + READY_MARGIN_MIN, or rejectedAt + the model's chargeMin
+// when the robot gave no estimate (an old agent).
+export interface ChargingRefusal {
+  rejectedAt: string;
+  readyAt: string | null;
+}
+
 export interface Robot {
   id: string;
   name: string;
@@ -60,6 +69,8 @@ export interface Robot {
   // Null: the model has no planning figures.
   spec: ModelSpec | null;
   downToday: RobotDownReason | null;
+  // Null (or absent): no charging refusal today; downToday wins over it.
+  charging?: ChargingRefusal | null;
   openMission: OpenMission | null;
   // The attachment model mounted now, and a sprayer's tank (L).
   attachmentModelId?: string | null;

@@ -906,13 +906,15 @@ comment on function public.service_offers(uuid) is
 -- ---------------------------------------------------------------------------
 
 -- vars may carry days (the planner's multi-day notice: missing from the
--- check until now, so such a notice failed) and service.
+-- check until 20261208100200_robot_evening_dock.sql: a number 2..14) and service.
 alter table public.notification drop constraint notification_vars_check;
 alter table public.notification add constraint notification_vars_check
   check (jsonb_typeof(vars) = 'object'
-    and (vars - array['parcel_name', 'date', 'path', 'ref', 'days', 'service']) = '{}'::jsonb);
+    and (vars - array['parcel_name', 'date', 'path', 'ref', 'days', 'service']) = '{}'::jsonb
+    -- As 20261208100200_robot_evening_dock.sql: days is a number 2..14.
+    and (not vars ? 'days' or (jsonb_typeof(vars -> 'days') = 'number' and (vars ->> 'days')::numeric between 2 and 14)));
 comment on column public.notification.vars is
-  'parcel_name, date (YYYY-MM-DD), path (portal path), ref (document number), days (service_scheduled), service (service notices); nothing else.';
+  'parcel_name, date (YYYY-MM-DD), path (portal path), ref (document number), days (service_scheduled of a job over 2..14 days), service (service notices); nothing else.';
 
 -- As 20261106100100_service_layer.sql, plus vars.service: the request's
 -- service notice name (looked up by the org and request number).

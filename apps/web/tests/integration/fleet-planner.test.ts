@@ -4,13 +4,17 @@ import { addDays, todayIn } from "@/lib/operations/visits";
 import type { Client } from "@/lib/supabase/types";
 import { planOrg } from "../../../../supabase/functions/_shared/planner/handler.ts";
 import { FAIR, RAINY, recordDryPast, recordRun } from "../forecast-fixture";
+import { purgeForecast } from "../local-db";
 import { PASSWORD, serviceClient } from "./fixtures";
 
 // The fake fleet, end to end (design §5.6): one station, four MARABA-I robots
 // speaking the robot RPCs, 30 plannable parcels and three that cannot be
 // planned, synthetic forecasts; the planner (the Edge Function's code, against
 // the local stack) runs every ten minutes of a moving clock over three days:
-// nightly plans and commits, dispatch, a robot refusing an order, a rainy day.
+// nightly plans and commits, dispatch, robots refusing orders (busy: off for
+// the day; charging, with and without ready_at: off until ready), a rainy day,
+// and a multi-day job paused in the evening and resumed in the morning with
+// the planner's reasons (planner_evening, planner_morning).
 // The numbers (unplanned, past their last day, robot use, replanning time)
 // are logged for the record.
 
@@ -39,12 +43,18 @@ interface FakeUnit {
   // The open order this robot drives, with the sim minute its day's work ends.
   order: { id: string; requestId: string; until: number } | null;
   paused: boolean;
-  refuseNext: string | null;
+  // The next order is refused with this reason (and ready_at this many minutes on).
+  refuseNext: { reason: string; readyInMin?: number } | null;
   refused: string[];
+  // Every order taken and every command, at sim time.
+  orders: { requestId: string; at: number }[];
+  commands: { action: string; reason: string | null; at: number }[];
 }
 
 let admin: Client;
 let sim: Sim;
+// The multi-day request (beforeAll).
+let big = "";
 let clock = 0; // sim time, ms
 const units: FakeUnit[] = [];
 const authUsers: string[] = [];
@@ -117,7 +127,12 @@ async function robotsAct(day: string) {
   for (const unit of units) {
     const fetched = await robotRpc(unit, "robot_fetch_order");
     const order = fetched.order as { order_id: string; mission: { area: string } } | null;
-    for (const c of (fetched.commands ?? []) as { action_id: string; action: string }[]) {
+    for (const c of (fetched.commands ?? []) as {
+      action_id: string;
+      action: string;
+      reason?: string;
+    }[]) {
+      unit.commands.push({ action: c.action, reason: c.reason ?? null, at: clock });
       await robotRpc(unit, "robot_ack_action", {
         p_result: message(unit.id, { action_id: c.action_id, ok: true, message: "" }),
       });
@@ -140,13 +155,14 @@ async function robotsAct(day: string) {
         "mission",
       );
       if (unit.refuseNext) {
-        await robotRpc(unit, "robot_ack_order", {
-          p_ack: message(unit.id, {
-            order_id: order.order_id,
-            accepted: false,
-            reason: unit.refuseNext,
-          }),
-        });
+        // ready_at against the message's own ts (the server reads the difference).
+        const { reason, readyInMin } = unit.refuseNext;
+        const ack = message(unit.id, { order_id: order.order_id, accepted: false, reason });
+        if (readyInMin !== undefined)
+          Object.assign(ack, {
+            ready_at: new Date(Date.parse(ack.ts) + readyInMin * 60_000).toISOString(),
+          });
+        await robotRpc(unit, "robot_ack_order", { p_ack: ack });
         unit.refused.push(m!.service_request_id);
         unit.refuseNext = null;
         await report(unit, "idle");
@@ -165,6 +181,7 @@ async function robotsAct(day: string) {
         requestId: m!.service_request_id,
         until: await slotEnd(m!.service_request_id, day),
       };
+      unit.orders.push({ requestId: m!.service_request_id, at: clock });
       unit.paused = false;
     }
     if (unit.order && !unit.paused && clock >= unit.order.until) {
@@ -250,7 +267,7 @@ async function latestWarnings() {
   const { data } = check(
     await admin
       .from("plan_warning")
-      .select("code, service_request_id, robot_id")
+      .select("code, service_request_id, robot_id, detail")
       .eq("run_id", run!.id),
     "warnings",
   );
@@ -306,8 +323,31 @@ beforeAll(async () => {
       password: PASSWORD,
     });
     if (e) throw e;
-    units.push({ id: r.id, client, order: null, paused: false, refuseNext: null, refused: [] });
+    units.push({
+      id: r.id,
+      client,
+      order: null,
+      paused: false,
+      refuseNext: null,
+      refused: [],
+      orders: [],
+      commands: [],
+    });
   }
+  // One job longer than a robot's day, first in line (the oldest of the
+  // shortest window): it starts on day 1 and is paused every evening.
+  big = sim.requests.find((r) => r.kind === "ok")!.id;
+  check(
+    await admin
+      .from("service_request")
+      .update({
+        area_m2: 12_000,
+        preferred_window: "asap",
+        created_at: new Date(Date.parse(created) - 86_400_000).toISOString(),
+      })
+      .eq("id", big),
+    "big job",
+  );
   await recordDryPast(CELL, new Date(local(D0, "19:00")).toISOString());
 }, 60_000);
 
@@ -371,21 +411,42 @@ describe("fake fleet over three days", () => {
     expect(await notifications()).toHaveLength(sent.length);
   }, 60_000);
 
-  it("works through day 1: dispatch at 07:00, a refusal replanned within one run", async () => {
+  it("works through day 1: dispatch at 07:00, refusals replanned within one run", async () => {
     const d1 = addDays(D0, 1);
     clock = local(d1, "06:00");
     await forecast(clock);
-    // The first robot refuses its first order (charging).
-    units[0].refuseNext = "charging";
-    let dispatched = 0;
+    // The robot with the multi-day job works; the other three refuse their
+    // first order: busy (off for the day), charging with ready_at in 60
+    // minutes (off until 08:10) and charging without it, as an old agent
+    // (off for the model's 90 minutes: until 08:30).
+    const bigAssignment = (await assignments()).find(
+      (a) => a.service_request_id === big && a.status === "committed",
+    );
+    expect(bigAssignment?.start_day, "the multi-day job starts on day 1").toBe(d1);
+    expect(bigAssignment!.day_count).toBeGreaterThanOrEqual(3);
+    const bigUnit = units.find((u) => u.id === bigAssignment!.robot_id)!;
+    const [busyUnit, readyUnit, oldUnit] = units.filter((u) => u !== bigUnit);
+    busyUnit.refuseNext = { reason: "busy" };
+    readyUnit.refuseNext = { reason: "charging", readyInMin: 60 };
+    oldUnit.refuseNext = { reason: "charging" };
+    const refusedAt = local(d1, "07:00");
+    const readyOf = new Map([
+      [readyUnit, refusedAt + 70 * 60_000],
+      [oldUnit, refusedAt + 90 * 60_000],
+    ]);
+    // A minute either way: the robots' messages and the run take real time.
+    const near = (iso: unknown, at: number) =>
+      typeof iso === "string" && Math.abs(Date.parse(iso) - at) <= 60_000;
     for (clock = local(d1, "07:00"); clock <= local(d1, "19:10"); clock += 10 * 60_000) {
       await runPlanner("tick");
       await robotsAct(d1);
-      if (units[0].refused.length === 1 && metrics.replanMs === null) {
-        // The refusal pokes the planner; here the test is the trigger.
+      if (busyUnit.refused.length === 1 && metrics.replanMs === null) {
+        expect(readyUnit.refused).toHaveLength(1);
+        expect(oldUnit.refused).toHaveLength(1);
+        // The refusals poke the planner; here the test is the trigger.
         const { ms } = await runPlanner("event");
         metrics.replanMs = ms;
-        const refused = units[0].refused[0];
+        const refused = busyUnit.refused[0];
         const again = (await assignments()).find(
           (a) =>
             a.service_request_id === refused &&
@@ -395,12 +456,12 @@ describe("fake fleet over three days", () => {
         // Today on another robot (committed, nobody told), or a later day
         // (the owner hears "ertelendi" once).
         if (again!.start_day === d1) {
-          expect(again!.robot_id).not.toBe(units[0].id);
+          expect(again!.robot_id).not.toBe(busyUnit.id);
           expect(again!.status).not.toBe("proposed");
         } else {
           expect(again!.postponed_from).toBe(d1);
         }
-        // The robot's other jobs of the day move too; every postponed job is
+        // The robots' other jobs of the day move too; every postponed job is
         // told once and is off today.
         const notices = (await notifications()).filter((n) => n.template === "service_postponed");
         const open = (await assignments()).filter((a) =>
@@ -418,25 +479,53 @@ describe("fake fleet over three days", () => {
         expect(new Set(told).size).toBe(told.length);
         for (const id of told)
           expect(open.find((a) => a.service_request_id === id)?.start_day).not.toBe(d1);
+
+        // The charging robots: why and until when, and nothing of theirs
+        // today starts before that.
+        const { warnings } = await latestWarnings();
+        const rejected = (unit: FakeUnit) =>
+          warnings.find((w) => w.code === "robot_rejected" && w.robot_id === unit.id)?.detail as
+            Record<string, unknown> | undefined;
+        expect(rejected(busyUnit)).toEqual({ why: "rejected" });
+        for (const [unit, ready] of readyOf) {
+          expect(rejected(unit)?.why).toBe("charging");
+          expect(near(rejected(unit)?.ready_at, ready), `${String(rejected(unit)?.ready_at)}`).toBe(
+            true,
+          );
+          for (const a of open.filter((x) => x.robot_id === unit.id)) {
+            const slot = ((a.slots ?? []) as { day: string; start: string }[]).find(
+              (x) => x.day === d1,
+            );
+            if (slot) expect(Date.parse(slot.start)).toBeGreaterThanOrEqual(ready - 60_000);
+          }
+        }
       }
     }
     const { data: missions } = check(
       await admin.from("robot_mission").select("status, robot_id").eq("org_id", SIM_ORG),
       "missions",
     );
-    dispatched = missions!.length;
-    expect(dispatched).toBeGreaterThan(0);
+    expect(missions!.length).toBeGreaterThan(0);
     expect(missions!.filter((m) => m.status === "done").length).toBeGreaterThan(0);
-    // The robot that refused took no other work that day.
+    // The robot that refused `busy` took no other work that day.
     expect(
-      missions!.filter((m) => m.robot_id === units[0].id && m.status !== "rejected"),
+      missions!.filter((m) => m.robot_id === busyUnit.id && m.status !== "rejected"),
     ).toHaveLength(0);
+    // The charging ones took none before they were ready, and work again after.
+    for (const [unit, ready] of readyOf)
+      expect(unit.orders.filter((o) => o.at < ready - 60_000)).toEqual([]);
+    expect([...readyOf.keys()].some((u) => u.orders.length > 0)).toBe(true);
+    // The multi-day job was paused at the end of its day, with the planner's reason.
+    expect(bigUnit.commands.filter((c) => c.action === "pause")).toEqual([
+      { action: "pause", reason: "planner_evening", at: expect.any(Number) },
+    ]);
+    expect(bigUnit.paused).toBe(true);
 
     clock = local(d1, "20:00");
     await forecast(clock);
     await runPlanner("tick");
     expect((await latestWarnings()).run.mode).toBe("nightly");
-  }, 180_000);
+  }, 240_000);
 
   it("never sends a robot out on an unsuitable day; the day's work is postponed and told", async () => {
     const d2 = addDays(D0, 2);
@@ -479,6 +568,28 @@ describe("fake fleet over three days", () => {
     await runPlanner("tick");
     expect((await notifications()).length).toBe(before.length + committedD2.length);
   }, 120_000);
+
+  it("resumes the multi-day job on its next fair morning, with the planner's reason", async () => {
+    const d3 = addDays(D0, 3);
+    const bigUnit = units.find((u) => u.order?.requestId === big)!;
+    expect(bigUnit, "the multi-day job is still open").toBeTruthy();
+    // Day 2 rained: no resume then.
+    expect(bigUnit.commands.filter((c) => c.action === "resume")).toEqual([]);
+    // A fair day 3 on dry ground: day 2's rain (5 mm an hour) leaves it
+    // muddy for a week, and the mud rule is not what this test is about.
+    clock = local(d3, "06:00");
+    await purgeForecast();
+    await recordDryPast(CELL, new Date(clock).toISOString());
+    await forecast(clock);
+    for (clock = local(d3, "07:00"); clock <= local(d3, "07:30"); clock += 10 * 60_000) {
+      await runPlanner("tick");
+      await robotsAct(d3);
+    }
+    expect(bigUnit.commands.filter((c) => c.action === "resume")).toEqual([
+      { action: "resume", reason: "planner_morning", at: expect.any(Number) },
+    ]);
+    expect(bigUnit.paused).toBe(false);
+  }, 60_000);
 
   it("reports the fleet's numbers", async () => {
     const rows = await assignments();

@@ -18,7 +18,9 @@
 -- 3. The planner (planner-v2): fleet_planner_claim gives every robot service
 --    (work mode, activity, capabilities with rates and attachments, trees,
 --    rental window, spraying facts, stations' storage, robots' attachments,
---    the parcels' pre-harvest and re-entry windows); fleet_planner_apply
+--    the parcels' pre-harvest and re-entry windows; a `charging` refusal stays
+--    out of downToday and comes as `charging` as in
+--    20261208100200_robot_evening_dock.sql); fleet_planner_apply
 --    disposes of overnight mixes, carries today's tanks to the job's new
 --    robot or disposes of them, commits a rental after the nightly run, and
 --    tells the owner "robot sağlanamadı" for a committed rental without a
@@ -767,15 +769,32 @@ begin
       'downToday', case
         -- Silent for 15 minutes (the robot's own clock is not trusted).
         when rs.received_at is null or rs.received_at < now() - interval '15 minutes' then 'offline'
-        -- It refused or failed one of today's planned jobs (the planning
-        -- day, not the clock of the mission row).
+        -- It refused (other than `charging`) or failed one of today's
+        -- planned jobs (the planning day, not the clock of the mission row).
         else (select case when x.end_reason like 'mission\_rejected%' then 'rejected' else 'failed' end
               from public.plan_assignment x
               where x.robot_id = rb.id and x.status = 'failed'
-                and (x.end_reason like 'mission\_rejected%' or x.end_reason like 'mission\_failed%')
+                and ((x.end_reason like 'mission\_rejected%' and x.end_reason <> 'mission_rejected:charging')
+                     or x.end_reason like 'mission\_failed%')
                 and x.start_day <= v_today and x.start_day + x.day_count > v_today
               order by x.ended_at desc limit 1)
       end,
+      -- As 20261208100200_robot_evening_dock.sql: its latest `charging`
+      -- refusal of one of today's jobs, on the planning clock
+      -- (private.fleet_planning_time). readyAt is the robot's estimate
+      -- (robot_mission.ready_at, null for an old agent); the engine adds its
+      -- margin or the model's charge_min.
+      'charging', (
+        select jsonb_build_object(
+          'rejectedAt', private.robot_ts(t.at),
+          'readyAt', private.robot_ts(t.at + (y.ready_at - y.finished_at)))
+        from public.plan_assignment x
+        join public.robot_mission y on y.id = x.mission_id
+        cross join lateral (select private.fleet_planning_time(p_org_id, y.finished_at) as at) t
+        where x.robot_id = rb.id and x.status = 'failed' and x.end_reason = 'mission_rejected:charging'
+          and y.finished_at is not null
+          and x.start_day <= v_today and x.start_day + x.day_count > v_today
+        order by x.ended_at desc limit 1),
       'openMission', (
         select jsonb_build_object('missionId', x.id, 'requestId', x.service_request_id, 'status', x.status,
           'pausedBy', case when x.status <> 'paused' then null

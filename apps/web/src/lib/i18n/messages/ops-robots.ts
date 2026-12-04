@@ -241,6 +241,8 @@ export const opsRobotsText = {
       not_current_order: "Komut robotun o anki görevine ait değildi; uygulanmadı.",
       order_closed: "Görev kapandığı için komut robota gitmedi.",
       agent_restarted: "Robot yeniden başladı; komutu yeniden gönderin.",
+      undock_failed:
+        "Robot sabah istasyondan çıkamadı; görev duraklamış kaldı. Robotu ve istasyonu kontrol edip sürdürün.",
     } as Record<string, string>,
   },
   // ops_close_robot_mission.

@@ -38,6 +38,11 @@
 //   and the hourly check passed.
 // - A spraying is never placed where its pre-harvest interval would cover a
 //   rental of the parcel, nor a rental inside one (phi_conflict).
+//
+// A robot that refused today's job because it was charging takes no work
+// until it is ready (ready_at + 10 minutes, or the model's charge time from
+// the refusal); ready only after working hours, it is off for the day. Any
+// other refusal or failure keeps it off for the day.
 
 import { chargeMinutes, haversineKm, travelMinutes, workMinutes } from "./geo.ts";
 import { dayOfMin, dayStartMin, dayString, isoOf, localMinute, parseDay, toMin } from "./time.ts";
@@ -65,6 +70,8 @@ const MAX_REJECTED = 12;
 export const SPRAY_FILL_MIN = 15;
 // A rental robot is at the parcel's entry this long before the window.
 export const RENTAL_EARLY_MIN = 20;
+// Margin on a charging robot's own ready time (design 2026-12-03-robot-aksam-donus §2).
+export const READY_MARGIN_MIN = 10;
 
 interface Span {
   day: number;
@@ -185,6 +192,8 @@ class Planner {
   private readonly heldLocks: Assignment[] = [];
   // Requests this run leaves alone (in progress, new in an event run).
   private readonly skipped = new Set<string>();
+  // Charging robots: the minute they can work again today (only while ahead).
+  private readonly readyAt = new Map<string, number>();
 
   constructor(private readonly input: PlannerInput) {
     this.nowMin = toMin(input.now);
@@ -203,7 +212,25 @@ class Planner {
         continue;
       }
       this.robots.set(robot.id, { robot, station, spec: robot.spec });
+      const ready = this.readyMinute(robot, robot.spec);
+      if (ready !== null && ready > this.nowMin) this.readyAt.set(robot.id, ready);
     }
+  }
+
+  // When a robot that refused `charging` can work: its estimate plus the
+  // margin, or the refusal plus the model's charge time. Null: no refusal,
+  // or another reason keeps it off for the day anyway.
+  private readyMinute(robot: Robot, spec: ModelSpec): number | null {
+    const c = robot.charging;
+    if (!c || robot.downToday !== null) return null;
+    if (c.readyAt) return toMin(c.readyAt) + READY_MARGIN_MIN;
+    return toMin(c.rejectedAt) + spec.chargeMin;
+  }
+
+  // The first minute today the robot may start work (after `from`).
+  private notBefore(robotId: string, day: number, from: number): number {
+    const ready = day === this.today ? this.readyAt.get(robotId) : undefined;
+    return ready === undefined ? from : Math.max(from, ready);
   }
 
   // --- small helpers -------------------------------------------------------
@@ -244,7 +271,12 @@ class Planner {
   // The robot takes no new work that day.
   private robotDown(ctx: RobotCtx, day: number): boolean {
     if (day !== this.today) return false;
-    return ctx.robot.downToday !== null || ctx.robot.openMission?.pausedBy === "robot";
+    const ready = this.readyAt.get(ctx.robot.id);
+    return (
+      ctx.robot.downToday !== null ||
+      ctx.robot.openMission?.pausedBy === "robot" ||
+      (ready !== undefined && ready >= this.dayEnd(day))
+    );
   }
 
   private job(ctx: RobotCtx, request: Request): Job {
@@ -470,7 +502,7 @@ class Planner {
           a.job.distanceKm - b.job.distanceKm || a.job.request.id.localeCompare(b.job.request.id),
       );
     let cursor = this.dayStart(day);
-    if (day === this.today) cursor = Math.max(cursor, this.nowMin);
+    if (day === this.today) cursor = this.notBefore(ctx.robot.id, day, Math.max(cursor, this.nowMin));
     for (const p of jobs) {
       if (!p.frozen) continue;
       const span = p.spans.find((s) => s.day === day);
@@ -512,7 +544,7 @@ class Planner {
     let remaining = job.workMin;
     for (let day = first; day < first + MAX_JOB_DAYS && remaining > 0; day++) {
       let start = this.dayStart(day);
-      if (day === this.today) start = Math.max(start, this.nowMin);
+      if (day === this.today) start = this.notBefore(ctx.robot.id, day, Math.max(start, this.nowMin));
       const state = { cursor: start, battery: ctx.spec.batteryWorkMin };
       const own: Charge[] = [];
       const mowed = this.mow(ctx, day, job, state, remaining, this.dayEnd(day), own);
@@ -679,6 +711,12 @@ class Planner {
     const ctx = this.robots.get(a.robotId);
     if (!ctx || !this.capable(ctx, request)) return "robot_unusable";
     if (this.robotDown(ctx, day)) return "robot_down";
+    // Today's hours start before a charging robot is ready: laid out again.
+    const ready = this.readyAt.get(ctx.robot.id);
+    if (ready !== undefined && day === this.today && a.slots) {
+      const span = spansOf(a.slots).find((s) => s.day === this.today);
+      if (span && span.start < ready) return "robot_charging";
+    }
     for (let d = day; d < day + a.dayCount; d++)
       if (this.verdict(request, d) === "unsuitable") return "weather";
     return null;
@@ -791,6 +829,11 @@ class Planner {
       if (robot.downToday === "offline") this.warn("robot_offline", null, robot.id);
       else if (robot.downToday)
         this.warn("robot_rejected", null, robot.id, { why: robot.downToday });
+      else if (this.readyAt.has(robot.id))
+        this.warn("robot_rejected", null, robot.id, {
+          why: "charging",
+          ready_at: isoOf(this.readyAt.get(robot.id) as number),
+        });
       // An open mission the planner did not send keeps the robot today.
       if (m && open.get(m.requestId)?.status !== "dispatched")
         this.robotDay(robot.id, this.today).blocked = true;
@@ -933,6 +976,8 @@ class Planner {
     if (rd.blocked || rd.exclusive) return { why: "robot_busy" };
     const span = p.spans[0];
     if (!kept && day === this.today && span.start < this.nowMin) return { why: "too_late" };
+    // A charging robot cannot be on its way before it is ready.
+    if (this.notBefore(ctx.robot.id, day, span.start) > span.start) return { why: "robot_charging" };
     for (const q of [...rd.reserved, ...rd.placed.filter((x) => x.frozen)]) {
       const other = q.spans.find((x) => x.day === day);
       if (other && other.start < span.end && other.end > span.start) return { why: "robot_busy" };
@@ -1292,6 +1337,8 @@ class Planner {
       }
       const ctx = this.robots.get(robot.id);
       if (!ctx || this.robotDown(ctx, this.today)) continue;
+      // Charging: nothing goes out before it is ready.
+      if (this.notBefore(robot.id, this.today, this.nowMin) > this.nowMin) continue;
       const isRental = (x: PlannedAssignment) =>
         byId.get(x.requestId)?.workMode === "hourly_rental";
       const slotOf = (x: PlannedAssignment) => x.slots?.find((s) => s.day === todayStr) as Slot;
