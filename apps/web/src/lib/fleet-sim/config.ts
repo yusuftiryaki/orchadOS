@@ -10,11 +10,19 @@ export const DEFAULT_HOURS = 4;
 
 export type Command = "load" | "run" | "status";
 
+export type PrepTanks = "auto" | "off";
+
 export interface Args {
   command: Command;
   hours: number;
   /** No real-time pace: the robots drive at once (local tests). */
   fast: boolean;
+  /**
+   * run: today's spraying tanks. auto: missing ones are recorded at the start
+   * through the ops screen's RPC as the sim's station identity; off: left to
+   * a person on /operasyon/istasyon.
+   */
+  prepTanks: PrepTanks;
   parcels: number;
   robots: number;
 }
@@ -84,6 +92,7 @@ function intIn(value: string, name: string, min: number, max: number): number {
 
 export const USAGE = `usage: fleet-sim load [--parcels 20..30] [--robots 1..8]
        fleet-sim run [--hours N (default ${DEFAULT_HOURS}, at most ${MAX_HOURS})] [--fast]
+                     [--prep-tanks auto|off (default auto)]
        fleet-sim status
 environment: SUPABASE_URL, FLEET_SIM_DB_URL (psql URL; password in PGPASSWORD),
              PILOT_SUPABASE_URL (hosted), SUPABASE_ANON_KEY (run)`;
@@ -91,7 +100,14 @@ environment: SUPABASE_URL, FLEET_SIM_DB_URL (psql URL; password in PGPASSWORD),
 export function parseArgs(argv: string[]): Args {
   const [command, ...rest] = argv;
   if (command !== "load" && command !== "run" && command !== "status") throw new UsageError(USAGE);
-  const args: Args = { command, hours: DEFAULT_HOURS, fast: false, parcels: 24, robots: 4 };
+  const args: Args = {
+    command,
+    hours: DEFAULT_HOURS,
+    fast: false,
+    prepTanks: "auto",
+    parcels: 24,
+    robots: 4,
+  };
   for (let i = 0; i < rest.length; i++) {
     const flag = rest[i];
     const value = () => {
@@ -106,7 +122,11 @@ export function parseArgs(argv: string[]): Args {
       }
       args.hours = h;
     } else if (flag === "--fast" && command === "run") args.fast = true;
-    else if (flag === "--parcels" && command === "load")
+    else if (flag === "--prep-tanks" && command === "run") {
+      const v = value();
+      if (v !== "auto" && v !== "off") throw new UsageError("--prep-tanks must be auto or off");
+      args.prepTanks = v;
+    } else if (flag === "--parcels" && command === "load")
       args.parcels = intIn(value(), "parcels", 20, 30);
     else if (flag === "--robots" && command === "load")
       args.robots = intIn(value(), "robots", 1, 8);
@@ -146,7 +166,21 @@ export interface Report {
     done: number;
   }[];
   requests: Record<string, number>;
+  services: ServiceReport[];
   forecast: { runs: number; last_fetched_at: string | null; last_day: string | null };
+}
+
+/** report.sql's per-service part. */
+export interface ServiceReport {
+  code: string;
+  open: number;
+  missions: Record<string, number>;
+  trees_done: number;
+  refills: number;
+  remote_min: number;
+  applications: number;
+  tanks_today: Record<string, number>;
+  warnings: Record<string, number>;
 }
 
 export interface RobotTally {
@@ -154,6 +188,21 @@ export interface RobotTally {
   done: number;
   aborted: number;
   errors: number;
+  /** What the robot reported this run (multi-service). */
+  refills?: number;
+  trees?: number;
+  remoteMin?: number;
+  remoteLegs?: number;
+}
+
+/** `run --prep-tanks`: what was done with today's spraying tanks at the start. */
+export interface PrepSummary {
+  mode: PrepTanks;
+  /** Tanks of today's sprayings not prepared at the start. */
+  missing: number;
+  /** Recorded by the sim (auto). */
+  recorded: number;
+  errors: string[];
 }
 
 const counts = (o: Record<string, number>) =>
@@ -167,7 +216,12 @@ const counts = (o: Record<string, number>) =>
 const minute = (iso: string | null) => (iso ? iso.slice(0, 16).replace("T", " ") : "never");
 
 /** Plain text for the terminal and the workflow's job summary. */
-export function formatReport(title: string, r: Report, tally?: RobotTally[]): string {
+export function formatReport(
+  title: string,
+  r: Report,
+  tally?: RobotTally[],
+  prep?: PrepSummary,
+): string {
   const lines = [
     `## ${title}`,
     `since ${minute(r.since)} UTC, now ${minute(r.now)} UTC; planner ${r.planner_enabled ? "on" : "OFF"} for Filo sim`,
@@ -187,6 +241,30 @@ export function formatReport(title: string, r: Report, tally?: RobotTally[]): st
   lines.push("assignments:");
   if (r.assignments.length === 0) lines.push("  none");
   for (const a of r.assignments) lines.push(`  ${a.start_day} ${a.status} ${a.n}`);
+  if (r.services.length) lines.push("services:");
+  for (const s of r.services) {
+    const extra = [
+      s.code === "tree_tillage" ? `trees done ${s.trees_done}` : null,
+      s.code === "spraying"
+        ? `refills ${s.refills}, application records ${s.applications}, tanks today: ${counts(s.tanks_today)}`
+        : null,
+      s.code === "harvest_helper" ? `remote ${s.remote_min} min` : null,
+    ].filter(Boolean);
+    lines.push(
+      `  ${s.code}: open ${s.open}; missions ${counts(s.missions)}` +
+        (extra.length ? `; ${extra.join("; ")}` : "") +
+        `; warnings ${counts(s.warnings)}`,
+    );
+  }
+  if (prep) {
+    lines.push(
+      prep.mode === "auto"
+        ? `spraying tanks (--prep-tanks auto): ${prep.missing} missing at the start, ${prep.recorded} recorded by the sim's station identity` +
+            (prep.errors.length ? `; errors: ${prep.errors.join(", ")}` : "")
+        : `spraying tanks (--prep-tanks off): ${prep.missing} missing at the start, left to /operasyon/istasyon` +
+            (prep.missing > 0 ? " (prep_missing until recorded)" : ""),
+    );
+  }
   lines.push(`warnings of the last plan: ${counts(r.warnings_last_run)}`);
   lines.push(`warnings since: ${counts(r.warnings_since)}`);
   lines.push("robots:");
@@ -195,7 +273,10 @@ export function formatReport(title: string, r: Report, tally?: RobotTally[]): st
     lines.push(
       `  ${rb.name}${rb.active ? "" : " (off)"}: ${rb.mission_state ?? "no state"}, last state ${minute(rb.received_at)}, done ${rb.done}` +
         (t
-          ? `; this run done ${t.done}, ended at the run's end ${t.aborted}, errors ${t.errors}`
+          ? `; this run done ${t.done}, ended at the run's end ${t.aborted}, errors ${t.errors}` +
+            (t.refills ? `, refills ${t.refills}` : "") +
+            (t.trees ? `, trees ${t.trees}` : "") +
+            (t.remoteLegs ? `, remote ${t.remoteMin ?? 0} min in ${t.remoteLegs} legs` : "")
           : ""),
     );
   }
