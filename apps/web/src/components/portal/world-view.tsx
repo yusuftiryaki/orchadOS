@@ -28,6 +28,7 @@ import type { WeedLayer } from "@/lib/satellite/types";
 import { worldWeedCells } from "@/lib/satellite/weed";
 import { arSupported } from "@/lib/world/ar";
 import { NO_INPUT, type WalkInput } from "@/lib/world/walk";
+import { SLICE_STEP_M, treesWithPoints, type SliceKind } from "@/lib/world/tree-focus";
 import {
   WorldScene,
   type ColorMode,
@@ -35,6 +36,7 @@ import {
   type SceneTree,
   type SceneVisit,
   type SizeFlag,
+  type TreeFocusInfo,
 } from "./world-scene";
 import { WeedLegend } from "./weed-legend";
 import { WorldArOverlay } from "./world-ar-overlay";
@@ -59,9 +61,15 @@ import styles from "./world.module.css";
 // Geçmişi canlandırma (İP24 Faz 2, world-replay.tsx): with `replay` (the
 // parcel), a toolbar button docks the map's replay bar under the world and
 // the scene plays the hours (setReplay); closing restores it.
+//
+// The single-tree mode (docs/3d-dunya.md §11): "Yalnız bu ağaç" in the tree
+// panel isolates the tree; the panel then holds the turntable, the slice and
+// the way back ("Bahçeye dön", or Escape first).
 
 const tw = t.portal.tour.world;
+const tm = tw.treeMode;
 const tt = t.portal.tour;
+const SLICES: SliceKind[] = ["none", "horizontal", "vertical"];
 const COLOR_MODES: ColorMode[] = ["photo", "height", "diameter", "growth"];
 
 export interface WorldTree {
@@ -225,6 +233,18 @@ export default function WorldView({
     window.setTimeout(() => replayButtonRef.current?.focus({ preventScroll: true }), 0);
   }, []);
   const cloudsRef = useRef(new Map<string, WorldCloud>());
+  // The single-tree mode: the tree, the turntable, the slice, the slider
+  // ranges, and per visit the trees its cloud has points of.
+  const [treeMode, setTreeMode] = useState<string | null>(null);
+  const [turning, setTurning] = useState(false);
+  const [slice, setSlice] = useState<{ kind: SliceKind; value: number }>({
+    kind: "none",
+    value: 0,
+  });
+  const [focusInfo, setFocusInfo] = useState<TreeFocusInfo | null>(null);
+  const [pointTrees, setPointTrees] = useState<Record<string, Set<string>>>({});
+  const turntableRef = useRef<HTMLButtonElement>(null);
+  const treeModeButtonRef = useRef<HTMLButtonElement>(null);
   useEffect(() => {
     let live = true;
     void arSupported().then((ok) => live && setArReady(ok));
@@ -298,6 +318,8 @@ export default function WorldView({
 
   const sceneVisit = useCallback((id: string, cloud: WorldCloud): SceneVisit => {
     cloudsRef.current.set(id, cloud);
+    const withPoints = treesWithPoints(cloud.tree, cloud.count, cloud.treeIds);
+    setPointTrees((p) => ({ ...p, [id]: withPoints }));
     const { trees: list, visits: all, sizeFlags: flags } = startRef.current;
     return { key: id, cloud, trees: sceneTrees(frameRef.current!, list, all, id, flags) };
   }, []);
@@ -341,6 +363,8 @@ export default function WorldView({
         onNavigation: setNav,
         compass: () => needleRef.current,
         onHeading: (azimuth) => setFacing(compassPoint(azimuth)),
+        onTurntable: setTurning,
+        onTreeFocus: setFocusInfo,
         onEntered: () => {
           setStatus("world");
           const focus = focusRef.current;
@@ -360,8 +384,9 @@ export default function WorldView({
       sceneRef.current?.dispose();
       sceneRef.current = null;
       // A new scene starts without the replay (it must not reopen by itself
-      // and take the focus).
+      // and take the focus), and outside the single-tree mode.
       setReplayOpen(false);
+      setTreeMode(null);
     };
   }, [visitId, loadVisit, sceneVisit]);
 
@@ -411,6 +436,7 @@ export default function WorldView({
     if (!scene) return;
     const visit = shownRef.current;
     setSelected(null);
+    setTreeMode(null);
     setStatus("exiting");
     scene.descend(viewpointId, (azimuthDeg) =>
       startRef.current.onExit({ visitId: visit, panoramaId: viewpointId, azimuthDeg }),
@@ -452,8 +478,8 @@ export default function WorldView({
     keysRef.current.clear();
     padRef.current = {};
     scene.setWalkInput(NO_INPUT);
-    scene.setNavigation(next);
-    setNav(next);
+    // The scene may refuse (a flight, the single-tree mode): React follows it.
+    if (scene.setNavigation(next)) setNav(next);
   }, [nav]);
 
   // Letting go of the keys elsewhere (the window losing focus) stops walking.
@@ -508,16 +534,68 @@ export default function WorldView({
       return;
     }
     setSelected(null);
+    setTreeMode(null);
     setStatus("exiting");
     scene.exit(() => startRef.current.onExit());
   }, [status]);
 
-  // Escape: the selected tree first, then the replay, then the world.
+  // The single-tree mode: in (the turntable starts unless motion is to be
+  // reduced; walking ends) and out (the tree stays selected).
+  const enterTreeMode = useCallback((treeId: string) => {
+    const scene = sceneRef.current;
+    if (!scene) return;
+    const spin = !prefersReducedMotion();
+    keysRef.current.clear();
+    padRef.current = {};
+    scene.setWalkInput(NO_INPUT);
+    if (!scene.enterTreeMode(treeId, spin)) return;
+    setNav("orbit");
+    setTreeMode(treeId);
+    setTurning(spin);
+    setSlice({ kind: "none", value: 0 });
+    // The button pressed goes away with the panel's other half: the focus
+    // moves to the mode's first control (as closeReplay does).
+    window.setTimeout(() => turntableRef.current?.focus({ preventScroll: true }), 0);
+  }, []);
+  const exitTreeMode = useCallback(() => {
+    sceneRef.current?.exitTreeMode();
+    setTreeMode(null);
+    setTurning(false);
+    setSlice({ kind: "none", value: 0 });
+    setFocusInfo(null);
+    // Back to "Yalnız bu ağaç" (Escape leaves the tree selected).
+    window.setTimeout(() => treeModeButtonRef.current?.focus({ preventScroll: true }), 0);
+  }, []);
+  const toggleTurntable = useCallback(() => {
+    const next = !turning;
+    sceneRef.current?.setTurntable(next);
+    setTurning(next);
+  }, [turning]);
+  const chooseSlice = useCallback(
+    (kind: SliceKind, value?: number) => {
+      const scene = sceneRef.current;
+      if (!scene) return;
+      const range = kind === "none" ? null : focusInfo?.[kind];
+      const v = range ? Math.min(range.max, Math.max(range.min, value ?? range.initial)) : 0;
+      scene.setSlice(kind, v);
+      setSlice({ kind, value: v });
+      // A slice stops the turntable.
+      if (kind !== "none" && turning) {
+        scene.setTurntable(false);
+        setTurning(false);
+      }
+    },
+    [focusInfo, turning],
+  );
+
+  // Escape: the single-tree mode first, then the selected tree, then the
+  // replay, then the world.
   const escape = useCallback(() => {
-    if (selected) setSelected(null);
+    if (treeMode) exitTreeMode();
+    else if (selected) setSelected(null);
     else if (replayOpen) closeReplay();
     else exit();
-  }, [selected, replayOpen, closeReplay, exit]);
+  }, [treeMode, exitTreeMode, selected, replayOpen, closeReplay, exit]);
 
   // A control that disappears (the skeleton box when leaving a winter visit)
   // drops the focus to the page; Escape must still reach the world.
@@ -590,6 +668,13 @@ export default function WorldView({
     };
   }, [shownMode, shownVisit, growth]);
 
+  // A visit switch can narrow the slider's range: the scene keeps the slice
+  // in it (world-scene.ts focusLayer), and so does the slider.
+  const sliceRange = slice.kind === "none" ? null : (focusInfo?.[slice.kind] ?? null);
+  const sliceValue = sliceRange
+    ? Math.min(sliceRange.max, Math.max(sliceRange.min, slice.value))
+    : slice.value;
+
   const busy = status === "loading" || status === "entering" || status === "exiting";
   const link = tree ? (treeLink?.(tree.id, shown) ?? null) : null;
 
@@ -609,6 +694,7 @@ export default function WorldView({
       data-winter={shownWinter ? "true" : "false"}
       data-nav={nav}
       data-replay={replayOpen ? "open" : "closed"}
+      data-tree-mode={treeMode ?? undefined}
       style={replayOpen ? ({ "--replay-h": `${replayH}px` } as CSSProperties) : undefined}
       onKeyDown={(event) => {
         if (event.key === "Escape") {
@@ -643,7 +729,7 @@ export default function WorldView({
         >
           <span aria-hidden="true">←</span> {backLabel}
         </button>
-        {status === "world" && (
+        {status === "world" && !treeMode && (
           <button
             type="button"
             className={styles.button}
@@ -673,7 +759,7 @@ export default function WorldView({
             </span>
           </button>
         )}
-        {status === "world" && hasViewpoints && (
+        {status === "world" && hasViewpoints && !treeMode && (
           <button
             type="button"
             className={styles.button}
@@ -857,6 +943,22 @@ export default function WorldView({
           <p className={styles.title} aria-live="polite">
             <strong>{tree.code}</strong> {tree.state && <span>{t.portal.classes[tree.state]}</span>}
           </p>
+          {treeMode === tree.id && shownVisit && (
+            <p className={styles.treeModeNote} data-testid="world-tree-visit">
+              {tm.visitDate(shownVisit.label)}
+              {shownWinter && (
+                <>
+                  {" · "}
+                  <span data-testid="world-tree-winter">{tm.winter}</span>
+                </>
+              )}
+            </p>
+          )}
+          {treeMode === tree.id && pointTrees[shown] && !pointTrees[shown].has(tree.id) && (
+            <p className={styles.treeModeNote} role="status" data-testid="world-tree-absent">
+              {tm.absent}
+            </p>
+          )}
           <CrownFacts
             crown={shownVisit?.crowns[tree.id] ?? null}
             growth={growth.get(tree.id) ?? null}
@@ -864,30 +966,105 @@ export default function WorldView({
             pruning={shownWinter?.pruning ?? false}
           />
           {treeExtra?.(tree.id)}
-          <div className={styles.actions}>
-            <button
-              type="button"
-              className={styles.button}
-              onClick={() => sceneRef.current?.flyTo(tree.id)}
-              data-testid="world-fly"
-            >
-              {tw.flyTo}
-            </button>
-            {link && (
-              <Link href={link.href} className={styles.link} data-testid="world-card">
-                {link.label}
-              </Link>
-            )}
-            <button
-              type="button"
-              className={styles.button}
-              onClick={() => setSelected(null)}
-              aria-label={tw.close}
-              title={tw.close}
-            >
-              <span aria-hidden="true">×</span>
-            </button>
-          </div>
+          {treeMode === tree.id ? (
+            <>
+              <div className={styles.actions}>
+                <button
+                  ref={turntableRef}
+                  type="button"
+                  className={styles.button}
+                  onClick={toggleTurntable}
+                  aria-pressed={turning}
+                  data-testid="world-turntable"
+                >
+                  {tm.turn}
+                </button>
+                <label className={styles.mode}>
+                  {tm.slice}
+                  <select
+                    value={slice.kind}
+                    onChange={(e) => chooseSlice(e.target.value as SliceKind)}
+                    data-testid="world-slice"
+                  >
+                    {SLICES.map((k) => (
+                      <option key={k} value={k}>
+                        {tm.slices[k]}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              </div>
+              {sliceRange && (
+                <label className={styles.slider}>
+                  <span className="sr-only">{tm.sliceValue}</span>
+                  <input
+                    type="range"
+                    min={sliceRange.min}
+                    max={sliceRange.max}
+                    step={SLICE_STEP_M}
+                    value={sliceValue}
+                    onChange={(e) => chooseSlice(slice.kind, Number(e.target.value))}
+                    aria-valuetext={sliceText(slice.kind, sliceValue)}
+                    data-testid="world-slice-value"
+                  />
+                  <output data-testid="world-slice-text">
+                    {sliceText(slice.kind, sliceValue)}
+                  </output>
+                </label>
+              )}
+              <div className={styles.actions}>
+                <button
+                  type="button"
+                  className={styles.button}
+                  onClick={exitTreeMode}
+                  data-testid="world-tree-mode-exit"
+                >
+                  {tm.exit}
+                </button>
+                {link && (
+                  <Link href={link.href} className={styles.link} data-testid="world-card">
+                    {link.label}
+                  </Link>
+                )}
+              </div>
+            </>
+          ) : (
+            <div className={styles.actions}>
+              <button
+                type="button"
+                className={styles.button}
+                onClick={() => sceneRef.current?.flyTo(tree.id)}
+                data-testid="world-fly"
+              >
+                {tw.flyTo}
+              </button>
+              {pointTrees[shown]?.has(tree.id) && !treeMode && (
+                <button
+                  ref={treeModeButtonRef}
+                  type="button"
+                  className={styles.button}
+                  onClick={() => enterTreeMode(tree.id)}
+                  data-testid="world-tree-mode"
+                >
+                  {tm.enter}
+                </button>
+              )}
+              {link && (
+                <Link href={link.href} className={styles.link} data-testid="world-card">
+                  {link.label}
+                </Link>
+              )}
+              <button
+                type="button"
+                className={styles.button}
+                onClick={() => setSelected(null)}
+                aria-label={tw.close}
+                title={tw.close}
+              >
+                <span aria-hidden="true">×</span>
+              </button>
+            </div>
+          )}
         </section>
       )}
       {status === "world" && weed && weedOn && !tree && !replayOpen && (
@@ -1070,6 +1247,13 @@ function sceneTrees(
       sizeFlag: sizeFlags?.[tree.id] ?? null,
     };
   });
+}
+
+// "Yükseklik 2,4 m", "Gövdeden 0,6 m" (the slice's place).
+function sliceText(kind: SliceKind, value: number): string {
+  if (kind === "horizontal") return tm.height(formatMeasure(value, "m"));
+  const text = formatMeasure(Math.abs(value), "m");
+  return tm.fromTrunk(value < -0.005 ? `−${text}` : text);
 }
 
 function labelText(tree: SceneTree): string {
