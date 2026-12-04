@@ -91,7 +91,7 @@ def scan_world_params(profile: str) -> WorldParams:
     return WorldParams(**SCAN_WORLD_PARAMS[profile])
 
 
-# Version 13 (single-tree 3D): the tree clouds of every visit with a world cloud
+# Version 14 (single-tree 3D): the tree clouds of every visit with a world cloud
 # (lidar trees, summer and winter), 70 trees each on parcel A. The stage's own budget
 # (60 000 + 15 000 points, ~0.7 MB a tree) would add ~190 MB to the full build; the
 # demo keeps ~110 KB a tree (~31 MB in all) and ~7 KB in the test profile.

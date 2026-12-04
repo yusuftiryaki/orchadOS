@@ -64,7 +64,7 @@ def test_full_profile_estimate_is_at_most_300_mb(fresh_build):
         pts = demo_world.SCAN_WORLD_PARAMS if f["session"] in scans else demo_world.WORLD_PARAMS
         return (pts["full"]["max_points"] / pts["test"]["max_points"]) ** (4 / 3)
 
-    # Tree clouds (version 13): 9 bytes per point, at most the profile's budget a tree.
+    # Tree clouds (version 14): 9 bytes per point, at most the profile's budget a tree.
     tp = demo_world.TREE_CLOUDS_PARAMS
 
     def budget(k: str) -> int:

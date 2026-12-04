@@ -5,7 +5,7 @@ Part one runs under the owner persona's claims with `set local role
 authenticated`, i.e. through row level security, and counts what the owner
 portal needs, the LiDAR crown values the tree card and the tour draw (version 4),
 the world clouds of the tour's 3D world (version 5) and their tree clouds
-(version 13), parcel A's winter scans with
+(version 14), parcel A's winter scans with
 their world clouds and LiDAR skeleton and pruning values (version 6),
 the service card (unpriced, buyable) and the done mowing job with its proof
 photos and the own-work note included, and every published visit's weather box
@@ -25,9 +25,11 @@ import json
 from . import ids
 from . import weather as demo_weather
 from .dataset import (
+    CATALOG,
     DEMO_SPECIES,
     FEATURED,
     LIDAR_VERSION,
+    ROBOT_JOBS,
     ROBOT_MODEL_CODE,
     ROBOT_MODEL_ID,
     SERVICE_JOBS,
@@ -74,6 +76,8 @@ def verify_sql(ds: Dataset) -> str:
     claims = json.dumps({"sub": ids.OWNER, "role": "authenticated"})
     personas = ", ".join(lit(p[0]) for p in ids.PERSONAS)
     tokens = " or ".join(f"{c} is null" for c in TOKEN_COLUMNS)
+    robot_requests = ", ".join(lit(j.request_id) for j in ROBOT_JOBS)
+    catalog_codes = ", ".join(lit(c.code) for c in CATALOG)
     owner = f"""
 select json_build_object(
   'published_scans_a', (select count(*) from public.session where parcel_id = {lit(A)} and kind = 'periodic_scan' and status = 'published'),
@@ -116,7 +120,7 @@ select json_build_object(
     select count(*) from public.asset a where a.parcel_id = {lit(A)} and a.kind = 'world_cloud'
       and a.session_id in ({", ".join(lit(ds.visit(k).id) for k in WORLD_VISITS)})
       and a.mime_type = 'application/vnd.orchados.world-cloud'),
-  -- Version 13 (single-tree 3D): the tree clouds of A's visits with a world cloud, as
+  -- Version 14 (single-tree 3D): the tree clouds of A's visits with a world cloud, as
   -- the owner reads them.
   'tree_clouds_a', (
     select coalesce(json_agg(json_build_object('session_id', a.session_id, 'sha256', a.content_hash,
@@ -200,7 +204,8 @@ select json_build_object(
       and op.started_at > v.started_at - interval '{OWN_WORK_WINDOW_DAYS} days'),
   'request_history_b', (
     select coalesce(json_agg(e.to_status order by e.created_at), '[]') from public.service_request_event e
-    join public.service_request r on r.id = e.request_id where r.parcel_id = {lit(B)} and r.status = 'done'),
+    join public.service_request r on r.id = e.request_id
+    where r.id = {lit(SERVICE_JOBS[0].request_id)} and r.status = 'done'),
   'proof_photos_b', (
     select coalesce(json_object_agg(phase, n), '{{}}') from (
       select p.phase, count(*) as n from public.service_request_photo p
@@ -218,7 +223,23 @@ select json_build_object(
   'weather_cards', {weather_cards_sql(ds)},
   -- Version 9: the weed layer as the owner reads it.
   'weed_layers', json_build_object(
-    'A', public.parcel_weed_layer({lit(A)}), 'B', public.parcel_weed_layer({lit(B)}))
+    'A', public.parcel_weed_layer({lit(A)}), 'B', public.parcel_weed_layer({lit(B)})),
+  -- Version 13: the other services' done jobs as the owner reads them.
+  'robot_jobs', (
+    select coalesce(json_object_agg(r.id, json_build_object(
+      'status', r.status, 'parcel_id', r.parcel_id, 'code', t.code,
+      'paid', r.payment_received_on is not null and r.quote_total_kurus > 0
+        and r.payment_amount_kurus = r.quote_total_kurus,
+      'record', public.service_job_record(r.id),
+      'prescription', (select x.status from public.prescription x where x.id = r.prescription_id),
+      'photos', (select coalesce(json_object_agg(p.phase, p.n), '{{}}') from (
+        select p.phase, count(*) as n from public.service_request_photo p
+        join public.asset a on a.id = p.asset_id and a.kind = 'photo'
+        join storage.objects o on o.bucket_id = 'media'
+          and o.name = 'org/' || a.org_id || '/parcel/' || a.parcel_id || '/' || a.content_hash
+        where p.request_id = r.id group by p.phase) p))), '{{}}')
+    from public.service_request r join public.service_type t on t.id = r.service_type_id
+    where r.id in ({robot_requests}))
 )::text;"""
     admin = f"""
 select json_build_object(
@@ -305,6 +326,60 @@ select json_build_object(
       and kind in ('mowing', 'spraying', 'tillage', 'manual_entry') and status = 'published'),
   'robot_notes', (select count(*) from public.parcel_robot_note where org_id = {lit(ORG)}),
   'notifications', (select count(*) from public.notification where org_id = {lit(ORG)}),
+  -- Version 13: the other services' catalogue rows, seasons, robot unit and jobs.
+  'catalog', (
+    select coalesce(json_object_agg(t.code, json_build_object(
+      'work_mode', t.work_mode, 'operation_kind', t.operation_kind, 'active', t.active,
+      'season', json_build_array(t.season_start_month, t.season_start_day, t.season_end_month,
+        t.season_end_day),
+      'species_seasons', (select count(*) from public.service_type_season x
+        where x.service_type_id = t.id
+          and (x.season_start_month, x.season_start_day, x.season_end_month, x.season_end_day)
+            = (t.season_start_month, t.season_start_day, t.season_end_month, t.season_end_day)),
+      'models', (select count(*) from public.service_type_robot_model sm where sm.service_type_id = t.id))),
+      '{{}}')
+    from public.service_type t where t.org_id = {lit(ORG)} and t.code in ({catalog_codes})),
+  'robot_personas', (
+    select count(*) from auth.users u join public.robot rb on rb.auth_user_id = u.id
+    where rb.org_id = {lit(ORG)} and u.id = {lit(ids.ROBOT)} and u.raw_app_meta_data ->> 'robot' = 'true'
+      and not exists (select 1 from public.membership m where m.user_id = u.id)),
+  'robot_job_rows', (
+    select coalesce(json_object_agg(r.id, json_build_object(
+      'missions', (select count(*) from public.robot_mission m where m.service_request_id = r.id
+        and m.status = 'done' and m.robot_id in (select id from public.robot where org_id = {lit(ORG)})),
+      'mission_type', (select m.mission ->> 'type' from public.robot_mission m where m.service_request_id = r.id),
+      'operation', (select op.kind::text from public.operation op
+        where op.id = r.operation_id and op.performer = 'robot' and op.details ->> 'by' = 'orchados'
+          and op.details ->> 'service_request_id' = r.id::text),
+      'session', (select s.kind::text || ':' || s.status::text || ':' || s.performer::text
+        from public.session s where s.id = r.session_id),
+      'params_ok', private.service_params_check(t.param_schema, r.params) = r.params
+        and r.param_schema_version = (t.param_schema ->> 'version')::integer,
+      'price_unit', r.price_unit, 'robot_model', r.robot_model_id,
+      'rental', r.rental_start is not null,
+      'events', (select coalesce(json_agg(e.to_status order by e.created_at), '[]')
+        from public.service_request_event e where e.request_id = r.id))), '{{}}')
+    from public.service_request r join public.service_type t on t.id = r.service_type_id
+    where r.id in ({robot_requests})),
+  -- The spraying chain: prescription approved, its documents stored, the product
+  -- prepared into the tanks and the rest returned (nothing left), the tanks used, one
+  -- application record from the done mission.
+  'spray_chain', (
+    select json_build_object(
+      'applications', (select count(*) from public.spray_application a
+        join public.robot_mission m on m.id = a.mission_id and m.status = 'done'
+        where a.org_id = {lit(ORG)} and a.prescription_id = x.id),
+      'documents', (select count(*) from storage.objects o where o.bucket_id = 'service-documents'
+        and o.name in (x.document_path, (select k.label_path from public.chemical_stock k
+                                          where k.prescription_id = x.id))),
+      'tanks', (select count(*) from public.spray_preparation p
+        where p.prescription_id = x.id and p.status = 'used'),
+      'tanks_planned', (select max(m.mission -> 'params' -> 'spray' ->> 'tanks')::integer
+        from public.robot_mission m where m.service_request_id = x.service_request_id),
+      'balance', (select coalesce(sum(private.chemical_balance(k.id)), -1)
+        from public.chemical_stock k where k.prescription_id = x.id))
+    from public.prescription x where x.org_id = {lit(ORG)} and x.status = 'approved'
+    order by x.submitted_at limit 1),
   'registry', (select to_regclass('private.demo_org') is not null),
   -- Version 10 (İP22): the worker's pruning advice of A's winter scan before the pruning.
   'pruning_advices', (
@@ -511,6 +586,106 @@ def problems(owner: dict, admin: dict, ds: Dataset) -> list[str]:
     need(admin["published_job_sessions"] == 0, "a service job session is published")
     need(admin["robot_notes"] == 2, f"{admin['robot_notes']} robot notes, expected 2")
     need(admin["notifications"] == 0, f"{admin['notifications']} notifications for the demo org")
+    out.extend(robot_job_problems(owner, admin))
+    return out
+
+
+def robot_job_problems(owner: dict, admin: dict) -> list[str]:
+    """Version 13: the four cards on both parcels, the other services' catalogue rows
+    and done jobs (written as the functions leave them) and what the owner reads."""
+    out: list[str] = []
+
+    def need(ok: bool, msg: str) -> None:
+        if not ok:
+            out.append(msg)
+
+    offers = owner["service_offers"]
+    for parcel, name in ((A, "A"), (B, "B")):
+        for svc in CATALOG[1:]:
+            mine = [o for o in offers if o["parcel_id"] == parcel and o["code"] == svc.code]
+            need(
+                len(mine) == 1
+                and mine[0]["state"] in OFFER_STATES
+                and not mine[0]["open"]
+                and not mine[0]["priced"]
+                and mine[0]["robot"] is None,
+                f"parcel {name}: {svc.code} card {mine}, expected one unpriced card without "
+                f"a robot in {', '.join(OFFER_STATES)}",
+            )
+    for svc in CATALOG[1:]:
+        row = admin["catalog"].get(svc.code)
+        need(
+            row is not None
+            and row["active"]
+            and row["work_mode"] == svc.work_mode
+            and row["operation_kind"] == svc.operation_kind
+            and tuple(row["season"]) == svc.season
+            and row["species_seasons"] == admin["species"]
+            and row["models"] == 0,
+            f"catalogue row {svc.code}: {row}",
+        )
+    need(admin["robot_personas"] == 1, "the robot unit's Auth user is not the robot persona")
+    rows, mine = admin["robot_job_rows"], owner["robot_jobs"]
+    for job in ROBOT_JOBS:
+        r, o = rows.get(job.request_id), mine.get(job.request_id)
+        need(
+            r is not None
+            and r["missions"] == 1
+            and r["operation"] == job.service.operation_kind
+            and r["session"] == f"{job.session_kind}:captured:robot"
+            and r["params_ok"]
+            and r["robot_model"] is None
+            and r["price_unit"] == ("hour" if job.rental else "donum")
+            and r["rental"] == (job.rental is not None)
+            and r["events"] == ["requested", "scheduled", "done"],
+            f"{job.number} ({job.key}) rows: {r}",
+        )
+        need(
+            o is not None
+            and o["status"] == "done"
+            and o["paid"]
+            and o["parcel_id"] == job.parcel.id
+            and o["photos"].get("before", 0) >= 1
+            and o["photos"].get("after", 0) >= 1,
+            f"{job.number} ({job.key}) as the owner reads it: {o}",
+        )
+        if o is None:
+            continue
+        record = o["record"] or {}
+        if job.prescription is not None:
+            a = record.get("application") or {}
+            need(
+                o["prescription"] == "approved"
+                and a.get("product_name") == job.prescription.product_name
+                and a.get("phi_until") is not None
+                and record.get("mission_type") == "coverage",
+                f"{job.number}: the owner's prescription and application record {o}",
+            )
+        if job.rental is not None:
+            rent = record.get("rental") or {}
+            need(
+                rent.get("remote_min") == job.mission.result["remote_min"]
+                and rent.get("window_start") is not None,
+                f"{job.number}: the owner's rental record {record}",
+            )
+        if job.service.work_mode == "per_tree":
+            t = record.get("trees") or {}
+            skipped = [x.get("reason") for x in t.get("skipped", [])]
+            need(
+                t.get("total", 0) > 0
+                and t.get("done") == t["total"] - len(job.mission.skipped)
+                and skipped == [reason for _code, reason in job.mission.skipped],
+                f"{job.number}: the owner's tree record {t}",
+            )
+    chain = admin["spray_chain"] or {}
+    need(
+        chain.get("applications") == 1
+        and chain.get("documents") == 2
+        and chain.get("tanks") == chain.get("tanks_planned")
+        and (chain.get("tanks") or 0) > 0
+        and chain.get("balance") == 0,
+        f"spraying chain: {chain}",
+    )
     return out
 
 

@@ -13,16 +13,15 @@ import { serviceClient } from "./fixtures";
 // "Filo sim" org twice, plan tonight and tomorrow morning with the planner's
 // own code (the hosted project runs it from pg_cron; here the test is the
 // clock), then the fake robots of `fleet-sim run --fast` take the dispatched
-// orders and drive them to done over the public robot RPCs.
+// orders and drive them to done over the public robot RPCs. The second part
+// does the same with every service of the org (multi-service: spraying with
+// its tanks prepared by `run --prep-tanks auto`, tree-base tillage, the
+// harvest helper's rental with its fake remote control).
 
 const env = inject("supabase");
 const DB_URL =
   process.env.FLEET_SIM_DB_URL ?? "postgresql://postgres:postgres@127.0.0.1:54322/postgres";
 const CELL = { lat: 37.2, lon: 37.6 };
-const SIM_USERS = [
-  "f5000000-0000-4000-8000-000000000501",
-  ...[11, 12, 13, 14].map((n) => `f5000000-0000-4000-8000-0000000005${n}`),
-];
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const testing = createClient<any, "testing">(env.url, env.serviceRoleKey, {
   auth: { persistSession: false, autoRefreshToken: false },
@@ -34,9 +33,33 @@ const today = todayIn(new Date());
 const local = (day: string, hhmm: string) => new Date(`${day}T${hhmm}:00+03:00`);
 
 async function purge() {
+  // The sim's Auth users: its approver and station staff, the MARABA-I robots
+  // (fleet-sim-<n>) and the multi-service robots (sim-<kind>-f5000000).
+  const users = (
+    await psql(
+      DB_URL,
+      `select id from auth.users
+       where email like 'fleet-sim-%.orchados.invalid' or email like 'sim-%-f5000000@robots.orchados.invalid';`,
+    )
+  )
+    .split("\n")
+    .filter(Boolean);
+  await psql(
+    DB_URL,
+    // Robot and chemical rows purge_org leaves (as testing.purge_multi_service_sim).
+    `begin; set local session_replication_role = replica;
+     delete from public.robot_state where org_id = '${SIM_ORG_ID}';
+     delete from public.robot_track_chunk
+       where mission_id in (select id from public.robot_mission where org_id = '${SIM_ORG_ID}');
+     delete from public.robot_mission_coverage
+       where mission_id in (select id from public.robot_mission where org_id = '${SIM_ORG_ID}');
+     delete from public.chemical_stock_movement where org_id = '${SIM_ORG_ID}';
+     delete from public.robot_attachment where org_id = '${SIM_ORG_ID}';
+     commit;`,
+  );
   const { error } = await testing.rpc("purge_org", { p_org_id: SIM_ORG_ID });
   if (error) throw new Error(JSON.stringify(error));
-  for (const id of SIM_USERS) await admin.auth.admin.deleteUser(id).catch(() => undefined);
+  for (const id of users) await admin.auth.admin.deleteUser(id).catch(() => undefined);
   await psql(
     DB_URL,
     // Insert-only tables: deleted with triggers off, as testing.purge_fleet_sim does.
@@ -88,23 +111,34 @@ afterAll(async () => {
 describe("fleet-sim", () => {
   it("loads the sim org, again without duplicates, and touches no other org", async () => {
     const before = await otherOrgCounts();
-    const first = await loadSim(DB_URL, { parcels: 24, robots: 4 });
+    const first = await loadSim(DB_URL, { parcels: 24, robots: 4, target: "local" });
     expect(first).toMatchObject({
       org_id: SIM_ORG_ID,
       parcels: 24,
-      robots: 4,
+      robots: 7,
       new_requests: 24,
       open_requests: 24,
       planner_enabled: true,
+      services: {
+        spraying: { robots: 1, new: 2, open: 2 },
+        tree_tillage: { robots: 1, new: 2, open: 2 },
+        harvest_helper: { robots: 1, new: 1, open: 1 },
+      },
     });
-    const again = await loadSim(DB_URL, { parcels: 24, robots: 4 });
-    expect(again).toMatchObject({ parcels: 24, robots: 4, new_requests: 0, open_requests: 24 });
+    // The rental: tomorrow 10:00 Istanbul.
+    expect(Date.parse(first.services.harvest_helper.next_rental!)).toBe(
+      local(addDays(today, 1), "10:00").getTime(),
+    );
+    const again = await loadSim(DB_URL, { parcels: 24, robots: 4, target: "local" });
+    expect(again).toMatchObject({ parcels: 24, robots: 7, new_requests: 0, open_requests: 24 });
+    for (const s of Object.values(again.services)) expect(s.new).toBe(0);
     expect(await otherOrgCounts()).toBe(before);
 
     const { data: requests } = await admin
       .from("service_request")
       .select("status, early_performance_requested, quote_total_kurus")
-      .eq("org_id", SIM_ORG_ID);
+      .eq("org_id", SIM_ORG_ID)
+      .eq("service_type_id", "f5000000-0000-4000-8000-000000000101");
     expect(requests).toHaveLength(24);
     expect(
       requests!.every(
@@ -210,4 +244,112 @@ describe("fleet-sim", () => {
     const first = (chunk!.points as number[][])[0][0];
     expect(Math.abs(first * 1000 - Date.parse(missions![0].accepted_at!))).toBeLessThan(10_000);
   }, 120_000);
+});
+
+describe("fleet-sim, every service", () => {
+  // Today is the working day here: the requests are made "yesterday" (the
+  // planner keeps the same-day rule) and the rental is today, so the tank
+  // preparation of `run --prep-tanks auto` (the station screen's RPC, which
+  // works on today only) is tried for real.
+  const yesterday = addDays(today, -1);
+
+  beforeAll(async () => {
+    await purge();
+  });
+
+  it("loads every service twice without duplicates and the nightly plan commits them all", async () => {
+    const first = await loadSim(DB_URL, {
+      parcels: 24,
+      robots: 4,
+      target: "local",
+      rentalDay: today,
+    });
+    expect(first.services.harvest_helper).toMatchObject({ new: 1, open: 1 });
+    const again = await loadSim(DB_URL, {
+      parcels: 24,
+      robots: 4,
+      target: "local",
+      rentalDay: today,
+    });
+    expect(again).toMatchObject({ new_requests: 0, robots: 7 });
+    expect(Object.values(again.services).map((s) => s.new)).toEqual([0, 0, 0]);
+    await psql(
+      DB_URL,
+      `begin; set local session_replication_role = replica;
+       update public.service_request set created_at = '${local(yesterday, "12:00").toISOString()}'
+       where org_id = '${SIM_ORG_ID}';
+       commit;`,
+    );
+
+    await recordDryPast(CELL, local(yesterday, "19:00").toISOString());
+    await recordRun(CELL, { now: local(yesterday, "20:00").toISOString(), values: FAIR });
+    const nightly = await plan(local(yesterday, "20:00"));
+    expect(nightly.every((r) => !r.error)).toBe(true);
+    const committed = await psql(
+      DB_URL,
+      `select string_agg(distinct t.code, ',' order by t.code)
+       from public.plan_assignment a
+       join public.service_request r on r.id = a.service_request_id
+       join public.service_type t on t.id = r.service_type_id
+       where a.org_id = '${SIM_ORG_ID}' and a.status = 'committed' and a.start_day = '${today}';`,
+    );
+    expect(committed.trim()).toBe("harvest_helper,spraying,tree_tillage,weed_mowing");
+  }, 60_000);
+
+  it("run --fast prepares the tanks and completes a job of every service", async () => {
+    await recordRun(CELL, { now: local(today, "07:00").toISOString(), values: FAIR });
+    const lines: string[] = [];
+    let ticking = true;
+    let ticks: Promise<void> = Promise.resolve();
+    const result = await runSim({
+      dbUrl: DB_URL,
+      url: env.url,
+      anonKey: env.anonKey,
+      hours: 0.035, // ~126 s
+      fast: true,
+      prepTanks: "auto",
+      log: (line) => lines.push(line),
+      // The planner every ten minutes of the day, while the robots work.
+      onStarted: async () => {
+        ticks = (async () => {
+          for (let m = 7 * 60; ticking && m <= 18 * 60; m += 10) {
+            const hhmm = `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
+            const r = await plan(local(today, hhmm));
+            if (r.some((x) => x.error)) lines.push(`plan ${hhmm}: ${JSON.stringify(r)}`);
+            // Room for the robots between plans (the hosted cron: ten minutes).
+            await new Promise((done) => setTimeout(done, 1_000));
+          }
+        })();
+      },
+    });
+    ticking = false;
+    await ticks;
+    const log = lines.join("\n");
+
+    expect(result.prep, log).toMatchObject({ mode: "auto", errors: [] });
+    expect(result.prep.recorded, log).toBeGreaterThan(0);
+    expect(
+      result.tally.every((t) => t.errors === 0),
+      log,
+    ).toBe(true);
+    const by = Object.fromEntries(result.report.services.map((s) => [s.code, s]));
+    expect(by.spraying.missions.done ?? 0, log).toBeGreaterThan(0);
+    expect(by.spraying.applications, log).toBeGreaterThan(0);
+    expect(by.spraying.refills, log).toBeGreaterThan(0);
+    expect(by.tree_tillage.missions.done ?? 0, log).toBeGreaterThan(0);
+    expect(by.tree_tillage.trees_done, log).toBeGreaterThanOrEqual(6);
+    expect(by.harvest_helper.missions.done ?? 0, log).toBe(1);
+    expect(by.harvest_helper.remote_min, log).toBe(120);
+    const mowing = await psql(
+      DB_URL,
+      `select count(*) from public.robot_mission m
+       where m.org_id = '${SIM_ORG_ID}' and m.status = 'done' and m.mission ->> 'type' = 'coverage'
+         and not (m.mission -> 'params' ? 'spray');`,
+    );
+    expect(Number(mowing), log).toBeGreaterThan(0);
+
+    const text = formatReport("fleet-sim run", result.report, result.tally, result.prep);
+    expect(text).toContain("tree_tillage: open");
+    expect(text).toContain("recorded by the sim's station identity");
+  }, 180_000);
 });

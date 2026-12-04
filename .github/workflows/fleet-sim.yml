@@ -8,12 +8,18 @@ name: fleet-sim
 #
 # - load: the synthetic "Filo sim" org (station, robots with their accounts,
 #   parcels with approved boundaries and located trees, priced requests with
-#   early performance); the planner switch on for this org only. Re-runnable.
-#   Tonight's plan (20:00 Istanbul) commits tomorrow's work.
+#   early performance); the multi-service catalogue (supabase/sim/
+#   multi-service.sql: sprayer, tiller and carrier robots, a chemical station,
+#   three services) and their requests (2 sprayings, 2 tillages, a rental
+#   10:00-12:00 tomorrow); the planner switch on for this org only.
+#   Re-runnable. Tonight's plan (20:00 Istanbul) commits tomorrow's work.
 # - run: the sim robots for `hours` (default 4, at most 5.5) in real time:
-#   take orders, drive, send state, track and result, wait at the station when
-#   paused for the evening; a summary at the end. Run it in working hours
-#   (07:00-19:00 Istanbul) the day after a load.
+#   take orders (mowing, spraying with refills, per-tree tillage, the rental
+#   with a fake remote control), drive, send state, track and result, wait at
+#   the station when paused for the evening; a summary at the end. prep_tanks
+#   auto records today's missing spraying tanks at the start as the sim's
+#   station staff; off leaves them to /operasyon/istasyon. Run it in working
+#   hours (07:00-19:00 Istanbul) the day after a load.
 # - status: plan runs, assignments, warnings, missions (read only).
 #
 # SQL goes through psql with the project's database password over the session
@@ -35,6 +41,11 @@ on:
         description: "run: hours (more than 0, at most 5.5)"
         type: string
         default: "4"
+      prep_tanks:
+        description: "run: today's spraying tanks (auto: the sim records them; off: by hand on /operasyon/istasyon)"
+        type: choice
+        options: [auto, "off"]
+        default: auto
 
 concurrency:
   # One writer at a time; status reads alongside.
@@ -54,6 +65,7 @@ jobs:
     env:
       ACTION: ${{ inputs.action }}
       HOURS: ${{ inputs.hours }}
+      PREP_TANKS: ${{ inputs.prep_tanks }}
     steps:
       - name: Check the secrets and refuse the pilot
         env:
@@ -131,5 +143,5 @@ jobs:
           FLEET_SIM_SUMMARY: ${{ github.step_summary }}
         run: |
           args=("$ACTION")
-          if [ "$ACTION" = run ]; then args+=(--hours "$HOURS"); fi
+          if [ "$ACTION" = run ]; then args+=(--hours "$HOURS" --prep-tanks "${PREP_TANKS:-auto}"); fi
           pnpm --filter web fleet-sim "${args[@]}"

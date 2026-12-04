@@ -12,7 +12,7 @@ Cache layout (services/pipeline/.demo-build/v<version>-<profile>/):
                              version 4), world.json (the world stage's sidecar,
                              versions 5 and 6), skeleton.json and pruning.json (the
                              winter scans' skeleton and pruning stages, version 6),
-                             tree_clouds.json (the trees stage's sidecar, version 13)
+                             tree_clouds.json (the trees stage's sidecar, version 14)
     weather.json             the demo parcels' synthetic weather, the payload of
                              private.record_weather (version 7, demo/weather.py);
                              manifest key `weather` holds its sha256 and counts
@@ -75,13 +75,13 @@ from ..projection import gnomonic_crop
 from . import advice, closeups, ids, lidar, winter, world
 from . import weather as demo_weather
 from .dataset import (
+    ALL_SERVICE_JOBS,
     CAMERA_HEIGHT_M,
     DATASET_NAME,
     DATASET_VERSION,
     PRODUCER,
     PRODUCER_VERSION,
     SEED_VERSION,
-    SERVICE_JOBS,
     Dataset,
     Frame,
     ServiceJob,
@@ -574,7 +574,7 @@ def build_visit(ds: Dataset, visit: Visit, b: Builder, workers: int, renderer: R
     crown = None
     if scan and visit.season == "summer":
         # Version 4: the LiDAR crown stage's report of the scan (demo/lidar.py). Before
-        # the world: the tree clouds take their context radii from it (version 13).
+        # the world: the tree clouds take their context radii from it (version 14).
         b.log(f"{visit.key}: measuring the crowns (synthetic LiDAR)")
         crown = lidar.measure_visit(ds, visit, workers, b.profile.name)
         write_model(crown, run / lidar.REPORT_FILE)
@@ -647,7 +647,7 @@ def build_world(
     """The 3D world of a visit (dataset version 5; since version 8 a simulated scan
     of the kit's LiDAR along the route, demo/world.py), coloured by the real world
     stage from the encoded panoramas (the full image where the visit has one), so
-    its colours are the photos' own; and its tree clouds (version 13), the context
+    its colours are the photos' own; and its tree clouds (version 14), the context
     radii from the scan's crown report. Returns the manifest infos of both."""
     vc = world.visit_cloud(ds, visit, ANTENNA_HEIGHT_M, b.profile.name, workers)
     views = _views(visit, b, frames)
@@ -737,7 +737,7 @@ def build_winter(
 ) -> tuple[dict, dict]:
     """A winter scan (dataset version 6): the skeleton stage's report, after the
     pruning the pruning stage's report, and the world cloud with the wood, coloured
-    from the visit's own panoramas (demo/winter.py); and its tree clouds (version 13;
+    from the visit's own panoramas (demo/winter.py); and its tree clouds (version 14;
     no crown report in winter: the default context radius)."""
     after = visit.key == winter.WINTER_AFTER
     b.log(f"{visit.key}: winter LiDAR (skeleton{', pruning' if after else ''})")
@@ -899,10 +899,11 @@ def build_closeups(ds: Dataset, b: Builder) -> list[dict]:
 
 
 def build_service_photos(b: Builder) -> list[dict]:
-    """Before and after photos of the demo's mowing jobs (docs/MVP.md Module 6), filed
-    under the job's session like the photos ops_add_service_photo registers."""
+    """Before and after photos of the demo's service jobs (docs/MVP.md Module 6; the
+    other services since version 13), filed under the job's session like the photos
+    ops_add_service_photo registers."""
     out = []
-    for job in SERVICE_JOBS:
+    for job in ALL_SERVICE_JOBS:
         for photo in job.photos:
             key = photo.key(job)
             img = closeups.render_service_photo(photo.scene, job.key, key, b.profile.closeup)
@@ -925,6 +926,64 @@ def build_service_photos(b: Builder) -> list[dict]:
                     "bytes": ref.size,
                     "mime": "image/jpeg",
                     "time": photo.time.isoformat(),
+                }
+            )
+    return out
+
+
+def build_service_documents(b: Builder) -> list[dict]:
+    """Version 13: the spraying's e-prescription and product label (closeups.render_document),
+    stored in the private service-documents bucket at <org>/<parcel>/<sha256>.jpg as
+    customer_submit_prescription and ops_receive_chemical expect. Not media: kept out of
+    the manifest's files (no asset row, no mirror), checked and uploaded on their own."""
+    out = []
+    for job in ALL_SERVICE_JOBS:
+        x = job.prescription
+        if x is None:
+            continue
+        docs = (
+            (
+                "prescription",
+                (
+                    "E-RECETE (sentetik ornek)",
+                    f"Recete tarihi: {x.prescribed_on}  Gecerlilik: {x.valid_days} gun",
+                    "Urun: ORNEK-INSEKTISIT 10 EC   Ruhsat: DEMO-0000",
+                    f"Doz: {x.dose_per_donum:g} {x.dose_unit}/donum",
+                    f"Su: {x.water_l_per_donum:g} L/donum",
+                    "Hedef: Antep fistigi psili",
+                    f"Hasattan once bekleme: {x.phi_days} gun  Yeniden giris: {x.rei_hours} saat",
+                ),
+                (900, 1200),
+            ),
+            (
+                "label",
+                (
+                    "ORNEK-INSEKTISIT 10 EC",
+                    "Ruhsat: DEMO-0000",
+                    f"{x.received_qty:g} {x.dose_unit}",
+                ),
+                (900, 600),
+            ),
+        )
+        for kind, lines, full in docs:
+            key = f"{job.short}-{kind.upper()}"
+            size = full if b.profile.name == "full" else (full[0] // 3, full[1] // 3)
+            data = encode(
+                closeups.render_document(kind, lines, key, size), ".jpg", b.profile.jpeg_quality
+            )
+            sha = sha256_bytes(data)
+            path = b.out / "files" / sha
+            if not path.exists():
+                path.write_bytes(data)
+            out.append(
+                {
+                    "key": key,
+                    "job": job.key,
+                    "kind": kind,
+                    "sha256": sha,
+                    "bytes": len(data),
+                    "mime": "image/jpeg",
+                    "path": f"{ids.ORG_ID}/{job.parcel.id}/{sha}.jpg",
                 }
             )
     return out
@@ -1025,6 +1084,7 @@ def build(
         weather_data = weather_job.result()
     photos = build_closeups(ds, b)
     service_photos = build_service_photos(b)
+    service_documents = build_service_documents(b)
     weather = build_weather(target, log, weather_data)
     manifest = {
         "dataset": DATASET_NAME,
@@ -1038,6 +1098,7 @@ def build(
         "runs": runs,
         "closeups": photos,
         "service_photos": service_photos,
+        "service_documents": service_documents,
         "weather": weather,
     }
     manifest["dataset_sha256"] = manifest_sha(manifest)

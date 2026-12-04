@@ -193,7 +193,7 @@ export const servicesText = {
     before: "Öncesi",
     after: "Sonrası",
     photoAlt: (phase: string, parcel: string, date: string) =>
-      `${parcel}: ot biçme ${phase.toLocaleLowerCase("tr")} fotoğrafı, ${date}`,
+      `${parcel}: iş ${phase.toLocaleLowerCase("tr")} fotoğrafı, ${date}`,
     photoMissing: "Görüntü açılamadı",
     photoDate: (date: string) => `Tarih: ${date}`,
     fromVisit: "Denetim ziyaretinden",
@@ -235,7 +235,7 @@ export const servicesText = {
       "Talep için ön bilgilendirmeyi okuduğunuzu ve ek sözleşmeyi onayladığınızı işaretleyin.",
     cancel_confirm_missing: "İptal için onay kutusunu işaretleyin.",
     demo_read_only:
-      "Demoda kapalı: gerçek hesabınızda ot biçme talep edebilir ve iptal edebilirsiniz.",
+      "Demoda kapalı: gerçek hesabınızda hizmet talep edebilir ve iptal edebilirsiniz.",
     robot_model:
       "Seçtiğiniz robot bu hizmeti şu anda yapamıyor. Listeden başka bir robot seçip yeniden gönderin.",
     not_found: "Talep, bahçe ya da hizmet bulunamadı. Bahçe sayfanızdan yeniden deneyin.",
