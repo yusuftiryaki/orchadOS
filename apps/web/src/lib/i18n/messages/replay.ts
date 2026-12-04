@@ -85,6 +85,9 @@ export const replayText = {
       wind: "Rüzgâr: taçlar rüzgârın yönünde ve hızıyla hafifçe salınır.",
     },
     scene: "Sahne bu ziyaretin taramasıdır; o tarihteki bahçenin görüntüsü değildir.",
+    // The dock's toggle: collapsed to the play controls and the scrubber.
+    collapse: "Küçült",
+    expand: "Genişlet",
     reducedMotion:
       "Hareket azaltma açık: oynatma kendiliğinden başlamaz, imleci elle sürün; yağmur ve salınım gösterilmez.",
   },

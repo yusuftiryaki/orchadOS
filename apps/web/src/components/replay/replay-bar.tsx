@@ -42,6 +42,11 @@ import styles from "./replay.module.css";
 // The 3D world (İP24 Faz 2, components/portal/world-replay.tsx) uses the same
 // bar with `view="world"` (its own intro and legend, the scene note) and
 // controls it (`open`, `onClose`): its button lies in the world's toolbar.
+// There the head also has Küçült / Genişlet: collapsed, the dock keeps the
+// play controls, the scrubber, the readout and the source note and hides the
+// rest (intro, range, events, chart, notes, legend) so the scene shows. It
+// only hides markup: playback, the frame and the scene link go on untouched.
+// Every opening starts expanded.
 
 // While playing, the readout is announced at most once a second (paused, the
 // scrubber's aria-valuetext speaks for itself).
@@ -114,9 +119,18 @@ export function ReplayBar({
   const [playing, setPlaying] = useState(false);
   const [speed, setSpeed] = useState<Speed>(1);
   const [reduced, setReduced] = useState(() => controlled && prefersReducedMotion());
+  const [collapsed, setCollapsed] = useState(false);
+  // Each opening starts expanded (state adjusted during render, not an effect).
+  const [wasOpen, setWasOpen] = useState(open);
+  if (open !== wasOpen) {
+    setWasOpen(open);
+    if (open) setCollapsed(false);
+  }
+  const folded = view === "world" && collapsed;
   const request = useRef(0);
   const titleId = useId();
   const eventsLabelId = useId();
+  const bodyId = useId();
   const headingRef = useRef<HTMLHeadingElement>(null);
   const openRef = useRef<HTMLButtonElement>(null);
   // Focus follows the bar: to its heading when opened, back to the button when
@@ -266,35 +280,130 @@ export function ReplayBar({
         <h3 id={titleId} ref={headingRef} tabIndex={-1} data-testid="replay-title">
           {T.title}
         </h3>
-        <Button
-          variant="secondary"
-          size="sm"
-          onClick={() => {
-            request.current++;
-            setOpen(false);
-            setPlaying(false);
-            setTimeline(null);
-            setStatus("idle");
-            onFrame(null);
-            onClose?.();
-          }}
-          data-testid="replay-close"
-        >
-          {T.close}
-        </Button>
+        <div className={styles.headActions}>
+          {view === "world" && (
+            <Button
+              variant="secondary"
+              size="sm"
+              aria-expanded={!collapsed}
+              aria-controls={bodyId}
+              onClick={() => setCollapsed((c) => !c)}
+              data-testid="replay-collapse"
+            >
+              {collapsed ? T.world.expand : T.world.collapse}
+            </Button>
+          )}
+          <Button
+            variant="secondary"
+            size="sm"
+            onClick={() => {
+              request.current++;
+              setOpen(false);
+              setPlaying(false);
+              setTimeline(null);
+              setStatus("idle");
+              setCollapsed(false);
+              onFrame(null);
+              onClose?.();
+            }}
+            data-testid="replay-close"
+          >
+            {T.close}
+          </Button>
+        </div>
       </div>
+      <div className={styles.body} id={bodyId}>
+        {!folded && (
+          <ReplayIntro
+            intro={view === "world" ? T.world.intro[audience] : T.intro[audience]}
+            fromText={fromText}
+            toText={toText}
+            onFrom={setFromText}
+            onTo={setToText}
+            onSubmit={submit}
+            clamped={clamped}
+            events={events}
+            eventKey={eventKey}
+            eventsLabelId={eventsLabelId}
+            onEvent={(e) => {
+              setEventKey(`${e.kind}:${e.firstDay}`);
+              setClamped(false);
+              showRange(eventRange(e), e.peakHourUtc);
+            }}
+          />
+        )}
+
+        <ReplayPanel
+          status={status}
+          timeline={timeline}
+          index={index}
+          playing={playing}
+          speed={speed}
+          reduced={reduced}
+          text={text}
+          announced={announced}
+          hasLight={hasLight}
+          hasRain={hasRain}
+          audience={audience}
+          view={view}
+          folded={folded}
+          onIndex={(i) => {
+            setPlaying(false);
+            setIndex(i);
+          }}
+          onPlay={() => {
+            if (index >= count - 1) setIndex(0);
+            setPlaying(true);
+          }}
+          onPause={() => setPlaying(false)}
+          onSpeed={setSpeed}
+        />
+      </div>
+    </section>
+  );
+}
+
+// The intro note, the range form and the suggested events (hidden while the
+// world's dock is collapsed; their values live in ReplayBar).
+function ReplayIntro({
+  intro,
+  fromText,
+  toText,
+  onFrom,
+  onTo,
+  onSubmit,
+  clamped,
+  events,
+  eventKey,
+  eventsLabelId,
+  onEvent,
+}: {
+  intro: string;
+  fromText: string;
+  toText: string;
+  onFrom: (v: string) => void;
+  onTo: (v: string) => void;
+  onSubmit: (e: React.FormEvent) => void;
+  clamped: boolean;
+  events: WeatherEvent[] | null;
+  eventKey: string | null;
+  eventsLabelId: string;
+  onEvent: (e: WeatherEvent) => void;
+}) {
+  return (
+    <>
       <p className={styles.note}>
-        {view === "world" ? T.world.intro[audience] : T.intro[audience]} {T.timeZone}
+        {intro} {T.timeZone}
       </p>
 
-      <form className={styles.range} onSubmit={submit}>
+      <form className={styles.range} onSubmit={onSubmit}>
         <label>
           {T.from}
           <input
             type="datetime-local"
             step={3600}
             value={fromText}
-            onChange={(e) => setFromText(e.target.value)}
+            onChange={(e) => onFrom(e.target.value)}
             data-testid="replay-from"
             required
           />
@@ -305,7 +414,7 @@ export function ReplayBar({
             type="datetime-local"
             step={3600}
             value={toText}
-            onChange={(e) => setToText(e.target.value)}
+            onChange={(e) => onTo(e.target.value)}
             data-testid="replay-to"
             required
           />
@@ -333,11 +442,7 @@ export function ReplayBar({
                     className={styles.event}
                     aria-pressed={eventKey === key}
                     data-kind={e.kind}
-                    onClick={() => {
-                      setEventKey(key);
-                      setClamped(false);
-                      showRange(eventRange(e), e.peakHourUtc);
-                    }}
+                    onClick={() => onEvent(e)}
                   >
                     {eventLabel(e)}
                   </button>
@@ -347,32 +452,7 @@ export function ReplayBar({
           </ul>
         )}
       </div>
-
-      <ReplayPanel
-        status={status}
-        timeline={timeline}
-        index={index}
-        playing={playing}
-        speed={speed}
-        reduced={reduced}
-        text={text}
-        announced={announced}
-        hasLight={hasLight}
-        hasRain={hasRain}
-        audience={audience}
-        view={view}
-        onIndex={(i) => {
-          setPlaying(false);
-          setIndex(i);
-        }}
-        onPlay={() => {
-          if (index >= count - 1) setIndex(0);
-          setPlaying(true);
-        }}
-        onPause={() => setPlaying(false)}
-        onSpeed={setSpeed}
-      />
-    </section>
+    </>
   );
 }
 
@@ -406,6 +486,7 @@ export function ReplayPanel({
   hasRain,
   audience,
   view = "map",
+  folded = false,
   onIndex,
   onPlay,
   onPause,
@@ -423,6 +504,8 @@ export function ReplayPanel({
   hasRain: boolean;
   audience: ReplayAudience;
   view?: ReplayView;
+  // The world's collapsed dock: no chart, motion note or legend.
+  folded?: boolean;
   onIndex: (i: number) => void;
   onPlay: () => void;
   onPause: () => void;
@@ -460,7 +543,7 @@ export function ReplayPanel({
           {T.loadingShort}
         </p>
       )}
-      <ReplayChart timeline={timeline} index={index} />
+      {!folded && <ReplayChart timeline={timeline} index={index} />}
       <div className={styles.controls}>
         {playing ? (
           <Button size="sm" onClick={onPause} data-testid="replay-pause">
@@ -514,10 +597,10 @@ export function ReplayPanel({
       <p className={styles.srOnly} aria-live="polite" data-testid="replay-live">
         {announced}
       </p>
-      {reduced && (
+      {reduced && !folded && (
         <p className={styles.note}>{view === "world" ? T.world.reducedMotion : T.reducedMotion}</p>
       )}
-      {view === "world" ? (
+      {folded ? null : view === "world" ? (
         <ul className={styles.legend} data-testid="replay-legend">
           <li>{T.world.legend.light}</li>
           {!reduced && <li>{T.world.legend.rain}</li>}
