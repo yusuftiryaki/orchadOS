@@ -4,7 +4,10 @@ import {
   chunkPoints,
   contiguousSince,
   EMPTY_TRACK,
+  glidePosition,
   heldAbove,
+  isGliding,
+  retarget,
   isGap,
   joinTrack,
   lerpPosition,
@@ -193,5 +196,41 @@ describe("lerpPosition", () => {
     expect(lerpPosition(a, b, 1)).toEqual(b);
     expect(lerpPosition(a, b, 0.5)).toEqual({ lat: 0.5, lon: 1 });
     expect(lerpPosition(a, b, 2)).toEqual(b);
+  });
+});
+
+describe("marker glides", () => {
+  const A = { lat: 37, lon: 37 };
+  const B = { lat: 37.001, lon: 37 };
+  const C = { lat: 37.002, lon: 37 };
+  const MS = 800;
+
+  it("a re-render with the same target does not restart the glide", () => {
+    let g = retarget(new Map(), new Map([["r", A]]), 0, MS);
+    expect(isGliding(g.get("r")!, 0, MS)).toBe(false);
+    g = retarget(g, new Map([["r", B]]), 1000, MS);
+    const glide = g.get("r")!;
+    expect(glide).toEqual({ from: A, to: B, start: 1000 });
+    // Renders every 100 ms with the same target: the same glide, which ends.
+    for (let t = 1100; t <= 2000; t += 100) {
+      g = retarget(g, new Map([["r", B]]), t, MS);
+      expect(g.get("r")).toBe(glide);
+    }
+    expect(glidePosition(glide, 1800, MS)).toEqual(B);
+    expect(isGliding(glide, 1800, MS)).toBe(false);
+  });
+
+  it("a new target starts from where the marker is drawn; robots that left go", () => {
+    let g = retarget(new Map([["r", { from: A, to: B, start: 0 }]]), new Map([["r", C]]), 400, MS);
+    const mid = glidePosition({ from: A, to: B, start: 0 }, 400, MS);
+    expect(g.get("r")).toEqual({ from: mid, to: C, start: 400 });
+    g = retarget(g, new Map(), 500, MS);
+    expect(g.size).toBe(0);
+  });
+
+  it("without motion the marker is at its target at once", () => {
+    const g = retarget(new Map([["r", { from: A, to: A, start: 0 }]]), new Map([["r", B]]), 5, 0);
+    expect(glidePosition(g.get("r")!, 5, 0)).toEqual(B);
+    expect(isGliding(g.get("r")!, 5, 0)).toBe(false);
   });
 });

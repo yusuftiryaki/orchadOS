@@ -11,7 +11,13 @@ import { boundsOf, type Position } from "@/lib/map/geo";
 import { prefersReducedMotion } from "@/lib/map/motion";
 import { MAP_COLORS } from "@/lib/map/tree-style";
 import type { LatLon } from "@/lib/office/local-frame";
-import { lerpPosition, PAINTED_WIDTH } from "@/lib/robots/fleet-paint";
+import {
+  glidePosition,
+  isGliding,
+  PAINTED_WIDTH,
+  retarget,
+  type Glide,
+} from "@/lib/robots/fleet-paint";
 import type { BatteryBand, MarkerTone } from "@/lib/robots/fleet-view";
 import type { FlowField } from "@/lib/terrain/flow";
 import type { TerrainLayer } from "@/lib/terrain/layers";
@@ -445,39 +451,44 @@ export function FleetMapView({
     );
   }, [ready, set, mapRef, stations]);
 
-  // Robots: each marker glides from where it is drawn to its new position.
-  const shown = useRef(new Map<string, LatLon>());
+  // Robots: a marker glides from where it is drawn to its new position,
+  // only when its target changes (a re-render with the same positions does
+  // not restart a glide). Frames run only while something glides.
+  const glides = useRef(new Map<string, Glide>());
+  const latest = useRef({ robots, selectedId });
+  const frame = useRef(0);
   useEffect(() => {
+    latest.current = { robots, selectedId };
     if (!ready) return;
-    const from = new Map(shown.current);
+    const duration = prefersReducedMotion() ? 0 : MOVE_MS;
     const targets = new Map(robots.map((r) => [r.id, { lat: r.lat, lon: r.lon }]));
-    const moving = robots.some((r) => {
-      const f = from.get(r.id);
-      return f && (f.lat !== r.lat || f.lon !== r.lon);
-    });
-    const draw = (at: Map<string, LatLon>) => {
-      shown.current = at;
-      set("robots", robotData(robots, at, selectedId));
-    };
-    if (!moving || prefersReducedMotion()) {
-      draw(targets);
-      return;
-    }
-    let frame = 0;
-    const start = performance.now();
-    const step = (t: number) => {
-      const f = Math.min(1, (t - start) / MOVE_MS);
+    glides.current = retarget(glides.current, targets, performance.now(), duration);
+    const draw = (now: number) => {
       const at = new Map<string, LatLon>();
-      for (const [id, target] of targets) {
-        const a = from.get(id);
-        at.set(id, a ? lerpPosition(a, target, f) : target);
+      let moving = false;
+      for (const [id, g] of glides.current) {
+        at.set(id, glidePosition(g, now, duration));
+        moving ||= isGliding(g, now, duration);
       }
-      draw(at);
-      if (f < 1) frame = requestAnimationFrame(step);
+      set("robots", robotData(latest.current.robots, at, latest.current.selectedId));
+      return moving;
     };
-    frame = requestAnimationFrame(step);
-    return () => cancelAnimationFrame(frame);
+    const step = (now: number) => {
+      frame.current = draw(now) ? requestAnimationFrame(step) : 0;
+    };
+    // A frame already running draws the new data; else draw now and start
+    // one if a glide began.
+    if (frame.current === 0 && draw(performance.now())) {
+      frame.current = requestAnimationFrame(step);
+    }
   }, [ready, set, robots, selectedId]);
+  useEffect(
+    () => () => {
+      cancelAnimationFrame(frame.current);
+      frame.current = 0;
+    },
+    [],
+  );
 
   // Fit on "Sığdır" (the first fit is the map's own, at creation).
   const firstFit = useRef(fitKey);

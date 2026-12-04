@@ -301,23 +301,37 @@ export function FleetScreen({
   }
   const attention = attentionState.rows;
 
-  // Map marks.
-  const mapRobots: MapRobot[] = view.flatMap((v) => {
-    const p = v.state?.position;
-    if (!p) return [];
-    return [
-      {
-        id: v.robot.id,
-        lat: p.lat,
-        lon: p.lon,
-        heading: v.state?.heading_deg ?? null,
-        tone: markerTone(v.state?.mission_state ?? null),
-        battery: batteryBand(v.state?.battery?.soc),
-        fix: p.fix,
-        stale: staleOf(v.seenAt),
-      },
-    ];
-  });
+  // Map marks: rebuilt only when a state or a robot's staleness changes, not
+  // on every tick of the clock.
+  const staleKey = useMemo(
+    () =>
+      now === null
+        ? ""
+        : view
+            .filter((v) => isStale(v.seenAt, new Date(now)))
+            .map((v) => v.robot.id)
+            .join(","),
+    [view, now],
+  );
+  const mapRobots: MapRobot[] = useMemo(() => {
+    const stale = new Set(staleKey.split(","));
+    return view.flatMap((v) => {
+      const p = v.state?.position;
+      if (!p) return [];
+      return [
+        {
+          id: v.robot.id,
+          lat: p.lat,
+          lon: p.lon,
+          heading: v.state?.heading_deg ?? null,
+          tone: markerTone(v.state?.mission_state ?? null),
+          battery: batteryBand(v.state?.battery?.soc),
+          fix: p.fix,
+          stale: stale.has(v.robot.id),
+        },
+      ];
+    });
+  }, [view, staleKey]);
 
   const charging = useMemo(
     () => chargingByStation(snapshot.stations, view),

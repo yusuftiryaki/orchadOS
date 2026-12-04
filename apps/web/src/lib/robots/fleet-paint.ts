@@ -242,3 +242,43 @@ export function lerpPosition(a: LatLon, b: LatLon, f: number): LatLon {
   const e = k * k * (3 - 2 * k);
   return { lat: a.lat + (b.lat - a.lat) * e, lon: a.lon + (b.lon - a.lon) * e };
 }
+
+// A marker's glide: from `from` to `to`, started at `start` (ms, the
+// animation clock).
+export interface Glide {
+  from: LatLon;
+  to: LatLon;
+  start: number;
+}
+
+const samePlace = (a: LatLon, b: LatLon) => a.lat === b.lat && a.lon === b.lon;
+
+// Where a glide's marker is drawn at `now`.
+export function glidePosition(g: Glide, now: number, duration: number): LatLon {
+  if (duration <= 0 || samePlace(g.from, g.to)) return g.to;
+  return lerpPosition(g.from, g.to, (now - g.start) / duration);
+}
+
+export function isGliding(g: Glide, now: number, duration: number): boolean {
+  return duration > 0 && !samePlace(g.from, g.to) && now - g.start < duration;
+}
+
+// The glides after new targets arrive: a robot whose target did not change
+// keeps its glide (a re-render does not restart it); a new target starts a
+// glide from where the marker is drawn now; a new robot appears in place.
+// Robots that left are dropped.
+export function retarget(
+  glides: ReadonlyMap<string, Glide>,
+  targets: ReadonlyMap<string, LatLon>,
+  now: number,
+  duration: number,
+): Map<string, Glide> {
+  const out = new Map<string, Glide>();
+  for (const [id, to] of targets) {
+    const g = glides.get(id);
+    if (!g) out.set(id, { from: to, to, start: now });
+    else if (samePlace(g.to, to)) out.set(id, g);
+    else out.set(id, { from: glidePosition(g, now, duration), to, start: now });
+  }
+  return out;
+}
