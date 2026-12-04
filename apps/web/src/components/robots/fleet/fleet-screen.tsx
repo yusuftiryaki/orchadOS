@@ -201,10 +201,17 @@ export function FleetScreen({
   useEffect(() => {
     let stopped = false;
     let busy = false;
+    // An early read asked for while a read was busy: run once it ends (the
+    // busy read may have named the alerting robots before a new one came).
+    let again = false;
     let lastEarly = 0;
     let early: ReturnType<typeof setTimeout> | null = null;
-    const read = async () => {
-      if (busy || document.visibilityState === "hidden") return;
+    const read = async (asked = false) => {
+      if (document.visibilityState === "hidden") return;
+      if (busy) {
+        if (asked) again = true;
+        return;
+      }
       busy = true;
       try {
         const res = await fetch(
@@ -232,6 +239,10 @@ export function FleetScreen({
         // The next read tries again.
       } finally {
         busy = false;
+        if (again && !stopped) {
+          again = false;
+          void read();
+        }
       }
     };
     // An early read at most every EARLY_READ_MS; one asked for sooner waits
@@ -243,12 +254,12 @@ export function FleetScreen({
         () => {
           early = null;
           lastEarly = Date.now();
-          void read();
+          void read(true);
         },
         Math.max(0, wait),
       );
     };
-    const timer = setInterval(read, REFRESH_MS);
+    const timer = setInterval(() => void read(), REFRESH_MS);
     return () => {
       stopped = true;
       clearInterval(timer);
@@ -385,8 +396,13 @@ export function FleetScreen({
       }
     }
   }
-  const thumbUrls = useSignedSnapshotUrls([...thumbs.values()].map((a) => a.storagePath));
   const [shownAuto, setShownAuto] = useState<FleetAutoSnapshot | null>(null);
+  // The open photo stays signed after its row leaves the list (the alert
+  // cleared), so the dialog does not go blank under the reader.
+  const thumbUrls = useSignedSnapshotUrls([
+    ...[...thumbs.values()].map((a) => a.storagePath),
+    ...(shownAuto ? [shownAuto.storagePath] : []),
+  ]);
 
   // Map marks: rebuilt only when a state or a robot's staleness changes, not
   // on every tick of the clock.
