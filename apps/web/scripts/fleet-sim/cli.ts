@@ -3,7 +3,8 @@
 // aksam-donus-design.md §3; docs/deployment.md › Filo planlayıcısı).
 //
 //   fleet-sim load [--parcels 24] [--robots 4]   the "Filo sim" org, re-runnable
-//   fleet-sim run [--hours 4] [--fast]          fake robots, real time by default
+//   fleet-sim run [--hours 4] [--fast] [--prep-tanks auto|off]
+//                                               fake robots (every service), real time by default
 //   fleet-sim status                            plan runs, assignments, warnings
 //
 // Environment: SUPABASE_URL, FLEET_SIM_DB_URL (a psql URL without the
@@ -35,12 +36,21 @@ async function main(): Promise<number> {
   const dbUrl = process.env.FLEET_SIM_DB_URL!.trim();
 
   if (args.command === "load") {
-    const r = await loadSim(dbUrl, { parcels: args.parcels, robots: args.robots });
+    const r = await loadSim(dbUrl, {
+      parcels: args.parcels,
+      robots: args.robots,
+      target: target.kind === "local" ? "local" : "test",
+    });
     emit(
       [
         `## fleet-sim load on ${where}`,
         `org Filo sim (${r.org_id}): ${r.parcels} parcels, ${r.robots} robots, planner ${r.planner_enabled ? "on" : "OFF"}`,
-        `requests: ${r.new_requests} new, ${r.open_requests} open (requested or scheduled)`,
+        `mowing requests: ${r.new_requests} new, ${r.open_requests} open (requested or scheduled)`,
+        ...Object.entries(r.services).map(
+          ([code, s]) =>
+            `${code}: ${s.robots} robot(s), requests ${s.new} new, ${s.open} open` +
+            (s.next_rental ? `; next rental from ${s.next_rental} (10:00-12:00 Istanbul)` : ""),
+        ),
         "The requests are committed by tonight's plan (20:00 Istanbul) and go out from 07:00 tomorrow:",
         "run `fleet-sim run` then.",
       ].join("\n"),
@@ -58,14 +68,15 @@ async function main(): Promise<number> {
 
   const anonKey = process.env.SUPABASE_ANON_KEY?.trim();
   if (!anonKey) throw new UsageError("SUPABASE_ANON_KEY is required for run");
-  const { report, tally } = await runSim({
+  const { report, tally, prep } = await runSim({
     dbUrl,
     url: process.env.SUPABASE_URL!.trim(),
     anonKey,
     hours: args.hours,
     fast: args.fast,
+    prepTanks: args.prepTanks,
   });
-  emit(formatReport(`fleet-sim run on ${where} (${args.hours} h)`, report, tally));
+  emit(formatReport(`fleet-sim run on ${where} (${args.hours} h)`, report, tally, prep));
   return tally.some((t) => t.errors > 0) ? 1 : 0;
 }
 

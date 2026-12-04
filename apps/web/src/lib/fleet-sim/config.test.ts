@@ -73,7 +73,12 @@ describe("resolveTarget", () => {
 
 describe("parseArgs", () => {
   it("has the defaults of the design", () => {
-    expect(parseArgs(["run"])).toMatchObject({ command: "run", hours: 4, fast: false });
+    expect(parseArgs(["run"])).toMatchObject({
+      command: "run",
+      hours: 4,
+      fast: false,
+      prepTanks: "auto",
+    });
     expect(parseArgs(["load"])).toMatchObject({ parcels: 24, robots: 4 });
   });
 
@@ -93,6 +98,12 @@ describe("parseArgs", () => {
     expect(() => parseArgs(["purge"])).toThrow(/usage/);
     expect(() => parseArgs(["status", "--hours", "2"])).toThrow(/unknown option/);
     expect(() => parseArgs(["load", "--parcels", "40"])).toThrow(/--parcels/);
+  });
+
+  it("takes --prep-tanks auto or off for run only", () => {
+    expect(parseArgs(["run", "--prep-tanks", "off"]).prepTanks).toBe("off");
+    expect(() => parseArgs(["run", "--prep-tanks", "maybe"])).toThrow(/--prep-tanks/);
+    expect(() => parseArgs(["load", "--prep-tanks", "off"])).toThrow(/unknown option/);
   });
 });
 
@@ -131,6 +142,30 @@ describe("formatReport", () => {
       },
     ],
     requests: { done: 2, scheduled: 10 },
+    services: [
+      {
+        code: "spraying",
+        open: 1,
+        missions: { done: 1 },
+        trees_done: 0,
+        refills: 1,
+        remote_min: 0,
+        applications: 1,
+        tanks_today: { used: 2 },
+        warnings: { prep_missing: 1 },
+      },
+      {
+        code: "harvest_helper",
+        open: 0,
+        missions: { done: 1 },
+        trees_done: 0,
+        refills: 0,
+        remote_min: 120,
+        applications: 0,
+        tanks_today: {},
+        warnings: {},
+      },
+    ],
     forecast: { runs: 0, last_fetched_at: null, last_day: null },
   };
 
@@ -144,5 +179,19 @@ describe("formatReport", () => {
     expect(text).toContain("warnings of the last plan: robot_offline 1");
     expect(text).toContain("this run done 2");
     expect(text).toContain("no forecast yet");
+  });
+
+  it("lists the services and the tank preparation", () => {
+    const text = formatReport("fleet-sim run", report, undefined, {
+      mode: "off",
+      missing: 2,
+      recorded: 0,
+      errors: [],
+    });
+    expect(text).toContain(
+      "spraying: open 1; missions done 1; refills 1, application records 1, tanks today: used 2; warnings prep_missing 1",
+    );
+    expect(text).toContain("harvest_helper: open 0; missions done 1; remote 120 min");
+    expect(text).toContain("2 missing at the start, left to /operasyon/istasyon");
   });
 });

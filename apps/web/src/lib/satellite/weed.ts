@@ -2,13 +2,14 @@ import type { Feature, FeatureCollection, PolygonGeometry, Position } from "@/li
 import { toEN, type LocalFrame } from "@/lib/world/geometry";
 import { weedLayerSchema, type WeedLayer } from "./types";
 
-// Pure helpers of the weed layer (map and 3D world). One ordered amber ramp:
-// it has to stand out from green crowns and from the brown ground.
+// Pure helpers of the weed layer (map and 3D world). One ordered green ramp,
+// light (low) to dark (high): weeds read as vegetation, as the owner asked,
+// and the legend, the map, the 3D squares and AR all draw these same values.
 
 export const WEED_COLORS: Record<1 | 2 | 3, string> = {
-  1: "#ffe08a",
-  2: "#ffab3d",
-  3: "#f0641e",
+  1: "#d9f0a3",
+  2: "#78c679",
+  3: "#238443",
 };
 
 // parcel_weed_layer's answer; null for "no layer" and for anything unexpected.

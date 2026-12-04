@@ -3,7 +3,14 @@ import { localFrame } from "@/lib/world/geometry";
 import type { ParcelSignal } from "./data";
 import { raisedCount, sortSignals } from "./signals";
 import { weedSignalSchema, type WeedSignal } from "./types";
-import { cellSquare, parseWeedLayer, weedFeatures, weedShare, worldWeedCells } from "./weed";
+import {
+  cellSquare,
+  parseWeedLayer,
+  WEED_COLORS,
+  weedFeatures,
+  weedShare,
+  worldWeedCells,
+} from "./weed";
 
 const answer = {
   version: "weed-signal-v1",
@@ -19,6 +26,22 @@ const answer = {
 };
 
 describe("weed layer", () => {
+  it("draws the levels in green tones, light (low) to dark (high)", () => {
+    const rgb = (hex: string) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
+    const lum = (hex: string) => {
+      const [r, g, b] = rgb(hex);
+      return 0.2126 * r! + 0.7152 * g! + 0.0722 * b!;
+    };
+    for (const level of [1, 2, 3] as const) {
+      const [r, g, b] = rgb(WEED_COLORS[level]);
+      // Green leads.
+      expect(g).toBeGreaterThan(r!);
+      expect(g).toBeGreaterThan(b!);
+    }
+    expect(lum(WEED_COLORS[1])).toBeGreaterThan(lum(WEED_COLORS[2]));
+    expect(lum(WEED_COLORS[2])).toBeGreaterThan(lum(WEED_COLORS[3]));
+  });
+
   it("parses the answer and refuses anything else", () => {
     const layer = parseWeedLayer(answer)!;
     expect(layer.day).toBe("2026-05-13");
