@@ -170,8 +170,10 @@ def test_versions_are_cumulative():
     seeds. Version 8 re-renders the media and is a fresh start (loader); version 9 adds the
     synthetic satellite observations on top of it, version 10 parcel A's pruning advice;
     version 11 moves the parcels and is a fresh start again; version 12 adds the hourly
-    weather (no org row, no derived id); version 13 the other services' rows (ids v13)."""
-    assert dataset.DATASET_VERSION == dataset.MULTI_SERVICE_VERSION == 13
+    weather (no org row, no derived id); version 13 the other services' rows (ids v13),
+    version 14 the tree clouds (ids v14)."""
+    assert dataset.DATASET_VERSION == dataset.TREE_CLOUDS_VERSION == 14
+    assert dataset.MULTI_SERVICE_VERSION == 13
     assert dataset.HOURLY_WEATHER_VERSION == 12
     assert dataset.PLACE_VERSION == 11 and dataset.SEED_VERSION == 1
     assert dataset.SATELLITE_VERSION == 9 and dataset.ADVICE_VERSION == 10

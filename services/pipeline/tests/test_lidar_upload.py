@@ -270,6 +270,25 @@ def write_world_cloud(out: Path, session=SESSION, parcel=PARCEL, run_id=None) ->
     write_world(world, out, plot.meta.point_sigma_m, run_id=run_id)
 
 
+def write_tree_clouds_file(out: Path, session=SESSION, parcel=PARCEL, run_id=None) -> None:
+    """A small trees.otc + tree_clouds.json from a synthetic plot (lidar trees)."""
+    import numpy as np
+
+    from orchados_pipeline.lidar.synthetic import make_plot
+    from orchados_pipeline.lidar.trees import (
+        TreeCloudsParams,
+        build_tree_clouds,
+        write_tree_clouds,
+    )
+
+    plot = make_plot(
+        [["young"]], np.random.default_rng(2), leafy=True, session_id=session, parcel_id=parcel
+    )
+    p = TreeCloudsParams(voxel_m=0.2, context_voxel_m=0.3, max_tree_points=200)
+    tc = build_tree_clouds(plot.points, plot.meta, plot.positions, [], p)
+    write_tree_clouds(tc, out, plot.meta.point_sigma_m, run_id=run_id)
+
+
 class FakeCatalog:
     def __init__(self, session=SESSION, parcel=PARCEL):
         from orchados_pipeline.upload import SessionRow
@@ -281,10 +300,11 @@ class FakeCatalog:
         assert session_id == self.row.id
         return self.row
 
-    def world_clouds(self, session_id):
+    def cloud_assets(self, session_id, kind):
         return {
             (r["content_hash"], r["pipeline_version"], r["pose"].get("registration_id"))
             for r in self.rows
+            if r["kind"] == kind
         }
 
     def insert_asset(self, row):

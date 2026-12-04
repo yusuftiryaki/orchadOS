@@ -23,6 +23,7 @@ Bu doküman yöntemleri, doğruluklarını, veritabanına yazılışlarını ve 
 | Sahibe gösterim | Var (§9): ağaç karnesinde ölçüm tablosu ve kesit fotoğrafları üzerinde çizim, 360° gezide seçilen ağacın değerleri ve çizimi. Sahip kararı (5 Kasım 2026): doğrulama pilotta yapılır, gösterim beklemez |
 | Uzman panelinde, ofis çalışma alanında gösterim | Var (İP17 Faz 3, [3d-dunya.md](3d-dunya.md) §9): uzmanın ağaç incelemesinde LiDAR ölçümleri, ofiste öneri sütunu, ikisinde de 3D dünya ve büyüklük sınıfı önerisinin tek tıkla kabulü |
 | 3D dünya (gezide renkli bulut ve ölçüler) | Var (İP17, `lidar world`; [3d-dunya.md](3d-dunya.md)) |
+| Ağaç bulutları (ağaç karnesinde tek ağaç 3D'si için ağaç başına bloklu bulut) | Var (`lidar trees`; [tasarım](superpowers/specs/2026-12-04-tek-agac-design.md) §3) |
 | Envanter konumunun buluttan denetimi | Araç var (`lidar trunk-check`, §3.1), araştırma; sentetik bulutta sınandı, ilk gerçek taramada çalıştırılacak |
 | Gerçek ağaçlarda doğrulama | Pilotta, §7 |
 
@@ -47,7 +48,7 @@ flowchart LR
     C -. "registration_id" .-> U
 ```
 
-**Kayıt adımı (var, PR #149; yalnız sentetik ham kayıtla sınandı):** `lidar register <oturum>` ham kayıttan çalıştırma klasörüne (`<oturum>.processed/lidar/registration/<…>-<run_id[:8]>/`) bulutu ve kalite raporunu (`registration.json`) yazar. `lidar process <oturum>` zinciri çalıştırır: register, kayıt reddedilmediyse crown (envanter varsa) ve world, sonra upload. Ölçüm aşamaları bulutu `--cloud` ile ya da sözleşmedeki arama sırasıyla bulur ([arayuzler.md](arayuzler.md#kayıtlı-nokta-bulutu)). Bekleyen ya da reddedilen kaydın ölçümleri sahibe görünmez ([veri-modeli.md](veri-modeli.md#lidar-kaydı-ve-kapısı)). Tasarım: [superpowers/specs/2026-11-18-lidar-kayit-adimi-design.md](superpowers/specs/2026-11-18-lidar-kayit-adimi-design.md).
+**Kayıt adımı (var, PR #149; yalnız sentetik ham kayıtla sınandı):** `lidar register <oturum>` ham kayıttan çalıştırma klasörüne (`<oturum>.processed/lidar/registration/<…>-<run_id[:8]>/`) bulutu ve kalite raporunu (`registration.json`) yazar. `lidar process <oturum>` zinciri çalıştırır: register, kayıt reddedilmediyse crown (envanter varsa), world ve trees (envanter varsa), sonra upload. Ölçüm aşamaları bulutu `--cloud` ile ya da sözleşmedeki arama sırasıyla bulur ([arayuzler.md](arayuzler.md#kayıtlı-nokta-bulutu)). Bekleyen ya da reddedilen kaydın ölçümleri sahibe görünmez ([veri-modeli.md](veri-modeli.md#lidar-kaydı-ve-kapısı)). Tasarım: [superpowers/specs/2026-11-18-lidar-kayit-adimi-design.md](superpowers/specs/2026-11-18-lidar-kayit-adimi-design.md).
 
 Komutlar (`services/pipeline/`):
 
@@ -59,12 +60,16 @@ uv run orchados-pipeline lidar crown /tmp/yaz                     # → /tmp/yaz
 uv run orchados-pipeline lidar skeleton /tmp/kis-once             # → skeleton.json
 uv run orchados-pipeline lidar pruning /tmp/kis-once /tmp/kis-sonra   # → /tmp/kis-sonra.processed/lidar/pruning.json
 uv run orchados-pipeline lidar world /tmp/yaz [--panoramas <çalıştırma>]   # → world.owc + world.json (3D dünya)
+uv run orchados-pipeline lidar trees /tmp/yaz [--panoramas <çalıştırma>] [--crown <crown.json>]
+                                                                  # → trees.otc + tree_clouds.json (tek ağaç 3D)
 uv run orchados-pipeline lidar upload /tmp/yaz.processed/lidar --session-id <uuid> [--dry-run]
 ```
 
 Her aşama `--trees` (varsayılan `<oturum>/trees.json`), `--out` ve `--params` alır. Raporlar aynı girdi ve parametrelerle bayt bayt aynıdır; zaman damgası taşımaz. Parametre hash'i `producer.params_hash`'te ve her ölçümde durur.
 
 **3D dünya (İP17):** `lidar world` ölçüm yapmaz; kayıtlı buluttan portal gezisinin 3D dünyasında gösterilen renkli, seyreltilmiş bulutu (`world.owc`) üretir. Ağaç ataması bu bölümdeki kuralla aynıdır (§3); renkler oturumun panoramalarından alınır. `lidar upload` dosyayı `world_cloud` asset'i olarak yükler. Biçim: [arayuzler.md](arayuzler.md#3d-dünya-bulutu); özellik: [3d-dunya.md](3d-dunya.md); yöntem: `services/pipeline/README.md`, "LiDAR ölçümleri". Kış taramasında `lidar world`, oturumun `skeleton.json`'u (§5) varsa dal iskeletini, bu taramayı "sonra" alan `pruning.json` ve önceki taramanın `skeleton.json`'u varsa budanan dalları ve kesim noktalarını da dosyaya yazar (İP17 Faz 2b). Demo verisinde iki kış taraması bu aşamaların gerçek çıktılarını taşır ([demo-turu.md](demo-turu.md) §8.2, sürüm 6).
+
+**Ağaç bulutları (tek ağaç 3D):** `lidar trees` de ölçüm yapmaz; aynı kayıtlı buluttan ağaç karnesinin 3D'si için her ağacın noktalarını ayrı bir blokta tutan `trees.otc`'yi üretir: 1,5 cm voksel, ağaç başına en çok 60 000 nokta, ayrıca gövdeden taç yarıçapı + 1 m (taç çapı yoksa 2,5 m) içindeki zemin ve ot (bağlam, 4 cm voksel, en çok 15 000). Ağaç ataması ve renklendirme `lidar world`'ün kodudur; taç yarıçapı aynı klasörün `crown.json`'undan gelir. `lidar process` dünyadan sonra (envanter varsa) çalıştırır, `lidar upload` dosyayı `tree_clouds` asset'i olarak yükler. Biçim: [arayuzler.md](arayuzler.md#ağaç-bulutları); tasarım: [superpowers/specs/2026-12-04-tek-agac-design.md](superpowers/specs/2026-12-04-tek-agac-design.md) §3.
 
 ## 3. Ağaç başına ayırma
 

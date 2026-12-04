@@ -64,7 +64,9 @@ def test_process_inventory_and_reuse(small_ppk, tmp_path, capsys):
     steps = json.loads((run / "process.json").read_text())["steps"]
     assert steps["crown"]["status"] == "skipped"
     assert steps["world"]["status"] == "done"
+    assert steps["trees"]["status"] == "skipped"
     assert (run / "world.owc").is_file() and not (run / "crown.json").exists()
+    assert not (run / "trees.otc").exists()
 
     (session / "trees.json").symlink_to(src / "trees.json")
     assert main(["lidar", "process", str(session), "--reuse-registration"]) == 0
@@ -74,6 +76,11 @@ def test_process_inventory_and_reuse(small_ppk, tmp_path, capsys):
     assert len(crown["trees"]) == 8
     steps = json.loads((run / "process.json").read_text())["steps"]
     assert steps["crown"]["status"] == "done" and steps["world"]["status"] == "done"
+    # The tree clouds follow the new inventory, with the crowns' context radii.
+    assert steps["trees"] == {"status": "done", "trees": 8}
+    side = json.loads((run / "tree_clouds.json").read_text())
+    assert side["byte_size"] == (run / "trees.otc").stat().st_size
+    assert len({t["context_radius_m"] for t in side["header"]["trees"]}) > 1
 
 
 def test_process_rejected_skips_measurements(tmp_path, capsys):
@@ -86,6 +93,7 @@ def test_process_rejected_skips_measurements(tmp_path, capsys):
     assert "rejected" in capsys.readouterr().out
     (run,) = _runs(session)
     assert not (run / "crown.json").exists() and not (run / "world.owc").exists()
+    assert not (run / "trees.otc").exists()
     assert main(["lidar", "process", str(session), "--reuse-registration"]) == 1
 
 
@@ -116,19 +124,22 @@ def _move_ppk(session: Path, root: Path) -> Path:
 def test_process_with_a_trajectory_outside_session_processed(small_ppk, tmp_path, monkeypatch):
     """The cloud flow writes the camera run under <work>/out, not <session>.processed:
     --trajectory and --panoramas point the registration and the world at it."""
-    from orchados_pipeline.lidar import world
+    from orchados_pipeline.lidar import trees, world
 
     session = link_session(small_ppk[0], tmp_path / "s", ppk_points=lambda p: True)
     traj = _move_ppk(session, tmp_path / "out")
     panos = traj.parent / "panoramas.json"
-    seen = {}
-    real = world.run
+    seen: dict = {}
 
-    def spy(*a, **k):
-        seen.update(k)
-        return real(*a, **{**k, "panoramas": None})
+    def spy(stage, real):
+        def run(*a, **k):
+            seen[stage] = k["panoramas"]
+            return real(*a, **{**k, "panoramas": None})
 
-    monkeypatch.setattr(world, "run", spy)
+        return run
+
+    monkeypatch.setattr(world, "run", spy("world", world.run))
+    monkeypatch.setattr(trees, "run", spy("trees", trees.run))
     reg_root = tmp_path / "out" / "lidar" / "registration"
     args = ["lidar", "process", str(session), "--frontend", "fake", "--out", str(reg_root)]
     assert main([*args, "--trajectory", str(traj), "--panoramas", str(panos)]) == 0
@@ -136,7 +147,7 @@ def test_process_with_a_trajectory_outside_session_processed(small_ppk, tmp_path
     assert body["ppk_status"] == "ppk"
     assert body["trajectory"] == "out/v0.1.0_abcdef012345/trajectory.json"
     assert body["method"].endswith("gtsam_ppk")
-    assert seen["panoramas"] == panos
+    assert seen == {"world": panos, "trees": panos}
 
 
 def test_register_with_a_processed_root(small_ppk, tmp_path):

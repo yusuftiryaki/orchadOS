@@ -1,0 +1,65 @@
+{
+  "byte_size": 2944,
+  "trees": [
+    {
+      "tree_id": "t-1",
+      "point_count": 80,
+      "context_count": 40,
+      "first_position": [
+        -0.2,
+        0.2,
+        1.2
+      ],
+      "first_color": [
+        134,
+        134,
+        134
+      ],
+      "first_context_position": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "tree_min": [
+        -0.8,
+        -0.8,
+        1.0
+      ],
+      "tree_max": [
+        0.8,
+        0.8,
+        3.0
+      ]
+    },
+    {
+      "tree_id": "t-2",
+      "point_count": 35,
+      "context_count": 40,
+      "first_position": [
+        4.2,
+        0.2,
+        2.0
+      ],
+      "first_color": [
+        177,
+        177,
+        177
+      ],
+      "first_context_position": [
+        2.5,
+        0.0,
+        0.0
+      ],
+      "tree_min": [
+        3.6,
+        -0.4,
+        0.4
+      ],
+      "tree_max": [
+        4.2,
+        0.4,
+        2.4
+      ]
+    }
+  ]
+}

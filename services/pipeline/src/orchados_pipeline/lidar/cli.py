@@ -78,6 +78,21 @@ def add_parser(sub) -> None:
         help="leave the skeleton and pruning out even if the reports are there",
     )
 
+    tr = measuring(
+        "trees",
+        "one block of points per tree for the 3D of a single tree (trees.otc + tree_clouds.json)",
+    )
+    tr.add_argument(
+        "--panoramas",
+        help="panoramas of the scan for the colours (as for world; default: the only run "
+        "under <session>.processed with panoramas; none: grey by height)",
+    )
+    tr.add_argument(
+        "--crown",
+        help="crown.json (lidar crown) for the context radius around each tree "
+        "(default: <out>/crown.json if present; without it 2.5 m)",
+    )
+
     def registering(name: str, help_: str):
         p = lsub.add_parser(name, help=help_)
         p.add_argument("session", help="session folder with lidar/raw (kit recorder)")
@@ -130,7 +145,8 @@ def add_parser(sub) -> None:
     )
     pc = registering(
         "process",
-        "register, then (unless rejected) crown and world in the run folder, then upload; "
+        "register, then (unless rejected) crown, world and trees in the run folder, then "
+        "upload; "
         "a session without LiDAR data is skipped",
     )
     pc.add_argument("--trees", help="trees JSON (default: <session>/trees.json)")
@@ -310,6 +326,19 @@ def run(args: argparse.Namespace) -> int:
         )
         print(mod.summary_line(report))
         return 0
+    if cmd == "trees":
+        session = Path(args.session)
+        report = mod.run(
+            session,
+            Path(args.trees) if args.trees else session / "trees.json",
+            Path(args.out) if args.out else default_out(session),
+            params,
+            Path(args.panoramas) if args.panoramas else None,
+            cloud_dir=Path(args.cloud) if args.cloud else None,
+            crown=Path(args.crown) if args.crown else None,
+        )
+        print(mod.summary_line(report))
+        return 0
     if cmd == "pruning":
         after = Path(args.after)
         trees = Path(args.trees) if args.trees else after / "trees.json"
@@ -429,12 +458,14 @@ def _register(args: argparse.Namespace) -> int:
 
 
 def _process(args: argparse.Namespace) -> int:
-    """register -> (not rejected) crown, world -> upload. Results go into the run folder."""
+    """register -> (not rejected) crown, world, trees -> upload. Results go into the run
+    folder."""
     import json
     import sys
 
     from ..models import read_model
     from . import crown, registration, world
+    from . import trees as tree_clouds
     from .calibration import CalibrationError
     from .frontend import FrontendError
     from .models import RegistrationReport
@@ -484,9 +515,9 @@ def _process(args: argparse.Namespace) -> int:
         print(registration.summary_line(report, folder))
         steps["register"] = {"status": "done", "verdict": report.verdict}
     if report.verdict == "rejected_auto":
-        for step in ("crown", "world"):
+        for step in ("crown", "world", "trees"):
             steps[step] = {"status": "skipped", "reason": "rejected_auto"}
-        print("lidar process: registration rejected; crown and world skipped")
+        print("lidar process: registration rejected; crown, world and trees skipped")
     else:
         if trees.is_file():
             cr = crown.run(session, trees, folder, None, cloud_dir=folder)
@@ -506,6 +537,21 @@ def _process(args: argparse.Namespace) -> int:
             )
             steps["world"] = {"status": "done", "points": wr.header.get("point_count")}
             print(world.summary_line(wr))
+        # After the world; needs the inventory (and runs again on a reused registration,
+        # whose inventory may be new).
+        if trees.is_file():
+            tr = tree_clouds.run(
+                session,
+                trees,
+                folder,
+                panoramas=_path(args.panoramas),
+                cloud_dir=folder,
+                processed_root=processed_root,
+            )
+            steps["trees"] = {"status": "done", "trees": tr.stats["trees"]}
+            print(tree_clouds.summary_line(tr))
+        else:
+            steps["trees"] = {"status": "skipped", "reason": f"no inventory ({trees.name})"}
     registration.write_process_report(folder, steps)
     if args.upload:
         return _upload_registration(folder, report)
@@ -513,7 +559,7 @@ def _process(args: argparse.Namespace) -> int:
 
 
 def _upload_registration(folder: Path, report) -> int:
-    """The run folder is the registration and holds crown.json and world.owc."""
+    """The run folder is the registration and holds crown.json, world.owc and trees.otc."""
     from . import upload
 
     return upload.run(folder, report.session_id, registration=folder)

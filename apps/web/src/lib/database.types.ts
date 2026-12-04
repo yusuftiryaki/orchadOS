@@ -9180,7 +9180,8 @@ export type Database = {
         | "photo"
         | "other"
         | "world_cloud"
-        | "pruning_advice";
+        | "pruning_advice"
+        | "tree_clouds";
       billing_party_kind: "individual" | "company";
       boundary_source: "owner_declared" | "field_survey";
       capture_kind: "video_360" | "mcap" | "gnss_raw" | "photo" | "audio_note" | "other";
@@ -9468,6 +9469,7 @@ export const Constants = {
         "other",
         "world_cloud",
         "pruning_advice",
+        "tree_clouds",
       ],
       billing_party_kind: ["individual", "company"],
       boundary_source: ["owner_declared", "field_survey"],

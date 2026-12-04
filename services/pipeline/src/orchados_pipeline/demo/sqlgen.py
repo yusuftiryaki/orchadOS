@@ -13,8 +13,9 @@ Insert order (no notification is ever queued):
        question weed_height); the LiDAR crown measurements of the scans (dataset
        version 4)
     6a the 3D world (dataset version 5): the world cloud assets of parcel A's
-       scans (step chain); the worker's pruning advice of the winter scan before the
-       pruning (dataset version 10, step chain)
+       scans (step chain); their tree clouds (dataset version 14, step chain); the
+       worker's pruning advice of the winter scan before the pruning (dataset
+       version 10, step chain)
     6b service layer: the billing setting with services_enabled, the weed mowing
        catalogue row (no price: the demo org has no price list) and its season per
        fruit species, the done job of parcel B (operation, request, history, proof
@@ -48,7 +49,15 @@ from typing import Any
 from ..geo import LocalFrame, bearing_deg, wrap180
 from ..hashing import sha256_bytes
 from ..lidar.advice.upload import advice_asset_row
-from ..lidar.upload import ReportFile, build_payload, check_payload, world_asset_row
+from ..lidar.trees import TreeCloudsReport
+from ..lidar.upload import (
+    TREE_CLOUDS,
+    ReportFile,
+    build_payload,
+    check_payload,
+    cloud_asset_row,
+    world_asset_row,
+)
 from ..lidar.world import WorldReport
 from ..media import media_key, media_uri
 from ..upload import SessionRow, UploadOptions, upload_run
@@ -84,6 +93,7 @@ from .dataset import (
     SERVICES_VERSION,
     STATION_NAME,
     TANK_L,
+    TREE_CLOUDS_VERSION,
     UNSURE_LABELS,
     VERIFICATION,
     WEED_HEIGHTS,
@@ -1202,6 +1212,30 @@ def world_clouds(ctx: Context) -> None:
         )
 
 
+def tree_clouds(ctx: Context) -> None:
+    """Version 14 (single-tree 3D): the tree clouds of every visit with a world cloud,
+    as `lidar upload` records them (lidar/upload.py cloud_asset_row: kind tree_clouds,
+    the cloud origin as position, no time)."""
+    for run in ctx.manifest["runs"]:
+        if "tree_clouds" not in run:
+            continue
+        v = ctx.ds.visit(run["visit"])
+        report = ctx.build / "runs" / v.key / demo_world.TREES_REPORT_FILE
+        tc = TreeCloudsReport.model_validate(json.loads(report.read_text("utf-8")))
+        if tc.sha256 != run["tree_clouds"]["sha256"]:
+            raise ValueError(f"{v.key}: {demo_world.TREES_REPORT_FILE} does not match the manifest")
+        row = cloud_asset_row(TREE_CLOUDS, tc, ids.ORG_ID, v.parcel.id, v.id)
+        ctx.script.insert(
+            "chain",
+            "public.asset",
+            {
+                "id": ids.did("asset", ctx.keys[tc.sha256], TREE_CLOUDS_VERSION),
+                **row,
+                "produced_at": v.end + timedelta(hours=3),
+            },
+        )
+
+
 def pruning_advices(ctx: Context) -> None:
     """Version 10 (İP22): the worker's pruning advice of parcel A's scan before the
     pruning, as `lidar advice upload` records it (lidar/advice/upload.py
@@ -2285,6 +2319,7 @@ def generate(ds: Dataset, build: Path, manifest: dict, metrics: dict[str, Metric
     lidar_measurements(ctx)
     winter_measurements(ctx)
     world_clouds(ctx)
+    tree_clouds(ctx)
     pruning_advices(ctx)
     services(ctx)
     weather(ctx)
