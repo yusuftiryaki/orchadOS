@@ -59,3 +59,26 @@ export const FLEET_ROLES: readonly OrgRole[] = ["ops", "field_staff"];
 export function canSeeFleet(roles: UserRoles): boolean {
   return FLEET_ROLES.some((role) => roles.orgRoles.includes(role));
 }
+
+// The section links of the signed-in frame. Field staff (not ops) also get
+// the fleet map, the one operations screen they open, current while they are
+// in the operations frame (which then holds only that screen).
+export interface ShellLink {
+  href: string;
+  key: Section | "fleet";
+  current: boolean;
+}
+
+export const FLEET_PATH = "/operasyon/filo";
+
+export function shellLinks(roles: UserRoles, current: Section): ShellLink[] {
+  const links: ShellLink[] = accessibleSections(roles).map((s) => ({
+    href: `/${s}`,
+    key: s,
+    current: s === current,
+  }));
+  if (!canAccessSection(roles, "operasyon") && canSeeFleet(roles)) {
+    links.push({ href: FLEET_PATH, key: "fleet", current: current === "operasyon" });
+  }
+  return links;
+}
