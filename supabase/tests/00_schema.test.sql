@@ -41,6 +41,8 @@ select tables_are(
     -- track chunks and the robot's last state; coverage results.
     'robot', 'robot_mission', 'robot_mission_event', 'robot_mission_command', 'robot_track_chunk', 'robot_state',
     'robot_mission_coverage',
+    -- Robot camera: photo requests, photos, live view sessions.
+    'robot_camera_request', 'robot_snapshot', 'robot_video_session',
     -- Terrain layer (IP23).
     'terrain_summary',
     'terrain_flow_field',
