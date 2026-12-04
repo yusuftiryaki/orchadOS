@@ -1041,16 +1041,32 @@ test.describe("3D world", () => {
     await expect(labels).toHaveAttribute("data-scope", "near");
     expect(await shownLabels()).toBeLessThanOrEqual(8);
 
+    // Walking, the view is compared, not the labels: at eye level the
+    // toolbar can cover every nearby tree's label in this small stage (the
+    // overview frames the whole parcel, so the walk may start at its edge).
+    const canvas = page.getByTestId("world-canvas");
+    const settleView = () =>
+      expect
+        .poll(
+          async () => {
+            const shot = await canvas.screenshot();
+            await page.waitForTimeout(300);
+            return shot.equals(await canvas.screenshot());
+          },
+          { timeout: 15_000 },
+        )
+        .toBe(true);
+
     // The keys walk.
-    let before = await labelPlaces();
+    let view = await canvas.screenshot();
     await page.keyboard.down("w");
     await page.waitForTimeout(700);
     await page.keyboard.up("w");
-    await settle();
-    expect(await labelPlaces()).not.toBe(before);
+    await settleView();
+    expect((await canvas.screenshot()).equals(view)).toBe(false);
 
     // The pad turns while held.
-    before = await labelPlaces();
+    view = await canvas.screenshot();
     const right = pad.getByRole("button", { name: "Sağa dön" });
     // Not covered by the caption (hover fails on a covered element).
     await right.hover();
@@ -1059,8 +1075,8 @@ test.describe("3D world", () => {
     await page.mouse.down();
     await page.waitForTimeout(600);
     await page.mouse.up();
-    await settle();
-    expect(await labelPlaces()).not.toBe(before);
+    await settleView();
+    expect((await canvas.screenshot()).equals(view)).toBe(false);
 
     // The compass turns the view north (docs/3d-dunya.md §10.4).
     const compass = page.getByTestId("world-compass");
@@ -1071,7 +1087,6 @@ test.describe("3D world", () => {
 
     // A disc follows the mouse on the ground; a click there glides to it,
     // still looking north.
-    const canvas = page.getByTestId("world-canvas");
     const stage = (await canvas.boundingBox())!;
     let ground: { x: number; y: number } | null = null;
     for (const fy of [0.8, 0.72, 0.88, 0.65]) {
@@ -1090,10 +1105,10 @@ test.describe("3D world", () => {
     // Up in the sky there is none.
     await page.mouse.move(stage.x + stage.width / 2, stage.y + 60, { steps: 2 });
     await expect(canvas).not.toHaveAttribute("data-cursor", "ground");
-    before = await labelPlaces();
+    view = await canvas.screenshot();
     await page.mouse.click(ground!.x, ground!.y);
-    await settle();
-    expect(await labelPlaces()).not.toBe(before);
+    await settleView();
+    expect((await canvas.screenshot()).equals(view)).toBe(false);
     await expect(world).toHaveAttribute("data-nav", "walk");
     await expect(compass).toHaveAttribute("data-facing", "N");
 
@@ -1151,10 +1166,10 @@ test.describe("3D world", () => {
       arrow = await findCursor("arrow");
     }
     expect(arrow).not.toBeNull();
-    before = await labelPlaces();
+    view = await canvas.screenshot();
     await page.mouse.click(arrow!.x, arrow!.y);
-    await settle();
-    expect(await labelPlaces()).not.toBe(before);
+    await settleView();
+    expect((await canvas.screenshot()).equals(view)).toBe(false);
     await expect(world).toHaveAttribute("data-nav", "walk");
 
     // Back up to the overview: a click on a ring takes one down into the walk
