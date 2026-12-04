@@ -43,6 +43,9 @@ export interface InstantAction {
   action_id: string;
   order_id: string;
   action: RobotAction;
+  // Optional: planner_evening / planner_morning from the fleet planner; any
+  // other text is kept and means nothing (docs/arayuzler.md).
+  reason?: string;
 }
 
 type Obj = Record<string, unknown>;
@@ -114,7 +117,14 @@ export function parseInstantAction(x: unknown): InstantAction | null {
   const env = parseEnvelope(x);
   if (!env) return null;
   if (!isStr(x.action_id) || !isStr(x.order_id) || !oneOf(ROBOT_ACTIONS, x.action)) return null;
-  return { ...env, action_id: x.action_id, order_id: x.order_id, action: x.action };
+  const action: InstantAction = {
+    ...env,
+    action_id: x.action_id,
+    order_id: x.order_id,
+    action: x.action,
+  };
+  if (isStr(x.reason)) action.reason = x.reason;
+  return action;
 }
 
 /** Percentage of waypoints done, or null when the total is unknown. */
