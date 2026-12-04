@@ -1362,6 +1362,21 @@ export class WorldScene {
     this.dirty = true;
   }
 
+  // The way out of the single-tree mode, finished now: the camera where its
+  // flight back was going, the mode over.
+  private landTreeExit() {
+    if (!this.tree?.leaving) return;
+    const back = this.treeReturn;
+    if (back && this.flight) {
+      this.flight = null;
+      this.applyPose(back);
+      this.controls.target.set(...back.target);
+      this.controls.enabled = true;
+      this.controls.update();
+    }
+    this.dropTreeMode();
+  }
+
   // At once, without the way back (the world closes, or flies down into a
   // panorama).
   private dropTreeMode() {
@@ -1594,6 +1609,9 @@ export class WorldScene {
   // behind where one walked. False when it cannot now (the world not open,
   // a flight under way, the single-tree mode): nothing changes.
   setNavigation(nav: Navigation, done?: () => void, snap = true): boolean {
+    // Just left the single-tree mode: its way back lands at once, so "Yürü"
+    // right after "Bahçeye dön" is not lost.
+    if (this.phase === "world" && nav !== this.nav) this.landTreeExit();
     if (this.phase !== "world" || nav === this.nav || this.flight || this.tree) return false;
     const from = this.poseNow();
     if (nav === "walk") {
