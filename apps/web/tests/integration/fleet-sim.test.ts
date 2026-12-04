@@ -129,6 +129,7 @@ describe("fleet-sim", () => {
     expect(Date.parse(first.services.harvest_helper.next_rental!)).toBe(
       local(addDays(today, 1), "10:00").getTime(),
     );
+    expect(first.services.harvest_helper.missed_rental).toBeNull();
     const again = await loadSim(DB_URL, { parcels: 24, robots: 4, target: "local" });
     expect(again).toMatchObject({ parcels: 24, robots: 7, new_requests: 0, open_requests: 24 });
     for (const s of Object.values(again.services)) expect(s.new).toBe(0);
@@ -257,6 +258,20 @@ describe("fleet-sim, every service", () => {
     await purge();
   });
 
+  it("keeps a missed open rental and opens no second one on the parcel", async () => {
+    // Yesterday's window has passed at any hour: the next load must not open
+    // another request on the parcel (service_request_open_uq) and says so.
+    const opts = { parcels: 24, robots: 4, target: "local" as const, rentalDay: yesterday };
+    const first = await loadSim(DB_URL, opts);
+    expect(first.services.harvest_helper).toMatchObject({ new: 1, open: 1, next_rental: null });
+    const again = await loadSim(DB_URL, opts);
+    expect(again.services.harvest_helper).toMatchObject({ new: 0, open: 1, next_rental: null });
+    expect(Date.parse(again.services.harvest_helper.missed_rental!)).toBe(
+      local(yesterday, "10:00").getTime(),
+    );
+    await purge();
+  }, 60_000);
+
   it("loads every service twice without duplicates and the nightly plan commits them all", async () => {
     const first = await loadSim(DB_URL, {
       parcels: 24,
@@ -273,6 +288,8 @@ describe("fleet-sim, every service", () => {
     });
     expect(again).toMatchObject({ new_requests: 0, robots: 7 });
     expect(Object.values(again.services).map((s) => s.new)).toEqual([0, 0, 0]);
+    // Today's rental, before, in or after its window by the wall clock: one.
+    expect(again.services.harvest_helper.open).toBe(1);
     await psql(
       DB_URL,
       `begin; set local session_replication_role = replica;
