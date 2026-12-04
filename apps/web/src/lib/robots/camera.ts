@@ -68,3 +68,30 @@ export function remaining(until: string | null, now: number | null): string | nu
   const s = Math.max(0, Math.round((Date.parse(until) - now) / 1000));
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
 }
+
+/** Signed URLs of robot photos live this long (s). */
+export const SIGNED_URL_S = 600;
+/** A held signed URL is made again when it has less than this left (ms). */
+export const RESIGN_BEFORE_MS = 120_000;
+
+export interface SignedUrl {
+  url: string;
+  // When it stops working (this browser's clock, ms).
+  until: number;
+}
+
+/**
+ * The paths whose signed URL is missing or runs out soon: only these are
+ * signed again, so a thumbnail keeps its URL (and its loaded image) across
+ * the fleet map's 30-second reads.
+ */
+export function pathsToSign(
+  paths: readonly string[],
+  held: ReadonlyMap<string, SignedUrl>,
+  now: number,
+): string[] {
+  return [...new Set(paths)].filter((p) => {
+    const h = held.get(p);
+    return !h || h.until - now < RESIGN_BEFORE_MS;
+  });
+}

@@ -72,13 +72,11 @@ function state(robotId: string, seq: number) {
   };
 }
 
-let fleetSeen: { heard: number; connected: string[] } = { heard: 0, connected: [] };
 const cameraEvents: RobotChannelEvent[] = [];
 
 function Fleet({ ids }: { ids: string[] }) {
   const { heard, connected } = useFleetChannels(ids);
-  fleetSeen = { heard: heard.size, connected: [...connected].sort() };
-  return null;
+  return <output data-heard={heard.size} data-connected={[...connected].sort().join(",")} />;
 }
 
 function Camera({ robotId }: { robotId: string }) {
@@ -107,6 +105,14 @@ const send = (topic: string, event: string, payload: unknown) => {
 };
 
 let container: HTMLDivElement;
+const fleetSeen = {
+  get heard() {
+    return Number(container.querySelector("output")?.dataset.heard ?? -1);
+  },
+  get connected() {
+    return (container.querySelector("output")?.dataset.connected ?? "").split(",").filter(Boolean);
+  },
+};
 let root: Root;
 
 beforeEach(() => {

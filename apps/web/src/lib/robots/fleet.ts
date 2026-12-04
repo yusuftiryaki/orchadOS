@@ -4,7 +4,7 @@ import { fetchAll, isUuid } from "@/lib/supabase/query";
 import type { Client } from "@/lib/supabase/types";
 import { OPEN_MISSION_STATUSES, type MissionCommand, type MissionStatus } from "./data";
 import { chunkPoints, type TrackPoint } from "./fleet-paint";
-import { parseRobotState, type RobotState } from "./protocol";
+import { parseRobotState, type CameraKind, type RobotState, type SnapshotReason } from "./protocol";
 
 // Reads of the fleet map (/operasyon/filo, spec 2026-12-04-filo-haritasi-design.md
 // §4) as the signed-in ops or field staff user: row level security decides
@@ -81,6 +81,9 @@ export interface FleetSnapshot {
   stations: FleetStation[];
   // Track chunks of the open missions the caller does not have (`since`).
   tracks: FleetTrack[];
+  // The newest automatic photo of each alerting robot the caller named
+  // (`alerts`); none for the others.
+  autoSnapshots: FleetAutoSnapshot[];
   // When the server read it.
   readAt: string;
 }
@@ -108,13 +111,108 @@ function pointOf(value: unknown): LatLon | null {
   return typeof lat === "number" && typeof lon === "number" ? { lat, lon } : null;
 }
 
+// An automatic photo (spec §5.6: the robot paused itself or hit an error):
+// the attention list shows the newest of an alerting robot as a thumbnail.
+export interface FleetAutoSnapshot {
+  id: string;
+  robotId: string;
+  kind: CameraKind;
+  reason: SnapshotReason;
+  takenAt: string;
+  // The server's clock: the window is judged by it (the robot's may be wrong).
+  receivedAt: string;
+  storagePath: string;
+}
+
+// An alert's photo: taken since the alert started, or within these last
+// minutes (an onset first seen by this browser after a reload is late).
+export const AUTO_SNAPSHOT_WINDOW_MS = 10 * 60_000;
+// Alerting robots named in one read at most (the fleet's channel cap).
+export const ALERTS_MAX = 100;
+
+/** The earliest receipt that still counts for an alert that began at `since` (ms). */
+export function autoSnapshotCutoff(since: number, now: number): number {
+  return Math.min(since, now - AUTO_SNAPSHOT_WINDOW_MS);
+}
+
+// "robotId:sinceMs,…" from the browser: the robots in its attention list and
+// when each one's alert began; anything malformed is left out.
+export function parseAlerts(value: string | null): Map<string, number> {
+  const out = new Map<string, number>();
+  for (const part of (value ?? "").split(",")) {
+    if (out.size >= ALERTS_MAX) break;
+    const [id, at] = part.split(":");
+    const n = Number(at);
+    if (!isUuid(id) || !at || !Number.isSafeInteger(n) || n < 0) continue;
+    out.set(id, n);
+  }
+  return out;
+}
+
+export function formatAlerts(alerts: ReadonlyMap<string, number>): string {
+  return [...alerts]
+    .slice(0, ALERTS_MAX)
+    .map(([id, at]) => `${id}:${Math.floor(at)}`)
+    .join(",");
+}
+
+// PostgREST filter of the alerting robots' photos inside their windows.
+export function autoSnapshotFilter(alerts: ReadonlyMap<string, number>, now: number): string {
+  return [...alerts]
+    .filter(([id]) => isUuid(id))
+    .map(
+      ([id, since]) =>
+        `and(robot_id.eq.${id},received_at.gte.${new Date(autoSnapshotCutoff(since, now)).toISOString()})`,
+    )
+    .join(",");
+}
+
+// The newest automatic photo per alerting robot (row level security: the
+// org's ops and field staff; the image itself is signed in the browser).
+export async function loadAutoSnapshots(
+  supabase: Client,
+  alerts: ReadonlyMap<string, number>,
+  now: Date = new Date(),
+): Promise<FleetAutoSnapshot[]> {
+  const filter = autoSnapshotFilter(alerts, now.getTime());
+  if (!filter) return [];
+  const { data, error } = await supabase
+    .from("robot_snapshot")
+    .select("id, robot_id, kind, reason, taken_at, received_at, storage_path")
+    .in("reason", ["self_paused", "error"])
+    .or(filter)
+    .order("received_at", { ascending: false })
+    .order("id")
+    .limit(500);
+  if (error) throw error;
+  const out = new Map<string, FleetAutoSnapshot>();
+  for (const r of data) {
+    if (out.has(r.robot_id)) continue;
+    out.set(r.robot_id, {
+      id: r.id,
+      robotId: r.robot_id,
+      kind: r.kind as CameraKind,
+      reason: r.reason as SnapshotReason,
+      takenAt: r.taken_at,
+      receivedAt: r.received_at,
+      storagePath: r.storage_path,
+    });
+  }
+  return [...out.values()];
+}
+
 // `since`: mission id -> what the caller has of its track; the other
-// missions' chunks are read from the start.
+// missions' chunks are read from the start. `alerts`: robot id -> when its
+// alert began (ms); their newest automatic photos are read too.
 export async function loadFleet(
   supabase: Client,
   since: ReadonlyMap<string, FleetSince> = new Map(),
   now: Date = new Date(),
+  alerts: ReadonlyMap<string, number> = new Map(),
 ): Promise<FleetSnapshot> {
+  const autoSnapshots = loadAutoSnapshots(supabase, alerts, now);
+  // Handled at once: an error is thrown below, after the other reads.
+  autoSnapshots.catch(() => {});
   const [robots, states, models, missions, stations] = await Promise.all([
     supabase
       .from("robot")
@@ -225,6 +323,7 @@ export async function loadFleet(
         : [];
     }),
     tracks: [...tracks.values()],
+    autoSnapshots: await autoSnapshots,
     readAt: now.toISOString(),
   };
 }

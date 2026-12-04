@@ -202,6 +202,34 @@
 }
 
 /* The camera block (spec §5) goes here once package C mounts it. */
+.attentionItem {
+  display: flex;
+  gap: var(--space-1);
+  align-items: flex-start;
+}
+
+.attentionItem > .row {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.autoThumb {
+  flex: 0 0 auto;
+  padding: 0;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface-2);
+  cursor: zoom-in;
+  overflow: hidden;
+}
+
+.autoThumbImage {
+  display: block;
+  width: 64px;
+  height: 36px;
+  object-fit: cover;
+}
+
 .cameraSlot {
   display: flex;
   flex-direction: column;

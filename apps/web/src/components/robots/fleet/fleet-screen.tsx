@@ -6,7 +6,7 @@ import { Notice } from "@/components/operations/field";
 import { TerrainToggles } from "@/components/map/terrain-layers";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { formatNumber } from "@/lib/i18n";
+import { formatDateTime, formatNumber } from "@/lib/i18n";
 import { fleetMapText as F } from "@/lib/i18n/messages/fleet-map";
 import { opsRobotsText as R } from "@/lib/i18n/messages/ops-robots";
 import type { LatLon } from "@/lib/office/local-frame";
@@ -20,7 +20,10 @@ import {
   type SocSample,
 } from "@/lib/robots/fleet-alerts";
 import {
+  autoSnapshotCutoff,
+  formatAlerts,
   formatSince,
+  type FleetAutoSnapshot,
   type FleetMission,
   type FleetParcel,
   type FleetRobot,
@@ -52,6 +55,8 @@ import { availableLayers } from "@/components/map/terrain-layers";
 import type { FlowField } from "@/lib/terrain/flow";
 import type { TerrainLayer } from "@/lib/terrain/layers";
 import { RobotCamera } from "../robot-camera";
+import { RobotSnapshotDialog } from "../robot-snapshot-dialog";
+import { useSignedSnapshotUrls } from "../use-signed-snapshot-urls";
 import { newerState } from "../robot-live-card";
 import {
   FleetMapView,
@@ -66,6 +71,7 @@ import styles from "./fleet.module.css";
 // The server's data is read again this often (spec §4.3).
 export const REFRESH_MS = 30_000;
 const EARLY_READ_MS = 5_000;
+const C = R.camera;
 
 // What this browser keeps per robot from the live states it hears.
 interface Seen {
@@ -106,6 +112,11 @@ function fleetCamera({ robot, state, stale, missionId }: FleetCameraSlotProps) {
       missionId={missionId}
     />
   );
+}
+
+// When a row's alert began: its earliest rule.
+function rowSince(row: AttentionRow): number {
+  return Math.min(row.primary.since, ...row.others.map((o) => o.since));
 }
 
 function minutes(ms: number): string {
@@ -184,16 +195,21 @@ export function FleetScreen({
     knownMissions.current = new Set(snapshot.missions.map((m) => m.id));
   });
   const readNow = useRef<() => void>(() => {});
+  // The robots of the attention list and when each one's alert began: the
+  // read asks for their newest automatic photos (none for the others).
+  const alertsRef = useRef<ReadonlyMap<string, number>>(new Map());
   useEffect(() => {
     let stopped = false;
     let busy = false;
     let lastEarly = 0;
+    let early: ReturnType<typeof setTimeout> | null = null;
     const read = async () => {
       if (busy || document.visibilityState === "hidden") return;
       busy = true;
       try {
         const res = await fetch(
-          `/operasyon/filo/veri?since=${encodeURIComponent(formatSince(sinceOf(tracksRef.current)))}`,
+          `/operasyon/filo/veri?since=${encodeURIComponent(formatSince(sinceOf(tracksRef.current)))}` +
+            `&alerts=${encodeURIComponent(formatAlerts(alertsRef.current))}`,
           { cache: "no-store" },
         );
         if (!res.ok || stopped) return;
@@ -218,15 +234,25 @@ export function FleetScreen({
         busy = false;
       }
     };
+    // An early read at most every EARLY_READ_MS; one asked for sooner waits
+    // for its turn rather than being dropped.
     readNow.current = () => {
-      if (Date.now() - lastEarly < EARLY_READ_MS) return;
-      lastEarly = Date.now();
-      void read();
+      if (early) return;
+      const wait = lastEarly + EARLY_READ_MS - Date.now();
+      early = setTimeout(
+        () => {
+          early = null;
+          lastEarly = Date.now();
+          void read();
+        },
+        Math.max(0, wait),
+      );
     };
     const timer = setInterval(read, REFRESH_MS);
     return () => {
       stopped = true;
       clearInterval(timer);
+      if (early) clearTimeout(early);
     };
   }, []);
 
@@ -330,6 +356,37 @@ export function FleetScreen({
     setAttentionState({ now, inputs, ...next });
   }
   const attention = attentionState.rows;
+
+  // Automatic photos of the alerting robots (spec §4.4, §5.6): the reads ask
+  // for the robots in the list, a robot new to it at once (early read).
+  const alertKey = attention.map((r) => `${r.robotId}:${rowSince(r)}`).join(",");
+  useEffect(() => {
+    const prev = alertsRef.current;
+    const next = new Map<string, number>();
+    for (const part of alertKey ? alertKey.split(",") : []) {
+      const [id, since] = part.split(":");
+      next.set(id, Number(since));
+    }
+    alertsRef.current = next;
+    if ([...next.keys()].some((id) => !prev.has(id))) readNow.current();
+  }, [alertKey]);
+  const autoOf = useMemo(
+    () => new Map((snapshot.autoSnapshots ?? []).map((a) => [a.robotId, a])),
+    [snapshot.autoSnapshots],
+  );
+  // A row's photo: taken (received) since its alert began, or within the
+  // last ten minutes.
+  const thumbs = new Map<string, FleetAutoSnapshot>();
+  if (now !== null) {
+    for (const row of attention) {
+      const a = autoOf.get(row.robotId);
+      if (a && Date.parse(a.receivedAt) >= autoSnapshotCutoff(rowSince(row), now)) {
+        thumbs.set(row.robotId, a);
+      }
+    }
+  }
+  const thumbUrls = useSignedSnapshotUrls([...thumbs.values()].map((a) => a.storagePath));
+  const [shownAuto, setShownAuto] = useState<FleetAutoSnapshot | null>(null);
 
   // Map marks: rebuilt only when a state or a robot's staleness changes, not
   // on every tick of the clock.
@@ -473,36 +530,71 @@ export function FleetScreen({
             <p className={styles.hint}>{F.attention.none}</p>
           ) : (
             <ul className={styles.list}>
-              {attention.map((row) => (
-                <li key={row.robotId}>
-                  <button
-                    type="button"
-                    className={styles.row}
-                    data-robot-id={row.robotId}
-                    data-rule={row.primary.rule}
-                    aria-current={row.robotId === selectedId || undefined}
-                    onClick={() => select(row.robotId)}
-                  >
-                    <span className={styles.dot} data-level={row.primary.level} aria-hidden />
-                    <span className={styles.rowMain}>
-                      <strong>{F.rule[row.primary.rule]}</strong>{" "}
-                      <span className={styles.hint}>
-                        {now !== null && minutes(now - row.primary.since)}
+              {attention.map((row) => {
+                const thumb = thumbs.get(row.robotId) ?? null;
+                const thumbUrl = thumb ? (thumbUrls.get(thumb.storagePath) ?? null) : null;
+                return (
+                  <li key={row.robotId} className={styles.attentionItem}>
+                    <button
+                      type="button"
+                      className={styles.row}
+                      data-robot-id={row.robotId}
+                      data-rule={row.primary.rule}
+                      aria-current={row.robotId === selectedId || undefined}
+                      onClick={() => select(row.robotId)}
+                    >
+                      <span className={styles.dot} data-level={row.primary.level} aria-hidden />
+                      <span className={styles.rowMain}>
+                        <strong>{F.rule[row.primary.rule]}</strong>{" "}
+                        <span className={styles.hint}>
+                          {now !== null && minutes(now - row.primary.since)}
+                        </span>
+                        <span className={styles.rowName}>{row.robotName}</span>
                       </span>
-                      <span className={styles.rowName}>{row.robotName}</span>
-                    </span>
-                    <span className={styles.tags}>
-                      {row.others.map((o) => (
-                        <Badge key={o.rule} tone={o.level === "critical" ? "danger" : "warning"}>
-                          {F.rule[o.rule]}
-                        </Badge>
-                      ))}
-                    </span>
-                  </button>
-                </li>
-              ))}
+                      <span className={styles.tags}>
+                        {row.others.map((o) => (
+                          <Badge key={o.rule} tone={o.level === "critical" ? "danger" : "warning"}>
+                            {F.rule[o.rule]}
+                          </Badge>
+                        ))}
+                      </span>
+                    </button>
+                    {thumb && (
+                      <button
+                        type="button"
+                        className={styles.autoThumb}
+                        data-testid="fleet-auto-snapshot"
+                        data-snapshot-id={thumb.id}
+                        aria-label={F.attention.photo(
+                          formatDateTime(thumb.takenAt),
+                          C.reason[thumb.reason] ?? thumb.reason,
+                        )}
+                        onClick={() => setShownAuto(thumb)}
+                      >
+                        {thumbUrl ? (
+                          // eslint-disable-next-line @next/next/no-img-element -- a short-lived signed URL
+                          <img
+                            src={thumbUrl}
+                            alt=""
+                            className={styles.autoThumbImage}
+                            loading="lazy"
+                          />
+                        ) : (
+                          <span className={styles.autoThumbImage} />
+                        )}
+                      </button>
+                    )}
+                  </li>
+                );
+              })}
             </ul>
           )}
+          <RobotSnapshotDialog
+            shown={
+              shownAuto ? { ...shownAuto, url: thumbUrls.get(shownAuto.storagePath) ?? null } : null
+            }
+            onClose={() => setShownAuto(null)}
+          />
         </section>
         <section
           className={styles.robots}
