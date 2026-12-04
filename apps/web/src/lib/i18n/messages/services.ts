@@ -193,7 +193,7 @@ export const servicesText = {
     before: "Öncesi",
     after: "Sonrası",
     photoAlt: (phase: string, parcel: string, date: string) =>
-      `${parcel}: ot biçme ${phase.toLocaleLowerCase("tr")} fotoğrafı, ${date}`,
+      `${parcel}: iş ${phase.toLocaleLowerCase("tr")} fotoğrafı, ${date}`,
     photoMissing: "Görüntü açılamadı",
     photoDate: (date: string) => `Tarih: ${date}`,
     fromVisit: "Denetim ziyaretinden",
