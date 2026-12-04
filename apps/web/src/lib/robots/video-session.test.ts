@@ -64,7 +64,10 @@ class FakePeer implements PeerLike {
   }
 }
 
-function harness(open: Awaited<ReturnType<VideoApi["open"]>> | null = null) {
+function harness(
+  open: Awaited<ReturnType<VideoApi["open"]>> | null = null,
+  gate: Promise<void> | null = null,
+) {
   let now = T0;
   const timers: { at: number; fn: () => void; id: number }[] = [];
   let nextId = 0;
@@ -75,6 +78,7 @@ function harness(open: Awaited<ReturnType<VideoApi["open"]>> | null = null) {
   const api: VideoApi = {
     open: async () => {
       calls.push("open");
+      if (gate) await gate;
       return (
         open ?? {
           ok: true,
@@ -208,6 +212,19 @@ describe("VideoSession", () => {
     expect(h.session.current).toMatchObject({ phase: "ended", reason: "closed" });
     expect(h.calls.at(-1)).toBe("close:closed");
     expect(h.peer().closed).toBe(true);
+  });
+
+  it("stop while opening closes the session once open returns", async () => {
+    let release!: () => void;
+    const h = harness(null, new Promise<void>((r) => (release = r)));
+    const started = h.session.start();
+    await h.session.stop();
+    expect(h.session.current).toMatchObject({ phase: "ended", reason: "closed" });
+    expect(h.calls).toEqual(["open"]);
+    release();
+    await started;
+    expect(h.calls).toEqual(["open", "close:closed"]);
+    expect(h.session.current).toMatchObject({ phase: "ended", reason: "closed" });
   });
 
   it("reports a refused open with its code and makes no peer", async () => {

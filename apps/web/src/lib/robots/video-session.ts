@@ -9,7 +9,8 @@
 //   robot's answer (its channel, filtered by session id) -> setRemoteDescription
 //   peer connected -> live;   no connection in CONNECT_TIMEOUT_MS -> failed
 //   (no_connection), session closed;   robot's bye -> ended (its reason)
-//   the session's end (expires_at) -> ended (expired);   stop() -> ended (closed)
+//   the session's end (expires_at) -> ended (expired);
+//   stop() -> ended (closed), also while opening (closed once open returns)
 
 import type { IceCandidate, VideoSignal } from "./protocol";
 
@@ -60,7 +61,10 @@ export interface VideoApi {
   >;
   signal(sessionId: string, type: "offer" | "ice", payload: Record<string, unknown>): Promise<void>;
   extend(sessionId: string): Promise<string>;
-  close(sessionId: string, reason: "closed" | "no_connection" | "robot_ended"): Promise<void>;
+  close(
+    sessionId: string,
+    reason: "closed" | "no_connection" | "robot_ended",
+  ): Promise<void>;
 }
 
 export interface VideoDeps {
@@ -113,7 +117,11 @@ export class VideoSession {
     } catch {
       opened = { ok: false as const, error: "failed" };
     }
-    if (this.over) return;
+    if (this.over) {
+      // stop() while opening: the session exists on the server now; close it.
+      if (opened.ok) await this.deps.api.close(opened.sessionId, "closed").catch(() => undefined);
+      return;
+    }
     if (!opened.ok) {
       this.set({ phase: "failed", reason: opened.error });
       return;
