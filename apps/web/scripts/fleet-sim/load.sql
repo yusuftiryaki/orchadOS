@@ -4,7 +4,9 @@
 -- (or the local stack): one station, robots with their Auth accounts, parcels
 -- with approved boundaries and located trees around the station, and one open,
 -- priced weed_mowing request per parcel with early performance ticked. The
--- planner switch is turned on for this org only.
+-- planner switch is turned on for this org only. The other services follow in
+-- the same transaction (sim.ts loadSim): supabase/sim/multi-service.sql, then
+-- services.sql, which ends with the load's summary.
 --
 -- Run by `fleet-sim load` (apps/web/scripts/fleet-sim/cli.ts) through psql in
 -- one transaction, after fleet_sim.parcels and fleet_sim.robots are set
@@ -24,6 +26,7 @@ declare
   v_service constant uuid := 'f5000000-0000-4000-8000-000000000101';
   v_station constant uuid := 'f5000000-0000-4000-8000-000000000201';
   v_approver constant uuid := 'f5000000-0000-4000-8000-000000000501';
+  v_station_staff constant uuid := 'f5000000-0000-4000-8000-000000000502';
   v_model constant uuid := '91600000-0000-4000-8000-000000000001';
   v_lat constant double precision := 37.2;
   v_lon constant double precision := 37.6;
@@ -100,6 +103,29 @@ begin
       and not exists (select 1 from auth.identities x where x.user_id = u.id and x.provider = 'email');
   end loop;
 
+  -- The station staff identity of `fleet-sim run --prep-tanks auto`: records
+  -- the day's spraying tanks through the ops screen's RPC
+  -- (ops_record_spray_preparation). field_staff of this org only; no password
+  -- anybody knows, never signs in (run impersonates it inside psql).
+  insert into auth.users (instance_id, id, aud, role, email, encrypted_password, email_confirmed_at,
+    raw_app_meta_data, raw_user_meta_data, created_at, updated_at,
+    confirmation_token, recovery_token, email_change_token_new, email_change)
+  values ('00000000-0000-0000-0000-000000000000', v_station_staff, 'authenticated', 'authenticated',
+    'fleet-sim-station@fleet-sim.orchados.invalid',
+    extensions.crypt(gen_random_uuid()::text, extensions.gen_salt('bf')), now(),
+    '{"provider": "email", "providers": ["email"], "fleet_sim": true}'::jsonb, '{}'::jsonb, now(), now(),
+    '', '', '', '')
+  on conflict (id) do nothing;
+  insert into auth.identities (id, provider_id, user_id, identity_data, provider, last_sign_in_at, created_at,
+    updated_at)
+  select u.id, u.id::text, u.id,
+    jsonb_build_object('sub', u.id::text, 'email', u.email, 'email_verified', true), 'email', null, now(), now()
+  from auth.users u
+  where u.id = v_station_staff
+    and not exists (select 1 from auth.identities x where x.user_id = u.id and x.provider = 'email');
+  insert into public.membership (org_id, user_id, role) values (v_org, v_station_staff, 'field_staff')
+  on conflict (org_id, user_id, role) do nothing;
+
   for i in 1 .. v_robots loop
     v_user := ('f5000000-0000-4000-8000-0000000005' || lpad((10 + i)::text, 2, '0'))::uuid;
     v_device := ('f5000000-0000-4000-8000-0000000003' || lpad(i::text, 2, '0'))::uuid;
@@ -169,14 +195,3 @@ begin
   perform set_config('fleet_sim.new_requests', v_new_requests::text, true);
 end;
 $$;
-
-select json_build_object(
-  'org_id', 'f5000000-0000-4000-8000-000000000001',
-  'parcels', (select count(*) from public.parcel where org_id = 'f5000000-0000-4000-8000-000000000001'),
-  'robots', (select count(*) from public.robot where org_id = 'f5000000-0000-4000-8000-000000000001' and active),
-  'new_requests', current_setting('fleet_sim.new_requests')::integer,
-  'open_requests', (select count(*) from public.service_request
-                    where org_id = 'f5000000-0000-4000-8000-000000000001'
-                      and status in ('requested', 'scheduled')),
-  'planner_enabled', private.fleet_planner_enabled('f5000000-0000-4000-8000-000000000001')
-);

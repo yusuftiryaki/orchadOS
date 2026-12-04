@@ -268,7 +268,17 @@ def render_closeup(kind: str, key: str, size: tuple[int, int]) -> np.ndarray:
 # Service proof photos (docs/MVP.md Module 6): the same spot before and after mowing
 # ---------------------------------------------------------------------------------------
 
-SERVICE_SCENES = ("grass_tall", "grass_mowed")
+SERVICE_SCENES = (
+    "grass_tall",
+    "grass_mowed",
+    # Version 13: the other services' jobs.
+    "spray_before",
+    "spray_after",
+    "till_before",
+    "till_after",
+    "harvest_before",
+    "harvest_after",
+)
 
 
 def _row_view(g: np.random.Generator, w: int, h: int, horizon: int) -> np.ndarray:
@@ -367,8 +377,93 @@ def _grass(
                 cv2.ellipse(img, c, ax, float(g.normal(0, 10)), 0, 360, col, -1, cv2.LINE_AA)
 
 
+def _stubble(img, g, w, h, horizon, trees) -> None:
+    """Short dry stubble (a mowed aisle later in the season) under the trees."""
+    _grass(img, g, w, h, horizon, False, trees)
+
+
+def _shine(img, g, trees, wet: bool, clusters: bool) -> None:
+    """Spraying: droplets glinting on the crowns after the job and a thin mist;
+    harvest: ripe, pinkish nut clusters on the crowns before the harvest."""
+    for _base, _trunk, crown in trees:
+        for c, (rx, ry), _col in crown:
+            if wet:
+                for _ in range(max(2, rx // 10)):
+                    p = (int(c[0] + g.normal(0, rx * 0.45)), int(c[1] + g.normal(0, ry * 0.45)))
+                    r = max(1, rx // 30)
+                    cv2.circle(img, p, r, (175, 215, 190), -1, cv2.LINE_AA)
+            if clusters:
+                for _ in range(max(2, rx // 6)):
+                    p = (int(c[0] + g.normal(0, rx * 0.4)), int(c[1] + g.normal(0, ry * 0.4)))
+                    r = max(1, rx // 14)
+                    col = tuple(float(v) for v in np.array([120, 120, 215]) * g.uniform(0.85, 1.1))
+                    cv2.circle(img, p, r, col, -1, cv2.LINE_AA)
+
+
+def _tilled_ring(img, g, w, h, horizon, tilled: bool, crown_g) -> None:
+    """The near tree's base: compact soil with dry weeds before, a ring of dark loose
+    soil around an untouched collar at the trunk after."""
+    cx, cy = int(w * 0.5), int(horizon + (h - horizon) * 0.62)
+    rx, ry = int(w * 0.36), int((h - horizon) * 0.2)
+    if tilled:
+        cv2.ellipse(img, (cx, cy), (rx, ry), 0, 0, 360, (45, 65, 95), -1, cv2.LINE_AA)
+        for _ in range(260):
+            a, d = g.uniform(0, 2 * math.pi), math.sqrt(g.uniform(0.1, 1.0))
+            p = (int(cx + rx * d * math.cos(a)), int(cy + ry * d * math.sin(a)))
+            col = tuple(float(v) for v in np.array([55, 80, 115]) * g.uniform(0.7, 1.3))
+            cv2.circle(img, p, max(2, w // 220), col, -1, cv2.LINE_AA)
+        # The collar the tiller leaves around the trunk (0.3 m).
+        cv2.ellipse(img, (cx, cy), (rx // 4, ry // 4), 0, 0, 360, (80, 110, 150), -1, cv2.LINE_AA)
+    else:
+        for _ in range(140):
+            x, y = g.uniform(cx - rx, cx + rx), g.uniform(cy - ry, cy + ry)
+            ln = h * g.uniform(0.01, 0.04)
+            cv2.line(
+                img,
+                (int(x), int(y)),
+                (int(x + g.normal(0, ln / 3)), int(y - ln)),
+                (70, 150, 170),
+                max(1, w // 700),
+                cv2.LINE_AA,
+            )
+    tw, th = max(4, w // 40), int(h * 0.42)
+    cv2.rectangle(img, (cx - tw, cy - th), (cx + tw, cy), (55, 70, 85), -1, cv2.LINE_AA)
+    # The near tree's crown, cut by the top of the frame.
+    for _ in range(9):
+        c = (
+            int(cx + crown_g.uniform(-0.5, 0.5) * w),
+            int(cy - th - crown_g.uniform(0.05, 0.25) * h),
+        )
+        col = tuple(float(v) for v in np.array([45, 105, 65]) * crown_g.uniform(0.8, 1.15))
+        cv2.ellipse(img, c, (int(w * 0.22), int(h * 0.16)), 0, 0, 360, col, -1, cv2.LINE_AA)
+
+
+def _sacks(img, g, w, h, horizon, full: bool) -> None:
+    """Harvest: sacks of nuts stacked at the loading place after the robot's turns."""
+    if not full:
+        return
+    base = int(horizon + (h - horizon) * 0.75)
+    for k in range(7):
+        x = int(w * (0.2 + 0.09 * k + g.uniform(-0.01, 0.01)))
+        y = base - (k % 2) * int(h * 0.05)
+        cv2.ellipse(
+            img, (x, y), (int(w * 0.04), int(h * 0.06)), 0, 0, 360, (170, 200, 215), -1, cv2.LINE_AA
+        )
+        cv2.ellipse(
+            img,
+            (x, y),
+            (int(w * 0.04), int(h * 0.06)),
+            0,
+            0,
+            360,
+            (120, 150, 170),
+            max(1, w // 500),
+            cv2.LINE_AA,
+        )
+
+
 def render_service_photo(scene: str, place: str, key: str, size: tuple[int, int]) -> np.ndarray:
-    """A proof photo of a mowing job, stamped with its key.
+    """A proof photo of a service job, stamped with its key.
 
     The view (horizon, trees) is seeded by `place`, so the before and after photos of
     one job show the same spot; the grass and the sensor noise by `key`.
@@ -381,7 +476,58 @@ def render_service_photo(scene: str, place: str, key: str, size: tuple[int, int]
     img = _row_view(view, w, h, horizon)
     trees = _row_trees(view, w, h, horizon)
     g = rng(f"service-photo:{key}")
-    _grass(img, g, w, h, horizon, scene == "grass_tall", trees)
+    if scene.startswith("grass"):
+        _grass(img, g, w, h, horizon, scene == "grass_tall", trees)
+    else:
+        _stubble(img, g, w, h, horizon, trees)
+        if scene.startswith("spray") or scene.startswith("harvest"):
+            _shine(img, g, trees, scene == "spray_after", scene == "harvest_before")
+        if scene == "spray_after":
+            img = img * 0.9 + np.array([230, 230, 225], np.float32) * 0.1  # the mist
+        if scene.startswith("till"):
+            _tilled_ring(
+                img, g, w, h, horizon, scene == "till_after", rng(f"service-crown:{place}")
+            )
+        _sacks(img, g, w, h, horizon, scene == "harvest_after")
     img = cv2.GaussianBlur(img, (0, 0), max(0.6, w / 1600))
     img += g.normal(0, 3.0, img.shape).astype(np.float32)
     return corner_stamp(np.clip(img, 0, 255).astype(np.uint8), key)
+
+
+# ---------------------------------------------------------------------------------------
+# Version 13: the spraying's documents (private service-documents bucket; staff and
+# the parcel's owner read them, a demo visitor never): the owner's e-prescription and
+# the product's label photo at the station. Synthetic, plainly marked; no logo, dealer,
+# engineer or real product. ASCII only (cv2.putText).
+# ---------------------------------------------------------------------------------------
+
+DOCUMENT_KINDS = ("prescription", "label")
+
+
+def render_document(
+    kind: str, lines: tuple[str, ...], key: str, size: tuple[int, int]
+) -> np.ndarray:
+    if kind not in DOCUMENT_KINDS:
+        raise ValueError(f"unknown document kind {kind}")
+    w, h = size
+    g = rng(f"service-document:{key}")
+    paper = (245, 248, 250) if kind == "prescription" else (200, 225, 240)
+    img = np.empty((h, w, 3), np.float32)
+    img[:] = paper
+    img += g.normal(0, 2.0, img.shape).astype(np.float32)
+    img = np.clip(img, 0, 255).astype(np.uint8)
+    scale = w / 900
+    y = int(h * 0.08)
+    for n, text in enumerate(("ORNEK - GERCEK BELGE DEGILDIR", *lines)):
+        cv2.putText(
+            img,
+            text,
+            (int(w * 0.07), y),
+            cv2.FONT_HERSHEY_SIMPLEX,
+            scale * (0.9 if n == 0 else 0.7),
+            (40, 40, 160) if n == 0 else (40, 40, 40),
+            max(1, int(round(2 * scale))),
+            cv2.LINE_AA,
+        )
+        y += int(h * 0.06)
+    return corner_stamp(img, key)

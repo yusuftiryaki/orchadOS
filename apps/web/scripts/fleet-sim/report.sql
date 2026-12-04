@@ -56,6 +56,43 @@ select jsonb_build_object(
   'requests', (select coalesce(json_object_agg(status, n), '{}'::json) from (
       select r.status::text, count(*) as n from public.service_request r, org
       where r.org_id = org.id group by r.status) x),
+  -- Per service (multi-service): open requests, missions since, what the
+  -- robots reported (trees, refills, the remote's minutes), the spraying
+  -- application records since and today's tanks, the warnings since.
+  'services', (select coalesce(json_agg(x order by x.sort_order), '[]'::json) from (
+      select t.code, t.sort_order,
+        (select count(*) from public.service_request r
+          where r.service_type_id = t.id and r.status in ('requested', 'scheduled')) as open,
+        (select coalesce(json_object_agg(status, n), '{}'::json) from (
+          select m.status::text, count(*) as n from public.robot_mission m
+          join public.service_request r on r.id = m.service_request_id, since
+          where r.service_type_id = t.id and (m.dispatched_at >= since.at or m.finished_at >= since.at)
+          group by m.status) y) as missions,
+        (select coalesce(sum((select count(*) from jsonb_array_elements(m.result -> 'trees') e
+                              where (e ->> 'done')::boolean)), 0)
+          from public.robot_mission m join public.service_request r on r.id = m.service_request_id, since
+          where r.service_type_id = t.id and m.finished_at >= since.at
+            and jsonb_typeof(m.result -> 'trees') = 'array') as trees_done,
+        (select coalesce(sum((m.result ->> 'refills')::numeric), 0)
+          from public.robot_mission m join public.service_request r on r.id = m.service_request_id, since
+          where r.service_type_id = t.id and m.finished_at >= since.at) as refills,
+        (select coalesce(sum((m.result ->> 'remote_min')::numeric), 0)
+          from public.robot_mission m join public.service_request r on r.id = m.service_request_id, since
+          where r.service_type_id = t.id and m.finished_at >= since.at) as remote_min,
+        (select count(*) from public.spray_application a
+          join public.service_request r on r.id = a.service_request_id, since
+          where r.service_type_id = t.id and a.finished_at >= since.at) as applications,
+        (select coalesce(json_object_agg(status, n), '{}'::json) from (
+          select p.status::text, count(*) as n from public.spray_preparation p
+          join public.service_request r on r.id = p.service_request_id
+          where r.service_type_id = t.id and p.day = private.istanbul_today()
+          group by p.status) y) as tanks_today,
+        (select coalesce(json_object_agg(code, n), '{}'::json) from (
+          select w.code, count(distinct w.service_request_id) as n from public.plan_warning w
+          join runs on runs.id = w.run_id
+          join public.service_request r on r.id = w.service_request_id
+          where r.service_type_id = t.id group by w.code) y) as warnings
+      from public.service_type t, org where t.org_id = org.id) x),
   'forecast', (select json_build_object('runs', count(*), 'last_fetched_at', max(f.fetched_at),
                  'last_day', max(f.last_at))
                from private.weather_forecast f

@@ -64,9 +64,12 @@ CACHE_CONTROL = "max-age=31536000"
 # observations (sqlgen.satellite), version 10 the worker's pruning advice of parcel A's
 # winter scan before the pruning and its file (sqlgen.pruning_advices, demo/advice.py),
 # version 11 moves the parcels to a real place, version 12 adds the hourly weather of
-# their cell (private.record_weather_hourly, İP24). Only DATASET_VERSION is built and
-# loaded.
-VERSIONS = (12,)
+# their cell (private.record_weather_hourly, İP24), version 13 the multi-service
+# fleet's other services: catalogue rows, the robot unit and station, one done job of
+# each with its mission, the spraying's prescription chain and its two documents in
+# the private service-documents bucket (sqlgen.robot_unit, robot_mission, spraying).
+# Only DATASET_VERSION is built and loaded.
+VERSIONS = (13,)
 # Version 8 re-rendered every image and moved the 2026 scan of parcel A to the full
 # grid; version 11 moves the parcels (new positions, new boundaries, every image
 # re-rendered): rows of earlier versions (append-only media among them) cannot
@@ -141,7 +144,30 @@ def check_manifest(manifest: object, profile: str, build: Path) -> dict:
             raise LoadError(f"manifest file {f['sha256']}: bytes is not an int")
     if not weather_ok(build, manifest):
         raise LoadError("build has no weather payload, or its bytes do not hash to the manifest")
+    docs = manifest.get("service_documents", [])
+    if not isinstance(docs, list):
+        raise LoadError("manifest service_documents is not a list")
+    for d in docs:
+        check_document(build, d)
     return manifest
+
+
+DOCUMENTS = "service-documents"
+DOCUMENT_PATH = re.compile(rf"^{re.escape(ids.ORG_ID)}/{UUID}/([0-9a-f]{{64}})\.jpg$")
+
+
+def check_document(build: Path, d: object) -> Path:
+    """Version 13: a spraying document (prescription, label) of the private
+    service-documents bucket: its path <org>/<parcel>/<sha256>.jpg and bytes."""
+    if not isinstance(d, dict):
+        raise LoadError("manifest service document entry is not an object")
+    m = DOCUMENT_PATH.match(str(d.get("path")))
+    if m is None or m.group(1) != d.get("sha256"):
+        raise LoadError(f"manifest service document with a bad path: {d.get('path')!r}")
+    path = Path(build) / "files" / m.group(1)
+    if not path.is_file() or sha256_file(path) != m.group(1):
+        raise LoadError(f"build file missing or bytes differ: {path}")
+    return path
 
 
 # ---------------------------------------------------------------------------------------
@@ -396,6 +422,7 @@ class LoadReport:
     mirrored: int = 0
     existing: int = 0
     superseded: int = 0  # build files whose rows keep other, earlier stored bytes
+    documents: int = 0  # version 13: spraying documents uploaded to service-documents
     files: int = 0
     megabytes: float = 0.0
     status: str = ""
@@ -408,6 +435,7 @@ class LoadReport:
             f"files: {self.files} ({self.megabytes:.1f} MB); uploaded {self.uploaded} to media, "
             f"{self.mirrored} to {MIRROR}, {self.existing} already there"
             + (f", {self.superseded} kept from the loaded build" if self.superseded else "")
+            + (f"; {self.documents} documents to {DOCUMENTS}" if self.documents else "")
         )
         if self.status:
             out.append(self.status)
@@ -539,7 +567,20 @@ def upload_media(
     ]
     report.existing = len(files) - len(todo)
     report.superseded = len(manifest["files"]) - len(files)
-    if not todo:
+    # Version 13: the spraying's documents in the private bucket (no mirror: a demo
+    # visitor never reads them); uploaded once, never replaced.
+    stored_docs = set(
+        db.query(
+            f"select name from storage.objects where bucket_id = '{DOCUMENTS}' "
+            f"and name like '{ids.ORG_ID}/%';"
+        )
+    )
+    docs = [
+        (d, check_document(build, d))
+        for d in manifest.get("service_documents", [])
+        if d["path"] not in stored_docs
+    ]
+    if not todo and not docs:
         log("media: all objects already uploaded")
         return
     password = secrets.token_urlsafe(24)
@@ -566,6 +607,9 @@ def upload_media(
                         report.mirrored += 1
                 if n % 100 == 0:
                     log(f"media: {n}/{len(todo)}")
+            for d, path in docs:
+                if client.storage_upload(DOCUMENTS, d["path"], path, d["mime"]):
+                    report.documents += 1
             _read_back(client, build, files, mirror)
     finally:
         relock_ops(db)
