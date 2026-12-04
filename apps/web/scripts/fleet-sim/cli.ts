@@ -3,8 +3,10 @@
 // aksam-donus-design.md §3; docs/deployment.md › Filo planlayıcısı).
 //
 //   fleet-sim load [--parcels 24] [--robots 4]   the "Filo sim" org, re-runnable
-//   fleet-sim run [--hours 4] [--fast] [--prep-tanks auto|off]
-//                                               fake robots (every service), real time by default
+//   fleet-sim run [--hours 4] [--fast] [--prep-tanks auto|off] [--camera]
+//                                               fake robots (every service), real time by default;
+//                                               --camera: a front camera, synthetic photos, one
+//                                               self-pause per order with an automatic photo
 //   fleet-sim status                            plan runs, assignments, warnings
 //
 // Environment: SUPABASE_URL, FLEET_SIM_DB_URL (a psql URL without the
@@ -79,8 +81,16 @@ async function main(): Promise<number> {
     hours: args.hours,
     fast: args.fast,
     prepTanks: args.prepTanks,
+    camera: args.camera,
   });
-  emit(formatReport(`fleet-sim run on ${where} (${args.hours} h)`, report, tally, prep));
+  emit(
+    formatReport(
+      `fleet-sim run on ${where} (${args.hours} h${args.camera ? ", camera" : ""})`,
+      report,
+      tally,
+      prep,
+    ),
+  );
   return tally.some((t) => t.errors > 0) ? 1 : 0;
 }
 

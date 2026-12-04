@@ -1,11 +1,9 @@
 "use client";
 
-import dynamic from "next/dynamic";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Dialog } from "@/components/ui/dialog";
 import { formatDateTime } from "@/lib/i18n";
 import { opsRobotsText } from "@/lib/i18n/messages/ops-robots";
 import {
@@ -24,6 +22,7 @@ import {
 } from "@/lib/robots/protocol";
 import { createClient } from "@/lib/supabase/browser";
 import styles from "./robot-camera.module.css";
+import { RobotSnapshotDialog } from "./robot-snapshot-dialog";
 import { RobotVideo, type RobotVideoHandle } from "./robot-video";
 import { useRobotEvents } from "./use-robot-channel";
 
@@ -33,10 +32,6 @@ const SIGNED_URL_S = 600;
 // While a request waits, its row is read this often (the robot's broadcast
 // usually comes first).
 const REQUEST_POLL_MS = 3_000;
-
-const RobotPanorama = dynamic(() => import("./robot-panorama").then((m) => m.RobotPanorama), {
-  ssr: false,
-});
 
 interface Props {
   robotId: string;
@@ -277,33 +272,7 @@ export function RobotCamera({ robotId, state, stale, missionId = null }: Props) 
         </ul>
       )}
       <p className={styles.hint}>{C.privacy}</p>
-      <Dialog
-        open={shown != null}
-        onClose={() => setShown(null)}
-        title={
-          shown
-            ? C.takenAt(
-                formatDateTime(shown.takenAt),
-                C.reason[shown.reason] ?? shown.reason,
-                C.kind[shown.kind] ?? shown.kind,
-              )
-            : ""
-        }
-        closeLabel={C.closeView}
-      >
-        {shown?.url &&
-          (shown.kind === "pano360" ? (
-            <RobotPanorama id={shown.id} url={shown.url} label={C.panoLabel} />
-          ) : (
-            // eslint-disable-next-line @next/next/no-img-element -- a short-lived signed URL
-            <img
-              src={shown.url}
-              alt={C.viewLabel}
-              className={styles.large}
-              data-testid="robot-snapshot-large"
-            />
-          ))}
-      </Dialog>
+      <RobotSnapshotDialog shown={shown} onClose={() => setShown(null)} />
     </section>
   );
 }

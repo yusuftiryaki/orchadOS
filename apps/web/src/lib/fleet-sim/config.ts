@@ -23,6 +23,12 @@ export interface Args {
    * a person on /operasyon/istasyon.
    */
   prepTanks: PrepTanks;
+  /**
+   * run: the robots report a front camera (state.camera), answer photo
+   * requests with a synthetic JPEG and pause themselves once per order (an
+   * obstacle) with an automatic photo. Off by default.
+   */
+  camera: boolean;
   parcels: number;
   robots: number;
 }
@@ -92,7 +98,7 @@ function intIn(value: string, name: string, min: number, max: number): number {
 
 export const USAGE = `usage: fleet-sim load [--parcels 20..30] [--robots 1..8]
        fleet-sim run [--hours N (default ${DEFAULT_HOURS}, at most ${MAX_HOURS})] [--fast]
-                     [--prep-tanks auto|off (default auto)]
+                     [--prep-tanks auto|off (default auto)] [--camera]
        fleet-sim status
 environment: SUPABASE_URL, FLEET_SIM_DB_URL (psql URL; password in PGPASSWORD),
              PILOT_SUPABASE_URL (hosted), SUPABASE_ANON_KEY (run)`;
@@ -105,6 +111,7 @@ export function parseArgs(argv: string[]): Args {
     hours: DEFAULT_HOURS,
     fast: false,
     prepTanks: "auto",
+    camera: false,
     parcels: 24,
     robots: 4,
   };
@@ -122,6 +129,7 @@ export function parseArgs(argv: string[]): Args {
       }
       args.hours = h;
     } else if (flag === "--fast" && command === "run") args.fast = true;
+    else if (flag === "--camera" && command === "run") args.camera = true;
     else if (flag === "--prep-tanks" && command === "run") {
       const v = value();
       if (v !== "auto" && v !== "off") throw new UsageError("--prep-tanks must be auto or off");
@@ -193,6 +201,9 @@ export interface RobotTally {
   trees?: number;
   remoteMin?: number;
   remoteLegs?: number;
+  /** --camera: photos sent (requested and automatic) and self-pauses. */
+  photos?: number;
+  selfPauses?: number;
 }
 
 /** `run --prep-tanks`: what was done with today's spraying tanks at the start. */
@@ -276,7 +287,10 @@ export function formatReport(
           ? `; this run done ${t.done}, ended at the run's end ${t.aborted}, errors ${t.errors}` +
             (t.refills ? `, refills ${t.refills}` : "") +
             (t.trees ? `, trees ${t.trees}` : "") +
-            (t.remoteLegs ? `, remote ${t.remoteMin ?? 0} min in ${t.remoteLegs} legs` : "")
+            (t.remoteLegs ? `, remote ${t.remoteMin ?? 0} min in ${t.remoteLegs} legs` : "") +
+            (t.selfPauses !== undefined
+              ? `, paused itself ${t.selfPauses}, photos ${t.photos ?? 0}`
+              : "")
           : ""),
     );
   }

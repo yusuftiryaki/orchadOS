@@ -21,6 +21,9 @@ export const fleetMapText = {
     // How long the heaviest alert has lasted.
     minutes: (n: string) => `${n} dk`,
     justNow: "az önce",
+    // The thumbnail of the robot's own photo (paused itself, error).
+    photo: (when: string, reason: string) =>
+      `Robotun kendi çektiği fotoğrafı büyüt (${when}, ${reason})`,
   },
   robots: {
     title: (n: string) => `Robotlar (${n})`,

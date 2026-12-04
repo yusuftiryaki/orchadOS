@@ -18,8 +18,11 @@ name: fleet-sim
 #   with a fake remote control), drive, send state, track and result, wait at
 #   the station when paused for the evening; a summary at the end. prep_tanks
 #   auto records today's missing spraying tanks at the start as the sim's
-#   station staff; off leaves them to /operasyon/istasyon. Run it in working
-#   hours (07:00-19:00 Istanbul) the day after a load.
+#   station staff; off leaves them to /operasyon/istasyon. camera (off by
+#   default): the robots report a front camera (state.camera), answer photo
+#   requests from /operasyon/filo with a synthetic JPEG and pause themselves
+#   once per order (an obstacle, a minute) with an automatic photo. Run it in
+#   working hours (07:00-19:00 Istanbul) the day after a load.
 # - status: plan runs, assignments, warnings, missions (read only).
 #
 # SQL goes through psql with the project's database password over the session
@@ -46,6 +49,10 @@ on:
         type: choice
         options: [auto, "off"]
         default: auto
+      camera:
+        description: "run: the robots report a front camera, answer photo requests with a synthetic JPEG and pause themselves once per order with an automatic photo"
+        type: boolean
+        default: false
 
 concurrency:
   # One writer at a time; status reads alongside.
@@ -66,6 +73,7 @@ jobs:
       ACTION: ${{ inputs.action }}
       HOURS: ${{ inputs.hours }}
       PREP_TANKS: ${{ inputs.prep_tanks }}
+      CAMERA: ${{ inputs.camera }}
     steps:
       - name: Check the secrets and refuse the pilot
         env:
@@ -143,5 +151,8 @@ jobs:
           FLEET_SIM_SUMMARY: ${{ github.step_summary }}
         run: |
           args=("$ACTION")
-          if [ "$ACTION" = run ]; then args+=(--hours "$HOURS" --prep-tanks "${PREP_TANKS:-auto}"); fi
+          if [ "$ACTION" = run ]; then
+            args+=(--hours "$HOURS" --prep-tanks "${PREP_TANKS:-auto}")
+            if [ "$CAMERA" = true ]; then args+=(--camera); fi
+          fi
           pnpm --filter web fleet-sim "${args[@]}"
