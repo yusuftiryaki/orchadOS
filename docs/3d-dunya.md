@@ -23,6 +23,7 @@ Bulutun dosya biçimi bileşenler arası bir sözleşmedir: [arayuzler.md](arayu
 | Bahçede gezinme: göz hizasında yürüme kipi, zemindeki panorama noktaları ve birine iniş | Var (§10) |
 | Haritadan iniş, ot katmanı, masada AR | Var (İP21; [uydu-izleme.md](uydu-izleme.md) §5–6) |
 | Geçmişi canlandırma: saatlik hava bulutun içinde (gökyüzü, ışık, don, yağmur, yüzey suyu, salınım) | Var (İP24 Faz 2; [gecmisi-canlandirma.md](gecmisi-canlandirma.md) §9) |
+| Tek ağaç kipi: yalnız bir ağaç, döndür/durdur, kesit, ziyaret geçişi | Var (§11) |
 | Gerçek LiDAR verisi | Karar (11 Kasım 2026): kit LiDAR'lı yapılır. Kayıt adımı (MCAP → bulut) var, yalnız sentetik ham kayıtla sınandı (PR #149; [lidar-olcumleri.md](lidar-olcumleri.md) §1); kitin kendisi bekleniyor |
 
 [MVP.md](MVP.md)'de "Gerçek 3D model" kapsam dışıdır. 3D dünya bir model değil, ölçülmüş bulutun kendisidir ve ayrı bir iş paketidir ([plan.md](plan.md), İP17).
@@ -278,3 +279,36 @@ Sahibin dünyasıyla aynı bileşendir (`world-view.tsx`, `world-scene.ts`). Far
     - Yürürken artık yalnız ağacın tacı seçer: silueti tepeden aşağı %60'ı (`CROWN_SHARE`), zeminin oradaki noktasından önde durduğunda. Gövdenin ve tacın altındaki zemin yürümeye aittir; ağaçlar etiketleriyle de seçilir.
     - Disk ile tıklama aynı seçimi kullanır (`pickAt`), yani disk görünen yere tıklayan oraya yürür.
     - Tıklama, basıldığı anın işaretçi konumunu kullanır. Fare olaylarının koordinatları tam pikseldir, üstüne gelmeninkiler değil; sınırdaki bir halka yoksa üstüne gelince yanar ama tıklanınca kaçardı.
+
+## 11. Tek ağaç kipi
+
+**İstek (4 Aralık 2026, sahip):** Sahip ve uzman tek bir ağacın 3D'siyle oynayabilsin: çevirsin, döndürsün, içine baksın. Tasarım: [2026-12-04-tek-agac-design.md](superpowers/specs/2026-12-04-tek-agac-design.md) §2 (Aşama 1, iş A). Veri, tablo ve yetki değişmedi: `world.owc` her noktanın ağacını zaten taşır. Ağaç karnesindeki 3D (Aşama 2, işler B ve C) ayrı yapılacak.
+
+### 11.1 Davranış
+
+- **Giriş:** Dünyada bir ağaç seçilince panelde "Yalnız bu ağaç" düğmesi çıkar. Düğme, ekrandaki denetimin bulutunda en az bir noktası olan ağaçta görünür; ölçülmemiş olması engel değildir. Yürürken basılırsa yürüme biter, kip yörüngeyle çalışır.
+- **Ayırma:** Ağacın noktaları tam parlaklıkta kalır. Gövdeden yatayda `taç yarıçapı + 1 m` (taç çapı yoksa 2,5 m) içindeki, hiçbir ağaca ait olmayan noktalar (zemin, ot) %40 parlaklıkla bağlam olarak kalır. Başka ağaçlar ve uzak zemin 0,4 sn'de söner, sonra hiç çizilmez. Bu iş gölgelendiricide uniform'larla yapılır (odak ağacın indisi, bağlam yarıçapı, gövde konumu, kesit düzlemi); nokta dizileri yeniden yüklenmez. Seçimin sarı tonu kipte uygulanmaz; renk kipleri olduğu gibi görünür.
+- **Gizlenenler:** başka ağaçların etiketleri ve ölçü çizgileri, panorama halkaları, ot katmanı, "Yürü", "En yakın panoramaya in", yön takımı ve köşedeki açıklama. Kipte tuvale tıklamak bir şey seçmez. Bu ağacın ölçü çizgileri ve kış taramasında yalnız bu ağacın iskeleti ve kesimleri görünür kalır.
+- **Çalışmaya devam edenler:** renk kipleri (personelde büyüklük sınıfı dahil), geçmişi canlandırma (ışık, don, yağış, rüzgâr), pusula, tam ekran, dal iskeleti kutusu.
+- **Kamera:** 0,8 sn'de ağaca uçar. Hedef ağacın noktalarının sınır kutusunun ortasıdır (yatayda gövde, düşeyde kutunun ortası). Uzaklık, hedefin çevresinde kutuyu içine alan küreyi görüş açısına %15 payla sığdırır; bakış 20° yukarıdan, yatay yön korunur. Sürükleme ağacın çevresinde döndürür, tekerlek hedefe doğru yakınlaştırır (`0,3 × r`–`4 × r`). Kaydırmada hedef kutunun dışına çıkamaz. Kamera tacın altından yukarı bakabilir ama zeminin 0,2 m altına inemez.
+- **Döndür / Durdur:** 40 sn'de bir tur. Kipe girince dönüş kendiliğinden başlar; az hareket tercihinde başlamaz. Sürükleme ya da yakınlaştırma dönüşü durdurur ve dönüş kendiliğinden yeniden başlamaz. Dönüş sürerken sahne her karede çizilir.
+- **Kesit:** Seçenekler Yok, Yatay ve Dikey; kesit seçilince dönüş durur. Yatay kesit yerden ağacın tepesine kadar bir yükseklik seçer; varsayılan tacın ortasıdır, değer "Yükseklik 2,4 m" diye yazar. Dikey kesit gövdeden geçer ve kameraya dönüktür; kamera dönünce dilim de döner. Kaydırıcı dilimi gövdeden `−r…+r` kaydırır, değer "Gövdeden 0,6 m" diye yazar. Dilim 0,3 m kalınlığındadır; ağacın dilim dışındaki noktaları %8 parlaklıkta kalır, bağlam değişmez.
+- **Ziyaret geçişi:** Denetim seçici kipte de çalışır. Kip, kesit ve kamera aynen kalır. Ağaç yeni bulutta kimliğiyle bulunur, çünkü indis bulutlar arasında farklı olabilir. Ağacın o bulutta noktası yoksa yalnız bağlam zemini görünür ve panelde "Bu ağaç bu denetimin taramasında yok." yazar.
+- **Panel:** ağaç kodu, "Denetim: <tarih>" (kış taramasında "Kış taraması (yapraksız)"), ölçüler, Döndür/Durdur, Kesit seçimi ve kaydırıcısı, "Bahçeye dön", ağaç karnesi bağlantısı (personelde "Bu ağacı incele"). Düğmeler 44 px'tir. Panel bugünkü ağaç paneliyle aynı yerdedir ve `data-world-chrome` taşır.
+- **Çıkış:** "Bahçeye dön" ya da Escape. Escape sırası şöyledir: önce tek ağaç kipi, sonra seçim, sonra geçmişi canlandırma, sonra dünya. Çıkınca her şey 0,4 sn'de geri gelir. Kamera kipe girmeden önceki yerine 0,8 sn'de döner ve ağaç seçili kalır. Kipe yürürken girildiyse çıkışta kuşbakışındadır. "Panoramaya dön" ve panoramaya iniş kipi anında bırakır.
+- Dünya bölgesi kip açıkken `data-tree-mode="<tree_id>"` taşır; tarayıcı testi buna bakar.
+
+### 11.2 Kod
+
+| Dosya | Görevi |
+| --- | --- |
+| `apps/web/src/lib/world/tree-focus.ts` | Saf, three.js'siz (Aşama 2'nin görüntüleyicisi yeniden kullanır): ağacın indisi (bulut başına), noktası olan ağaçlar, sınır kutusu ve küre, bağlam yarıçapı, sığdırma uzaklığı ve kamera konumu, yakınlaştırma sınırları, hedefin kutuya sıkıştırılması, kameranın en alçak yeri, yatay ve dikey dilim, noktanın dilime düşmesi, kaydırıcı aralıkları, dönüş açısı, sönme ve bir noktanın parlaklığı (gölgelendiricinin kuralı) |
+| `apps/web/src/components/portal/world-scene.ts` | `enterTreeMode`, `exitTreeMode`, `setTurntable`, `setSlice`; nokta gölgelendiricisinde odak uniform'ları (ortak: açık, sönme, bağlam yarıçapı, kesit; katman başına: ağaç indisi, gövde, kesit düzlemi), kamera uçuşu, dönüş, hedefin ve kameranın sınırlanması, yalnız bu ağacın iskeleti ve ölçü çizgileri |
+| `apps/web/src/components/portal/world-view.tsx` | "Yalnız bu ağaç" düğmesi, kipteki panel (denetim, kış notu, yokluk notu, Döndür/Durdur, Kesit ve kaydırıcı, "Bahçeye dön"), Escape sırası, `data-tree-mode` |
+
+### 11.3 Test
+
+- Birim: `src/lib/world/tree-focus.test.ts` bütün saf fonksiyonları, denetim geçişinde ağaç kimliğinden indis eşlemesini ve noktası olmayan ağacı sınar.
+- Tarayıcı: `demo-tour.spec.ts` › "3D world" › "only this tree…": ağaç seçimi, "Yalnız bu ağaç", `data-tree-mode`, gizlenen düğmeler ve etiketler, Döndür/Durdur `aria-pressed`, Yatay kesit ve kaydırıcı, Dikey kesit, 2025 denetimine geçişte kipin ve kesitin kalması, Escape ile çıkış ve seçimin kalması, "Bahçeye dön", 44 px. `staff-lidar.spec.ts`: uzman dünyasında bir kez açılış ve "Bahçeye dön".
+- Görsel denetim (ayırmanın, kesitin ve dönüşün ekranda nasıl göründüğü) insan gözüyle yapılmadı.
+

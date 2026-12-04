@@ -1445,6 +1445,117 @@ test.describe("3D world", () => {
     expect(errors).toEqual([]);
   });
 
+  test("only this tree: isolates a tree, turns, slices, keeps it across visits", async ({
+    page,
+  }) => {
+    test.setTimeout(180_000);
+    const errors = collectErrors(page);
+    await openTour(page);
+    await enterWorld(page);
+    const world = page.getByTestId("world");
+    await expect(world).toHaveAttribute("data-status", "world", { timeout: 60_000 });
+    // The newest cloud arrives coarse first; its rest arrives behind.
+    await expect(world).toHaveAttribute("data-pending", "");
+    expect(await world.getAttribute("data-tree-mode")).toBeNull();
+
+    // A tree from its label: the panel offers "Yalnız bu ağaç".
+    const labels = page.getByTestId("world-labels");
+    const label = labels.locator("button:visible", { hasText: " m" }).first();
+    await expect(label).toBeVisible();
+    const code = (await label.getAttribute("data-tree"))!;
+    await label.dispatchEvent("click");
+    const panel = page.getByTestId("world-tree");
+    await expect(panel).toContainText(code);
+    const treeId = (await panel.getAttribute("data-tree-id"))!;
+    const enter = page.getByTestId("world-tree-mode");
+    await expect(enter).toHaveText("Yalnız bu ağaç");
+    expect((await enter.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+    await enter.click();
+    await expect(world).toHaveAttribute("data-tree-mode", treeId);
+
+    // In the mode: no walk, no panorama descent, no other tree's label; the
+    // panel names the visit and keeps the measurements and the card link.
+    await expect(page.getByTestId("world-walk")).toHaveCount(0);
+    await expect(page.getByTestId("world-nearest-panorama")).toHaveCount(0);
+    await expect(page.getByTestId("world-pad")).toHaveCount(0);
+    await expect(page.getByTestId("world-fly")).toHaveCount(0);
+    await expect
+      .poll(() =>
+        labels
+          .locator("button:visible")
+          .evaluateAll(
+            (els, c) => els.filter((e) => e.getAttribute("data-tree") !== c).length,
+            code,
+          ),
+      )
+      .toBe(0);
+    await expect(page.getByTestId("world-tree-visit")).toContainText("Denetim:");
+    await expect(page.getByTestId("world-tree-crown")).toContainText("Boy");
+    await expect(page.getByTestId("world-card")).toBeVisible();
+
+    // The turntable starts by itself; Durdur / Döndür.
+    const turn = page.getByTestId("world-turntable");
+    expect((await turn.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+    await expect(turn).toHaveAttribute("aria-pressed", "true");
+    await expect(turn).toHaveText("Durdur");
+    await turn.click();
+    await expect(turn).toHaveAttribute("aria-pressed", "false");
+    await expect(turn).toHaveText("Döndür");
+    await turn.click();
+    await expect(turn).toHaveAttribute("aria-pressed", "true");
+
+    // A horizontal slice stops it; the slider says the height.
+    const slice = page.getByTestId("world-slice");
+    await slice.selectOption("horizontal");
+    await expect(turn).toHaveAttribute("aria-pressed", "false");
+    const sliceText = page.getByTestId("world-slice-text");
+    await expect(sliceText).toContainText("Yükseklik");
+    await page.getByTestId("world-slice-value").fill("1.5");
+    await expect(sliceText).toHaveText("Yükseklik 1,5 m");
+    await slice.selectOption("vertical");
+    await expect(sliceText).toContainText("Gövdeden");
+
+    // The 2025 visit: the mode, the slice and the tree stay.
+    const visit2025 = await page
+      .getByTestId("world-visit")
+      .locator("option")
+      .evaluateAll(
+        (opts) =>
+          opts
+            .map((o) => o as HTMLOptionElement)
+            .filter((o) => o.text.includes("2025"))
+            .map((o) => ({ value: o.value, text: o.text }))[0],
+      );
+    expect(visit2025).toBeTruthy();
+    await page.getByTestId("world-visit").selectOption(visit2025.value);
+    await expect(world).toHaveAttribute("data-visit", visit2025.value);
+    await expect(world).toHaveAttribute("data-pending", "", { timeout: 60_000 });
+    await expect(world).toHaveAttribute("data-tree-mode", treeId);
+    await expect(page.getByTestId("world-tree-visit")).toContainText(visit2025.text);
+    await expect(slice).toHaveValue("vertical");
+    await expect(panel).toHaveAttribute("data-tree-id", treeId);
+
+    // Escape: the mode first (the tree stays selected), then the tree.
+    await page.keyboard.press("Escape");
+    await expect.poll(() => world.getAttribute("data-tree-mode")).toBeNull();
+    await expect(panel).toHaveAttribute("data-tree-id", treeId);
+    await expect(page.getByTestId("world-tree-mode")).toBeVisible();
+    await expect(page.getByTestId("world-walk")).toBeVisible();
+
+    // In again, out with "Bahçeye dön".
+    await page.getByTestId("world-tree-mode").click();
+    await expect(world).toHaveAttribute("data-tree-mode", treeId);
+    const back = page.getByTestId("world-tree-mode-exit");
+    await expect(back).toHaveText("Bahçeye dön");
+    expect((await back.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+    await back.click();
+    await expect.poll(() => world.getAttribute("data-tree-mode")).toBeNull();
+    await expect(panel).toHaveAttribute("data-tree-id", treeId);
+    await page.keyboard.press("Escape");
+    await expect(panel).toHaveCount(0);
+    expect(errors).toEqual([]);
+  });
+
   test("turns the panorama into the cloud, shows a tree's measurements and comes back", async ({
     page,
   }) => {

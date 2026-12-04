@@ -69,6 +69,31 @@ import {
   type WalkInput,
   type WalkState,
 } from "@/lib/world/walk";
+import {
+  CAMERA_MS,
+  clampToBox,
+  CONTEXT_SHARE,
+  contextRadius,
+  fadeAt,
+  FADE_MS,
+  focusCamera,
+  focusOf,
+  horizontalSlice,
+  lowestCamera,
+  sliceRange,
+  SLICE_M,
+  SLICE_OUTSIDE_SHARE,
+  treeBox,
+  treeIndexOf,
+  turnDeg,
+  verticalSlice,
+  zoomLimits,
+  type Focus,
+  type Slice,
+  type SliceKind,
+  type TreeBox,
+  type V3,
+} from "@/lib/world/tree-focus";
 
 // The 3D world of a visit (docs/3d-dunya.md): the coloured LiDAR cloud, the
 // photo of the panorama the visitor stood in, and the measured crowns drawn
@@ -131,6 +156,16 @@ export interface SceneViewpoint {
 
 export type Navigation = "orbit" | "walk";
 
+// The single-tree mode (docs/3d-dunya.md §11): the slider ranges of the
+// focused tree's slices (horizontal: metres above the ground; vertical:
+// metres from the trunk), from its points in the visit on screen (the last
+// visit that had them when this one has none).
+export interface TreeFocusInfo {
+  treeId: string;
+  horizontal: { min: number; max: number; initial: number };
+  vertical: { min: number; max: number; initial: number };
+}
+
 export interface SceneVisit {
   key: string;
   cloud: WorldCloud;
@@ -169,6 +204,10 @@ export interface WorldSceneOptions {
   // every frame: the caller re-renders on it).
   compass?: () => HTMLElement | null;
   onHeading?: (azimuthDeg: number) => void;
+  // The single-tree mode: the turntable stopped by itself (a drag, a zoom),
+  // and the focused tree's slice ranges (on entering, on a visit switch).
+  onTurntable?: (on: boolean) => void;
+  onTreeFocus?: (info: TreeFocusInfo | null) => void;
   onEntered: () => void;
 }
 
@@ -183,6 +222,30 @@ interface Layer {
   drawn: number;
   // Winter scans: the branch skeleton, pruned wood and cuts (Faz 2b).
   skeleton: THREE.Group | null;
+  // The single-tree mode: the focused tree's part of the skeleton.
+  focusSkeleton: { treeId: string; group: THREE.Group | null } | null;
+}
+
+// The single-tree mode (docs/3d-dunya.md §11). Points are isolated by the
+// vertex shader's focus uniforms; no point buffer is rebuilt.
+interface TreeMode {
+  id: string;
+  // Trunk (east, north, scene frame) and the ground under it (up).
+  trunk: [number, number];
+  groundU: number;
+  // The tree's box in the scene frame's ENU (the last visit that had its
+  // points), and the sphere the camera frames.
+  box: TreeBox | null;
+  focus: Focus | null;
+  // Crown middle above the ground (the horizontal slice starts there).
+  middleM: number | null;
+  // Where the camera was before (the way back).
+  before: Pose;
+  // Fading in (leaving false) or out, since when.
+  fadeStart: number;
+  leaving: boolean;
+  spin: boolean;
+  slice: { kind: SliceKind; value: number };
 }
 
 const SWITCH_MS = 1400;
@@ -228,6 +291,14 @@ const RING_COLOR = new THREE.Color(0xffffff);
 const RING_LIT = new THREE.Color(0xffcf4d);
 // Turning the view north (the compass), milliseconds.
 const SPIN_MS = 600;
+// The single-tree mode: the orbit may look up from under the crown (the
+// camera still stays above the ground, tree-focus.ts lowestCamera).
+const TREE_MAX_POLAR = Math.PI * 0.85;
+const ORBIT_MAX_POLAR = Math.PI * 0.495;
+const ORBIT_MIN_DISTANCE = 2;
+const ORBIT_MAX_DISTANCE = 400;
+// A tree index no point has (the focused tree is not in this cloud).
+const ABSENT_TREE = -10;
 
 // Depth panorama resolution (a coarse grid is enough for the dissolve).
 const DEPTH_W = 512;
@@ -280,6 +351,13 @@ const POINT_VERTEX = /* glsl */ `
   uniform sampler2D uGround;
   uniform vec3 uGroundGrid;
   uniform vec2 uGroundSize;
+  uniform float uFocusOn;
+  uniform float uFocus;
+  uniform float uFocusFade;
+  uniform vec2 uFocusTrunk;
+  uniform float uFocusRadius;
+  uniform vec4 uSlice;
+  uniform float uSliceOn;
   varying vec3 vColor;
   varying float vWave;
   varying float vKeep;
@@ -293,7 +371,26 @@ const POINT_VERTEX = /* glsl */ `
     vKeep = step(d, uReveal);
     vWave = 1.0 - smoothstep(0.0, ${WAVE_M.toFixed(1)}, uReveal - d);
     vColor = aColor;
-    if (uSelected >= 0.0 && abs(aTree - uSelected) < 0.5) {
+    // The single-tree mode (lib/world/tree-focus.ts focusBrightness): the
+    // tree whole (in a slice, its points outside it dim), the ground round
+    // the trunk as context, the rest fading out and then not drawn.
+    float focusLight = 1.0;
+    if (uFocusOn > 0.5) {
+      if (aTree >= 0.0 && abs(aTree - uFocus) < 0.5) {
+        if (uSliceOn > 0.5 && abs(dot(uSlice.xyz, position) - uSlice.w) > ${(SLICE_M / 2).toFixed(3)}) {
+          focusLight = ${SLICE_OUTSIDE_SHARE.toFixed(3)};
+        }
+      } else if (aTree < 0.0 && distance(position.xz, uFocusTrunk) <= uFocusRadius) {
+        focusLight = mix(1.0, ${CONTEXT_SHARE.toFixed(3)}, uFocusFade);
+      } else {
+        focusLight = 1.0 - uFocusFade;
+        if (focusLight <= 0.0) {
+          gl_PointSize = 0.0;
+          gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+          return;
+        }
+      }
+    } else if (uSelected >= 0.0 && abs(aTree - uSelected) < 0.5) {
       vColor = mix(vColor, vec3(1.0, 0.81, 0.30), 0.5);
     }
     if (uReplay > 0.5) {
@@ -309,6 +406,7 @@ const POINT_VERTEX = /* glsl */ `
       }
 ${REPLAY_POINT_GLSL}
     }
+    vColor *= focusLight;
     vec4 mv = modelViewMatrix * vec4(p, 1.0);
     gl_PointSize = clamp(uSize * uScale / max(-mv.z, 0.05), 1.0, uMaxSize);
     gl_Position = projectionMatrix * mv;
@@ -514,6 +612,16 @@ export class WorldScene {
   // compass or picking. When the last such redraw was.
   private replayDirty = false;
   private animatedAt = 0;
+  // The single-tree mode: its state, and the focus uniforms every layer
+  // shares (each layer has its own tree index, trunk and slice: indices and
+  // origins differ between clouds).
+  private tree: TreeMode | null = null;
+  private readonly focusUniforms = {
+    uFocusOn: { value: 0 },
+    uFocusFade: { value: 0 },
+    uFocusRadius: { value: 0 },
+    uSliceOn: { value: 0 },
+  };
 
   constructor(private readonly options: WorldSceneOptions) {
     const { container } = options;
@@ -646,15 +754,22 @@ export class WorldScene {
     this.controls = new OrbitControls(this.camera, this.renderer.domElement);
     this.controls.enabled = false;
     this.controls.enableDamping = !options.reducedMotion;
-    this.controls.maxPolarAngle = Math.PI * 0.495;
-    this.controls.minDistance = 2;
-    this.controls.maxDistance = 400;
+    this.controls.maxPolarAngle = ORBIT_MAX_POLAR;
+    this.controls.minDistance = ORBIT_MIN_DISTANCE;
+    this.controls.maxDistance = ORBIT_MAX_DISTANCE;
     // The wheel zooms towards what is under the mouse, a notch at a time.
     this.controls.zoomSpeed = 1.6;
     this.controls.zoomToCursor = true;
     this.controls.target.set(...this.overview.target);
     this.controls.addEventListener("change", () => {
       this.dirty = true;
+    });
+    // A drag or a zoom stops the single-tree mode's turntable for good.
+    this.controls.addEventListener("start", () => {
+      if (this.tree?.spin && !this.tree.leaving) {
+        this.tree.spin = false;
+        this.options.onTurntable?.(false);
+      }
     });
 
     this.renderer.domElement.addEventListener("pointerdown", this.onPointerDown);
@@ -724,7 +839,15 @@ export class WorldScene {
     to.points.visible = true;
     this.paint(to);
     this.buildGuides();
-    this.select(this.selected && to.treeIndex.has(this.selected) ? this.selected : null);
+    // The single-tree mode stays, its tree selected, even where this cloud
+    // has none of its points (then only the context ground shows).
+    const keep = this.tree && !this.tree.leaving ? this.tree.id : null;
+    this.select(
+      this.selected && (to.treeIndex.has(this.selected) || this.selected === keep)
+        ? this.selected
+        : null,
+    );
+    if (this.tree) this.focusLayer(to);
     if (this.options.reducedMotion || this.phase !== "world") {
       this.switching = { from, to, start: -Infinity };
       this.finishSwitch();
@@ -963,7 +1086,7 @@ export class WorldScene {
       mesh.frustumCulled = false;
       this.weed.add(mesh);
     }
-    this.weed.visible = this.overlayOpacity > 0;
+    this.weed.visible = this.overlayOpacity > 0 && !this.treeOn;
     this.renderer.domElement.dataset.weed = String(cells.length);
     this.dirty = true;
   }
@@ -1035,6 +1158,7 @@ export class WorldScene {
   exit(done: () => void) {
     if (this.phase === "exiting" || this.phase === "descending" || this.phase === "done") return;
     this.onExited = done;
+    this.dropTreeMode();
     this.controls.enabled = false;
     this.flight = null;
     this.walkInput = NO_INPUT;
@@ -1045,6 +1169,343 @@ export class WorldScene {
     this.phase = "exiting";
     this.phaseStart = performance.now();
     if (this.instant) this.phaseStart -= EXIT_MS;
+  }
+
+  // ---------------------------------------------------------------------------
+  // The single-tree mode (docs/3d-dunya.md §11)
+  // ---------------------------------------------------------------------------
+
+  // The mode is on (and not on its way out).
+  private get treeOn(): boolean {
+    return !!this.tree && !this.tree.leaving;
+  }
+
+  // Isolates a tree with points in the cloud on screen: everything else
+  // fades out (its ground stays as context), the camera flies round it and
+  // orbits it, the turntable starts if `spin`. False when the cloud has
+  // none of its points (nothing changes).
+  enterTreeMode(treeId: string, spin: boolean): boolean {
+    // A flight under way (back from the mode, overview <-> walk) gives way.
+    if (this.phase !== "world") return false;
+    const sceneTree = this.trees.find((t) => t.id === treeId);
+    if (!sceneTree) return false;
+    const index = this.layer.treeIndex.get(treeId) ?? null;
+    if (!treeBox(this.layer.cloud.enu, this.layer.cloud.tree, this.layer.cloud.count, index)) {
+      return false;
+    }
+    // Where the camera is and looks, before walking ends (a mode on its way
+    // out still goes back to where it began).
+    const from = this.poseNow();
+    const heading = this.headingNow();
+    const before = this.tree ? this.tree.before : from;
+    this.flight = null;
+    // Walking ends: the mode orbits the tree.
+    if (this.nav === "walk") {
+      this.nav = "orbit";
+      this.walkInput = NO_INPUT;
+      this.walkTarget = null;
+      this.updateArrows();
+    }
+    this.spin = null;
+    const fade = this.tree ? this.focusUniforms.uFocusFade.value : 0;
+    this.tree = {
+      id: treeId,
+      trunk: sceneTree.en,
+      groundU: groundAt(this.ground, sceneTree.en[0], sceneTree.en[1]),
+      box: null,
+      focus: null,
+      middleM: sceneTree.guide?.bracketM ?? null,
+      before,
+      // A mode still fading out fades back in from where it is.
+      fadeStart: performance.now() - fade * FADE_MS,
+      leaving: false,
+      spin,
+      slice: { kind: "none", value: 0 },
+    };
+    this.focusUniforms.uFocusOn.value = 1;
+    this.focusUniforms.uSliceOn.value = 0;
+    for (const layer of this.layers.values()) this.focusLayer(layer);
+    this.select(treeId);
+    this.showGuides();
+    this.showSkeletons();
+    if (this.viewpointMesh) this.viewpointMesh.visible = false;
+    this.weed.visible = false;
+    this.cursor.visible = false;
+    this.labelState.clear();
+    // The camera: round the tree, keeping the way it looks.
+    const focus = this.tree.focus!;
+    const fov = this.camera.fov;
+    const position = focusCamera(focus, fov, this.camera.aspect, heading);
+    const to: Pose = {
+      position: sceneOf(...position),
+      target: sceneOf(...focus.target),
+      fovDeg: fov,
+    };
+    this.controls.enabled = false;
+    this.fly(from, to, CAMERA_MS, () => {
+      const tree = this.tree;
+      if (!tree || tree.leaving) return;
+      const limits = zoomLimits(tree.focus?.radius ?? focus.radius);
+      this.controls.target.set(...to.target);
+      this.controls.minDistance = limits.min;
+      this.controls.maxDistance = limits.max;
+      this.controls.maxPolarAngle = TREE_MAX_POLAR;
+      // The target stays on the tree: the wheel zooms towards it.
+      this.controls.zoomToCursor = false;
+      this.controls.enabled = true;
+      this.controls.update();
+    });
+    this.dirty = true;
+    return true;
+  }
+
+  // Back to the orchard: everything fades back in, the camera flies back to
+  // where it was before (0.8 s); the tree stays selected.
+  exitTreeMode() {
+    const tree = this.tree;
+    if (!tree || tree.leaving || this.phase !== "world") return;
+    tree.leaving = true;
+    tree.spin = false;
+    tree.fadeStart = performance.now() - (1 - this.focusUniforms.uFocusFade.value) * FADE_MS;
+    this.restoreOrbit();
+    this.showGuides();
+    this.showSkeletons();
+    if (this.viewpointMesh) this.viewpointMesh.visible = true;
+    this.weed.visible = this.overlayOpacity > 0;
+    this.labelState.clear();
+    this.spin = null;
+    this.controls.enabled = false;
+    const back = tree.before;
+    this.fly(this.poseNow(), back, CAMERA_MS, () => {
+      this.controls.target.set(...back.target);
+      this.controls.enabled = true;
+      this.controls.update();
+    });
+    this.dirty = true;
+  }
+
+  get treeModeId(): string | null {
+    return this.treeOn ? this.tree!.id : null;
+  }
+
+  // The turntable on or off (the button; a drag or zoom stops it too).
+  setTurntable(on: boolean) {
+    if (!this.treeOn) return;
+    this.tree!.spin = on;
+    this.dirty = true;
+  }
+
+  // A slice through the tree: none, horizontal at `value` metres above the
+  // ground, vertical `value` metres from the trunk (facing the camera).
+  setSlice(kind: SliceKind, value: number) {
+    if (!this.treeOn) return;
+    this.tree!.slice = { kind, value };
+    this.focusUniforms.uSliceOn.value = kind === "none" ? 0 : 1;
+    this.applySlice();
+    this.dirty = true;
+  }
+
+  // At once, without the way back (the world closes, or flies down into a
+  // panorama).
+  private dropTreeMode() {
+    if (!this.tree) return;
+    this.tree = null;
+    this.focusUniforms.uFocusOn.value = 0;
+    this.focusUniforms.uFocusFade.value = 0;
+    this.focusUniforms.uSliceOn.value = 0;
+    for (const layer of this.layers.values()) this.dropFocusSkeleton(layer);
+    this.restoreOrbit();
+    this.showGuides();
+    this.showSkeletons();
+    if (this.viewpointMesh) this.viewpointMesh.visible = true;
+    this.labelState.clear();
+    this.dirty = true;
+  }
+
+  private restoreOrbit() {
+    this.controls.minDistance = ORBIT_MIN_DISTANCE;
+    this.controls.maxDistance = ORBIT_MAX_DISTANCE;
+    this.controls.maxPolarAngle = ORBIT_MAX_POLAR;
+    this.controls.zoomToCursor = true;
+  }
+
+  // The layer's origin in the scene frame (east, north, up).
+  private offsetOf(layer: Layer): V3 {
+    const p = layer.points.position;
+    return [p.x, -p.z, p.y];
+  }
+
+  // A layer's focus uniforms: the tree's index in its cloud (none: only the
+  // context shows), the trunk and slice in its own frame. On the layer on
+  // screen, the tree's box and the slider ranges too.
+  private focusLayer(layer: Layer) {
+    const tree = this.tree;
+    if (!tree) return;
+    const u = layer.material.uniforms;
+    const index = treeIndexOf(layer.cloud.treeIds, tree.id);
+    u.uFocus.value = index ?? ABSENT_TREE;
+    const [oe, on] = this.offsetOf(layer);
+    (u.uFocusTrunk.value as THREE.Vector2).set(tree.trunk[0] - oe, -(tree.trunk[1] - on));
+    if (layer !== this.layer) {
+      this.applySlice(layer);
+      return;
+    }
+    const sceneTree = layer.trees.find((t) => t.id === tree.id);
+    this.focusUniforms.uFocusRadius.value = contextRadius(sceneTree?.diameterM ?? null);
+    if (sceneTree?.guide) tree.middleM = sceneTree.guide.bracketM;
+    const local = treeBox(layer.cloud.enu, layer.cloud.tree, layer.cloud.count, index);
+    if (local) {
+      const o = this.offsetOf(layer);
+      tree.box = {
+        min: [local.min[0] + o[0], local.min[1] + o[1], local.min[2] + o[2]],
+        max: [local.max[0] + o[0], local.max[1] + o[1], local.max[2] + o[2]],
+        count: local.count,
+      };
+      tree.focus = focusOf(tree.box, tree.trunk);
+      if (!tree.leaving && !this.flight) {
+        const limits = zoomLimits(tree.focus.radius);
+        this.controls.minDistance = limits.min;
+        this.controls.maxDistance = limits.max;
+      }
+    }
+    // The skeleton of the tree in this cloud (rebuilt for its index).
+    if (layer.focusSkeleton && layer.focusSkeleton.treeId !== tree.id)
+      this.dropFocusSkeleton(layer);
+    for (const l of this.layers.values()) this.applySlice(l);
+    if (tree.box && tree.focus && !tree.leaving) {
+      const info: TreeFocusInfo = {
+        treeId: tree.id,
+        horizontal: sliceRange(
+          "horizontal",
+          tree.box,
+          tree.groundU,
+          tree.focus.radius,
+          tree.middleM,
+        ),
+        vertical: sliceRange("vertical", tree.box, tree.groundU, tree.focus.radius),
+      };
+      // Another visit's box can be smaller: the slice stays inside it.
+      if (tree.slice.kind !== "none") {
+        const r = info[tree.slice.kind];
+        tree.slice.value = Math.min(r.max, Math.max(r.min, tree.slice.value));
+      }
+      this.options.onTreeFocus?.(info);
+    }
+    this.dirty = true;
+  }
+
+  // The slice of the mode, in scene axes and each layer's own frame.
+  private applySlice(only?: Layer) {
+    const tree = this.tree;
+    if (!tree || tree.slice.kind === "none") return;
+    let slice: Slice;
+    if (tree.slice.kind === "horizontal") {
+      slice = horizontalSlice(tree.groundU, tree.slice.value);
+    } else {
+      const d = this.camera.getWorldDirection(this.tmp);
+      slice = verticalSlice(tree.trunk, azimuthOfScene([d.x, d.y, d.z]), tree.slice.value);
+    }
+    // ENU normal -> scene axes (x east, y up, z south); the offset moves
+    // into the layer's frame.
+    const [a, b, c] = slice.normal;
+    for (const layer of only ? [only] : this.layers.values()) {
+      const p = layer.points.position;
+      const offset = slice.offset - (a * p.x + c * p.y - b * p.z);
+      (layer.material.uniforms.uSlice.value as THREE.Vector4).set(a, c, -b, offset);
+    }
+  }
+
+  // The turntable: the camera circles the target, one turn in 40 s.
+  private stepTurntable(dtS: number): boolean {
+    const tree = this.tree;
+    if (!tree?.spin || tree.leaving || this.flight || dtS <= 0) return false;
+    const a = (-turnDeg(dtS * 1000) * Math.PI) / 180;
+    const t = this.controls.target;
+    const c = this.camera.position;
+    const x = c.x - t.x;
+    const z = c.z - t.z;
+    c.x = t.x + x * Math.cos(a) - z * Math.sin(a);
+    c.z = t.z + x * Math.sin(a) + z * Math.cos(a);
+    this.camera.lookAt(t);
+    return true;
+  }
+
+  // The fade in or out; once out, the mode is over. True while it runs.
+  private stepTreeFade(now: number): boolean {
+    const tree = this.tree;
+    if (!tree) return false;
+    const p = fadeAt(now - tree.fadeStart);
+    const fade = tree.leaving ? 1 - p : p;
+    if (this.focusUniforms.uFocusFade.value === fade) return false;
+    this.focusUniforms.uFocusFade.value = fade;
+    if (tree.leaving && p >= 1) {
+      this.tree = null;
+      this.focusUniforms.uFocusOn.value = 0;
+      this.focusUniforms.uSliceOn.value = 0;
+      for (const layer of this.layers.values()) this.dropFocusSkeleton(layer);
+    }
+    return true;
+  }
+
+  // Panning keeps the target in the tree's box; the camera stays above the
+  // ground (tree-focus.ts). True when it moved anything.
+  private constrainTreeCamera(): boolean {
+    const tree = this.tree;
+    if (!tree?.box || tree.leaving || this.flight) return false;
+    const t = this.controls.target;
+    const c = this.camera.position;
+    const [e, n, u] = clampToBox([t.x, -t.z, t.y], tree.box);
+    const dx = e - t.x;
+    const dy = u - t.y;
+    const dz = -n - t.z;
+    let moved = false;
+    if (Math.abs(dx) + Math.abs(dy) + Math.abs(dz) > 1e-6) {
+      t.set(t.x + dx, t.y + dy, t.z + dz);
+      c.set(c.x + dx, c.y + dy, c.z + dz);
+      moved = true;
+    }
+    const lowest = lowestCamera(groundAt(this.ground, c.x, -c.z));
+    if (c.y < lowest) {
+      c.y = lowest;
+      moved = true;
+    }
+    if (moved) this.camera.lookAt(t);
+    return moved;
+  }
+
+  // The tree's own skeleton in a layer, built the first time it is shown.
+  private focusSkeletonOf(layer: Layer, treeId: string): THREE.Group | null {
+    const sk = layer.cloud.skeleton;
+    if (!sk) return null;
+    if (layer.focusSkeleton?.treeId !== treeId) {
+      this.dropFocusSkeleton(layer);
+      const index = treeIndexOf(layer.cloud.treeIds, treeId);
+      const group = index === null ? null : buildSkeleton(sk, index);
+      if (group) {
+        group.position.copy(layer.points.position);
+        this.scene.add(group);
+      }
+      layer.focusSkeleton = { treeId, group };
+    }
+    return layer.focusSkeleton!.group;
+  }
+
+  private dropFocusSkeleton(layer: Layer) {
+    const group = layer.focusSkeleton?.group;
+    if (group) {
+      this.scene.remove(group);
+      disposeGroup(group);
+    }
+    layer.focusSkeleton = null;
+  }
+
+  // Only the focused tree's measurement lines in the mode.
+  private showGuides() {
+    const focus = this.treeOn ? this.tree!.id : null;
+    for (const child of this.guides.children) {
+      child.visible = !focus || child.userData.treeId === focus;
+    }
+    this.dirty = true;
   }
 
   // ---------------------------------------------------------------------------
@@ -1060,7 +1521,7 @@ export class WorldScene {
   // nearest viewpoint there (`snap`); the overview comes back above and
   // behind where one walked.
   setNavigation(nav: Navigation, done?: () => void, snap = true) {
-    if (this.phase !== "world" || nav === this.nav || this.flight) return;
+    if (this.phase !== "world" || nav === this.nav || this.flight || this.tree) return;
     const from = this.poseNow();
     if (nav === "walk") {
       const t = this.controls.target;
@@ -1178,6 +1639,7 @@ export class WorldScene {
       if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
       mesh.frustumCulled = false;
       mesh.renderOrder = 2;
+      mesh.visible = !this.treeOn;
       this.viewpointMesh = mesh;
       this.scene.add(mesh);
     }
@@ -1200,6 +1662,7 @@ export class WorldScene {
     if (this.phase !== "world") return;
     const v = this.viewpoints.find((x) => x.id === viewpointId);
     if (!v) return;
+    this.dropTreeMode();
     const from = this.poseNow();
     const dir = this.camera.getWorldDirection(new THREE.Vector3());
     const azimuth = azimuthOfScene([dir.x, dir.y, dir.z]);
@@ -1386,6 +1849,10 @@ export class WorldScene {
         uDim: { value: 1 },
         // Shared objects: setReplay changes every layer at once.
         ...this.replayUniforms,
+        ...this.focusUniforms,
+        uFocus: { value: ABSENT_TREE },
+        uFocusTrunk: { value: new THREE.Vector2() },
+        uSlice: { value: new THREE.Vector4(0, 1, 0, 0) },
       },
     });
     const points = new THREE.Points(new THREE.BufferGeometry(), material);
@@ -1409,6 +1876,7 @@ export class WorldScene {
       trees: visit.trees,
       drawn: cloud.count,
       skeleton: null,
+      focusSkeleton: null,
     };
     this.fillLayer(layer, cloud);
     this.paint(layer);
@@ -1443,6 +1911,7 @@ export class WorldScene {
     if (this.selected) {
       layer.material.uniforms.uSelected.value = layer.treeIndex.get(this.selected) ?? -1;
     }
+    if (this.tree) this.focusLayer(layer);
   }
 
   // The layer's colours in the current mode.
@@ -1548,10 +2017,14 @@ export class WorldScene {
 
   // The skeleton of the visit on screen, once the world is open.
   private showSkeletons() {
+    const focus = this.treeOn ? this.tree!.id : null;
     for (const layer of this.layers.values()) {
       const shown =
         this.skeletonOn && layer === this.layer && !!layer.skeleton && this.overlayOpacity > 0;
-      if (layer.skeleton) layer.skeleton.visible = shown;
+      // The single-tree mode: only the tree's own branches and cuts.
+      const part = shown && focus ? this.focusSkeletonOf(layer, focus) : null;
+      if (layer.skeleton) layer.skeleton.visible = shown && !focus;
+      if (layer.focusSkeleton?.group) layer.focusSkeleton.group.visible = !!part;
       // Behind the skeleton the points step back: dimmer and smaller.
       layer.material.uniforms.uDim.value = shown ? 0.45 : 1;
       layer.material.uniforms.uSize.value = pointSize(layer.cloud) * (shown ? 0.35 : 1);
@@ -1624,8 +2097,11 @@ export class WorldScene {
         if (this.dirty) this.applyPose(this.walkPose());
       } else {
         if (this.stepSpin(now)) this.dirty = true;
+        if (this.stepTurntable(dt)) this.dirty = true;
         if (this.controls.update()) this.dirty = true;
+        if (this.constrainTreeCamera()) this.dirty = true;
       }
+      if (this.stepTreeFade(now)) this.dirty = true;
       this.stepReplay(now, dt);
       if (this.dirty) this.updateArrows();
       if (this.hoverDirty || (this.dirty && this.hover)) this.updateHover();
@@ -1648,6 +2124,8 @@ export class WorldScene {
   private render() {
     this.dirty = false;
     this.replayDirty = false;
+    // The vertical slice faces the camera: it turns with it.
+    if (this.tree?.slice.kind === "vertical") this.applySlice();
     const max = this.pointMax();
     for (const layer of this.layers.values()) {
       if (layer.material.uniforms.uMaxSize.value !== max) {
@@ -1718,7 +2196,7 @@ export class WorldScene {
     this.guides.visible = opacity > 0;
     this.ringMaterial.opacity = 0.8 * opacity;
     this.selectedGroup.visible = opacity > 0;
-    this.weed.visible = opacity > 0;
+    this.weed.visible = opacity > 0 && !this.treeOn;
     this.options.labels.style.opacity = String(opacity);
     this.options.labels.style.visibility = opacity > 0 ? "visible" : "hidden";
     const wasShown = this.layer.skeleton?.visible ?? false;
@@ -1839,9 +2317,13 @@ export class WorldScene {
         mid: new THREE.Vector3(x, (top.y + g) / 2, z),
         crownM: tree.guide ? tree.guide.widthM / 2 : DEFAULT_CROWN_RADIUS_M,
       });
-      if (tree.guide)
-        this.guides.add(this.guideLines(tree, this.guideMaterial, this.dashedMaterial, true));
+      if (tree.guide) {
+        const lines = this.guideLines(tree, this.guideMaterial, this.dashedMaterial, true);
+        lines.userData.treeId = tree.id;
+        this.guides.add(lines);
+      }
     }
+    this.showGuides();
     const ids = new Set(this.trees.map((t) => t.id));
     for (const [id, el] of this.labelEls) {
       if (!ids.has(id)) {
@@ -1970,7 +2452,10 @@ export class WorldScene {
     const w = this.options.container.clientWidth;
     const h = this.options.container.clientHeight;
     const scope = this.scope();
-    const trees = this.treesOnScreen(w, h);
+    const all = this.treesOnScreen(w, h);
+    // The single-tree mode: no other tree's label.
+    const focus = this.treeOn ? this.tree!.id : null;
+    const trees = focus ? all.filter((t) => t.id === focus) : all;
     const shown = chooseLabels(trees, scope, this.selected, this.coveredAreas());
     const rank = new Map(shown.map((id, i) => [id, i]));
     const byId = new Map(trees.map((t) => [t.id, t]));
@@ -2092,7 +2577,8 @@ export class WorldScene {
   // walking, the ground under the mouse glides there, looking the same way.
   // Never into a panorama: that takes a double click (onDoubleClick).
   private readonly onCanvasClick = (event: MouseEvent) => {
-    if (this.phase !== "world" || this.flight) return;
+    // The single-tree mode: a click picks nothing (the tree stays selected).
+    if (this.phase !== "world" || this.flight || this.tree) return;
     // The second click of a double click: the first one already acted, and
     // the view may have moved since (onDoubleClick decides).
     if (event.detail >= 2) return;
@@ -2141,6 +2627,7 @@ export class WorldScene {
       tree: string | null;
       ground: [number, number] | null;
     } = { ...none };
+    if (this.tree) return out;
     const scope = this.scope();
     const walking = this.nav === "walk";
     if (walking) {
@@ -2350,7 +2837,7 @@ export class WorldScene {
   // walks there (from the overview: one walks in at that point).
   private readonly onDoubleClick = (event: MouseEvent) => {
     this.cancelRingClick();
-    if (this.phase !== "world") return;
+    if (this.phase !== "world" || this.tree) return;
     const rect = this.renderer.domElement.getBoundingClientRect();
     const [x, y] = this.clickPoint(event, rect);
     if (this.options.onViewpoint && this.viewpoints.length > 0) {
@@ -2451,7 +2938,8 @@ const CUT_MIN_M = 0.09;
 
 // The winter skeleton as instanced tubes (standing wood, pruned wood) and the
 // cuts as small red balls, in scene axes.
-function buildSkeleton(sk: WorldSkeleton): THREE.Group {
+// `onlyTree`: the segments and cuts of one tree index (the single-tree mode).
+function buildSkeleton(sk: WorldSkeleton, onlyTree?: number): THREE.Group {
   const group = new THREE.Group();
   group.visible = false;
   const tube = new THREE.CylinderGeometry(1, 1, 1, 6, 1, true);
@@ -2465,7 +2953,11 @@ function buildSkeleton(sk: WorldSkeleton): THREE.Group {
   for (const kind of [0, SEGMENT_PRUNED]) {
     const ids: number[] = [];
     for (let i = 0; i < sk.segmentCount; i++)
-      if ((sk.kind[i] === SEGMENT_PRUNED) === (kind === SEGMENT_PRUNED)) ids.push(i);
+      if (
+        (sk.kind[i] === SEGMENT_PRUNED) === (kind === SEGMENT_PRUNED) &&
+        (onlyTree === undefined || sk.tree[i] === onlyTree)
+      )
+        ids.push(i);
     if (ids.length === 0) continue;
     const material = new THREE.MeshLambertMaterial({
       color: kind === SEGMENT_PRUNED ? PRUNED : WOOD,
@@ -2487,21 +2979,24 @@ function buildSkeleton(sk: WorldSkeleton): THREE.Group {
     mesh.userData.kind = kind;
     group.add(mesh);
   }
-  if (sk.cutCount > 0) {
+  const cuts: number[] = [];
+  for (let i = 0; i < sk.cutCount; i++)
+    if (onlyTree === undefined || sk.cutTree[i] === onlyTree) cuts.push(i);
+  if (cuts.length > 0) {
     const ball = new THREE.SphereGeometry(1, 10, 8);
     const mesh = new THREE.InstancedMesh(
       ball,
       new THREE.MeshBasicMaterial({ color: CUT }),
-      sk.cutCount,
+      cuts.length,
     );
-    for (let i = 0; i < sk.cutCount; i++) {
+    cuts.forEach((i, n) => {
       a.set(
         ...sceneOf(sk.cutPosition[i * 3], sk.cutPosition[i * 3 + 1], sk.cutPosition[i * 3 + 2]),
       );
       const r = Math.max(sk.cutDiameter[i] * 0.8, CUT_MIN_M);
       m.compose(a, q.identity(), scale.set(r, r, r));
-      mesh.setMatrixAt(i, m);
-    }
+      mesh.setMatrixAt(n, m);
+    });
     mesh.frustumCulled = false;
     group.add(mesh);
   }
