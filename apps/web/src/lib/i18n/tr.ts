@@ -1760,6 +1760,20 @@ export const tr = {
         },
         caption:
           "Nokta bulutu LiDAR taramasından, renkleri panoramalardan gelir. Ölçüler tarama sırasında hesaplanan değerlerdir; çizimler yaklaşıktır.",
+        // The single-tree mode (docs/3d-dunya.md §11).
+        treeMode: {
+          enter: "Yalnız bu ağaç",
+          exit: "Bahçeye dön",
+          turn: "Döndür",
+          slice: "Kesit",
+          slices: { none: "Yok", horizontal: "Yatay", vertical: "Dikey" },
+          sliceValue: "Kesitin yeri",
+          height: (value: string) => `Yükseklik ${value}`,
+          fromTrunk: (value: string) => `Gövdeden ${value}`,
+          visitDate: (date: string) => `Denetim: ${date}`,
+          winter: "Kış taraması (yapraksız)",
+          absent: "Bu ağaç bu denetimin taramasında yok.",
+        },
       },
     },
   },

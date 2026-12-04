@@ -98,6 +98,14 @@ test("expert sees the LiDAR values, opens the 3D world and accepts the suggestio
   // The expert accepts in the review, not in the world.
   await expect(page.getByTestId("world-accept")).toHaveCount(0);
   await expect(page.getByTestId("world-card")).toHaveText("Bu ağacı incele");
+  // Only this tree (docs/3d-dunya.md §11): in and out, the tree selected.
+  await page.getByTestId("world-tree-mode").click();
+  await expect(page.getByTestId("world")).toHaveAttribute("data-tree-mode", T.trees[0]);
+  await expect(page.getByTestId("world-turntable")).toBeVisible();
+  await expect(page.getByTestId("world-card")).toHaveText("Bu ağacı incele");
+  await page.getByTestId("world-tree-mode-exit").click();
+  await expect.poll(() => page.getByTestId("world").getAttribute("data-tree-mode")).toBeNull();
+  await expect(panel).toHaveAttribute("data-tree-id", T.trees[0]);
   // One visit has a cloud: its name stands in the bar.
   await expect(page.getByTestId("world-visit-label")).toContainText("(İncelemede)");
   // Walking at eye level; no tour, so no panorama viewpoints.
