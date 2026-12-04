@@ -9,7 +9,7 @@
 //   robot's answer (its channel, filtered by session id) -> setRemoteDescription
 //   peer connected -> live;   no connection in CONNECT_TIMEOUT_MS -> failed
 //   (no_connection), session closed;   robot's bye -> ended (its reason)
-//   the session's end (expires_at) -> ended (expired);
+//   the session's end (expires_at) -> ended (expired), session closed;
 //   stop() -> ended (closed), also while opening (closed once open returns)
 
 import type { IceCandidate, VideoSignal } from "./protocol";
@@ -63,7 +63,7 @@ export interface VideoApi {
   extend(sessionId: string): Promise<string>;
   close(
     sessionId: string,
-    reason: "closed" | "no_connection" | "robot_ended",
+    reason: "closed" | "no_connection" | "robot_ended" | "expired",
   ): Promise<void>;
 }
 
@@ -222,7 +222,11 @@ export class VideoSession {
     const left = Date.parse(this.status.expiresAt ?? "") - this.now();
     this.expiryTimer = this.setTimer(
       () => {
-        if (!this.over) this.finish("ended", "expired");
+        if (this.over) return;
+        const id = this.status.sessionId;
+        this.finish("ended", "expired");
+        // Recorded now (with its duration), not when the next view opens.
+        if (id) void this.deps.api.close(id, "expired").catch(() => undefined);
       },
       Math.max(0, Number.isFinite(left) ? left : 0),
     );

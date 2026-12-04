@@ -189,7 +189,9 @@ describe("VideoSession", () => {
     expect(h.session.current.phase).toBe("live");
     await h.advance(4 * 60_000);
     expect(h.session.current).toMatchObject({ phase: "ended", reason: "expired" });
-    expect(h.peer).toBeDefined();
+    // Closed (and audited with its duration) right away, not by the next open.
+    expect(h.calls.at(-1)).toBe("close:expired");
+    expect(h.peer().closed).toBe(true);
   });
 
   it("ends on the robot's bye and records it unless the server closed it", async () => {

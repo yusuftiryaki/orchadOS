@@ -38,8 +38,12 @@
 --    the objects through the Storage API and then the rows
 --    (robot_snapshot_purge_due, robot_snapshot_purge_done; service role).
 --
+-- 8. pg_cron robot-video-expire (every minute) closes sessions past their
+--    time that no browser closed.
+--
 -- Audit: robot.camera_requested, robot.video_opened, robot.video_closed
--- (with the duration), entity robot.
+-- (with the duration; the opener's, or the system's when expired), entity
+-- robot.
 --
 -- Error codes as 20261202120150_robot_rpc.sql: forbidden 42501, not_found
 -- P0002, invalid_status P0001, invalid_input 22023 with detail (kind, robot,
@@ -288,7 +292,10 @@ end;
 $$;
 
 -- Closes a session (reason, or expired when its time is up), audits it with
--- its duration and tells the robot (bye). The caller holds the row lock.
+-- its duration and tells the robot (bye) unless its time is up. The caller
+-- holds the row lock. The event is the opener's (a replacement names the new
+-- opener in replaced_by); an expiry is the system's, whoever notices it (the
+-- opener's browser, the next open, or the robot-video-expire job).
 create function private.robot_video_close(v public.robot_video_session, p_reason text, p_actor uuid)
 returns void
 language plpgsql
@@ -298,17 +305,46 @@ as $$
 declare
   v_reason text := case when v.expires_at <= now() then 'expired' else p_reason end;
   v_end timestamptz := least(now(), v.expires_at);
+  v_actor uuid := case when v_reason = 'expired' then null else v.opened_by end;
 begin
   update public.robot_video_session x set closed_at = now(), close_reason = v_reason where x.id = v.id;
-  perform private.audit(v.org_id, p_actor, case when p_actor is null then 'system' else 'ops' end,
+  perform private.audit(v.org_id, v_actor, case when v_actor is null then 'system' else 'ops' end,
     'robot.video_closed', 'robot', v.robot_id,
     jsonb_build_object('session_id', v.id, 'reason', v_reason,
-      'duration_s', greatest(0, floor(extract(epoch from v_end - v.opened_at)))::integer));
-  if v_reason <> 'expired' then
+      'duration_s', greatest(0, floor(extract(epoch from v_end - v.opened_at)))::integer)
+    || case when v_reason = 'replaced' and p_actor is not null
+         then jsonb_build_object('replaced_by', p_actor) else '{}'::jsonb end);
+  -- Past its time the robot ends the session itself (robot-video ice).
+  if v.expires_at > now() then
     perform private.robot_broadcast(v.robot_id, 'video_signal', jsonb_build_object(
       'schema', 'orchados.robot/1', 'robot_id', v.robot_id, 'ts', private.robot_ts(now()),
       'video_session_id', v.id, 'type', 'bye', 'reason', v_reason));
   end if;
+end;
+$$;
+
+-- pg_cron robot-video-expire (every minute): sessions past their time that no
+-- browser closed (tab gone, connection lost) are closed as expired, so
+-- robot.video_closed with the duration is always written.
+create function private.close_expired_robot_video_sessions()
+returns integer
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v public.robot_video_session;
+  n integer := 0;
+begin
+  for v in
+    select * from public.robot_video_session x
+    where x.closed_at is null and x.expires_at <= now()
+    for update skip locked
+  loop
+    perform private.robot_video_close(v, 'expired', null);
+    n := n + 1;
+  end loop;
+  return n;
 end;
 $$;
 
@@ -649,7 +685,7 @@ declare
 begin
   perform private.assert_not_demo();
   v := private.robot_video_own_session(p_session_id);
-  if p_reason is null or p_reason not in ('closed', 'no_connection', 'robot_ended') then
+  if p_reason is null or p_reason not in ('closed', 'no_connection', 'robot_ended', 'expired') then
     raise exception 'invalid_input' using errcode = '22023', detail = 'reason';
   end if;
   if v.closed_at is not null then
@@ -659,7 +695,7 @@ begin
 end;
 $$;
 comment on function public.ops_robot_video_close(uuid, text) is
-  'Robot camera: the opener closes the session (closed, no_connection, robot_ended; expired when past its time), audited with its duration; bye to the robot. Closing a closed session is a no-op.';
+  'Robot camera: the opener closes the session (closed, no_connection, robot_ended, expired: the browser''s timer; expired whenever past its time), audited with its duration; bye to the robot unless its time is up. Closing a closed session is a no-op.';
 
 -- ---------------------------------------------------------------------------
 -- 6. robot_fetch_order and the channel
@@ -811,6 +847,7 @@ end;
 $$;
 
 select cron.schedule('robot-snapshot-purge', '53 2 * * *', 'select private.dispatch_robot_snapshot_purge()');
+select cron.schedule('robot-video-expire', '* * * * *', 'select private.close_expired_robot_video_sessions()');
 
 -- ---------------------------------------------------------------------------
 -- Grants
@@ -828,6 +865,7 @@ begin
     'private.robot_json_position_ok(jsonb)',
     'private.robot_video_own_session(uuid)',
     'private.robot_video_close(public.robot_video_session, text, uuid)',
+    'private.close_expired_robot_video_sessions()',
     'private.dispatch_robot_snapshot_purge()'
   ] loop
     execute format('revoke all on function %s from public, anon, authenticated, service_role', f);

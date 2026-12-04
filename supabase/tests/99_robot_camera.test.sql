@@ -10,7 +10,7 @@
 -- a0..05, robot user a0..07 (robot 92..01). One transaction.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(69);
+select plan(76);
 
 select testing.reset_to_seed();
 
@@ -75,6 +75,8 @@ select is((select row(public, file_size_limit, allowed_mime_types)::text from st
   row(false, 4194304::bigint, array['image/jpeg'])::text, 'robot-snapshots: private, 4 MB, JPEG only');
 select ok(exists (select 1 from cron.job where jobname = 'robot-snapshot-purge' and active),
   'pg_cron robot-snapshot-purge is scheduled');
+select ok(exists (select 1 from cron.job where jobname = 'robot-video-expire' and schedule = '* * * * *' and active),
+  'pg_cron robot-video-expire runs every minute');
 
 -- Photo requests: rights ------------------------------------------------------------
 
@@ -287,6 +289,30 @@ select is((select details from public.audit_event where action = 'robot.video_cl
   and details ->> 'session_id' = pg_temp.id('v2')::text),
   jsonb_build_object('session_id', pg_temp.id('v2'), 'reason', 'expired', 'duration_s', 1740),
   'video: the close is audited with the session''s length');
+select is((select row(actor_user_id, actor_role)::text from public.audit_event where action = 'robot.video_closed'
+  and details ->> 'session_id' = pg_temp.id('v2')::text), row(null::uuid, 'system')::text,
+  'video: an expiry is the system''s, whoever notices it');
+select is((select row(actor_user_id, actor_role, details)::text from public.audit_event where action = 'robot.video_closed'
+  and details ->> 'session_id' = pg_temp.id('v1')::text),
+  row('a0000000-0000-4000-8000-000000000005'::uuid, 'ops', jsonb_build_object('session_id', pg_temp.id('v1'),
+    'reason', 'replaced', 'duration_s', 0, 'replaced_by', 'a0000000-0000-4000-8000-000000000003'))::text,
+  'video: a replaced session is audited under its opener, naming the new opener');
+-- Nobody closes it (tab gone): the robot-video-expire job does, as expired.
+select pg_temp.as_user('a0000000-0000-4000-8000-000000000005');
+insert into ids select 'v3', (public.ops_robot_video_open('92000000-0000-4000-8000-000000000001') ->> 'session_id')::uuid;
+update public.robot_video_session set opened_at = now() - interval '10 minutes',
+  expires_at = now() - interval '5 minutes' where id = pg_temp.id('v3');
+select is(private.close_expired_robot_video_sessions(), 1, 'video: the expiry job closes the expired session');
+select is((select row(x.close_reason, a.actor_role, a.details ->> 'duration_s')::text
+  from public.robot_video_session x join public.audit_event a on a.action = 'robot.video_closed'
+    and a.details ->> 'session_id' = x.id::text where x.id = pg_temp.id('v3')),
+  row('expired', 'system', '300')::text, 'video: expired by the job, audited by the system with its length');
+-- The browser's timer closes it as expired (its clock may be a little ahead).
+insert into ids select 'v4', (public.ops_robot_video_open('92000000-0000-4000-8000-000000000001') ->> 'session_id')::uuid;
+select lives_ok(format($$select public.ops_robot_video_close(%L, 'expired')$$, pg_temp.id('v4')),
+  'video: the opener''s browser closes the session at its end');
+select is((select close_reason from public.robot_video_session where id = pg_temp.id('v4')), 'expired',
+  'video: closed by the browser timer as expired');
 
 -- Retention ---------------------------------------------------------------------------
 
