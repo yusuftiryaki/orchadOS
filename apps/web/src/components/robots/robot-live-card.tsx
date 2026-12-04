@@ -25,6 +25,7 @@ import {
   type RobotState,
 } from "@/lib/robots/protocol";
 import { unreachedCommand } from "@/lib/robots/commands";
+import { RobotCamera } from "./robot-camera";
 import { RobotCloseMission } from "./robot-close-mission";
 import { RobotMissionMap } from "./robot-mission-map";
 import styles from "./robot-live-card.module.css";
@@ -247,6 +248,12 @@ export function RobotLiveCard({
         </div>
       )}
       {allowed.includes("abort") && <p className={styles.hint}>{M.abortHint}</p>}
+      <RobotCamera
+        robotId={mission.robotId}
+        state={heard.state}
+        stale={stale}
+        missionId={mission.id}
+      />
       {missionOpen && <RobotCloseMission missionId={mission.id} />}
     </div>
   );

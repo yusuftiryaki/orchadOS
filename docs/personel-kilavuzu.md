@@ -136,6 +136,17 @@ Bütün robotları tek ekranda izlersiniz: nerede oldukları, ne yaptıkları ve
 
 Saha personeli operasyon bölümünde yalnız bu ekranı açar: üstteki bölüm bağlantılarında "Ofis"in yanında "Filo" görür (ekrandayken seçili), menüde de tek "Filo" vardır; öteki operasyon ekranları ona kapalıdır. Sahip ve izleyici bu ekranı ve robot verisini hiçbir zaman görmez. Telefonda harita üstte, panel ve listeler altta.
 
+### Robot kamerası (talep sayfasındaki robot kartı)
+
+Kamerası olan robotun kartında "Kamera" bölümü görünür; robot kamerasını bildirmiyorsa ya da bir dakikadır haber vermiyorsa görünmez. Düğmeler robotun o an yapabildiğine göre çıkar:
+
+- **Fotoğraf:** robotun ön kamerasından bir kare. Robot birkaç saniyede gönderir; gelince küçük resmi "Son fotoğraflar"da belirir. Aynı robottan 10 saniyede en çok bir fotoğraf istenebilir. 60 saniyede gelmezse "Robot cevap vermedi" yazar; yeniden deneyin.
+- **360°:** kitin 360° kamerasından bir fotoğraf (kit takılı ve kamera bağlıyken). Kamera kayıttaysa (tarama sürerken) robot "kayıtta" der; tarama bitince yeniden deneyin. Açınca panorama görüntüleyicisinde çevrilerek bakılır.
+- **Canlı:** robotun ön kamerasından canlı görüntü (yalnız robot destekliyorsa). 5 dakika açık kalır; "Devam" 5'er dakika uzatır, en çok 30 dakika. Sekmeyi değiştirince ya da "Kapat"a basınca kapanır. Aynı robotu aynı anda tek kişi izler; başkası açarsa sizinki kapanır. Robotun hattı zayıfsa "Bağlantı kurulamadı" der; fotoğraf isteyin. Canlı görüntü kaydedilmez.
+- **Kendiliğinden fotoğraf:** robot görevi kendisi duraklattığında (engel, takılma) ve hata verdiğinde bir fotoğraf çekip gönderir ("robot durdu", "hata"). Duraklatan robotu sürdürmeden önce bu fotoğrafa bakın.
+
+Fotoğraflar ve canlı görüntü yalnız operasyon ve saha ekibine açıktır; bahçe sahibi ve izleyici görmez. Görüntüde kişi olabilir: fotoğrafları dışarıya göndermeyin, ekran görüntüsü almayın. Fotoğraflar 30 gün sonra kendiliğinden silinir.
+
 ### Filo planı (`/operasyon/plan`)
 
 Filo planlayıcısı açıksa hangi biçme işini hangi robotun hangi gün yapacağına sistem karar verir; siz yalnız istisnalara bakarsınız. Kapalıyken hiçbir şey değişmez: işleri bugünkü gibi elle tarihlersiniz ve "Robota gönder" ile yollarsınız.

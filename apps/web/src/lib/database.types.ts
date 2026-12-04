@@ -3979,6 +3979,54 @@ export type Database = {
           },
         ];
       };
+      robot_camera_request: {
+        Row: {
+          answered_at: string | null;
+          id: string;
+          kind: string;
+          message: string | null;
+          org_id: string;
+          requested_at: string;
+          requested_by: string | null;
+          robot_id: string;
+          snapshot_id: string | null;
+          status: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          answered_at?: string | null;
+          id?: string;
+          kind: string;
+          message?: string | null;
+          org_id: string;
+          requested_at?: string;
+          requested_by?: string | null;
+          robot_id: string;
+          snapshot_id?: string | null;
+          status?: string;
+        };
+        Update: {
+          answered_at?: string | null;
+          id?: string;
+          kind?: string;
+          message?: string | null;
+          org_id?: string;
+          requested_at?: string;
+          requested_by?: string | null;
+          robot_id?: string;
+          snapshot_id?: string | null;
+          status?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "robot_camera_request_robot_id_org_id_fkey";
+            columns: ["robot_id", "org_id"];
+            isOneToOne: false;
+            referencedRelation: "robot";
+            referencedColumns: ["id", "org_id"];
+          },
+        ];
+      };
       robot_mission: {
         Row: {
           accepted_at: string | null;
@@ -4295,6 +4343,86 @@ export type Database = {
           },
         ];
       };
+      robot_snapshot: {
+        Row: {
+          bytes: number;
+          heading_deg: number | null;
+          height: number;
+          id: string;
+          kind: string;
+          mission_id: string | null;
+          org_id: string;
+          position: unknown;
+          reason: string;
+          received_at: string;
+          request_id: string | null;
+          robot_id: string;
+          sha256: string;
+          storage_path: string;
+          taken_at: string;
+          width: number;
+        };
+        ComputedFields: never;
+        Insert: {
+          bytes: number;
+          heading_deg?: number | null;
+          height: number;
+          id: string;
+          kind: string;
+          mission_id?: string | null;
+          org_id: string;
+          position?: unknown;
+          reason: string;
+          received_at?: string;
+          request_id?: string | null;
+          robot_id: string;
+          sha256: string;
+          storage_path: string;
+          taken_at: string;
+          width: number;
+        };
+        Update: {
+          bytes?: number;
+          heading_deg?: number | null;
+          height?: number;
+          id?: string;
+          kind?: string;
+          mission_id?: string | null;
+          org_id?: string;
+          position?: unknown;
+          reason?: string;
+          received_at?: string;
+          request_id?: string | null;
+          robot_id?: string;
+          sha256?: string;
+          storage_path?: string;
+          taken_at?: string;
+          width?: number;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "robot_snapshot_mission_id_robot_id_org_id_fkey";
+            columns: ["mission_id", "robot_id", "org_id"];
+            isOneToOne: false;
+            referencedRelation: "robot_mission";
+            referencedColumns: ["id", "robot_id", "org_id"];
+          },
+          {
+            foreignKeyName: "robot_snapshot_request_id_robot_id_fkey";
+            columns: ["request_id", "robot_id"];
+            isOneToOne: false;
+            referencedRelation: "robot_camera_request";
+            referencedColumns: ["id", "robot_id"];
+          },
+          {
+            foreignKeyName: "robot_snapshot_robot_id_org_id_fkey";
+            columns: ["robot_id", "org_id"];
+            isOneToOne: false;
+            referencedRelation: "robot";
+            referencedColumns: ["id", "org_id"];
+          },
+        ];
+      };
       robot_state: {
         Row: {
           mission_id: string | null;
@@ -4377,6 +4505,48 @@ export type Database = {
             isOneToOne: false;
             referencedRelation: "robot_mission";
             referencedColumns: ["id", "robot_id", "org_id"];
+          },
+        ];
+      };
+      robot_video_session: {
+        Row: {
+          close_reason: string | null;
+          closed_at: string | null;
+          expires_at: string;
+          id: string;
+          opened_at: string;
+          opened_by: string | null;
+          org_id: string;
+          robot_id: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          close_reason?: string | null;
+          closed_at?: string | null;
+          expires_at: string;
+          id?: string;
+          opened_at?: string;
+          opened_by?: string | null;
+          org_id: string;
+          robot_id: string;
+        };
+        Update: {
+          close_reason?: string | null;
+          closed_at?: string | null;
+          expires_at?: string;
+          id?: string;
+          opened_at?: string;
+          opened_by?: string | null;
+          org_id?: string;
+          robot_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "robot_video_session_robot_id_org_id_fkey";
+            columns: ["robot_id", "org_id"];
+            isOneToOne: false;
+            referencedRelation: "robot";
+            referencedColumns: ["id", "org_id"];
           },
         ];
       };
@@ -8152,9 +8322,20 @@ export type Database = {
         Returns: undefined;
       };
       ops_robot_account: { Args: { p_robot_id: string }; Returns: string };
+      ops_robot_camera_request: { Args: { p_kind: string; p_robot_id: string }; Returns: string };
       ops_robot_command: {
         Args: { p_action: Database["public"]["Enums"]["robot_action"]; p_mission_id: string };
         Returns: string;
+      };
+      ops_robot_video_close: {
+        Args: { p_reason?: string; p_session_id: string };
+        Returns: undefined;
+      };
+      ops_robot_video_extend: { Args: { p_session_id: string }; Returns: string };
+      ops_robot_video_open: { Args: { p_robot_id: string }; Returns: Json };
+      ops_robot_video_signal: {
+        Args: { p_payload: Json; p_session_id: string; p_type: string };
+        Returns: undefined;
       };
       ops_run_fleet_planner: { Args: { p_org_id: string }; Returns: boolean };
       ops_save_billing_setting: {
@@ -8934,7 +9115,19 @@ export type Database = {
       robot_append_track: { Args: { p_chunk: Json }; Returns: undefined };
       robot_fetch_order: { Args: Record<PropertyKey, never>; Returns: Json };
       robot_finish_order: { Args: { p_result: Json }; Returns: undefined };
+      robot_report_camera_result: { Args: { p_result: Json }; Returns: undefined };
+      robot_report_snapshot: { Args: { p_snapshot: Json }; Returns: undefined };
       robot_report_state: { Args: { p_state: Json }; Returns: undefined };
+      robot_snapshot_purge_done: { Args: { p_ids: string[] }; Returns: number };
+      robot_snapshot_purge_due: {
+        Args: { p_limit?: number };
+        Returns: {
+          id: string;
+          remove_object: boolean;
+          storage_path: string;
+        }[];
+      };
+      robot_video_session: { Args: { p_session_id: string }; Returns: Json };
       save_ai_assessment: {
         Args: {
           p_confidence: number;

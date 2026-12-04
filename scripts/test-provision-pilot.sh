@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # shellcheck disable=SC2016 # jq programs in single quotes
 # Tests scripts/provision-pilot-signup.sh, scripts/vault-signup-cleanup.sh,
-# scripts/vault-fleet-planner.sh and scripts/weather-forecast-setup.sh against a mock Supabase Management API and Vercel API
+# scripts/vault-fleet-planner.sh, scripts/vault-robot-snapshot-purge.sh and scripts/weather-forecast-setup.sh against a mock Supabase Management API and Vercel API
 # (scripts/tests/provision_pilot_mock.py): opening sign-ups on a pilot without
 # them, an idempotent second run, Netgsm arriving, the Send SMS hook set up,
 # REQUIRE_SMS, a cron secret out of step, closing sign-ups, a dry run, and the
@@ -242,6 +242,23 @@ check "vault-fleet-planner: runs again" vfp f2 $P
 check "vault-fleet-planner: an API error fails" bash -c "! env -i PATH='$PATH' SUPABASE_API='$base/sb' SUPABASE_ACCESS_TOKEN=sb-token-SECRET SUPABASE_PROJECT_REF=testref000000000000 bash '$here/vault-fleet-planner.sh' >/dev/null 2>&1"
 check "vault-fleet-planner: refuses a bad ref" bash -c "! env -i PATH='$PATH' SUPABASE_ACCESS_TOKEN=x SUPABASE_PROJECT_REF='a;b' bash '$here/vault-fleet-planner.sh' >/dev/null 2>&1"
 check "vault-fleet-planner: no token in the output" bash -c "! grep -q sb-token-SECRET '$work/f1.vfp'"
+ctl reset
+
+# --- scripts/vault-robot-snapshot-purge.sh -------------------------------------------
+vrsp() {
+  ctl clear-log
+  env -i PATH="$PATH" SUPABASE_API="$base/sb" SUPABASE_ACCESS_TOKEN=sb-token-SECRET SUPABASE_PROJECT_REF="$2" \
+    bash "$here/vault-robot-snapshot-purge.sh" >"$work/$1.vrsp" 2>&1
+}
+ctl reset
+check "vault-robot-snapshot-purge: sets the URL" vrsp g1 $P
+curl -fsS "$base/__ctl/state" -X POST -d '{}' -H 'Content-Type: application/json' >"$work/g1.json"
+check "vault-robot-snapshot-purge: URL is this project's robot-snapshot-purge" J g1 --arg p $P '.vault.robot_snapshot_purge_url == "https://\($p).supabase.co/functions/v1/robot-snapshot-purge"'
+check "vault-robot-snapshot-purge: only the URL is written" J g1 '(.vault | keys) == ["robot_snapshot_purge_url"] and (.secrets | has("ORCHADOS_CRON_SECRET") | not)'
+check "vault-robot-snapshot-purge: runs again" vrsp g2 $P
+check "vault-robot-snapshot-purge: an API error fails" bash -c "! env -i PATH='$PATH' SUPABASE_API='$base/sb' SUPABASE_ACCESS_TOKEN=sb-token-SECRET SUPABASE_PROJECT_REF=testref000000000000 bash '$here/vault-robot-snapshot-purge.sh' >/dev/null 2>&1"
+check "vault-robot-snapshot-purge: refuses a bad ref" bash -c "! env -i PATH='$PATH' SUPABASE_ACCESS_TOKEN=x SUPABASE_PROJECT_REF='a;b' bash '$here/vault-robot-snapshot-purge.sh' >/dev/null 2>&1"
+check "vault-robot-snapshot-purge: no token in the output" bash -c "! grep -q sb-token-SECRET '$work/g1.vrsp'"
 ctl reset
 
 # --- scripts/weather-forecast-setup.sh ----------------------------------------
