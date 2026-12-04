@@ -43,7 +43,6 @@ export const ALERT_LEVEL: Record<AlertRule, AlertLevel> = {
 export const OUT_OF_BOUNDS_M = 2;
 export const BATTERY_CRITICAL = 0.15;
 export const BATTERY_LOW = 0.25;
-export const SELF_PAUSE_WINDOW_MS = 10 * 60_000;
 export const BATTERY_DROP_WINDOW_MS = 10 * 60_000;
 export const BATTERY_DROP = 0.1;
 export const FIX_GRACE_MS = 30_000;
@@ -70,7 +69,8 @@ export interface FleetAlertInput {
   seenAt: string | null;
   // The robot's open mission, if any.
   mission: FleetAlertMission | null;
-  // That mission's commands, oldest first.
+  // That mission's commands, oldest first: the recent ones and the latest
+  // pause or resume of any age (the self-pause rule).
   commands: readonly MissionCommand[];
   // Battery seen in this browser session, oldest first (trackSoc).
   socHistory: readonly SocSample[];
@@ -156,6 +156,18 @@ export function nextFixOnset(
   return prev ?? at;
 }
 
+// The newest pause or resume command (by request time), or null.
+export function latestPauseOrResume(
+  commands: readonly MissionCommand[],
+): MissionCommand | null {
+  let best: MissionCommand | null = null;
+  for (const c of commands) {
+    if (c.action !== "pause" && c.action !== "resume") continue;
+    if (!best || Date.parse(c.requestedAt) >= Date.parse(best.requestedAt)) best = c;
+  }
+  return best;
+}
+
 const isOpen = (m: FleetAlertMission | null) =>
   m !== null && OPEN_MISSION_STATUSES.includes(m.status);
 
@@ -193,13 +205,12 @@ export function robotAlerts(
   if (running && soc != null && soc < BATTERY_CRITICAL) {
     out.push({ rule: "battery_critical", since: null });
   }
-  // Paused with no pause asked for (by ops or the planner) lately: the robot
-  // stopped itself (an obstacle, stuck).
-  if (open && phase === "paused") {
-    const asked = input.commands.some(
-      (c) => c.action === "pause" && now - Date.parse(c.requestedAt) <= SELF_PAUSE_WINDOW_MS,
-    );
-    if (!asked) out.push({ rule: "self_paused", since: null });
+  // Paused while the mission's latest pause/resume command (of any age) is
+  // not a pause (none at all, or a resume): the robot stopped itself (an
+  // obstacle, stuck). A pause by ops or the planner (planner_evening) keeps
+  // it silent for as long as it lasts.
+  if (open && phase === "paused" && latestPauseOrResume(input.commands)?.action !== "pause") {
+    out.push({ rule: "self_paused", since: null });
   }
   const unreached = open ? unreachedCommand(input.commands, now) : null;
   if (unreached) out.push({ rule: "command_unreached", since: Date.parse(unreached.requestedAt) });

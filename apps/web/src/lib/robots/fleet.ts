@@ -72,8 +72,9 @@ export interface FleetSnapshot {
   readAt: string;
 }
 
-// Commands older than this are not needed: the self-pause rule looks back
-// 10 minutes; a pending one is always kept.
+// Recent commands (the panel, "command unreached"); a pending one is always
+// kept. The self-pause rule needs only each mission's latest pause or resume,
+// read apart whatever its age.
 const COMMAND_LOOKBACK_MS = 15 * 60_000;
 
 function areaOf(site: unknown): LatLon[] | null {
@@ -129,7 +130,7 @@ export async function loadFleet(
   const open = missions.data!;
   const missionIds = open.map((m) => m.id);
 
-  const [commands, chunks] = missionIds.length
+  const [commands, pauses, chunks] = missionIds.length
     ? await Promise.all([
         supabase
           .from("robot_mission_command")
@@ -139,6 +140,18 @@ export async function loadFleet(
             `status.eq.pending,requested_at.gte.${new Date(now.getTime() - COMMAND_LOOKBACK_MS).toISOString()}`,
           )
           .order("requested_at"),
+        // Every pause and resume of the open missions, newest first: only
+        // the newest per mission is kept (a mission has a handful).
+        fetchAll((from, to) =>
+          supabase
+            .from("robot_mission_command")
+            .select("id, mission_id, action, status, requested_at, message")
+            .in("mission_id", missionIds)
+            .in("action", ["pause", "resume"])
+            .order("requested_at", { ascending: false })
+            .order("id")
+            .range(from, to),
+        ),
         fetchAll((from, to) =>
           supabase
             .from("robot_track_chunk")
@@ -149,8 +162,9 @@ export async function loadFleet(
             .range(from, to),
         ),
       ])
-    : [null, []];
+    : [null, [], []];
   if (commands?.error) throw commands.error;
+  const commandRows = mergeCommands(commands?.data ?? [], pauses);
 
   const tracks = new Map<string, FleetTrack>();
   for (const c of chunks) {
@@ -184,7 +198,7 @@ export async function loadFleet(
       workWidthM: m.work_width_m,
       dispatchedAt: m.dispatched_at,
     })),
-    commands: (commands?.data ?? []).map((c) => ({
+    commands: commandRows.map((c) => ({
       id: c.id,
       missionId: c.mission_id,
       action: c.action,
@@ -201,6 +215,30 @@ export async function loadFleet(
     tracks: [...tracks.values()],
     readAt: now.toISOString(),
   };
+}
+
+interface CommandRow {
+  id: string;
+  mission_id: string;
+  requested_at: string;
+}
+
+// The recent commands with each mission's latest pause or resume (`pauses`,
+// newest first) added when older, oldest first, each once.
+export function mergeCommands<T extends CommandRow>(
+  recent: readonly T[],
+  pauses: readonly T[],
+): T[] {
+  const byId = new Map(recent.map((c) => [c.id, c]));
+  const latest = new Set<string>();
+  for (const c of pauses) {
+    if (latest.has(c.mission_id)) continue;
+    latest.add(c.mission_id);
+    if (!byId.has(c.id)) byId.set(c.id, c);
+  }
+  return [...byId.values()].sort(
+    (a, b) => Date.parse(a.requested_at) - Date.parse(b.requested_at),
+  );
 }
 
 // PostgREST filter of the open missions' chunks newer than `since`.

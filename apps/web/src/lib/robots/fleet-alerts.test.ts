@@ -4,6 +4,7 @@ import {
   attentionList,
   batteryDropping,
   distanceOutside,
+  latestPauseOrResume,
   nextFixOnset,
   robotAlerts,
   trackSoc,
@@ -152,14 +153,40 @@ describe("robotAlerts", () => {
     ).toEqual([]);
   });
 
-  it("self paused: paused with no pause command in the last 10 minutes", () => {
+  it("self paused: paused and the latest pause/resume command (any age) is not a pause", () => {
     const paused = state({ mission_state: "paused", work: false });
+    // No command at all: the robot stopped itself.
     expect(rules(input({ state: paused }))).toEqual(["self_paused"]);
     expect(rules(input({ state: paused, commands: [cmd("pause", 60)] }))).toEqual([]);
-    expect(rules(input({ state: paused, commands: [cmd("pause", 11 * 60)] }))).toEqual([
-      "self_paused",
-    ]);
-    expect(rules(input({ state: paused, commands: [cmd("resume", 60)] }))).toEqual(["self_paused"]);
+    // An old pause still counts: no time window.
+    expect(rules(input({ state: paused, commands: [cmd("pause", 11 * 60)] }))).toEqual([]);
+    // Resumed, then paused again without a command.
+    expect(
+      rules(input({ state: paused, commands: [cmd("pause", 30 * 60), cmd("resume", 60)] })),
+    ).toEqual(["self_paused"]);
+    // Other actions do not matter.
+    expect(
+      rules(input({ state: paused, commands: [cmd("pause", 30 * 60), cmd("abort", 60, "failed")] })),
+    ).toEqual([]);
+  });
+
+  it("self paused: the planner's evening pause stays silent all night", () => {
+    const paused = state({ mission_state: "paused", work: false });
+    const evening = { ...cmd("pause", 0), requestedAt: "2026-12-03T18:00:00Z" };
+    for (const hour of [18.5, 22, 2 + 24, 6 + 24]) {
+      const at = Date.parse("2026-12-03T00:00:00Z") + hour * 3_600_000;
+      const a = robotAlerts(
+        input({ state: paused, commands: [evening], seenAt: new Date(at).toISOString() }),
+        at,
+      );
+      expect(a.map((x) => x.rule)).not.toContain("self_paused");
+    }
+  });
+
+  it("latestPauseOrResume picks the newest by request time", () => {
+    expect(latestPauseOrResume([])).toBeNull();
+    expect(latestPauseOrResume([cmd("resume", 5), cmd("pause", 60)])?.action).toBe("resume");
+    expect(latestPauseOrResume([cmd("abort", 1), cmd("pause", 60)])?.action).toBe("pause");
   });
 
   it("command unreached: a command pending over 15 s", () => {
