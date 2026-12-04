@@ -293,19 +293,33 @@ def tree_index(
     and at least min_height_m above that tree's ground plane; otherwise (ground,
     grass, the space between trees beyond radius_m) it gets ``no_tree``.
     """
+    return tree_assignment(points, frame, trees, radius_m, min_height_m, ground_cell_m, no_tree)[0]
+
+
+def tree_assignment(
+    points: np.ndarray,
+    frame: LocalFrame,
+    trees: list[TreePosition],
+    radius_m: float = 5.0,
+    min_height_m: float = 0.25,
+    ground_cell_m: float = 0.5,
+    no_tree: int = -1,
+) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """tree_index() with what it found on the way: (index, trunk centres (T, 2) east/north,
+    ground plane coefficients (T, 3) relative to each trunk, NaN where a tree has none)."""
     out = np.full(len(points), no_tree, dtype=np.int64)
+    centers = tree_centers(frame, trees) if trees else np.zeros((0, 2))
     if not trees or len(points) == 0:
-        return out
-    centers = tree_centers(frame, trees)
+        return out, centers, np.full((len(centers), 3), np.nan)
     owner, dist = nearest_trunk(points[:, :2], centers)
     planes = tree_ground_planes(points, centers, radius_m, ground_cell_m)
-    coef = np.array(planes)  # (T, 3)
+    coef = np.array(planes, dtype=np.float64).reshape(-1, 3)  # (T, 3)
     rel = points[:, :2] - centers[owner]
     ground = coef[owner, 0] + (rel * coef[owner, 1:]).sum(1)
     with np.errstate(invalid="ignore"):
         mine = (dist <= radius_m) & (points[:, 2] - ground >= min_height_m)
     out[mine] = owner[mine]
-    return out
+    return out, centers, coef
 
 
 def ground_height(points_en: np.ndarray, z: np.ndarray, radius_m: float, cell_m: float) -> float:

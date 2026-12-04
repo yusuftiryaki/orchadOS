@@ -11,7 +11,8 @@ Cache layout (services/pipeline/.demo-build/v<version>-<profile>/):
                              crown.json (summer scans; the LiDAR crown stage's report,
                              version 4), world.json (the world stage's sidecar,
                              versions 5 and 6), skeleton.json and pruning.json (the
-                             winter scans' skeleton and pruning stages, version 6)
+                             winter scans' skeleton and pruning stages, version 6),
+                             tree_clouds.json (the trees stage's sidecar, version 14)
     weather.json             the demo parcels' synthetic weather, the payload of
                              private.record_weather (version 7, demo/weather.py);
                              manifest key `weather` holds its sha256 and counts
@@ -42,6 +43,9 @@ from ..crops import DIRECTIONS, candidate_views
 from ..gpstime import utc_to_gps_ns
 from ..hashing import canonical_json, sha256_bytes
 from ..imaging import encode, resize
+from ..lidar.trees import MEDIA_TYPE as TREES_MEDIA_TYPE
+from ..lidar.trees import STAGE as TREES_STAGE
+from ..lidar.trees import TreeClouds, encode_tree_clouds, tree_clouds_report
 from ..lidar.world import MEDIA_TYPE as WORLD_MEDIA_TYPE
 from ..lidar.world import WorldReport, encode_world
 from ..models import (
@@ -376,7 +380,7 @@ class FileEntry:
     org: str
     session: str
     kind: str  # panorama | preview | tree_crop | closeup | service_photo | world_cloud
-    # | pruning_advice
+    # | pruning_advice | tree_clouds
 
     def as_dict(self) -> dict:
         return dict(self.__dict__)
@@ -554,25 +558,32 @@ def build_visit(ds: Dataset, visit: Visit, b: Builder, workers: int, renderer: R
         ),
         run / "crops.json",
     )
-    stale = ("coverage.json", "presence.json", lidar.REPORT_FILE, world.REPORT_FILE)
+    stale = (
+        "coverage.json",
+        "presence.json",
+        lidar.REPORT_FILE,
+        world.REPORT_FILE,
+        world.TREES_REPORT_FILE,
+    )
     for name in (*stale, winter.SKELETON_FILE, winter.PRUNING_FILE):
         (run / name).unlink(missing_ok=True)
-    cloud = None
-    shown = list(zip(rendered, records, strict=True))
-    if visit.key in world.WORLD_VISITS:
-        cloud = build_world(ds, visit, b, shown, run, workers)
-    elif visit.key in winter.WINTER_VISITS:
-        cloud = build_winter(ds, visit, b, shown, run, workers)
     if visit.kind == "inventory":
         write_model(_coverage(ds, visit, placeholders), run / "coverage.json")
     if scan:
         write_model(_presence(visit, crop_recs), run / "presence.json")
+    crown = None
     if scan and visit.season == "summer":
-        # Version 4: the LiDAR crown stage's report of the scan (demo/lidar.py).
+        # Version 4: the LiDAR crown stage's report of the scan (demo/lidar.py). Before
+        # the world: the tree clouds take their context radii from it (version 14).
         b.log(f"{visit.key}: measuring the crowns (synthetic LiDAR)")
-        write_model(
-            lidar.measure_visit(ds, visit, workers, b.profile.name), run / lidar.REPORT_FILE
-        )
+        crown = lidar.measure_visit(ds, visit, workers, b.profile.name)
+        write_model(crown, run / lidar.REPORT_FILE)
+    cloud = trees = None
+    shown = list(zip(rendered, records, strict=True))
+    if visit.key in world.WORLD_VISITS:
+        cloud, trees = build_world(ds, visit, b, shown, run, workers, crown)
+    elif visit.key in winter.WINTER_VISITS:
+        cloud, trees = build_winter(ds, visit, b, shown, run, workers)
     captures = [
         CaptureEntry(
             capture_id=video_sha,
@@ -612,6 +623,8 @@ def build_visit(ds: Dataset, visit: Visit, b: Builder, workers: int, renderer: R
     }
     if cloud is not None:
         info["world"] = cloud
+    if trees is not None:
+        info["tree_clouds"] = trees
     return info
 
 
@@ -629,13 +642,28 @@ def build_world(
     frames: list[tuple[Frame, PanoramaRecord]],
     run: Path,
     workers: int = 1,
-) -> dict:
+    crown=None,
+) -> tuple[dict, dict]:
     """The 3D world of a visit (dataset version 5; since version 8 a simulated scan
     of the kit's LiDAR along the route, demo/world.py), coloured by the real world
     stage from the encoded panoramas (the full image where the visit has one), so
-    its colours are the photos' own."""
+    its colours are the photos' own; and its tree clouds (version 14), the context
+    radii from the scan's crown report. Returns the manifest infos of both."""
     vc = world.visit_cloud(ds, visit, ANTENNA_HEIGHT_M, b.profile.name, workers)
-    views = [
+    views = _views(visit, b, frames)
+    info = _world_file(visit, b, world.world(vc, views, b.profile.name), run, vc.meta)
+    radii = {
+        d.tree_id: d.crown_diameter_m / 2
+        for d in (crown.details if crown is not None else [])
+        if d.crown_diameter_m
+    }
+    wp = world.scan_world_params(b.profile.name)
+    tc = world.tree_clouds(vc, views, b.profile.name, wp, radii)
+    return info, _tree_clouds_file(visit, b, tc, run, vc.meta)
+
+
+def _views(visit: Visit, b: Builder, frames: list[tuple[Frame, PanoramaRecord]]) -> list:
+    return [
         world.camera_view(
             visit,
             f.x,
@@ -645,7 +673,31 @@ def build_world(
         )
         for f, rec in frames
     ]
-    return _world_file(visit, b, world.world(vc, views, b.profile.name), run, vc.meta)
+
+
+def _tree_clouds_file(visit: Visit, b: Builder, tc: TreeClouds, run: Path, meta) -> dict:
+    """trees.otc into the build and its sidecar tree_clouds.json into the run folder."""
+    data = encode_tree_clouds(tc)
+    ref = b.add(data, f"{SHORT[visit.key]}-trees", TREES_MEDIA_TYPE, (0, 0), visit, "tree_clouds")
+    producer = Producer(
+        pipeline=PRODUCER,
+        version=PRODUCER_VERSION,
+        params_hash=tc.header["params_hash"],
+        stage=TREES_STAGE,
+    )
+    report = tree_clouds_report(tc, data, meta.point_sigma_m, producer=producer)
+    write_model(report, run / world.TREES_REPORT_FILE)
+    b.log(
+        f"{visit.key}: tree clouds of {len(tc.blocks)} trees "
+        f"({tc.stats['tree_points']} points), {ref.size / 1e3:.0f} KB"
+    )
+    return {
+        "sha256": ref.sha256,
+        "trees": len(tc.blocks),
+        "tree_points": tc.stats["tree_points"],
+        "context_points": tc.stats["context_points"],
+        "colorized": tc.header["colorized"],
+    }
 
 
 def _world_file(visit: Visit, b: Builder, w, run: Path, meta) -> dict:
@@ -682,10 +734,11 @@ def build_winter(
     frames: list[tuple[Frame, PanoramaRecord]],
     run: Path,
     workers: int,
-) -> dict:
+) -> tuple[dict, dict]:
     """A winter scan (dataset version 6): the skeleton stage's report, after the
     pruning the pruning stage's report, and the world cloud with the wood, coloured
-    from the visit's own panoramas (demo/winter.py)."""
+    from the visit's own panoramas (demo/winter.py); and its tree clouds (version 14;
+    no crown report in winter: the default context radius)."""
     after = visit.key == winter.WINTER_AFTER
     b.log(f"{visit.key}: winter LiDAR (skeleton{', pruning' if after else ''})")
     skel = winter.skeleton_report(visit, ANTENNA_HEIGHT_M, workers)
@@ -694,22 +747,15 @@ def build_winter(
         _advice_file(visit, b, skel)
     if after:
         write_model(winter.pruning_report(ANTENNA_HEIGHT_M, workers), run / winter.PRUNING_FILE)
-    views = [
-        world.camera_view(
-            visit,
-            f.x,
-            f.y,
-            f.heading_deg,
-            lambda sha=rec.image.sha256: _rgb(b.out / "files" / sha),
-        )
-        for f, rec in frames
-    ]
+    views = _views(visit, b, frames)
     w = winter.world(visit, views, b.profile.name, ANTENNA_HEIGHT_M, workers)
-    info = _world_file(visit, b, w, run, winter.visit_cloud(visit, ANTENNA_HEIGHT_M).meta)
+    vc = winter.visit_cloud(visit, ANTENNA_HEIGHT_M)
+    info = _world_file(visit, b, w, run, vc.meta)
     info["segments"] = w.header["segment_count"]
     info["pruned_segments"] = w.stats["pruned_segments"]
     info["cuts"] = w.header["cut_count"]
-    return info
+    tc = world.tree_clouds(vc, views, b.profile.name, world.world_params(b.profile.name))
+    return info, _tree_clouds_file(visit, b, tc, run, vc.meta)
 
 
 def _advice_file(visit: Visit, b: Builder, skel) -> None:

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import math
 import re
 
@@ -580,6 +581,32 @@ def test_world_clouds(generated):
         assert a["pose"]["crs"] == "local_enu" and a["pose"]["point_count"] > 20_000
         assert a["position"].startswith("SRID=4326;POINT(") and a["position_uncertainty_m"] > 0
         assert a["tree_id"] is None and a["pipeline"] == "orchados-demo"
+
+
+def test_tree_clouds(generated):
+    """Version 14 (single-tree 3D): a tree_clouds asset per visit with a world cloud as
+    lidar upload records it (no time); ids derived with v14."""
+    ds, manifest, script, _sql = generated
+    assets = [r for r in _rows(script, "chain", "public.asset") if r["kind"] == "tree_clouds"]
+    runs = {r["visit"]: r["tree_clouds"] for r in manifest["runs"] if "tree_clouds" in r}
+    worlds = {r["visit"] for r in manifest["runs"] if "world" in r}
+    assert set(runs) == worlds and len(assets) == len(runs)
+    keys = {f["sha256"]: f["key"] for f in manifest["files"]}
+    assert {a["session_id"] for a in assets} == {ds.visit(k).id for k in runs}
+    for a in assets:
+        assert a["id"] == ids.did("asset", keys[a["content_hash"]], version=14)
+        assert a["mime_type"] == "application/vnd.orchados.tree-clouds"
+        assert a["uri"] == (
+            f"storage://media/org/{ids.ORG_ID}/parcel/{ids.PARCEL_A}/{a['content_hash']}"
+        )
+        assert a["pose"] == {
+            "schema": "orchados.tree_clouds/1",
+            "tree_count": a["pose"]["tree_count"],
+            "crs": "local_enu",
+        }
+        assert a["pose"]["tree_count"] > 40
+        assert a["tree_id"] is None and a["pipeline"] == "orchados-demo"
+        assert "time" not in json.dumps(a["pose"])
 
 
 def test_winter_visits(generated):

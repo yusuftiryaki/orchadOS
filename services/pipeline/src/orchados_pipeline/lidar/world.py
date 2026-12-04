@@ -84,7 +84,7 @@ from .cloud import (
     ground_plane,
     load_session_cloud,
     load_tree_positions,
-    tree_index,
+    tree_assignment,
 )
 from .models import CloudMeta
 from .pruning import PruningReport
@@ -669,6 +669,61 @@ def _mm(values: np.ndarray) -> np.ndarray:
 # --- the stage --------------------------------------------------------------------------
 
 
+def place_cameras(points: np.ndarray, views: list[View], p: WorldParams) -> list[View]:
+    """The views with their camera at local ground + camera_height_m when that is set
+    (else at the pose height)."""
+    cams = np.array([v.position for v in views], dtype=np.float64).reshape(-1, 3)
+    if p.camera_height_m is not None and len(cams):
+        for k in range(len(views)):
+            g = local_ground(points, cams[k, :2], p.ground_radius_m)
+            if np.isfinite(g):
+                cams[k, 2] = g + p.camera_height_m
+    return [View(cams[k].copy(), v.heading_deg, v.load, v.from_pose) for k, v in enumerate(views)]
+
+
+def drop_carrier(
+    points: np.ndarray, views: list[View], p: WorldParams
+) -> tuple[np.ndarray, list[View]]:
+    """Step 1 (shared with lidar trees): cameras placed, carrier points removed.
+    Returns (points kept, placed views)."""
+    pts = np.asarray(points, dtype=np.float64).reshape(-1, 3)
+    views = place_cameras(pts, views, p)
+    cams = np.array([v.position for v in views], dtype=np.float64).reshape(-1, 3)
+    return pts[remove_carrier(pts, cams, p)], views
+
+
+def assign_trees(
+    points: np.ndarray, meta: CloudMeta, trees: list[TreePosition], p: WorldParams
+) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """Step 3 (shared with lidar trees): the tree of each point (NO_TREE for none), the
+    trunk centres (T, 2) and the ground plane of each tree (T, 3), cloud.tree_assignment."""
+    if len(trees) >= NO_TREE:
+        raise CloudError(f"{len(trees)} trees: the tree array holds at most {NO_TREE - 1}")
+    return tree_assignment(
+        points,
+        LocalFrame(meta.origin_lat, meta.origin_lon),
+        trees,
+        radius_m=p.extract_radius_m,
+        min_height_m=p.ground_height_m,
+        ground_cell_m=p.ground_cell_m,
+        no_tree=NO_TREE,
+    )
+
+
+def colour_points(
+    points: np.ndarray, views: list[View], p: WorldParams
+) -> tuple[np.ndarray, bool, int, int]:
+    """Step 4 (shared with lidar trees): (colours (N, 3) uint8, colorized, points seen,
+    panoramas used). Grey by height without panoramas or when none sees a point."""
+    if not views or len(points) == 0:
+        return grey_by_height(points), False, 0, 0
+    color, seen, used = colorize(points, views, p)
+    seen_n = int(seen.sum())
+    if seen_n == 0:
+        return grey_by_height(points), False, 0, used
+    return fill_nearest(points, color, seen, p), True, seen_n, used
+
+
 def build_world(
     points: np.ndarray,
     meta: CloudMeta,
@@ -683,45 +738,14 @@ def build_world(
     wood (step 6, wood_from_reports): the winter skeleton and cuts; without it the
     file is exactly what it was before Faz 2b.
     """
-    pts = np.asarray(points, dtype=np.float64).reshape(-1, 3)
-    n_in = len(pts)
-    cams = np.array([v.position for v in views], dtype=np.float64).reshape(-1, 3)
-    if p.camera_height_m is not None and len(cams):
-        for k in range(len(views)):
-            g = local_ground(pts, cams[k, :2], p.ground_radius_m)
-            if np.isfinite(g):
-                cams[k, 2] = g + p.camera_height_m
-    views = [View(cams[k].copy(), v.heading_deg, v.load, v.from_pose) for k, v in enumerate(views)]
-    pts = pts[remove_carrier(pts, cams, p)]
+    n_in = len(np.asarray(points).reshape(-1, 3))
+    pts, views = drop_carrier(points, views, p)
     n_carrier = n_in - len(pts)
     pts = voxel_centroids(pts, p.voxel_m)
     n_voxel = len(pts)
     pts = pts[subsample(len(pts), p.max_points, p.seed)]
-    frame = LocalFrame(meta.origin_lat, meta.origin_lon)
-    tree = tree_index(
-        pts,
-        frame,
-        trees,
-        radius_m=p.extract_radius_m,
-        min_height_m=p.ground_height_m,
-        ground_cell_m=p.ground_cell_m,
-        no_tree=NO_TREE,
-    )
-    if len(trees) >= NO_TREE:
-        raise CloudError(f"{len(trees)} trees: the tree array holds at most {NO_TREE - 1}")
-    seen_n = 0
-    used = 0
-    if views and len(pts):
-        color, seen, used = colorize(pts, views, p)
-        seen_n = int(seen.sum())
-        colorized = seen_n > 0
-        if colorized:
-            color = fill_nearest(pts, color, seen, p)
-        else:
-            color = grey_by_height(pts)
-    else:
-        colorized = False
-        color = grey_by_height(pts)
+    tree = assign_trees(pts, meta, trees, p)[0]
+    color, colorized, seen_n, used = colour_points(pts, views, p)
     # Shuffle: any prefix of the file is a uniform subsample, and the voxel order
     # (which follows the space, not the time) is gone too.
     perm = np.random.default_rng(p.seed + 1).permutation(len(pts))
