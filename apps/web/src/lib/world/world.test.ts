@@ -16,8 +16,14 @@ import {
   groundGrid,
   localFrame,
   originOffset,
-  overviewPose,
+  framedOverviewPose,
+  OVERVIEW_FOV,
+  OVERVIEW_MIN_DISTANCE_M,
   overviewStart,
+  parcelBox,
+  type ParcelBox,
+  type Pose,
+  type Vec3,
   pickNearest,
   rampColor,
   sceneOf,
@@ -140,14 +146,6 @@ describe("world geometry", () => {
       const s = exitState(ms);
       if (s.photo > 0) expect(s.rise).toBe(0);
     }
-  });
-
-  it("rises behind the viewpoint, looking the same way", () => {
-    const pose = overviewPose([0, 2, 0], 0, 0, 100);
-    // Looking north: the target is north (negative z), the camera south of it and above.
-    expect(pose.target[2]).toBeLessThan(0);
-    expect(pose.position[2]).toBeGreaterThan(pose.target[2]);
-    expect(pose.position[1]).toBeGreaterThan(10);
   });
 
   it("colours, ranges and picks", () => {
@@ -350,5 +348,139 @@ describe("overview start (staff)", () => {
     const enu = new Float32Array([-10, 5, 0, 30, -20, 1, 4, 40, 2, NaN, -99, 0]);
     expect(overviewStart(enu, 4)).toEqual({ eyeEN: [10, -20], headingDeg: 0 });
     expect(overviewStart(new Float32Array(), 0)).toBeNull();
+  });
+});
+
+// Normalised device coordinates of a point seen from a pose, for the aspect.
+function ndc(pose: Pose, aspect: number, p: Vec3): [number, number, number] {
+  const sub = (a: Vec3, b: Vec3): Vec3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+  const dot = (a: Vec3, b: Vec3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+  const norm = (a: Vec3): Vec3 => {
+    const l = Math.hypot(...a);
+    return [a[0] / l, a[1] / l, a[2] / l];
+  };
+  const cross = (a: Vec3, b: Vec3): Vec3 => [
+    a[1] * b[2] - a[2] * b[1],
+    a[2] * b[0] - a[0] * b[2],
+    a[0] * b[1] - a[1] * b[0],
+  ];
+  // As three.js lookAt with y up.
+  const f = norm(sub(pose.target, pose.position));
+  const r = norm(cross(f, [0, 1, 0]));
+  const u = cross(r, f);
+  const rel = sub(p, pose.position);
+  const z = dot(rel, f);
+  const t = Math.tan((pose.fovDeg * Math.PI) / 360);
+  return [dot(rel, r) / (z * t * aspect), dot(rel, u) / (z * t), z];
+}
+
+function corners(box: ParcelBox): Vec3[] {
+  const out: Vec3[] = [];
+  for (const e of [box.minE, box.maxE])
+    for (const n of [box.minN, box.maxN])
+      for (const z of [box.groundZ, box.topZ]) out.push(sceneOf(e, n, z));
+  return out;
+}
+
+describe("framed overview", () => {
+  const big: ParcelBox = { minE: -60, minN: 30, maxE: 140, maxN: 150, groundZ: 2, topZ: 7 };
+  const margin = 0.08;
+
+  for (const aspect of [16 / 9, 9 / 16]) {
+    for (const azimuthDeg of [0, 37, 90, 145, 180, 260, 315]) {
+      it(`fits a 200 x 120 m parcel, aspect ${aspect.toFixed(2)}, azimuth ${azimuthDeg}`, () => {
+        const pose = framedOverviewPose({ box: big, azimuthDeg, aspect, margin });
+        let edge = 0;
+        for (const c of corners(big)) {
+          const [x, y, z] = ndc(pose, aspect, c);
+          expect(z).toBeGreaterThan(0);
+          expect(Math.abs(x)).toBeLessThanOrEqual(1 - margin + 1e-9);
+          expect(Math.abs(y)).toBeLessThanOrEqual(1 - margin + 1e-9);
+          edge = Math.max(edge, Math.abs(x), Math.abs(y));
+        }
+        // As near as possible: some corner touches the margin.
+        expect(edge).toBeGreaterThan(1 - margin - 1e-6);
+        // The target is the box's centre on the ground, the camera behind it
+        // (seen from the azimuth) and above.
+        expect(pose.target).toEqual(sceneOf(40, 90, 2));
+        expect(pose.fovDeg).toBe(OVERVIEW_FOV);
+        const az = Math.atan2(
+          pose.target[0] - pose.position[0],
+          -(pose.target[2] - pose.position[2]),
+        );
+        const d = (((((az * 180) / Math.PI - azimuthDeg) % 360) + 540) % 360) - 180;
+        expect(Math.abs(d)).toBeLessThan(1e-6);
+        const dist = Math.hypot(...pose.position.map((v, i) => v - pose.target[i]));
+        const el = Math.asin((pose.position[1] - pose.target[1]) / dist);
+        expect((el * 180) / Math.PI).toBeCloseTo(38, 6);
+      });
+    }
+  }
+
+  it("needs to stand farther back on a portrait screen", () => {
+    const wide = framedOverviewPose({ box: big, azimuthDeg: 0, aspect: 16 / 9 });
+    const tall = framedOverviewPose({ box: big, azimuthDeg: 0, aspect: 9 / 16 });
+    const dist = (p: Pose) => Math.hypot(...p.position.map((v, i) => v - p.target[i]));
+    expect(dist(tall)).toBeGreaterThan(dist(wide));
+  });
+
+  it("keeps the minimum distance for a small parcel", () => {
+    const small: ParcelBox = { minE: 0, minN: 0, maxE: 4, maxN: 4, groundZ: 0, topZ: 3 };
+    const pose = framedOverviewPose({ box: small, azimuthDeg: 120, aspect: 1.5 });
+    const dist = Math.hypot(...pose.position.map((v, i) => v - pose.target[i]));
+    expect(dist).toBeCloseTo(OVERVIEW_MIN_DISTANCE_M, 9);
+    expect(pose.target).toEqual(sceneOf(2, 2, 0));
+  });
+
+  it("frames the trees with points in the cloud, or the points without stray ones", () => {
+    // A 50 x 30 m grid of ground points 0..1 m high, one tree's points, and a
+    // stray point far away.
+    const enu: number[] = [];
+    const tree: number[] = [];
+    for (let e = 0; e <= 50; e++)
+      for (let n = 0; n <= 30; n++) {
+        enu.push(e, n, (e * 31 + n) % 2 === 0 ? 0 : 1);
+        tree.push(NO_TREE);
+      }
+    for (let k = 0; k < 100; k++) {
+      enu.push(10, 10, 1 + (k % 5));
+      tree.push(k % 3);
+    }
+    enu.push(500, -400, 0);
+    tree.push(NO_TREE);
+    const cloud = {
+      enu: Float32Array.from(enu),
+      count: tree.length,
+      tree: Uint16Array.from(tree),
+      treeIds: new Map([
+        [0, "a"],
+        [1, "b"],
+        [2, "c"],
+      ]),
+    };
+    const ground = () => 0.5;
+    const trees = [
+      { id: "a", en: [10, 10] as [number, number], crownRadiusM: 2 },
+      { id: "b", en: [30, 20] as [number, number], crownRadiusM: null },
+      { id: "c", en: [20, 5] as [number, number], crownRadiusM: 1 },
+      // Not in this cloud: left out.
+      { id: "d", en: [200, 200] as [number, number], crownRadiusM: 1 },
+    ];
+    const byTrees = parcelBox(cloud, trees, ground)!;
+    expect(byTrees).toMatchObject({ minE: 8, minN: 4, maxE: 33, maxN: 23, groundZ: 0.5 });
+    expect(byTrees.topZ).toBe(5);
+    // Fewer than three trees: the points' 2nd-98th percentile extent.
+    const byPoints = parcelBox(cloud, trees.slice(0, 2), ground)!;
+    expect(byPoints.minE).toBeGreaterThanOrEqual(0);
+    expect(byPoints.minE).toBeLessThan(3);
+    expect(byPoints.maxE).toBeLessThanOrEqual(50);
+    expect(byPoints.maxE).toBeGreaterThan(47);
+    expect(byPoints.minN).toBeGreaterThanOrEqual(0);
+    expect(byPoints.maxN).toBeLessThanOrEqual(30);
+    // Another visit's offset moves the points (the trees are already in the
+    // scene's frame).
+    const moved = parcelBox(cloud, [], ground, [100, 0, 0])!;
+    expect(moved.minE).toBeGreaterThanOrEqual(100);
+    expect(parcelBox({ ...cloud, count: 0 }, trees, ground)).toBeNull();
   });
 });
