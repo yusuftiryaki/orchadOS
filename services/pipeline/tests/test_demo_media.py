@@ -64,6 +64,13 @@ def test_full_profile_estimate_is_at_most_300_mb(fresh_build):
         pts = demo_world.SCAN_WORLD_PARAMS if f["session"] in scans else demo_world.WORLD_PARAMS
         return (pts["full"]["max_points"] / pts["test"]["max_points"]) ** (4 / 3)
 
+    # Tree clouds (version 13): 9 bytes per point, at most the profile's budget a tree.
+    tp = demo_world.TREE_CLOUDS_PARAMS
+
+    def budget(k: str) -> int:
+        return tp[k]["max_tree_points"] + tp[k]["max_context_points"]
+
+    ratio["tree_clouds"] = (budget("full") / budget("test")) ** (4 / 3)
     estimate = sum(
         f["bytes"] * (world_ratio(f) if f["kind"] == "world_cloud" else ratio[f["kind"]]) ** 0.75
         for f in manifest["files"]
@@ -104,7 +111,8 @@ def test_sizes_match_the_profile(fresh_build):
         "service_photo": p.closeup,
     }
     proof = [f for f in manifest["files"] if f["kind"] == "service_photo"]
-    images = [f for f in manifest["files"] if f["kind"] not in ("world_cloud", "pruning_advice")]
+    clouds = ("world_cloud", "tree_clouds", "pruning_advice")
+    images = [f for f in manifest["files"] if f["kind"] not in clouds]
     for f in images[::25] + proof:
         img = cv2.imread(str(root / "files" / f["sha256"]), cv2.IMREAD_COLOR)
         assert (img.shape[1], img.shape[0]) == want[f["kind"]] == (f["width"], f["height"])
@@ -239,6 +247,54 @@ def test_world_clouds(fresh_build):
         assert g > r and g > b
         r, g, b = w.color[ground].astype(float).mean(0)
         assert r > b
+
+
+def test_tree_clouds(fresh_build):
+    """Version 13: every visit with a world cloud carries its tree clouds: one block
+    per tree with points, in the world cloud's frame, coloured like it, no time; the
+    summer scans' context radii from their crown reports."""
+    import json
+
+    from orchados_pipeline.lidar.trees import read_tree_clouds
+
+    root, manifest, _s = fresh_build
+    ds = dataset.load()
+    runs = {r["visit"]: r for r in manifest["runs"]}
+    trees = {r["visit"]: r["tree_clouds"] for r in manifest["runs"] if "tree_clouds" in r}
+    assert set(trees) == {k for k, r in runs.items() if "world" in r}
+    files = {f["sha256"]: f for f in manifest["files"]}
+    ids_a = [t.id for t in ds.trees["A"]]
+    for key, info in trees.items():
+        v = ds.visit(key)
+        f = files[info["sha256"]]
+        assert f["kind"] == "tree_clouds" and f["session"] == v.id and f["parcel"] == v.parcel.id
+        assert f["mime"] == "application/vnd.orchados.tree-clouds"
+        assert f["bytes"] <= 70 * 9 * 750 + 50_000
+        tc = read_tree_clouds(root / "files" / info["sha256"])
+        h = tc.header
+        assert h["session_id"] == v.id and h["colorized"] is True
+        world = files[runs[key]["world"]["sha256"]]
+        assert world["session"] == v.id
+        assert not any(k in json_text(h) for k in ("time", "gps", "utc"))
+        got = [t["tree_id"] for t in h["trees"]]
+        assert got == [t for t in ids_a if t in set(got)] and len(got) == info["trees"] > 40
+        side = json.loads((root / "runs" / key / demo_world.TREES_REPORT_FILE).read_text())
+        assert side["sha256"] == info["sha256"] and side["header"] == h
+        radii = {t["context_radius_m"] for t in h["trees"]}
+        if v.season == "summer":
+            assert len(radii) > 5  # crown radius + 1 m, tree by tree
+        else:
+            assert radii == {2.5}
+        for t in h["trees"][:: max(1, len(got) // 6)]:
+            b = tc.block(t["tree_id"])
+            assert 0 < b.point_count <= 600 and b.context_count <= 150
+            x, y = t["trunk"]
+            tree = b.position[: b.point_count]
+            assert (np.hypot(tree[:, 0] - x, tree[:, 1] - y) < 5.01).all()
+            ctx = b.position[b.point_count :]
+            d = np.hypot(ctx[:, 0] - x, ctx[:, 1] - y)
+            assert (d <= t["context_radius_m"] + 0.01).all()
+            assert (tree[:, 2] > t["ground_z"]).mean() > 0.95
 
 
 def test_winter_world_clouds(fresh_build):

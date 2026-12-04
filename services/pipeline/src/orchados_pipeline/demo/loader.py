@@ -43,7 +43,7 @@ from .sqlgen import (
     generate,
     lit,
 )
-from .verify import problems, verify_sql, world_file_problems
+from .verify import problems, tree_clouds_file_problems, verify_sql, world_file_problems
 
 REPO = PIPELINE_ROOT.parents[1]
 CONTAINER = os.environ.get("DEMO_DB_CONTAINER", "supabase_db_orchados")
@@ -64,9 +64,10 @@ CACHE_CONTROL = "max-age=31536000"
 # observations (sqlgen.satellite), version 10 the worker's pruning advice of parcel A's
 # winter scan before the pruning and its file (sqlgen.pruning_advices, demo/advice.py),
 # version 11 moves the parcels to a real place, version 12 adds the hourly weather of
-# their cell (private.record_weather_hourly, İP24). Only DATASET_VERSION is built and
-# loaded.
-VERSIONS = (12,)
+# their cell (private.record_weather_hourly, İP24), version 13 the tree clouds of every
+# visit with a world cloud and their files (sqlgen.tree_clouds, single-tree 3D). Only
+# DATASET_VERSION is built and loaded.
+VERSIONS = (13,)
 # Version 8 re-rendered every image and moved the 2026 scan of parcel A to the full
 # grid; version 11 moves the parcels (new positions, new boundaries, every image
 # re-rendered): rows of earlier versions (append-only media among them) cannot
@@ -329,7 +330,8 @@ def verify(
     build: Path | None = None,
 ) -> list[str]:
     """build: the build folder of the load, if any: the winter world clouds' files are
-    read from it (when it holds the stored bytes) to check their skeleton and cuts."""
+    read from it (when it holds the stored bytes) to check their skeleton and cuts,
+    and the tree clouds' files to check their header and blocks."""
     ds = ds or load()
     relock_ops(db)
     rows = db.query(verify_sql(ds))
@@ -340,6 +342,10 @@ def verify(
         found += files
         if not checked:
             log("verify: the winter world clouds' stored bytes are not in this build: not read")
+        files, checked = tree_clouds_file_problems(owner, build)
+        found += files
+        if not checked:
+            log("verify: the tree clouds' stored bytes are not in this build: not read")
     if found:
         for p in found:
             log(f"verify: {p}")
@@ -606,8 +612,8 @@ def _put_mirror(client: SupabaseClient, key: str, path: Path, mime: str) -> bool
 
 
 def _read_back(client: SupabaseClient, build: Path, files: list[dict], mirror: bool) -> None:
-    """A panorama, a crop, a close-up, a proof photo, a world cloud and the pruning
-    advice: their stored bytes hash to their names."""
+    """A panorama, a crop, a close-up, a proof photo, a world cloud, a tree clouds file
+    and the pruning advice: their stored bytes hash to their names."""
     sample = []
     kinds = (
         "panorama",
@@ -616,6 +622,7 @@ def _read_back(client: SupabaseClient, build: Path, files: list[dict], mirror: b
         "closeup",
         "service_photo",
         "world_cloud",
+        "tree_clouds",
         "pruning_advice",
     )
     for kind in kinds:

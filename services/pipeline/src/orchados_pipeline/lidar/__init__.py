@@ -11,6 +11,7 @@ into per-tree clouds and measures them:
 - skeleton.py   winter branch skeleton (QSM-style): scaffold branches, wood volume
 - pruning.py    before/after skeleton comparison: what was pruned
 - world.py      coloured, thinned cloud of the portal's 3D world (world.owc)
+- trees.py      one block of points per tree for the 3D of a single tree (trees.otc)
 """
 
 LIDAR_DIR = "lidar"

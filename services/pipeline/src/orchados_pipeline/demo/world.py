@@ -34,6 +34,7 @@ import numpy as np
 
 from ..lidar.cloud import TreePosition
 from ..lidar.models import CloudMeta
+from ..lidar.trees import TreeClouds, TreeCloudsParams, build_tree_clouds
 from ..lidar.world import View, World, WorldParams, build_world
 from .dataset import CAMERA_HEIGHT_M, PRODUCER, PRODUCER_VERSION, Dataset, Visit, load, rng
 from .render import (
@@ -88,6 +89,46 @@ SCAN_WORLD_PARAMS = {
 
 def scan_world_params(profile: str) -> WorldParams:
     return WorldParams(**SCAN_WORLD_PARAMS[profile])
+
+
+# Version 13 (single-tree 3D): the tree clouds of every visit with a world cloud
+# (lidar trees, summer and winter), 70 trees each on parcel A. The stage's own budget
+# (60 000 + 15 000 points, ~0.7 MB a tree) would add ~190 MB to the full build; the
+# demo keeps ~110 KB a tree (~31 MB in all) and ~7 KB in the test profile.
+TREES_REPORT_FILE = "tree_clouds.json"
+TREE_CLOUDS_PARAMS = {
+    "full": {
+        "voxel_m": 0.02,
+        "max_tree_points": 10_000,
+        "context_voxel_m": 0.08,
+        "max_context_points": 2_500,
+    },
+    "test": {
+        "voxel_m": 0.12,
+        "max_tree_points": 600,
+        "context_voxel_m": 0.3,
+        "max_context_points": 150,
+    },
+}
+
+
+def tree_clouds_params(profile: str, world: WorldParams) -> TreeCloudsParams:
+    """The profile's tree clouds parameters, coloured as the visit's world (its
+    colour parameters, splat footprint included)."""
+    return TreeCloudsParams(**TREE_CLOUDS_PARAMS[profile], world=world)
+
+
+def tree_clouds(
+    vc: VisitCloud,
+    views: list[View],
+    profile: str,
+    world_p: WorldParams,
+    radii: dict[str, float] | None = None,
+) -> TreeClouds:
+    """``lidar trees`` of a visit's cloud; radii: crown radius by tree id (crown.json)."""
+    return build_tree_clouds(
+        vc.points, vc.meta, vc.trees, views, tree_clouds_params(profile, world_p), radii
+    )
 
 
 def scan_route(visit: Visit, step_m: float) -> np.ndarray:

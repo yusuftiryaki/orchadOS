@@ -50,7 +50,7 @@ from ..geo import LocalFrame
 from . import ids
 
 DATASET_NAME = "orchados-demo"
-DATASET_VERSION = 12
+DATASET_VERSION = 13
 # Media and value seeds stay those of version 1, so the rows and files of version
 # 1 come out the same in every later version (cumulative versions, §10.3).
 SEED_VERSION = 1
@@ -98,6 +98,11 @@ PLACE_VERSION = 11
 # private.record_weather_hourly. No org row, no derived id, no media: a target at
 # version 11 gains the rows.
 HOURLY_WEATHER_VERSION = 12
+# The version that added the tree clouds (single-tree 3D, spec
+# docs/superpowers/specs/2026-12-04-tek-agac-design.md §3.3): one tree_clouds asset
+# (its derived id) and its file per visit with a world cloud. Earlier rows and media
+# do not change: a target at version 12 gains them.
+TREE_CLOUDS_VERSION = 13
 # Fruit species of the demo parcels (public.fruit_species): pistachio, the
 # species the methodology covers.
 DEMO_SPECIES = "antep_fistigi"

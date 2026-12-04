@@ -4,7 +4,8 @@
 Part one runs under the owner persona's claims with `set local role
 authenticated`, i.e. through row level security, and counts what the owner
 portal needs, the LiDAR crown values the tree card and the tour draw (version 4),
-the world clouds of the tour's 3D world (version 5), parcel A's winter scans with
+the world clouds of the tour's 3D world (version 5) and their tree clouds
+(version 13), parcel A's winter scans with
 their world clouds and LiDAR skeleton and pruning values (version 6),
 the service card (unpriced, buyable) and the done mowing job with its proof
 photos and the own-work note included, and every published visit's weather box
@@ -33,6 +34,7 @@ from .dataset import (
     SERVICE_SEASON,
     SERVICE_TERMS_VERSION,
     SERVICE_TYPE,
+    TREE_CLOUDS_VERSION,
     WEED_HEIGHTS,
     Dataset,
 )
@@ -114,6 +116,14 @@ select json_build_object(
     select count(*) from public.asset a where a.parcel_id = {lit(A)} and a.kind = 'world_cloud'
       and a.session_id in ({", ".join(lit(ds.visit(k).id) for k in WORLD_VISITS)})
       and a.mime_type = 'application/vnd.orchados.world-cloud'),
+  -- Version 13 (single-tree 3D): the tree clouds of A's visits with a world cloud, as
+  -- the owner reads them.
+  'tree_clouds_a', (
+    select coalesce(json_agg(json_build_object('session_id', a.session_id, 'sha256', a.content_hash,
+      'tree_count', (a.pose ->> 'tree_count')::int, 'bytes', a.byte_size) order by a.session_id), '[]')
+    from public.asset a where a.parcel_id = {lit(A)} and a.kind = 'tree_clouds'
+      and a.mime_type = 'application/vnd.orchados.tree-clouds'
+      and a.session_id in ({", ".join(lit(ds.visit(k).id) for k in (*WORLD_VISITS, *WINTER_VISITS))})),
   -- Version 6: parcel A's winter scans, their assessments, expert and LiDAR values
   -- and world clouds, as the owner reads them.
   'winter_visits', (
@@ -365,6 +375,17 @@ def problems(owner: dict, admin: dict, ds: Dataset) -> list[str]:
         owner["world_clouds_a"] == len(WORLD_VISITS),
         f"parcel A: {owner['world_clouds_a']} world clouds the owner reads, expected "
         f"{len(WORLD_VISITS)} ({', '.join(WORLD_VISITS)})",
+    )
+    clouds = {c["session_id"]: c for c in owner["tree_clouds_a"]}
+    for key in (*WORLD_VISITS, *WINTER_VISITS):
+        c = clouds.get(ds.visit(key).id)
+        need(
+            c is not None and c["tree_count"] > 0 and c["bytes"] > 0,
+            f"{key}: no tree clouds the owner reads (dataset version {TREE_CLOUDS_VERSION})",
+        )
+    need(
+        len(owner["tree_clouds_a"]) == len(clouds),
+        f"parcel A: {len(owner['tree_clouds_a'])} tree clouds rows for {len(clouds)} visits",
     )
     codes = owner["codes_a26"]
     for code in (
@@ -659,4 +680,37 @@ def world_file_problems(owner: dict, build) -> tuple[list[str], int]:
                 out.append(f"world cloud {w['sha256'][:12]}: pruning without cut wood or cuts")
     if checked == len(owner["winter_worlds"]) and checked and last is None:
         out.append("no winter world cloud carries the pruning")
+    return out, checked
+
+
+def tree_clouds_file_problems(owner: dict, build) -> tuple[list[str], int]:
+    """The tree clouds' files of the build (when it holds the stored bytes): the header
+    (schema, the visit, one block per tree of the row, no time) and every block
+    decodes with tree points. Returns the problems and how many files were checked."""
+    from pathlib import Path
+
+    from ..lidar.cloud import CloudError
+    from ..lidar.trees import read_tree_clouds
+
+    out, checked = [], 0
+    for c in owner["tree_clouds_a"]:
+        path = Path(build) / "files" / c["sha256"]
+        if not path.is_file():
+            continue
+        checked += 1
+        name = f"tree clouds {c['sha256'][:12]}"
+        try:
+            f = read_tree_clouds(path)
+            h = f.header
+            if h.get("session_id") != c["session_id"]:
+                out.append(f"{name}: of session {h.get('session_id')}, the row's {c['session_id']}")
+            if len(h["trees"]) != c["tree_count"]:
+                out.append(f"{name}: {len(h['trees'])} blocks, the row says {c['tree_count']}")
+            if "time" in json.dumps(h).lower():
+                out.append(f"{name}: a time field in the header")
+            for t in h["trees"]:
+                if f.block(t["tree_id"]).point_count <= 0:
+                    out.append(f"{name}: tree {t['tree_id']} has no points")
+        except (CloudError, KeyError, ValueError) as exc:
+            out.append(f"{name}: {exc}")
     return out, checked

@@ -33,6 +33,10 @@ ops user of the environment (Credentials.ENV, as for ``orchados-pipeline upload`
   position = the cloud origin, pose = {schema, point_count, crs: local_enu,
   registration_id}, no time (H05). Re-running finds the object and the row and
   writes nothing.
+- trees.otc (lidar trees, docs/arayuzler.md "Ağaç bulutları") with its
+  tree_clouds.json goes the same way as an asset of kind tree_clouds (mime
+  application/vnd.orchados.tree-clouds, pose = {schema, tree_count, crs,
+  registration_id}).
 
 Registration (docs/arayuzler.md "Kaydın yüklenmesi"; spec
 docs/superpowers/specs/2026-11-18-lidar-kayit-adimi-design.md §5.10, §5.11):
@@ -172,68 +176,166 @@ def load_reports(out_dir: Path, required: bool = True) -> list[tuple[Path, Repor
     return reports
 
 
-# --- world cloud --------------------------------------------------------------------------
+# --- world cloud and tree clouds -----------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class CloudFile:
+    """A content-addressed cloud file of the portal and its sidecar (one asset per run)."""
+
+    kind: str  # public.asset_kind
+    file: str
+    meta_file: str
+    stage: str  # the command that writes it, for messages
+    label: str  # for messages
+
+    def report_model(self):
+        if self.kind == "world_cloud":
+            from .world import WorldReport
+
+            return WorldReport
+        from .trees import TreeCloudsReport
+
+        return TreeCloudsReport
+
+    def pose(self, header: dict[str, Any]) -> dict[str, Any]:
+        if self.kind == "world_cloud":
+            return {"schema": header["schema"], "point_count": header["point_count"]}
+        return {"schema": header["schema"], "tree_count": len(header["trees"])}
+
+    def count(self, header: dict[str, Any]) -> str:
+        if self.kind == "world_cloud":
+            return f"{header['point_count']} points"
+        return f"{len(header['trees'])} trees"
+
+
+WORLD = CloudFile("world_cloud", "world.owc", "world.json", "lidar world", "world cloud")
+TREE_CLOUDS = CloudFile(
+    "tree_clouds", "trees.otc", "tree_clouds.json", "lidar trees", "tree clouds"
+)
+CLOUD_FILES = (WORLD, TREE_CLOUDS)
+
+
+def load_cloud_file(out_dir: Path, spec: CloudFile):
+    """The sidecar of the folder (WorldReport, TreeCloudsReport) if it has one; its file
+    must match it."""
+    meta = Path(out_dir) / spec.meta_file
+    if not meta.is_file():
+        return None
+    try:
+        report = spec.report_model().model_validate(json.loads(meta.read_text(encoding="utf-8")))
+    except (OSError, ValueError) as exc:
+        raise LidarUploadError(f"{spec.meta_file}: {exc}") from exc
+    data = Path(out_dir) / spec.file
+    if not data.is_file():
+        raise LidarUploadError(f"{spec.meta_file} without its {spec.file}")
+    if sha256_file(data) != report.sha256 or data.stat().st_size != report.byte_size:
+        raise LidarUploadError(f"{spec.file} does not match {spec.meta_file} (rerun {spec.stage})")
+    return report
 
 
 def load_world(out_dir: Path):
     """world.json of the folder (WorldReport) if it has one; its world.owc must match it."""
-    from .world import WORLD_FILE, WORLD_META_FILE, WorldReport
-
-    meta = Path(out_dir) / WORLD_META_FILE
-    if not meta.is_file():
-        return None
-    try:
-        world = WorldReport.model_validate(json.loads(meta.read_text(encoding="utf-8")))
-    except (OSError, ValueError) as exc:
-        raise LidarUploadError(f"{WORLD_META_FILE}: {exc}") from exc
-    data = Path(out_dir) / WORLD_FILE
-    if not data.is_file():
-        raise LidarUploadError(f"{WORLD_META_FILE} without its {WORLD_FILE}")
-    if sha256_file(data) != world.sha256 or data.stat().st_size != world.byte_size:
-        raise LidarUploadError(f"{WORLD_FILE} does not match {WORLD_META_FILE} (rerun lidar world)")
-    return world
+    return load_cloud_file(out_dir, WORLD)
 
 
-def world_asset_row(
-    world, org_id: str, parcel_id: str, session_id: str, registration_id: str | None = None
+def load_tree_clouds(out_dir: Path):
+    """tree_clouds.json of the folder (TreeCloudsReport) if it has one, with its trees.otc."""
+    return load_cloud_file(out_dir, TREE_CLOUDS)
+
+
+def cloud_asset_row(
+    spec: CloudFile,
+    report,
+    org_id: str,
+    parcel_id: str,
+    session_id: str,
+    registration_id: str | None = None,
 ) -> dict[str, Any]:
-    """public.asset row of a world cloud (kind world_cloud; no time, docs/arayuzler.md)."""
-    h = world.header
-    key = media_key(org_id, parcel_id, world.sha256)
-    pose: dict[str, Any] = {
-        "schema": h["schema"],
-        "point_count": h["point_count"],
-        "crs": "local_enu",
-    }
+    """public.asset row of a world cloud or tree clouds file (no time, docs/arayuzler.md)."""
+    h = report.header
+    key = media_key(org_id, parcel_id, report.sha256)
+    pose: dict[str, Any] = {**spec.pose(h), "crs": "local_enu"}
     if registration_id is not None:
         pose["registration_id"] = registration_id
     return {
         "org_id": org_id,
         "parcel_id": parcel_id,
         "session_id": session_id,
-        "kind": "world_cloud",
+        "kind": spec.kind,
         "tree_id": None,
         "uri": media_uri(key),
-        "content_hash": world.sha256,
-        "byte_size": world.byte_size,
-        "mime_type": world.media_type,
+        "content_hash": report.sha256,
+        "byte_size": report.byte_size,
+        "mime_type": report.media_type,
         # The origin of the local frame the positions are in; its uncertainty is the
         # registration's point sigma.
         "position": f"SRID=4326;POINT({h['origin_lon']!r} {h['origin_lat']!r})",
-        "position_uncertainty_m": world.origin_sigma_m,
+        "position_uncertainty_m": report.origin_sigma_m,
         "pose": pose,
         "quality_score": None,
-        "pipeline": world.producer.pipeline,
-        "pipeline_version": world.producer.version,
-        "params_hash": world.producer.params_hash,
+        "pipeline": report.producer.pipeline,
+        "pipeline_version": report.producer.version,
+        "params_hash": report.producer.params_hash,
     }
 
 
-def check_world(world, session_id: str) -> None:
-    if world.header.get("session_id") != session_id:
+def world_asset_row(
+    world, org_id: str, parcel_id: str, session_id: str, registration_id: str | None = None
+) -> dict[str, Any]:
+    """public.asset row of a world cloud (kind world_cloud)."""
+    return cloud_asset_row(WORLD, world, org_id, parcel_id, session_id, registration_id)
+
+
+def check_cloud_file(spec: CloudFile, report, session_id: str) -> None:
+    if report.header.get("session_id") != session_id:
         raise LidarUploadError(
-            f"world.owc is for session {world.header.get('session_id')}, not {session_id}"
+            f"{spec.file} is for session {report.header.get('session_id')}, not {session_id}"
         )
+
+
+def check_world(world, session_id: str) -> None:
+    check_cloud_file(WORLD, world, session_id)
+
+
+def upload_cloud_file(
+    spec: CloudFile,
+    out_dir: Path,
+    report,
+    session_id: str,
+    catalog,
+    store: MediaStore,
+    log: Callable[[str], None] = print,
+    registration_id: str | None = None,
+) -> bool:
+    """Object, then row (upload.upload_run's order). True if the row was created.
+
+    catalog: session(), cloud_assets() and insert_asset() (WorldCatalog). The row is
+    already recorded when one with the same content, pipeline version and
+    registration exists; a new registration run of the same cloud gets its own row.
+    """
+    check_cloud_file(spec, report, session_id)
+    session = catalog.session(session_id)
+    if report.header.get("parcel_id") != session.parcel_id:
+        raise LidarUploadError(
+            f"{spec.file} parcel {report.header.get('parcel_id')} differs from the session's "
+            f"{session.parcel_id}"
+        )
+    key = media_key(session.org_id, session.parcel_id, report.sha256)
+    prefix = key.rsplit("/", 1)[0]
+    if key not in store.keys(prefix):
+        store.put(key, Path(out_dir) / spec.file, report.media_type)
+    recorded = catalog.cloud_assets(session.id, spec.kind)
+    if (report.sha256, report.producer.version, registration_id) in recorded:
+        log(f"{spec.label}: already recorded ({spec.count(report.header)})")
+        return False
+    catalog.insert_asset(
+        cloud_asset_row(
+            spec, report, session.org_id, session.parcel_id, session.id, registration_id
+        )
+    )
+    log(f"{spec.label}: recorded ({spec.count(report.header)}, {report.byte_size} bytes)")
+    return True
 
 
 def upload_world(
@@ -245,34 +347,10 @@ def upload_world(
     log: Callable[[str], None] = print,
     registration_id: str | None = None,
 ) -> bool:
-    """Object, then row (upload.upload_run's order). True if the row was created.
-
-    catalog: session(), world_clouds() and insert_asset() (WorldCatalog). The row is
-    already recorded when one with the same content, pipeline version and
-    registration exists; a new registration run of the same cloud gets its own row.
-    """
-    from .world import WORLD_FILE
-
-    check_world(world, session_id)
-    session = catalog.session(session_id)
-    if world.header.get("parcel_id") != session.parcel_id:
-        raise LidarUploadError(
-            f"world.owc parcel {world.header.get('parcel_id')} differs from the session's "
-            f"{session.parcel_id}"
-        )
-    key = media_key(session.org_id, session.parcel_id, world.sha256)
-    prefix = key.rsplit("/", 1)[0]
-    if key not in store.keys(prefix):
-        store.put(key, Path(out_dir) / WORLD_FILE, world.media_type)
-    recorded = catalog.world_clouds(session.id)
-    if (world.sha256, world.producer.version, registration_id) in recorded:
-        log(f"world cloud: already recorded ({world.header['point_count']} points)")
-        return False
-    catalog.insert_asset(
-        world_asset_row(world, session.org_id, session.parcel_id, session.id, registration_id)
+    """upload_cloud_file() of world.owc."""
+    return upload_cloud_file(
+        WORLD, out_dir, world, session_id, catalog, store, log, registration_id
     )
-    log(f"world cloud: recorded ({world.header['point_count']} points, {world.byte_size} bytes)")
-    return True
 
 
 # --- registered cloud (staff only) -------------------------------------------------------
@@ -402,7 +480,8 @@ def upload_cloud(
 
 
 class WorldCatalog(SupabaseCatalog):
-    """upload.SupabaseCatalog plus the world clouds and LiDAR assets of a session."""
+    """upload.SupabaseCatalog plus the world clouds, tree clouds and LiDAR assets of a
+    session."""
 
     def asset_hashes(self, session_id: str, kind: str) -> set[str]:
         rows = self.client.select(
@@ -411,13 +490,14 @@ class WorldCatalog(SupabaseCatalog):
         )
         return {r["content_hash"] for r in rows}
 
-    def world_clouds(self, session_id: str) -> set[tuple[str, str, str | None]]:
-        """(content_hash, pipeline_version, pose.registration_id) of its world_cloud rows."""
+    def cloud_assets(self, session_id: str, kind: str) -> set[tuple[str, str, str | None]]:
+        """(content_hash, pipeline_version, pose.registration_id) of its rows of a kind
+        (world_cloud, tree_clouds)."""
         rows = self.client.select(
             "asset",
             {
                 "session_id": f"eq.{session_id}",
-                "kind": "eq.world_cloud",
+                "kind": f"eq.{kind}",
                 "select": "content_hash,pipeline_version,pose",
             },
         )
@@ -596,6 +676,7 @@ class UploadPlan:
     registration_dir: Path | None = None
     reports: list[tuple[Path, ReportFile]] = field(default_factory=list)
     world: Any = None  # WorldReport
+    tree_clouds: Any = None  # TreeCloudsReport
     # (CloudMeta, point count) of the registration run's cloud.ply, kept as a
     # point_cloud asset; None: no cloud (or no registration, or rejected).
     cloud: tuple[Any, int] | None = None
@@ -604,6 +685,11 @@ class UploadPlan:
     payload: dict[str, Any] | None = None
     # Outputs left out because the registration was rejected (file names).
     withheld: list[str] = field(default_factory=list)
+
+    def cloud_files(self) -> list[tuple[CloudFile, Any]]:
+        """(spec, report) of the world cloud and the tree clouds the plan has."""
+        pairs = ((WORLD, self.world), (TREE_CLOUDS, self.tree_clouds))
+        return [(spec, rep) for spec, rep in pairs if rep is not None]
 
     @property
     def rejected(self) -> bool:
@@ -617,8 +703,6 @@ def plan_upload(
     allow_unregistered: bool = False,
 ) -> UploadPlan:
     """Reads and checks everything an upload records (LidarUploadError if it cannot)."""
-    from .world import WORLD_FILE, WORLD_META_FILE
-
     out_dir = Path(out_dir)
     if registration is None and is_registration_folder(out_dir):
         registration = out_dir
@@ -636,27 +720,31 @@ def plan_upload(
             )
         if plan.rejected:
             names = [p.name for p, _ in load_reports(out_dir, required=False)]
-            names += [n for n in (WORLD_META_FILE, WORLD_FILE) if (out_dir / n).is_file()]
+            for spec in CLOUD_FILES:
+                names += [n for n in (spec.meta_file, spec.file) if (out_dir / n).is_file()]
             plan.withheld = names
             return plan
     if plan.registration is not None:
         plan.cloud = load_cloud(plan.registration_dir, plan.registration)
     plan.world = load_world(out_dir)
-    plan.reports = load_reports(out_dir, required=plan.world is None and registration is None)
-    if plan.registration is None and not allow_unregistered and (plan.reports or plan.world):
+    plan.tree_clouds = load_tree_clouds(out_dir)
+    clouds = plan.cloud_files()
+    plan.reports = load_reports(out_dir, required=not clouds and registration is None)
+    if plan.registration is None and not allow_unregistered and (plan.reports or clouds):
         raise LidarUploadError(UNREGISTERED)
-    if plan.world is not None:
-        check_world(plan.world, session_id)
+    for spec, report in clouds:
+        check_cloud_file(spec, report, session_id)
     check_run_ids(plan)
     if plan.registration is not None:
         parcel = plan.registration.parcel_id
         for path, rep in plan.reports:
             if rep.parcel_id != parcel:
                 raise LidarUploadError(f"{path.name} is of parcel {rep.parcel_id}, not {parcel}")
-        if plan.world is not None and plan.world.header.get("parcel_id") != parcel:
-            raise LidarUploadError(
-                f"{WORLD_FILE} is of parcel {plan.world.header.get('parcel_id')}, not {parcel}"
-            )
+        for spec, report in clouds:
+            if report.header.get("parcel_id") != parcel:
+                raise LidarUploadError(
+                    f"{spec.file} is of parcel {report.header.get('parcel_id')}, not {parcel}"
+                )
     measured_at = None
     if plan.registration_dir is not None:
         measured_at = cloud_start(plan.registration_dir, session_id)
@@ -674,11 +762,8 @@ def check_run_ids(plan: UploadPlan) -> None:
     """Every report and the world cloud must come from the cloud of the registration run
     being recorded (their run_id, from cloud.json). Without a registration
     (--allow-unregistered) none may name a run: those go up with their registration."""
-    from .world import WORLD_META_FILE
-
     items = [(path.name, rep.run_id) for path, rep in plan.reports]
-    if plan.world is not None:
-        items.append((WORLD_META_FILE, plan.world.run_id))
+    items += [(spec.meta_file, rep.run_id) for spec, rep in plan.cloud_files()]
     reg = plan.registration
     for name, run_id in items:
         if reg is None:
@@ -719,11 +804,11 @@ def dry_run_lines(plan: UploadPlan) -> list[str]:
         lines.append(
             f"dry run: {len(plan.payload['items'])} measurements from {names}, nothing written"
         )
-    if plan.world is not None:
+    for spec, report in plan.cloud_files():
         reg = REGISTRATION_PLACEHOLDER if plan.registration is not None else None
-        row = world_asset_row(plan.world, "<org_id>", "<parcel_id>", sid, reg)
-        lines.append(json.dumps({"world_cloud_asset": row}, indent=2))
-        lines.append(f"dry run: world cloud {plan.world.byte_size} bytes, nothing uploaded")
+        row = cloud_asset_row(spec, report, "<org_id>", "<parcel_id>", sid, reg)
+        lines.append(json.dumps({f"{spec.kind}_asset": row}, indent=2))
+        lines.append(f"dry run: {spec.label} {report.byte_size} bytes, nothing uploaded")
     if plan.cloud is not None:
         meta, count = plan.cloud
         ply, js = cloud_asset_rows(
@@ -752,7 +837,7 @@ def upload(
     store: MediaStore | None = None,
 ) -> dict[str, Any] | None:
     """Records the plan as the signed-in user: registration, measurements, world cloud,
-    registered cloud, then activates the registration (the last step).
+    tree clouds, registered cloud, then activates the registration (the last step).
 
     Returns record_lidar_measurements()' summary (None when nothing was measured).
     """
@@ -772,7 +857,10 @@ def upload(
         )
         if plan.rejected or status == "rejected":
             withheld = f" ({', '.join(plan.withheld)})" if plan.withheld else ""
-            log(f"registration rejected: measurements and world cloud not uploaded{withheld}")
+            log(
+                "registration rejected: measurements, world cloud and tree clouds not "
+                f"uploaded{withheld}"
+            )
             activate(client, registration_id, log)
             return None
     result = None
@@ -781,13 +869,13 @@ def upload(
         if registration_id is not None:
             payload["registration_id"] = registration_id
         result = client.rpc(RPC, {"p_session_id": sid, "p_payload": payload})
-    if plan.world is not None or plan.cloud is not None:
+    if plan.cloud_files() or plan.cloud is not None:
         from ..media import SupabaseMediaStore
 
         catalog = catalog if catalog is not None else WorldCatalog(client)
         store = store if store is not None else SupabaseMediaStore(client)
-    if plan.world is not None:
-        upload_world(plan.out_dir, plan.world, sid, catalog, store, log, registration_id)
+    for spec, report in plan.cloud_files():
+        upload_cloud_file(spec, plan.out_dir, report, sid, catalog, store, log, registration_id)
     if plan.cloud is not None:
         upload_cloud(plan, catalog, store, registration_id, log)
     if result is not None:

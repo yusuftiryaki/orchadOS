@@ -18,7 +18,15 @@ from pathlib import Path
 
 import numpy as np
 import pytest
-from test_lidar_upload import PARCEL, START_NS, T1, crown, skeleton, write_world_cloud
+from test_lidar_upload import (
+    PARCEL,
+    START_NS,
+    T1,
+    crown,
+    skeleton,
+    write_tree_clouds_file,
+    write_world_cloud,
+)
 
 from orchados_pipeline.gpstime import gps_ns_to_iso
 from orchados_pipeline.hashing import sha256_file
@@ -65,10 +73,17 @@ def registration_report(session=SESSION, verdict="review", run_id=RUN_ID, ppk="p
 
 
 def write_run(
-    root: Path, verdict="review", session=SESSION, run_id=RUN_ID, results=True, ppk="ppk"
+    root: Path,
+    verdict="review",
+    session=SESSION,
+    run_id=RUN_ID,
+    results=True,
+    ppk="ppk",
+    tree_clouds=False,
 ):
     """A registration run folder as `lidar process` leaves it: registration.json,
-    cloud.json, crown.json, skeleton.json, world.owc + world.json."""
+    cloud.json, crown.json, skeleton.json, world.owc + world.json (and with tree_clouds
+    trees.otc + tree_clouds.json)."""
     run = root / "scan.processed" / "lidar" / "registration" / f"fake-0.1.0-reghash-{run_id[:8]}"
     run.mkdir(parents=True)
     rep = registration_report(session, verdict, run_id, ppk)
@@ -87,6 +102,8 @@ def write_run(
         (run / "crown.json").write_text(json.dumps({**crown(session), "run_id": run_id}))
         (run / "skeleton.json").write_text(json.dumps({**skeleton(session), "run_id": run_id}))
         write_world_cloud(run, session=session, run_id=run_id)
+        if tree_clouds:
+            write_tree_clouds_file(run, session=session, run_id=run_id)
     return run
 
 
@@ -225,6 +242,36 @@ def json_blocks(text: str) -> list[dict]:
 # --- unit ----------------------------------------------------------------------------------
 
 
+def test_tree_clouds_go_up_after_the_world_with_the_registration(tmp_path, fake, capsys):
+    run = write_run(tmp_path, tree_clouds=True)
+    assert lidar_upload.run(run, SESSION, env=ENV) == 0
+    kinds = [a["kind"] for a in fake.assets]
+    assert kinds == ["world_cloud", "tree_clouds", "point_cloud", "other"]
+    reg_id = fake.registrations[RUN_ID]["id"]
+    tc = fake.assets[1]
+    side = json.loads((run / "tree_clouds.json").read_text())
+    assert tc["content_hash"] == sha256_file(run / "trees.otc") == side["sha256"]
+    assert tc["mime_type"] == "application/vnd.orchados.tree-clouds"
+    assert tc["pose"] == {
+        "schema": "orchados.tree_clouds/1",
+        "tree_count": len(side["header"]["trees"]),
+        "crs": "local_enu",
+        "registration_id": reg_id,
+    }
+    assert "tree clouds: recorded" in capsys.readouterr().out
+    # Again: nothing new.
+    assert lidar_upload.run(run, SESSION, env=ENV) == 0
+    assert len(fake.assets) == 4
+    assert "tree clouds: already recorded" in capsys.readouterr().out
+
+
+def test_tree_clouds_of_another_run_are_refused(tmp_path):
+    run = write_run(tmp_path)
+    write_tree_clouds_file(run, run_id="6f0c1a2b-0000-4000-8000-0000000000a1")
+    with pytest.raises(LidarUploadError, match="tree_clouds.json was made from registration"):
+        plan_upload(run, SESSION)
+
+
 def test_registration_first_then_measurements_and_world_with_its_id(tmp_path, fake, capsys):
     run = write_run(tmp_path)
     assert lidar_upload.run(run, SESSION, env=ENV) == 0
@@ -323,7 +370,7 @@ def test_rejected_auto_records_only_the_registration(tmp_path, fake, capsys):
     assert fake.registrations[RUN_ID]["status"] == "rejected"
     assert not fake.measurements and not fake.assets and not fake.objects
     out = capsys.readouterr().out
-    assert "registration rejected: measurements and world cloud not uploaded" in out
+    assert "registration rejected: measurements, world cloud and tree clouds not uploaded" in out
     assert "crown.json" in out and "world.owc" in out
 
 

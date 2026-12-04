@@ -947,6 +947,58 @@ Ek diziler (konumlar noktalarla aynı nicemlemeyle; sınır kutusu parçaları v
 - Kaynak: `skeleton.json` (`orchados.lidar_skeleton/1`; düğümler ağaç düzleminde, `center_en` ve `ground_z` ile bulut düzlemine çevrilir) ve varsa bu taramayı "sonra" olarak alan `pruning.json` (`orchados.lidar_pruning/1`; kesimler önceki iskeletin düğüm numaralarını taşır, hizalama `alignment` ile ters çevrilir).
 - Yalnız durumu yeterli ağaçlar yazılır (`one_sided` ve noktası az olanlar yok). 5 mm'den kısa parçalar atılır.
 
+## Ağaç bulutları
+
+Ağaç karnesindeki tek ağaç 3D'sinin ([superpowers/specs/2026-12-04-tek-agac-design.md](superpowers/specs/2026-12-04-tek-agac-design.md) §3) okuduğu, ağaç başına bloklu bulut. `world.owc` bütün bahçeyi tek karışık dizide ve en çok 1,5 milyon noktayla tutar; tek ağaç için o dosyanın tamamını indirmek gerekir ve ağacın noktası seyrektir. Bu dosyada her ağacın noktaları kendi bloğundadır: web önce başlığı, sonra tek bir ağacın bloğunu HTTP aralık isteğiyle indirir. Kayıtlı buluttan (`cloud.ply`), envanterden ve oturumun panoramalarından `orchados-pipeline lidar trees` üretir; ağaç ataması ve renklendirme `lidar world`'ünkiyle aynı koddur (`lidar/world.py`: `drop_carrier`, `assign_trees`, `colour_points`). Web (`apps/web/src/lib/world/tree-clouds.ts`) okur. Ziyaret başına tek dosya; bir `asset` satırı (`kind = tree_clouds`, `mime_type = application/vnd.orchados.tree-clouds`, konumu bulutun orijini, `pose = {schema, tree_count, crs: local_enu, registration_id}`), içerik hash'iyle adreslenir. Okuma ve imza kuralları `world_cloud` ile aynıdır.
+
+```
+<oturum>.processed/lidar/trees.otc          (yanında tree_clouds.json: başlığın kopyası, hash, boyut, üretici)
+```
+
+**Dosya düzeni** (küçük sonlu):
+
+| Bayt | İçerik |
+| --- | --- |
+| 0–3 | Sihirli sözcük `OTC1` (ASCII) |
+| 4–7 | `uint32`: başlık uzunluğu `H` (bayt) |
+| 8 … 8+H | UTF-8 JSON başlık |
+| … | Sıfır dolgu (4'ün katına), sonra ağaç blokları: her blok başlıktaki `offset`'ten başlar, `offset` 4'ün katıdır, bloklar bitişiktir (bir bloğun sonu sonrakinin başı), son blok dosyanın sonudur |
+
+**Başlık** (`schema: orchados.tree_clouds/1`):
+
+| Alan | Tür | Anlamı |
+| --- | --- | --- |
+| `session_id`, `parcel_id` | uuid | Kayıtlı bulutla aynı |
+| `origin_lat`, `origin_lon`, `origin_height_m` | sayı | Kayıtlı bulutun orijini; konumlar `world.owc` ile aynı yerel doğu/kuzey/yukarı düzlemdedir |
+| `voxel_m` | sayı | Ağaç noktalarının vokseli (varsayılan 0,015 m) |
+| `context_voxel_m` | sayı | Bağlam noktalarının vokseli (varsayılan 0,04 m) |
+| `colorized` | bool | Renkler panoramalardan alındıysa `true`; değilse yüksekliğe göre gri |
+| `method`, `method_version`, `params_hash` | metin | `lidar_trees`, sürüm, parametre hash'i |
+| `registration_method`, `registration_version` | metin | Kayıtlı bulutun kaydı |
+| `trees` | dizi | Blokların listesi, dosya sırasıyla (envanter sırası). Bu bulutta hiç noktası olmayan ağacın bloğu yoktur |
+
+`trees[]` öğesi:
+
+| Alan | Tür | Anlamı |
+| --- | --- | --- |
+| `tree_id` | uuid | Ağaç kimliği (envanter) |
+| `offset`, `byte_length` | int | Bloğun dosyadaki yeri ve uzunluğu (bayt) |
+| `point_count` | int | Ağacın kendi noktaları |
+| `context_count` | int | Bağlam noktaları (ağaca ait olmayan zemin ve ot) |
+| `quantization` | `{min: [x, y, z], scale: [sx, sy, sz]}` | Bloğun kendi sınır kutusu: konum = `min + q × scale` (metre) |
+| `trunk` | `[x, y]` | Gövde (envanter konumu), bulut düzleminde, metre |
+| `ground_z` | sayı | Gövdedeki zemin yüksekliği (ağacın zemin düzlemi), metre |
+| `context_radius_m` | sayı | Bağlamın alındığı yatay yarıçap (taç yarıçapı + 1 m, taç çapı yoksa 2,5 m) |
+
+**Blok:** `n = point_count + context_count` nokta; önce ağacın noktaları, sonra bağlam. Diziler blok içinde art arda, her biri 4 bayta dolgulu: `position` `uint16` × 3 (`6n` bayt, dolgu), `color` `uint8` × 3, sRGB (`3n` bayt, dolgu). Yani renkler blok içinde `align4(6n)`'de başlar, `byte_length = align4(6n) + align4(3n)`.
+
+- **Ağaç noktaları:** Kayıtlı bulut taşıyandan arındırılır, 1,5 cm vokselle seyreltilir (vokselin ağırlık merkezi), her nokta `lidar world` kuralıyla ağacına atanır (en yakın gövde, `extract_radius_m` içinde, ağacın zemin düzleminin üstünde). Ağaç başına en çok 60 000 nokta; fazlaysa sabit tohumlu düzgün alt örnek. Ağacın noktaları sabit tohumla karıştırılmış sıradadır: bloğun her ön kısmı ağacın düzgün bir alt örneğidir (web büyük bloğun önce ilk dörtte birini indirebilir).
+- **Bağlam:** Hiçbir ağaca ait olmayan noktalar 4 cm vokselle yeniden seyreltilir; gövdeden yatayda `context_radius_m` içindekiler, en çok 15 000 (sabit tohumlu alt örnek), karışık sırada. Taç yarıçapı aynı klasördeki `crown.json`'dan (`lidar crown`) alınır.
+- **Renk:** `lidar world` kuralı; bloklardaki bütün noktalar birlikte renklendirilir, böylece komşu ağaçlar dünyadaki gibi örter.
+- **Zaman ve iz yok (H05):** Başlık zaman, yörünge ya da kare sırası taşımaz.
+- **Sürüm:** Biçim değişirse `schema` ve sihirli sözcük birlikte artar; web bilmediği şemayı ve sihirli sözcüğü reddeder. Okuyucu başlıkta bilmediği alanı yok sayar.
+- **Ortak örnek:** `services/pipeline/tests/data/tree_clouds_sample.otc` (sentetik, iki ağaç ve bloğu olmayan bir envanter ağacı) ve beklenen değerleri `tree_clouds_sample.json`. Python yazıcısı (`tests/test_lidar_trees.py`) bu baytları birebir üretmeli; TS okuyucu (`tree-clouds.test.ts`) aynı dosyayı okur. Bilinçli bir biçim değişikliğinde ikisi `REGEN_TREE_CLOUDS_SAMPLE=1 uv run pytest tests/test_lidar_trees.py` ile yeniden üretilir.
+
 ## Budama önerisi
 
 Araştırma (İP22, [budama-onerisi.md](budama-onerisi.md)); yalnız sentetik veri. Üreten: `orchados-pipeline lidar advice`.
