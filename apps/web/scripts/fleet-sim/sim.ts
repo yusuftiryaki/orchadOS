@@ -293,19 +293,20 @@ export async function runSim(o: RunSimOptions): Promise<RunSimResult> {
             const r = await u.fake.runNextOrder({ timeoutMs: stopAt - Date.now(), stopAt });
             if (r.outcome === "done") u.tally.done += 1;
             else u.tally.aborted += 1;
-            const res = r.result ?? {};
+            const type = u.fake.lastType;
+            const res = u.fake.lastResult ?? {};
             const num = (k: string) => (typeof res[k] === "number" ? (res[k] as number) : 0);
             const t = u.tally;
-            if (r.type === "per_tree" && Array.isArray(res.trees))
+            if (type === "per_tree" && Array.isArray(res.trees))
               t.trees = (t.trees ?? 0) + res.trees.filter((x: { done?: boolean }) => x.done).length;
-            if (r.type === "rental") {
+            if (type === "rental") {
               t.remoteMin = (t.remoteMin ?? 0) + num("remote_min");
               t.remoteLegs = (t.remoteLegs ?? 0) + num("stops");
             }
             if (num("refills")) t.refills = (t.refills ?? 0) + num("refills");
             log(
-              `${u.robot.name}: order ${r.orderId.slice(0, 8)} ${r.type} ${r.outcome}` +
-                (r.result ? ` ${JSON.stringify(r.result).slice(0, 160)}` : ""),
+              `${u.robot.name}: order ${r.orderId.slice(0, 8)} ${type ?? ""} ${r.outcome}` +
+                (u.fake.lastResult ? ` ${JSON.stringify(u.fake.lastResult).slice(0, 160)}` : ""),
             );
           } catch (e) {
             const message = e instanceof Error ? e.message : String(e);

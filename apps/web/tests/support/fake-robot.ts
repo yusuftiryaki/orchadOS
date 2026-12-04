@@ -130,14 +130,6 @@ function nextSeq(): number {
 
 const now = () => new Date().toISOString();
 
-export interface OrderOutcome {
-  orderId: string;
-  outcome: "done" | "aborted";
-  type: MissionType;
-  /** The result sent with robot_finish_order (none for a plain mowing). */
-  result: Record<string, unknown> | null;
-}
-
 export interface AnswerEntry {
   actionId: string;
   orderId: string;
@@ -161,7 +153,9 @@ export class FakeRobot {
   /** How each order arrived: the first fetch, a poll, or after the live nudge. */
   orderLog: { orderId: string; via: Via | "fetch"; at: number }[] = [];
   phase: RobotPhase = "stopped";
-  /** The result of the last order finished. */
+  /** The mission type of the last order taken (multi-service). */
+  lastType: MissionType | null = null;
+  /** The result sent for the last order finished (none for a plain mowing). */
   lastResult: Record<string, unknown> | null = null;
 
   private readonly opts: Required<Omit<FakeRobotOptions, "url" | "anonKey" | "home">>;
@@ -252,7 +246,9 @@ export class FakeRobot {
     this.signal();
   }
 
-  async runNextOrder(opts: RunOptions = {}): Promise<OrderOutcome> {
+  async runNextOrder(
+    opts: RunOptions = {},
+  ): Promise<{ orderId: string; outcome: "done" | "aborted" }> {
     const coverFraction = opts.coverFraction ?? 1;
     const timeoutMs = opts.timeoutMs ?? 30_000;
     this.stopAt = opts.stopAt ?? null;
@@ -287,7 +283,7 @@ export class FakeRobot {
         opts.pauseAfterPoints,
         timeoutMs,
       );
-      return { orderId, outcome, type: plan.type, result: this.lastResult };
+      return { orderId, outcome };
     } finally {
       this.stopAt = null;
       this.currentOrder = null;
@@ -380,6 +376,7 @@ export class FakeRobot {
     const over = () => this.stopAt !== null && Date.now() >= this.stopAt;
 
     this.lastResult = null;
+    this.lastType = plan.type;
     this.phase = "running";
     await this.rpc("robot_report_state", { p_state: state("starting", 0) });
     await this.rpc("robot_report_state", { p_state: state("running", 0) });
