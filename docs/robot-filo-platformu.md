@@ -195,6 +195,7 @@ Tarama kiti (ya da daha küçük bir kamera ve RTK seti) taşıyan robot, biçme
 | Robotun son durumu ve izi | `robot_state`, `robot_track_chunk`, `robot_*` RPC'leri |
 | İş kanıtı olarak kapsama: izden biçilen alan ve oran, sürümlü; operasyon seçerse sahibe yalnız oran ve harita | `robot_mission_coverage` (`coverage-v1`), `service_request.owner_coverage_id`, `owner_service_coverage` |
 | Robottaki ajan: siparişi görev katmanında çalıştırır, çevrimdışı kutu, yeniden başlatmada `paused`, kendiliğinden sürdürmez | maraba `robot_fleet_agent` (`maraba/docs/missions.md` "Filo ajanı") |
+| Filo haritası: bütün robotlar tek haritada, dikkat listesi (sessiz, sınır dışı, hata, batarya, kendini duraklatma, komut ulaşmadı, konum kalitesi), robot paneli ve komutlar; merkez nöbetçinin iş ekranı (§6) | `/operasyon/filo` (ops ve saha personeli; [tasarım](superpowers/specs/2026-12-04-filo-haritasi-design.md) §4) |
 | Simülasyon fikstürü ve uçtan uca koşu | `pnpm db:robot-sim` (`testing.seed_robot_sim`), maraba `scripts/fleet_e2e.sh` |
 
 ### 10.2 Eklenecek kavramlar (şema önerisi, [veri-modeli.md](veri-modeli.md)'de tartışılır)

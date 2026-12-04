@@ -14,12 +14,15 @@ const PNG = Buffer.from(
 );
 
 export async function stubTiles(page: Page, mode: "ok" | "abort" | "500" = "ok") {
-  await page.unroute("**/harita/karo/**").catch(() => {});
-  await page.route("**/harita/karo/**", (route) => {
-    if (mode === "abort") return route.abort("internetdisconnected");
-    if (mode === "500") return route.fulfill({ status: 500, body: "" });
-    return route.fulfill({ status: 200, contentType: "image/png", body: PNG });
-  });
+  // The street tiles and the satellite tiles (the fleet map's default).
+  for (const pattern of ["**/harita/karo/**", "**/harita/uydu/**"]) {
+    await page.unroute(pattern).catch(() => {});
+    await page.route(pattern, (route) => {
+      if (mode === "abort") return route.abort("internetdisconnected");
+      if (mode === "500") return route.fulfill({ status: 500, body: "" });
+      return route.fulfill({ status: 200, contentType: "image/png", body: PNG });
+    });
+  }
 }
 
 // Console errors and uncaught exceptions of the page. `allow` drops the
