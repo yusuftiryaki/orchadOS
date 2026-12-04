@@ -28,6 +28,11 @@ export interface Station {
   lon: number | null;
   chargeSlots: number;
   active: boolean;
+  // Multi-service fleet: keeps plant protection products; where tanks are
+  // filled (null: the station's place).
+  chemicalStorage: boolean;
+  fillLat: number | null;
+  fillLon: number | null;
 }
 
 // PostgREST returns a geometry column as GeoJSON.
@@ -40,12 +45,15 @@ function pointOf(value: unknown): { lat: number; lon: number } | null {
 
 // The stations of one org, or (null) of every org the user may read.
 export async function listStations(supabase: Client, orgId: string | null): Promise<Station[]> {
-  let q = supabase.from("station").select("id, org_id, name, location, charge_slots, active");
+  let q = supabase
+    .from("station")
+    .select("id, org_id, name, location, charge_slots, active, chemical_storage, fill_point");
   if (orgId) q = q.eq("org_id", orgId);
   const { data, error } = await q.order("name");
   if (error) throw error;
   return data.map((s) => {
     const p = pointOf(s.location);
+    const fill = pointOf(s.fill_point);
     return {
       id: s.id,
       orgId: s.org_id,
@@ -54,6 +62,9 @@ export async function listStations(supabase: Client, orgId: string | null): Prom
       lon: p?.lon ?? null,
       chargeSlots: s.charge_slots,
       active: s.active,
+      chemicalStorage: s.chemical_storage,
+      fillLat: fill?.lat ?? null,
+      fillLon: fill?.lon ?? null,
     };
   });
 }
@@ -151,7 +162,7 @@ export async function latestRuns(
 }
 
 const ASSIGNMENT_COLUMNS =
-  "id, service_request_id, parcel_id, robot_id, start_day, day_count, slots, seq, status, locked, reason, service_request(number, parcel(name))";
+  "id, service_request_id, parcel_id, robot_id, start_day, day_count, slots, seq, status, locked, reason, service_request(number, parcel(name), service_type(work_mode))";
 
 type AssignmentRow = {
   id: string;
@@ -165,7 +176,11 @@ type AssignmentRow = {
   status: string;
   locked: boolean;
   reason: unknown;
-  service_request: { number: string; parcel: { name: string } | null } | null;
+  service_request: {
+    number: string;
+    parcel: { name: string } | null;
+    service_type: { work_mode: string } | null;
+  } | null;
 };
 
 function toAssignment(a: AssignmentRow): PlanAssignment {
@@ -187,6 +202,7 @@ function toAssignment(a: AssignmentRow): PlanAssignment {
       reason && typeof reason === "object" && !Array.isArray(reason)
         ? (reason as Record<string, unknown>)
         : {},
+    rental: a.service_request?.service_type?.work_mode === "hourly_rental",
   };
 }
 

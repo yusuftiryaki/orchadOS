@@ -38,6 +38,8 @@ export function reasonText({ code, values: v }: Reason): string {
     hour: hour === null ? null : hourLabel(hour),
     hourFrom: hour === null ? null : hourAblative(hour),
     ageHours: num(v.ageHours),
+    dt: num(v.dt, 1),
+    hours: num(v.hours),
   });
 }
 

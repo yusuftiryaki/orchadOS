@@ -82,6 +82,18 @@ describe("days and times", () => {
   });
 });
 
+describe("rental assignments", () => {
+  it("keep their flag through the grid", () => {
+    const rows = buildGrid(
+      [assignment({ rental: true, robotId: "rb-1" })],
+      [{ id: "rb-1", name: "Taşıyıcı" }],
+      planDays(TODAY),
+    );
+    expect(rows[0].cells.flat()[0].assignment.rental).toBe(true);
+    expect(T.grid.rental).toBe("Kiralama");
+  });
+});
+
 describe("buildGrid", () => {
   const days = planDays(TODAY);
   const robots = [
@@ -227,12 +239,60 @@ describe("warnings", () => {
       "robot_rejected",
       "robot_no_station",
       "dispatch_failed",
+      "no_prescription",
+      "no_product",
+      "no_trees",
+      "phi_conflict",
+      "no_attachment",
+      "prep_missing",
     ]) {
       expect(warningLabel(code), code).not.toBe(code);
       expect(warningExplanation(code), code).toBeTruthy();
     }
     expect(warningLabel("brand_new")).toBe("brand_new");
     expect(warningExplanation("toString")).toBeNull();
+  });
+
+  it("an expired prescription has its own label and explanation", () => {
+    expect(warningLabel("no_prescription")).toBe("Onaylı reçete yok");
+    expect(warningLabel("no_prescription", { expired: "2027-05-12", day: "2027-05-14" })).toBe(
+      "Reçetenin süresi dolmuş",
+    );
+    expect(warningExplanation("no_prescription", { expired: "2027-05-12" })).toBe(
+      T.warnings.expiredExplain,
+    );
+    expect(warningExplanation("no_prescription", { state: "pending" })).toBe(
+      T.warnings.explain.no_prescription,
+    );
+    // expired only matters for no_prescription.
+    expect(warningLabel("no_product", { expired: "2027-05-12" })).toBe("İstasyonda ürün yok");
+  });
+
+  it("multi-service details", () => {
+    expect(warningDetail({ state: "pending", day: "2027-05-14" })).toBe(
+      "gün: Cum 14 May · reçete onay bekliyor",
+    );
+    expect(warningDetail({ state: "none" })).toBe("reçete yok");
+    expect(warningDetail({ state: "approved" })).toBe("");
+    expect(warningDetail({ expired: "2027-05-12" })).toBe(
+      "reçetenin süresi doldu (son geçerli gün: Çar 12 May)",
+    );
+    expect(warningDetail({ station_id: "s-1", needed: 1250.5, in_stock: 300 })).toBe(
+      "gerekli: 1.250,5, istasyonda: 300",
+    );
+    expect(warningDetail({ station_id: null, needed: 20, in_stock: 0 })).toBe(
+      "robotun istasyonu yok · gerekli: 20, istasyonda: 0",
+    );
+    expect(warningDetail({ tanks: 3, prepared: 1 })).toBe("hazırlanan tank: 1/3");
+    expect(warningDetail({ rental: true, day: "2027-05-14" })).toBe(
+      "gün: Cum 14 May · hasat yardımcısı rezervasyonu",
+    );
+    expect(warningDetail({ dispatch_hold: ["wind", "rain", "brand_new"] })).toBe(
+      "robota gönderilmedi: rüzgâr, yağış, brand_new",
+    );
+    expect(warningDetail({ why: "phi_conflict" })).toBe(
+      "neden: hasat öncesi bekleme süresi çakışıyor",
+    );
   });
 
   it("the detail as one line", () => {
@@ -307,7 +367,15 @@ describe("station form", () => {
       ),
     ).toEqual({
       ok: true,
-      value: { name: "Merkez", lat: 38.42, lon: 27.14, chargeSlots: 2, active: true },
+      value: {
+        name: "Merkez",
+        lat: 38.42,
+        lon: 27.14,
+        chargeSlots: 2,
+        active: true,
+        chemicalStorage: false,
+        fill: null,
+      },
     });
     expect(parseStationForm(reader({ lat: "1", lon: "1", charge_slots: "1" }))).toEqual({
       ok: false,
@@ -322,6 +390,27 @@ describe("station form", () => {
     expect(
       parseStationForm(reader({ name: "A", lat: "1", lon: "1", charge_slots: "3" })),
     ).toMatchObject({ ok: true, value: { active: false } });
+  });
+
+  it("chemical storage and the fill point (both or none)", () => {
+    const base = { name: "A", lat: "38,4", lon: "27,1", charge_slots: "1" };
+    expect(
+      parseStationForm(
+        reader({ ...base, chemical_storage: "on", fill_lat: "38,41", fill_lon: "27.12" }),
+      ),
+    ).toMatchObject({
+      ok: true,
+      value: { chemicalStorage: true, fill: { lat: 38.41, lon: 27.12 } },
+    });
+    expect(parseStationForm(reader({ ...base, fill_lat: "38,41" }))).toEqual({
+      ok: false,
+      field: "fill_point",
+    });
+    expect(parseStationForm(reader({ ...base, fill_lat: "38", fill_lon: "200" }))).toEqual({
+      ok: false,
+      field: "fill_point",
+    });
+    expect(T.errors.field.fill_point).toBeTruthy();
   });
 });
 

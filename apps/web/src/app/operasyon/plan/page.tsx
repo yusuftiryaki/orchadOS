@@ -304,12 +304,12 @@ function WarningRow({
   warning: PlanWarningRow;
   robotNames: Map<string, string>;
 }) {
-  const explain = warningExplanation(w.code);
+  const explain = warningExplanation(w.code, w.detail);
   const detail = warningDetail(w.detail);
   return (
     <tr data-code={w.code}>
       <td>
-        <Badge tone="warning">{warningLabel(w.code)}</Badge>
+        <Badge tone="warning">{warningLabel(w.code, w.detail)}</Badge>
         {explain && <span className={styles.explain}>{explain}</span>}
       </td>
       <td className={cell.nowrap}>
@@ -357,7 +357,12 @@ function Job({
   const moveOptions = moveDays(today, a.startDay);
   const formId = `move-${a.id}`;
   return (
-    <li className={styles.job} data-assignment-id={a.id} data-locked={a.locked}>
+    <li
+      className={styles.job}
+      data-assignment-id={a.id}
+      data-locked={a.locked}
+      data-rental={a.rental || undefined}
+    >
       <div className={styles.jobHead}>
         <Link href={serviceHref.request(a.serviceRequestId)}>{a.requestNumber}</Link>
         <span className={styles.sub}>{a.parcelName}</span>
@@ -369,6 +374,7 @@ function Job({
       <span className={styles.badges}>
         <Badge tone={STATUS_TONE[a.status] ?? "neutral"}>{T.status[a.status] ?? a.status}</Badge>
         {a.locked && <Badge tone="neutral">{T.locked}</Badge>}
+        {a.rental && <Badge tone="info">{T.grid.rental}</Badge>}
       </span>
       {first && (
         <div className={styles.jobActions}>

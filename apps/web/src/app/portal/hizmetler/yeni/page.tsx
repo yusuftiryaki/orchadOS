@@ -3,6 +3,7 @@ import { DemoNotice } from "@/components/demo/demo-notice";
 import { demoSignupNext } from "@/components/demo/demo-shell";
 import { DetailLayout, SummaryCard, workClass as w } from "@/components/portal-billing/workspace";
 import layout from "@/components/portal/page.module.css";
+import { ParamFields } from "@/components/services/param-fields";
 import { RobotBadge } from "@/components/services/robot-badge";
 import styles from "@/components/services/services.module.css";
 import { Alert } from "@/components/ui/alert";
@@ -20,6 +21,8 @@ import { istanbulToday } from "@/lib/portal-billing/gardens";
 import { findServiceOffer, fleetPlannerEnabled, listRobotOffers } from "@/lib/services/data";
 import { dayMonthLocative, formatTl, vatPercent } from "@/lib/services/format";
 import { offerCard, offerEstimate, serviceShortName } from "@/lib/services/offers";
+import { minutesText, paramProblemText } from "@/lib/services/param-form";
+import { EMPTY_SCHEMA, type ParamSchema } from "@/lib/services/params";
 import { NOTE_MAX, SERVICE_WINDOWS, serviceErrorText } from "@/lib/services/requests";
 import { defaultRobotOffer, type RobotOffer } from "@/lib/services/robots";
 import { serviceHref } from "@/lib/services/urls";
@@ -61,6 +64,13 @@ export default async function NewServiceRequestPage({
   // Fleet planner on (design decision 2): the owner picks the service, the
   // planner the robot, so no model choice.
   const robotOffers = planner ? [] : allRobotOffers;
+  const paramError =
+    first(query.hata) === "params" && first(query.alan)
+      ? paramProblemText(null, {
+          field: first(query.alan) ?? "",
+          code: first(query.neden) ?? "type",
+        })
+      : null;
   const error = serviceErrorText(first(query.hata));
   // A demo visitor sent the form (docs/demo-turu.md §11.5).
   const demoRefused = user.demo && first(query.hata) === "demo_read_only";
@@ -98,6 +108,18 @@ export default async function NewServiceRequestPage({
   const chosen =
     robotOffers.find((o) => o.robot.id === offer.robot_model_id) ?? defaultRobotOffer(robotOffers);
   const price = chosen ? chosen.estimate : offerEstimate(offer);
+  // Multi-service fleet: the service's own fields; an hourly rental is priced
+  // per hour (no area estimate) and asks for its day and hours.
+  const schema = (offer.param_schema as unknown as ParamSchema | null) ?? EMPTY_SCHEMA;
+  const hourly = offer.price_unit === "hour";
+  const rental = offer.work_mode === "hourly_rental";
+  const spraying = offer.service_code === "spraying";
+  const fieldError = paramError
+    ? paramProblemText(schema, {
+        field: first(query.alan) ?? "",
+        code: first(query.neden) ?? "type",
+      })
+    : null;
 
   return (
     <main className={layout.page} data-testid="service-request-form">
@@ -109,9 +131,9 @@ export default async function NewServiceRequestPage({
       {demoRefused ? (
         <DemoNotice text={demoText.closed.services} signupNext={demoSignupNext()} />
       ) : (
-        error && (
+        (fieldError ?? error) && (
           <Alert tone="danger" role="alert" testId="service-request-error">
-            <p>{error}</p>
+            <p>{fieldError ?? error}</p>
           </Alert>
         )
       )}
@@ -150,7 +172,31 @@ export default async function NewServiceRequestPage({
                   : []),
               ]}
             />
-            {price ? (
+            {hourly ? (
+              <div data-testid="service-request-hourly">
+                {offer.price_per_donum_kurus !== null && offer.minimum_fee_kurus !== null ? (
+                  <Facts
+                    rows={[
+                      [
+                        S.params.hourly,
+                        S.params.hourlyValue(formatTl(Number(offer.price_per_donum_kurus))),
+                      ],
+                      [F.minimumFee, F.minimumFeeValue(formatTl(Number(offer.minimum_fee_kurus)))],
+                    ]}
+                  />
+                ) : (
+                  <p className={styles.noPriceTitle}>{F.noPriceTitle}</p>
+                )}
+                {offer.rental_min_minutes !== null && offer.rental_step_minutes !== null && (
+                  <p className={styles.hint}>
+                    {S.params.hourlyNote(
+                      minutesText(Number(offer.rental_min_minutes)),
+                      minutesText(Number(offer.rental_step_minutes)),
+                    )}
+                  </p>
+                )}
+              </div>
+            ) : price ? (
               <>
                 <Facts
                   variant="summary"
@@ -190,15 +236,30 @@ export default async function NewServiceRequestPage({
                 {robotOffers.length > 0 && (
                   <RobotChoice offers={robotOffers} chosenId={chosen?.robot.id ?? null} />
                 )}
-                <Field id="s-window" label={F.windowLabel} hint={F.windowHint}>
-                  <Select name="window" defaultValue="flexible">
-                    {SERVICE_WINDOWS.map((w) => (
-                      <option key={w} value={w}>
-                        {S.window[w]}
-                      </option>
-                    ))}
-                  </Select>
-                </Field>
+                {rental && (
+                  <p className={styles.hint} data-testid="service-request-rental-note">
+                    {S.params.rentalNote}
+                  </p>
+                )}
+                {spraying && (
+                  <p className={styles.hint} data-testid="service-request-spray-note">
+                    {S.params.sprayNote}
+                  </p>
+                )}
+                <ParamFields schema={schema} minDate={tomorrow(today)} />
+                {rental ? (
+                  <input type="hidden" name="window" value="flexible" />
+                ) : (
+                  <Field id="s-window" label={F.windowLabel} hint={F.windowHint}>
+                    <Select name="window" defaultValue="flexible">
+                      {SERVICE_WINDOWS.map((w) => (
+                        <option key={w} value={w}>
+                          {S.window[w]}
+                        </option>
+                      ))}
+                    </Select>
+                  </Field>
+                )}
                 <Field id="s-note" label={F.noteLabel} hint={F.noteHint} optional={F.optional}>
                   <Textarea name="note" rows={4} maxLength={NOTE_MAX} />
                 </Field>
@@ -265,6 +326,12 @@ export default async function NewServiceRequestPage({
       </DetailLayout>
     </main>
   );
+}
+
+function tomorrow(day: string): string {
+  const d = new Date(`${day}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + 1);
+  return d.toISOString().slice(0, 10);
 }
 
 // "Hangi robot yapsın?": a real radio per model (name robot_model_id), the

@@ -6,7 +6,7 @@ Geçmişi canlandırma ([gecmisi-canlandirma.md](gecmisi-canlandirma.md), İP24)
 
 **Kapsam dışı (v1):** sahibe gösterim, bildirim ve SMS, otomatik erteleme, robota komut, uyarı. Tahmin takvimi önerir; son karar sahada verilir.
 
-Eşikler ve kurallar uzman ajandan: [uzman-ajan-onerileri.md](uzman-ajan-onerileri.md) bölüm 9, parametre seti `workability-v1`. **Bir ziraat mühendisi doğrulamadı, saha verisiyle kalibre edilmedi.** Orada yazan formül ve değerler bağlayıcıdır, burada tekrarlanmaz.
+Eşikler ve kurallar uzman ajandan: [uzman-ajan-onerileri.md](uzman-ajan-onerileri.md) bölüm 9, parametre seti `workability-v1`. **Bir ziraat mühendisi doğrulamadı, saha verisiyle kalibre edilmedi.** Robot filosunun ilaçlama ve ağaç dibi toprak işleme kuralları bölüm 11'de, parametre seti `workability-v2` (tarama ve biçmenin sonuçları değişmez); onlar da kalibre edilmedi. Orada yazan formül ve değerler bağlayıcıdır, burada tekrarlanmaz.
 
 **Sahip kararı (30 Kasım 2026):** Elle çekilen tekerlekli araba çamurda batmıyor; `walk` taşıyıcısı `walk` çamur sınıfında kalır (M ≥ 10 mm riskli, çamur tek başına günü "uygun değil" yapmaz). ATV ve robot `wheeled` kalır.
 
@@ -63,7 +63,7 @@ Hepsi security definer, `set search_path = ''`, açık yetkiler.
 
 ## 5. Kural motoru
 
-`supabase/functions/_shared/workability/` (filo planlayıcısının Edge Function'ı da kullanır; web `apps/web/src/lib/workability/` altından yeniden dışa aktarır): saf TypeScript, girdisi `work_forecast` çıktısı, faaliyet (`scan`, `mowing`), çamur sınıfı (`walk`, `wheeled`), şimdi; çıktısı gün listesi. Sürüm `workability-v1`, parametreler tek dosyada. Kural değişirse sürüm artar. Motor sunucuda çalışır (Server Component) ve filo planlayıcısında (`fleet-planner`, biçme günlerinin kararı).
+`supabase/functions/_shared/workability/` (filo planlayıcısının Edge Function'ı da kullanır; web `apps/web/src/lib/workability/` altından yeniden dışa aktarır): saf TypeScript, girdisi `work_forecast` çıktısı, faaliyet (`scan`, `mowing`; çok hizmetli filo için `spraying`, `tillage`, `workability-v2`), çamur sınıfı (`walk`, `wheeled`, `tillage`), şimdi; çıktısı gün listesi. Sürüm `workability-v1`, parametreler tek dosyada. Kural değişirse sürüm artar. Motor sunucuda çalışır (Server Component) ve filo planlayıcısında (`fleet-planner`, biçme, ilaçlama ve toprak işleme günlerinin kararı; ilaçlamada gönderme anında `sprayDispatchCheck`, `dispatch.ts`).
 
 Gün çıktısı: `day`, `verdict` (`suitable`, `risky`, `unsuitable`, null), `confidence` (`high`, `medium`, `low`, null), `bestWindow` (yerel saat aralığı), `reasons[]` (kod, değerler, `level`: `blocking`, `risk`, `info`), `mud` (M değeri, sınıf).
 

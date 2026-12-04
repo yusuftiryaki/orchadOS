@@ -73,6 +73,7 @@ export default async function Page({
                 <th>{T.columns.position}</th>
                 <th>{T.columns.slots}</th>
                 <th>{T.columns.active}</th>
+                <th>{T.storageColumn}</th>
                 <th>{T.columns.robots}</th>
                 <th>{T.columns.edit}</th>
               </tr>
@@ -91,6 +92,17 @@ export default async function Page({
                     <Badge tone={s.active ? "success" : "neutral"}>
                       {s.active ? T.active : T.passive}
                     </Badge>
+                  </td>
+                  <td data-testid="station-storage">
+                    <Badge tone={s.chemicalStorage ? "info" : "neutral"}>
+                      {s.chemicalStorage ? T.storageYes : T.storageNo}
+                    </Badge>
+                    {s.fillLat !== null && s.fillLon !== null && (
+                      <span className={ops.hint}>
+                        {" "}
+                        {T.fillValue(formatNumber(s.fillLat, 6), formatNumber(s.fillLon, 6))}
+                      </span>
+                    )}
                   </td>
                   <td>
                     {robots
@@ -172,6 +184,35 @@ function StationForm({ orgId, station }: { orgId: string; station?: Station }) {
         label={T.activeLabel}
         defaultChecked={station?.active ?? true}
       />
+      <Checkbox
+        id={`${prefix}-chemical-storage`}
+        name="chemical_storage"
+        label={T.chemicalStorage}
+        hint={T.chemicalStorageHint}
+        defaultChecked={station?.chemicalStorage ?? false}
+      />
+      <fieldset className={ops.fieldset}>
+        <legend>{T.fillTitle}</legend>
+        <p className={ops.hint}>{T.fillHint}</p>
+        <div className={ops.grid}>
+          <Field label={T.fillLat} hint={T.latHint} optional>
+            <input
+              id={`${prefix}-fill-lat`}
+              name="fill_lat"
+              inputMode="decimal"
+              defaultValue={degree(station?.fillLat ?? null)}
+            />
+          </Field>
+          <Field label={T.fillLon} hint={T.lonHint} optional>
+            <input
+              id={`${prefix}-fill-lon`}
+              name="fill_lon"
+              inputMode="decimal"
+              defaultValue={degree(station?.fillLon ?? null)}
+            />
+          </Field>
+        </div>
+      </fieldset>
       <div className={ops.actions}>
         <Button type="submit">{station ? T.save : T.create}</Button>
       </div>

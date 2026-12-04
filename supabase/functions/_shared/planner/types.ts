@@ -1,12 +1,22 @@
-// Input and output of the fleet planner's rule engine planner-v1
-// (docs/superpowers/specs/2026-12-03-filo-planlayici-design.md §5.3–5.4).
+// Input and output of the fleet planner's rule engine planner-v2
+// (docs/superpowers/specs/2026-12-03-filo-planlayici-design.md §5.3–5.4;
+// multi-service: docs/superpowers/specs/2026-12-03-coklu-hizmet-design.md §5.7).
+// planner-v2 plans mowing exactly as planner-v1 did; the fields it added are
+// optional (a request without them is a mowing job).
 // The input is what public.fleet_planner_claim returns plus the day verdicts of
 // workability-v1; the output is what public.fleet_planner_apply takes.
 
-export const METHOD_VERSION = "planner-v1";
+export const METHOD_VERSION = "planner-v2";
 
-// workability-v1 for mowing; null: unknown (no forecast, beyond its horizon).
+// workability for the request's activity; null: unknown (no forecast,
+// beyond its horizon).
 export type DayVerdict = "suitable" | "risky" | "unsuitable" | null;
+
+// How a service is done (service_type.work_mode).
+export type WorkMode = "area_coverage" | "per_tree" | "hourly_rental";
+// Whose weather rules decide a request's days (workability activity; a
+// rental is the carrier robot outdoors: mowing's rules).
+export type JobActivity = "mowing" | "spraying" | "tillage";
 
 export type PlanMode = "nightly" | "event";
 
@@ -15,6 +25,8 @@ export interface Station {
   lat: number;
   lon: number;
   chargeSlots: number;
+  // Keeps plant protection products (a spraying robot lives here).
+  chemicalStorage?: boolean;
 }
 
 export interface ModelSpec {
@@ -60,6 +72,46 @@ export interface Robot {
   // Null (or absent): no charging refusal today; downToday wins over it.
   charging?: ChargingRefusal | null;
   openMission: OpenMission | null;
+  // The attachment model mounted now, and a sprayer's tank (L).
+  attachmentModelId?: string | null;
+  tankL?: number | null;
+}
+
+// A (model, attachment) that can do a request's service, with its rate.
+export interface Capability {
+  modelId: string;
+  // Null: the service needs no attachment.
+  attachmentModelId: string | null;
+  // area_coverage: m²/h (null: the model's mowing figure); per_tree: trees/h.
+  areaRateM2H: number | null;
+  treesPerH: number | null;
+}
+
+export type PrescriptionState = "none" | "pending" | "approved" | "rejected";
+
+// Spraying facts of a request.
+export interface SprayFacts {
+  prescription: PrescriptionState;
+  // The last day the approved prescription is valid (YYYY-MM-DD).
+  validUntil: string | null;
+  phiDays: number;
+  reiHours: number;
+  // Mix of the whole job (L) and product needed (the dose's unit).
+  mixL: number;
+  productNeeded: number;
+  // Product left per station (request's own stock).
+  stockByStation: Record<string, number>;
+  // Tanks prepared today per robot.
+  preparedByRobot: Record<string, number>;
+}
+
+// A spraying's pre-harvest and re-entry intervals on a parcel: from a
+// committed job's planned end, or an application's real end.
+export interface SprayWindow {
+  requestId: string;
+  end: string;
+  phiDays: number;
+  reiHours: number;
 }
 
 export interface Request {
@@ -92,6 +144,16 @@ export interface Request {
   // An open mission without a planner assignment, or a done assignment: not
   // planned (ops' "Robota gönder", or the job waits for ops' "Tamamla").
   inProgress: boolean;
+  // Multi-service (absent: a mowing job, area_coverage).
+  workMode?: WorkMode;
+  activity?: JobActivity;
+  // When present, replaces modelIds: who can do it, with what, how fast.
+  capabilities?: Capability[];
+  // per_tree: the placed trees to work (excluded rows left out).
+  trees?: number;
+  // hourly_rental: the owner's window (ISO).
+  rental?: { start: string; end: string } | null;
+  spray?: SprayFacts | null;
 }
 
 export type AssignmentStatus = "proposed" | "committed" | "dispatched";
@@ -136,6 +198,12 @@ export interface PlannerInput {
   assignments: Assignment[];
   // parcel id -> day (YYYY-MM-DD) -> verdict. Days missing: unknown.
   verdicts: Record<string, Record<string, DayVerdict>>;
+  // The same per activity other than mowing (spraying, tillage).
+  verdictsBy?: Partial<Record<JobActivity, Record<string, Record<string, DayVerdict>>>>;
+  // Pre-harvest and re-entry intervals per parcel.
+  sprayWindows?: Record<string, SprayWindow[]>;
+  // Spraying jobs held at dispatch by the hourly check (request id -> why).
+  sprayHolds?: Record<string, string[]>;
 }
 
 export type WarningCode =
@@ -151,7 +219,15 @@ export type WarningCode =
   | "robot_paused"
   | "robot_offline"
   | "robot_rejected"
-  | "robot_no_station";
+  | "robot_no_station"
+  // Multi-service (planner-v2).
+  | "no_prescription"
+  | "no_product"
+  | "no_trees"
+  | "phi_conflict"
+  | "no_attachment"
+  // A spraying job whose tanks are not prepared at its start (ops).
+  | "prep_missing";
 
 export interface Warning {
   code: WarningCode;

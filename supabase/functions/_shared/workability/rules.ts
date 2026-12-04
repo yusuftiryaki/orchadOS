@@ -1,6 +1,7 @@
 import { PARAMS } from "./params.ts";
 import type { ForecastHour, HourTemp, Series } from "./series.ts";
 import { dayStart, exact, monthOf } from "./time.ts";
+import type { SunTimes } from "./sun.ts";
 import type { Activity, ReasonCode } from "./types.ts";
 
 // 9.4 and 9.5: each hour of a window is ok, risky or blocked, per rule.
@@ -37,8 +38,16 @@ export function wetClass(
   month: number,
 ): HourClass {
   const W = PARAMS.wet;
+  if (activity === "tillage") return "ok";
   const growing = (W.scanGrowing.months as readonly number[]).includes(month);
-  const rule = activity === "mowing" ? W.mowing : growing ? W.scanGrowing : W.scanDormant;
+  const rule =
+    activity === "mowing"
+      ? W.mowing
+      : activity === "spraying"
+        ? W.spraying
+        : growing
+          ? W.scanGrowing
+          : W.scanDormant;
   let sum = 0;
   for (let back = 1; back <= rule.hours; back++) sum += series.hourlyRain(hour - back) ?? 0;
   if (exact(sum) >= rule.hourlyMm) return "blocked";
@@ -111,6 +120,48 @@ export function fireClass(h: Pick<ForecastHour, "t" | "rh" | "w">): HourClass {
   return cls === "ok" ? "risky" : "blocked";
 }
 
+// Wet-bulb depression ΔT (°C) from T and RH (Stull 2011).
+export function deltaT(t: number, rh: number): number {
+  const tw =
+    t * Math.atan(0.151977 * Math.sqrt(rh + 8.313659)) +
+    Math.atan(t + rh) -
+    Math.atan(rh - 1.676331) +
+    0.00391838 * rh ** 1.5 * Math.atan(0.023101 * rh) -
+    4.686035;
+  return exact(t - tw);
+}
+
+// 11.2: spraying-only rules of an hour (calm near sunrise or sunset, dry
+// air, cold, rain in the hours after the job).
+export function sprayClasses(
+  series: Series,
+  hour: number,
+  data: Pick<ForecastHour, "t" | "rh" | "w">,
+  sun: SunTimes | null,
+): [ReasonCode, HourClass][] {
+  const P = PARAMS;
+  const mid = hour + 0.5;
+  const nearSun =
+    sun !== null &&
+    (Math.abs(mid - sun.sunrise) * 60 <= P.calm.sunMin ||
+      Math.abs(sun.sunset - mid) * 60 <= P.calm.sunMin);
+  const after = series.rainBetween(hour + 1, hour + 1 + P.rainfast.hours).mm;
+  const day = series.rainBetween(hour + 1, hour + 1 + P.rainfast.dayHours).mm;
+  return [
+    ["calm_inversion", nearSun && data.w < P.calm.belowMs ? "risky" : "ok"],
+    ["dry_air", above(deltaT(data.t, data.rh), P.dryAir)],
+    ["cold", data.t < P.cold.riskyBelowC ? "risky" : "ok"],
+    [
+      "rain_after",
+      after >= P.rainfast.blockedMm
+        ? "blocked"
+        : after >= P.rainfast.riskyMm || day >= P.rainfast.dayRiskyMm
+          ? "risky"
+          : "ok",
+    ],
+  ];
+}
+
 // Every rule of one window hour; null when the run does not cover the hour.
 export function assessHour(
   series: Series,
@@ -118,10 +169,11 @@ export function assessHour(
   day: number,
   activity: Activity,
   cured: boolean,
+  sun: SunTimes | null = null,
 ): HourResult | null {
   const data = series.hour(hour);
   if (!data) return null;
-  const dry = activity === "mowing" && dryGrass(series, hour, cured);
+  const dry = (activity === "mowing" || activity === "tillage") && dryGrass(series, hour, cured);
   const rules: [ReasonCode, HourClass][] = [
     ["rain", rainClass(data)],
     ["wet_vegetation", wetClass(series, hour, data.rh, activity, monthOf(day))],
@@ -130,6 +182,7 @@ export function assessHour(
     ["wind", windClass(data.w, activity)],
     ["heat", heatClass(data.t, activity)],
     ["dry_grass_fire", dry ? fireClass(data) : "ok"],
+    ...(activity === "spraying" ? sprayClasses(series, hour, data, sun) : []),
   ];
   let cls: HourClass = "ok";
   const codes: HourResult["codes"] = {};

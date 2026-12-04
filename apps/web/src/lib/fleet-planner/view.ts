@@ -38,6 +38,8 @@ export interface PlanAssignment {
   status: OpenAssignmentStatus;
   locked: boolean;
   reason: Record<string, unknown>;
+  // Multi-service fleet: an hourly rental (hasat yardımcısı), a fixed booking.
+  rental?: boolean;
 }
 
 export interface PlanRobot {
@@ -288,11 +290,20 @@ function rejectedOf(value: unknown): Rejected[] {
 // Warnings
 // ---------------------------------------------------------------------------
 
-export function warningLabel(code: string): string {
+// no_prescription with detail.expired: the approved prescription ran out.
+const expired = (code: string, detail: Record<string, unknown>) =>
+  code === "no_prescription" && str(detail.expired) !== null;
+
+export function warningLabel(code: string, detail: Record<string, unknown> = {}): string {
+  if (expired(code, detail)) return T.warnings.expiredLabel;
   return lookup(T.warnings.code, code);
 }
 
-export function warningExplanation(code: string): string | null {
+export function warningExplanation(
+  code: string,
+  detail: Record<string, unknown> = {},
+): string | null {
+  if (expired(code, detail)) return T.warnings.expiredExplain;
   return Object.hasOwn(T.warnings.explain, code) ? T.warnings.explain[code] : null;
 }
 
@@ -311,6 +322,28 @@ export function warningDetail(detail: Record<string, unknown>): string {
   if (readyAt && Number.isFinite(Date.parse(readyAt))) parts.push(D.readyAt(localTime(readyAt)));
   if (detail.station === false) parts.push(D.noStation);
   if (detail.model_figures === false) parts.push(D.noFigures);
+  // Multi-service fleet (planner-v2).
+  const state = str(detail.state);
+  if (state && Object.hasOwn(D.prescription, state)) parts.push(D.prescription[state]);
+  const until = dayText(detail.expired);
+  if (until) parts.push(D.expired(until));
+  const needed = num(detail.needed);
+  if (needed !== null) {
+    if ("station_id" in detail && detail.station_id === null) parts.push(D.noStationProduct);
+    parts.push(D.product(formatNumber(needed, 2), formatNumber(num(detail.in_stock) ?? 0, 2)));
+  }
+  const tanks = num(detail.tanks);
+  if (tanks !== null)
+    parts.push(D.tanks(formatNumber(num(detail.prepared) ?? 0), formatNumber(tanks)));
+  if (detail.rental === true) parts.push(D.rental);
+  if (Array.isArray(detail.dispatch_hold) && detail.dispatch_hold.length > 0)
+    parts.push(
+      D.dispatchHold(
+        detail.dispatch_hold
+          .map((h) => (typeof h === "string" ? lookup(D.hold, h) : "?"))
+          .join(", "),
+      ),
+    );
   const rejected = rejectedOf(detail.rejected).length;
   if (rejected > 0) parts.push(D.rejected(formatNumber(rejected)));
   const error = str(detail.detail) ?? str(detail.error);
@@ -385,6 +418,10 @@ export interface StationInput {
   lon: number;
   chargeSlots: number;
   active: boolean;
+  // Multi-service fleet: the station keeps plant protection products.
+  chemicalStorage: boolean;
+  // Where tanks are filled; both or none (null: keep the stored one).
+  fill: { lat: number; lon: number } | null;
 }
 
 export type StationParsed = { ok: true; value: StationInput } | { ok: false; field: string };
@@ -398,7 +435,28 @@ export function parseStationForm(read: Reader): StationParsed {
     return { ok: false, field: "position" };
   const chargeSlots = parseIntInRange(read("charge_slots"), 1, 50);
   if (chargeSlots === null) return { ok: false, field: "charge_slots" };
-  return { ok: true, value: { name, lat, lon, chargeSlots, active: read("active") === "on" } };
+  const fillLatText = read("fill_lat");
+  const fillLonText = read("fill_lon");
+  let fill: StationInput["fill"] = null;
+  if (fillLatText || fillLonText) {
+    const fillLat = parseDegree(fillLatText);
+    const fillLon = parseDegree(fillLonText);
+    if (fillLat === null || fillLon === null || Math.abs(fillLat) > 90 || Math.abs(fillLon) > 180)
+      return { ok: false, field: "fill_point" };
+    fill = { lat: fillLat, lon: fillLon };
+  }
+  return {
+    ok: true,
+    value: {
+      name,
+      lat,
+      lon,
+      chargeSlots,
+      active: read("active") === "on",
+      chemicalStorage: read("chemical_storage") === "on",
+      fill,
+    },
+  };
 }
 
 // A fleet RPC's error in Turkish: the code is the message, the field or the

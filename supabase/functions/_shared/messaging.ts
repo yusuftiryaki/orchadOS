@@ -51,7 +51,10 @@ export type ServiceTemplate =
   | "service_cancelled"
   // Fleet planner (owner decision 8): a committed day moved; the new day
   // comes again one day before.
-  | "service_postponed";
+  | "service_postponed"
+  // Multi-service fleet: no robot for a booked rental window (no charge; ops
+  // offers a new time).
+  | "service_unavailable";
 export type Template =
   ReportTemplate | VisitTemplate | AccountTemplate | InviteTemplate | ServiceTemplate;
 
@@ -63,6 +66,9 @@ export interface TemplateVars {
   // service_scheduled: estimated working days of a job over several days
   // (fleet planner, owner decision 6).
   days?: unknown;
+  // Service messages: the service's short name for messages
+  // (service_type.notice_name, e.g. "ilaçlama"); missing: "ot biçme".
+  service?: unknown;
 }
 
 // Document number prefix each account template refers to.
@@ -82,6 +88,9 @@ const ACCOUNT_REF_PREFIX: Record<AccountTemplate, string> = {
   garden_transfer_reports: "C",
   withdrawal_received: "C",
 };
+
+// A service's short name in a message: letters and spaces only.
+const SERVICE_NAME = /^[a-zçğıöşüâîû ]{3,40}$/;
 
 const isAccountTemplate = (template: string): template is AccountTemplate =>
   Object.prototype.hasOwnProperty.call(ACCOUNT_REF_PREFIX, template);
@@ -215,7 +224,8 @@ export function renderNotification(
     template === "service_scheduled" ||
     template === "service_completed" ||
     template === "service_cancelled" ||
-    template === "service_postponed"
+    template === "service_postponed" ||
+    template === "service_unavailable"
   ) {
     const parcel = typeof vars.parcel_name === "string" ? vars.parcel_name.trim() : "";
     const link = typeof vars.path === "string" ? portalLink(portalBaseUrl, vars.path) : null;
@@ -224,6 +234,17 @@ export function renderNotification(
     const ref = typeof vars.ref === "string" ? vars.ref.trim() : "";
     if (!/^H-\d{4}-\d{6}$/.test(ref)) return { ok: false, error: "invalid_vars" };
     const day = typeof vars.date === "string" ? formatDayTr(vars.date) : null;
+    const service = typeof vars.service === "string" ? vars.service.trim() : "";
+    if (vars.service !== undefined && !SERVICE_NAME.test(service))
+      return { ok: false, error: "invalid_vars" };
+    const what = service || "ot biçme";
+    if (template === "service_unavailable") {
+      if (!day) return { ok: false, error: "invalid_vars" };
+      return {
+        ok: true,
+        body: `orchadOS: ${gardenOf} ${day} günü için ayırdığınız ${what} (${ref}) için robot sağlanamadı. Ücret alınmayacak; size yeni bir saat önereceğiz: ${link}`,
+      };
+    }
     if (template === "service_scheduled") {
       if (!day) return { ok: false, error: "invalid_vars" };
       const days = typeof vars.days === "number" && Number.isInteger(vars.days) ? vars.days : 1;
@@ -232,24 +253,24 @@ export function renderNotification(
         days > 1 ? `${day} günü başlayacak şekilde (tahmini ${days} gün)` : `${day} günü için`;
       return {
         ok: true,
-        body: `orchadOS: ${gardenOf} ot biçme işi (${ref}) ${start} planlandı. Bir gün öncesine kadar ücretsiz iptal edebilirsiniz: ${link}`,
+        body: `orchadOS: ${gardenOf} ${what} işi (${ref}) ${start} planlandı. Bir gün öncesine kadar ücretsiz iptal edebilirsiniz: ${link}`,
       };
     }
     if (template === "service_postponed") {
       return {
         ok: true,
-        body: `orchadOS: ${gardenOf} ot biçme işi (${ref}) ertelendi. Yeni günü bir gün önceden bildireceğiz: ${link}`,
+        body: `orchadOS: ${gardenOf} ${what} işi (${ref}) ertelendi. Yeni günü bir gün önceden bildireceğiz: ${link}`,
       };
     }
     if (template === "service_completed") {
       return {
         ok: true,
-        body: `orchadOS: ${gardenOf} ot biçme işi (${ref}) tamamlandı. Öncesi ve sonrası fotoğrafları portalınızda: ${link}`,
+        body: `orchadOS: ${gardenOf} ${what} işi (${ref}) tamamlandı. Öncesi ve sonrası fotoğrafları portalınızda: ${link}`,
       };
     }
     return {
       ok: true,
-      body: `orchadOS: ${gardenOf} ot biçme talebiniz (${ref}) iptal edildi. Ayrıntı: ${link}`,
+      body: `orchadOS: ${gardenOf} ${what} talebiniz (${ref}) iptal edildi. Ayrıntı: ${link}`,
     };
   }
   if (isAccountTemplate(template)) {
@@ -271,7 +292,10 @@ export function renderNotification(
 
   switch (template) {
     case "report_ready":
-      return { ok: true, body: `${parcel} için ${day} denetim raporunuz hazır: ${link}` };
+      return {
+        ok: true,
+        body: `${parcel} için ${day} denetim raporunuz hazır: ${link}`,
+      };
     case "critical_finding":
       return {
         ok: true,
@@ -302,5 +326,8 @@ export type RetryDecision = { outcome: "retry"; retryAt: Date } | { outcome: "fa
 
 export function decideRetry(attempt: number, permanent: boolean, now: Date): RetryDecision {
   if (permanent || attempt >= MAX_ATTEMPTS) return { outcome: "failed" };
-  return { outcome: "retry", retryAt: new Date(now.getTime() + retryDelayMs(attempt)) };
+  return {
+    outcome: "retry",
+    retryAt: new Date(now.getTime() + retryDelayMs(attempt)),
+  };
 }

@@ -40,6 +40,11 @@ export const SERVICE_ERRORS = [
   "too_late_to_cancel",
   "forbidden",
   "write_failed",
+  // Multi-service fleet.
+  "params",
+  "withdrawal_period",
+  "prescription_document",
+  "prescription_fields",
 ] as const;
 export type ServiceError = (typeof SERVICE_ERRORS)[number];
 

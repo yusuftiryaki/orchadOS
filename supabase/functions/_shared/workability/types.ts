@@ -1,8 +1,11 @@
 // Input (docs/calisma-takvimi.md §3) and output (§5) of the rule engine.
 
-export type Activity = "scan" | "mowing";
+// spraying and tillage: workability-v2 (docs/uzman-ajan-onerileri.md §11,
+// multi-service fleet); scan and mowing are unchanged (workability-v1).
+export type Activity = "scan" | "mowing" | "spraying" | "tillage";
 // Carrier class of the mud rule; mowing is always wheeled.
-export type MudClass = "walk" | "wheeled";
+// tillage: the tiller's own, stricter thresholds (§11.3).
+export type MudClass = "walk" | "wheeled" | "tillage";
 export type Verdict = "suitable" | "risky" | "unsuitable";
 export type Confidence = "high" | "medium" | "low";
 
@@ -61,6 +64,12 @@ export const REASON_CODES = [
   "trend_only",
   "coarse_steps",
   "fire_watch",
+  // workability-v2, spraying (docs/uzman-ajan-onerileri.md 11.5); shown by
+  // level first, so their place after the info codes is only a tie-break.
+  "calm_inversion",
+  "dry_air",
+  "rain_after",
+  "cold",
 ] as const;
 export type ReasonCode = (typeof REASON_CODES)[number];
 export type ReasonLevel = "blocking" | "risk" | "info";
@@ -79,6 +88,10 @@ export interface ReasonValues {
   hour?: number | null;
   // forecast_stale: whole hours since the run was issued.
   ageHours?: number;
+  // dry_air: the largest wet-bulb depression ΔT, °C.
+  dt?: number;
+  // rain_after: hours looked at after the job.
+  hours?: number;
 }
 
 export interface Reason {
@@ -88,7 +101,16 @@ export interface Reason {
 }
 
 export type WindowKey =
-  "scan_summer_am" | "scan_summer_pm" | "scan_day" | "mowing_summer_am" | "mowing_day";
+  | "scan_summer_am"
+  | "scan_summer_pm"
+  | "scan_day"
+  | "mowing_summer_am"
+  | "mowing_day"
+  | "spraying_summer_am"
+  | "spraying_summer_pm"
+  | "spraying_day"
+  | "tillage_summer_am"
+  | "tillage_day";
 
 // Local whole hours; `to` is the end of the last hour (1-24).
 export interface HourRange {

@@ -1,7 +1,8 @@
 import { mudThreshold, mudUnknown, mudVerdict, snowPossible, wetness } from "./mud.ts";
 import { PARAMS } from "./params.ts";
-import { assessHour, curedGrass, frostBlocked, type HourResult } from "./rules.ts";
+import { assessHour, curedGrass, deltaT, frostBlocked, type HourResult } from "./rules.ts";
 import { Series } from "./series.ts";
+import { sunTimes, type SunTimes } from "./sun.ts";
 import { dayOfHour, dayStart, dayString, exact, localHour, toHour } from "./time.ts";
 import {
   REASON_CODES,
@@ -23,7 +24,11 @@ import { workWindows, type WorkWindow } from "./windows.ts";
 // today and the next nine days of one parcel and activity. Pure: the same
 // input gives the same output on any machine and in any time zone.
 
-const VERDICT_RANK: Record<Verdict, number> = { suitable: 0, risky: 1, unsuitable: 2 };
+const VERDICT_RANK: Record<Verdict, number> = {
+  suitable: 0,
+  risky: 1,
+  unsuitable: 2,
+};
 
 function worst(a: Verdict, b: Verdict): Verdict {
   return VERDICT_RANK[a] >= VERDICT_RANK[b] ? a : b;
@@ -82,13 +87,14 @@ function assessWindow(
   window: WorkWindow,
   day: number,
   cured: boolean,
+  sun: SunTimes | null,
 ): WindowResult | null {
   const { series, mudClass, input } = ctx;
   const offset = day - ctx.today;
   const hours: HourResult[] = [];
   for (const h of window.hours) {
     if (h < ctx.firstHour) continue;
-    const result = assessHour(series, h, day, input.activity, cured);
+    const result = assessHour(series, h, day, input.activity, cured, sun);
     if (!result) return null;
     hours.push(result);
   }
@@ -109,7 +115,7 @@ function assessWindow(
   const unknown = mudUnknown(series, ctx.today, day, sameDay.complete);
   const caps: ReasonCode[] = [];
   if (snowPossible(series, day)) caps.push("snow_possible");
-  if (unknown && mudClass === "wheeled") caps.push("mud_unknown");
+  if (unknown && mudClass !== "walk") caps.push("mud_unknown");
   if (ctx.ageHours > PARAMS.age.staleHours) caps.push("forecast_stale");
   if (offset >= PARAMS.trendFromDay) caps.push("trend_only");
 
@@ -172,7 +178,10 @@ function reasonValues(ctx: Context, code: ReasonCode, w: WindowResult, day: numb
   const flagged = w.hours.filter((h) => h.codes[code]);
   switch (code) {
     case "mud":
-      return { m: w.mud.m, threshold: mudThreshold(w.mud.verdict, ctx.mudClass) };
+      return {
+        m: w.mud.m,
+        threshold: mudThreshold(w.mud.verdict, ctx.mudClass),
+      };
     case "rain":
       return { mm: rainTotal(w.hours) };
     case "frost":
@@ -181,6 +190,19 @@ function reasonValues(ctx: Context, code: ReasonCode, w: WindowResult, day: numb
       return { kmh: exact(Math.max(...flagged.map((h) => h.data.w)) * 3.6) };
     case "heat":
       return { t: Math.max(...flagged.map((h) => h.data.t)) };
+    case "cold":
+      return { t: Math.min(...flagged.map((h) => h.data.t)) };
+    case "dry_air":
+      return {
+        dt: Math.max(...flagged.map((h) => deltaT(h.data.t, h.data.rh))),
+      };
+    case "rain_after": {
+      const last = flagged[flagged.length - 1].hour + 1;
+      return {
+        mm: ctx.series.rainBetween(last, last + PARAMS.rainfast.hours).mm,
+        hours: PARAMS.rainfast.hours,
+      };
+    }
     case "dry_grass_fire":
       return { hour: localHour(flagged[0].hour) };
     case "forecast_stale":
@@ -190,7 +212,11 @@ function reasonValues(ctx: Context, code: ReasonCode, w: WindowResult, day: numb
   }
 }
 
-const LEVEL_RANK: Record<ReasonLevel, number> = { blocking: 0, risk: 1, info: 2 };
+const LEVEL_RANK: Record<ReasonLevel, number> = {
+  blocking: 0,
+  risk: 1,
+  info: 2,
+};
 
 // 9.6 step 6. A code is blocking when it makes the day unsuitable.
 function reasonsOf(ctx: Context, w: WindowResult, day: number, coarse: boolean): Reason[] {
@@ -217,7 +243,11 @@ function reasonsOf(ctx: Context, w: WindowResult, day: number, coarse: boolean):
   if (coarse) levels.set("coarse_steps", "info");
   if (w.hours.some((h) => h.dryGrass)) levels.set("fire_watch", "info");
   return [...levels]
-    .map(([code, level]) => ({ code, level, values: reasonValues(ctx, code, w, day) }))
+    .map(([code, level]) => ({
+      code,
+      level,
+      values: reasonValues(ctx, code, w, day),
+    }))
     .sort(
       (a, b) =>
         LEVEL_RANK[a.level] - LEVEL_RANK[b.level] ||
@@ -240,11 +270,14 @@ function missingDay(today: number, offset: number): DayAssessment {
 function assessDay(ctx: Context, offset: number, lat: number, lon: number): DayAssessment {
   const day = ctx.today + offset;
   const { activity } = ctx.input;
-  const cured = activity === "mowing" && curedGrass(ctx.series, day);
+  const cured = (activity === "mowing" || activity === "tillage") && curedGrass(ctx.series, day);
   const windows = workWindows(activity, day, lat, lon);
+  const sun = activity === "spraying" ? sunTimes(day, lat, lon) : null;
   // A window that is over says nothing while another is still ahead.
   const ahead = windows.filter((w) => w.hours.some((h) => h >= ctx.firstHour));
-  const results = (ahead.length > 0 ? ahead : windows).map((w) => assessWindow(ctx, w, day, cured));
+  const results = (ahead.length > 0 ? ahead : windows).map((w) =>
+    assessWindow(ctx, w, day, cured, sun),
+  );
   const known = results.filter((r) => r !== null).sort(compareWindows);
   const best = known[0];
   // No window known; or the known ones are unsuitable and another is unknown
@@ -285,8 +318,14 @@ export function assessDays(input: EngineInput): DayAssessment[] {
   const series = new Series(cell, today);
   const ctx: Context = {
     input,
-    // 9.1: mowing has no carrier dimension.
-    mudClass: input.activity === "mowing" ? "wheeled" : input.mudClass,
+    // 9.1: mowing and spraying robots are wheeled; tillage has its own
+    // thresholds (11.3).
+    mudClass:
+      input.activity === "tillage"
+        ? "tillage"
+        : input.activity === "scan"
+          ? input.mudClass
+          : "wheeled",
     series,
     today,
     firstHour: Math.ceil(now),

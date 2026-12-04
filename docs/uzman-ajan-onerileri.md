@@ -5,6 +5,7 @@
 **weather-v1 (27 Kasım 2026):** Bölüm 8, hava verisinin (İP19) eşikleri ve gösterimi. Uzman ajan kararı; henüz uygulanmadı, bir ziraat mühendisi tarafından doğrulanmadı.
 **workability-v1 (29 Kasım 2026):** Bölüm 9, hava tahmininden çalışma takvimi (İP20). Uzman ajan kararı; henüz uygulanmadı, bir ziraat mühendisi tarafından doğrulanmadı.
 **terrain-v1 (2 Aralık 2026):** Bölüm 10, arazi katmanı (yükseklik verisinden parsel göstergeleri). Uzman ajan önerisi, 10.10'daki soruları bir bahçe sahibi ajanının cevaplarıyla düzeltildi (10.11); işletme talimatıyla ajanların kararı nihai kabul edildi. Henüz uygulanmadı; bir ziraat mühendisi tarafından doğrulanmadı, sahada ölçülmedi.
+**Robot ilaçlama ve toprak işleme havası (3 Aralık 2026):** Bölüm 11, çok hizmetli filonun ilaçlama ve ağaç dibi toprak işleme işleri için `workability` eşikleri ve ilaçlamada gönderme anı denetimi. Uzman ajan kararı; kalibre edilmedi, insan ziraat mühendisi onaylamadı. Henüz uygulanmadı.
 **Tarih:** 27 Ekim 2026 · **Dayanak:** `docs/metodoloji.md` (methodology-v0), `docs/MVP.md`, `docs/mvp-denetimi.md`
 
 **Nasıl okunur:**
@@ -25,6 +26,7 @@
 8. [Hava verisi (İP19): eşikler ve gösterim](#8-hava-verisi-i̇p19-eşikler-ve-gösterim)
 9. [Çalışma takvimi için hava tahmini (İP20): `workability-v1`](#9-çalışma-takvimi-için-hava-tahmini-i̇p20-workability-v1)
 10. [Arazi katmanı: `terrain-v1`](#10-arazi-katmanı-terrain-v1)
+11. [Robot ilaçlama ve ağaç dibi toprak işleme için hava kuralları](#11-robot-ilaçlama-ve-ağaç-dibi-toprak-işleme-için-hava-kuralları-kalibre-edilmedi-insan-ziraat-mühendisi-onaylamadı)
 
 ---
 
@@ -639,6 +641,12 @@ Aşağıdaki her satır bir SVG'ye dönüşür. "Mesafe" ağacın gövdesine ola
 26. (Arazi, bölüm 10) Kış yağmurundan sonra fıstık bahçesinde su kaç gün göllenirse ağaç zarar görür? Kök boğazı çürüklüğünü bahçenin çukurunda ya da su yolunda gördünüz mü?
 27. (Arazi, bölüm 10) Kıraç bahçeye yukarıdan gelen yağmur suyu ağaca yarar mı, zarar mı (erozyon)?
 28. (Arazi, bölüm 10) Pilot bahçelerde suyu ya da soğuk havayı tutan set, duvar, çit, yol hendeği var mı? Diğer arazi soruları: bölüm 10.10.
+29. (Robot ilaçlama, bölüm 11) Yaz aylarında fıstıkta ilaçlamayı hangi saatlerde yaparsınız; hangi rüzgârda ve sıcakta bırakırsınız? Gece ilaçlama yöre pratiğinde var mı?
+30. (Robot ilaçlama, bölüm 11) İlaçlamadan sonra kaç saat yağmur yağmazsa ilaç tutmuş sayılır; reçetede bu süre yazıyor mu?
+31. (Robot ilaçlama, bölüm 11) Arılı dönemde (çiçeklenme, çiçekli ot) ilaçlamayı nasıl ayarlıyorsunuz; bahçe yanındaki kovanlara kim, ne zaman haber veriyor?
+32. (Toprak işleme, bölüm 11) Kırmızı killi kıraç bahçede yağmurdan kaç gün sonra çapa ya da freze tava gelir; traktör girişinden kaç gün sonra?
+33. (Toprak işleme, bölüm 11) Gövdeye en fazla kaç cm yaklaşılır; 10–15 cm derinlikte fıstığın kılcal köklerine zarar olur mu? Yaz kuruluğunda ağaç dibi işlenir mi?
+34. (Toprak işleme, bölüm 11) Damla sulamalı bahçede ağaç dibi işlenirken lateral hatlar ne yapılıyor?
 
 ---
 
@@ -1397,4 +1405,187 @@ Cevaplar 10.11'de (bahçe sahibi ajanı). Gerçek bir uzmanla görüşülürse d
 | 11 | En işe yarayan su yolu (sahada görülmüşse), sonra eğim ve yönü. Doğrulanmamış çukur, yüzdelik sıra, ham akış sayısı ve "don riski" etiketi gösterilmez | Sahibe gösterim (10.8) |
 
 **Kaynaklar** (ajanın verdiği; sayıların çoğu gözlem ya da tahmin): Kilis İl Tarım ve Orman Müdürlüğü, Antep fıstığı yetiştiriciliği dokümanı (çukurda soğuk hava uyarısı, sayı yok); Ankara Üniversitesi Açık Ders, fıstığın iklim istekleri (çiçeklenme Nisan'ın son iki haftası); Journal of Nuts (2021), dört İran çeşidinde evreye göre kritik sıcaklık (tam çiçek −4 °C, laboratuvar); UC ANR sunumu (fıstıkta kritik sıcaklıklar büyük ölçüde bilinmiyor); Bitki Koruma Bülteni, Nizip ve Birecik'te kök çürüklüğü etmenleri. Kaynaksız: göllenme gün sayısı, sürüm eğim eşikleri, güney yamaçta erken çiçeklenme, don cebi için 3–5 m, yöredeki set ve hendek yaygınlığı.
+
+---
+
+## 11. Robot ilaçlama ve ağaç dibi toprak işleme için hava kuralları (kalibre edilmedi; insan ziraat mühendisi onaylamadı)
+
+**Tarih:** 3 Aralık 2026 · **Durum:** Uzman ajan kararı; bir ziraat mühendisi tarafından doğrulanmadı, saha verisiyle **kalibre edilmedi; insan ziraat mühendisi onaylamadı**. Henüz uygulanmadı. · **Dayanak:** [çok hizmetli filo tasarımı](superpowers/specs/2026-12-03-coklu-hizmet-design.md) §5.4, §5.6, §5.7; bölüm 9 (`workability-v1`) ve `supabase/functions/_shared/workability/params.ts`; [filo planlayıcısı tasarımı](superpowers/specs/2026-12-03-filo-planlayici-design.md) (gün seçimi).
+
+**Genel ilke.**
+- İki yeni faaliyet: `spraying` (alan kapsama, robot üstünde tank ve memeli pülverizatör) ve `tillage` (ağaç başına, gövde çevresinde freze, 10–15 cm). Bölüm 9'un yapısı aynen kullanılır: pencere, saat kuralları (en kötüsü), ardışık saat, çamur, tavanlar, gün sonucu.
+- Bölüm 9'daki "motor ilaçlamayı bilmez" ilkesi `spraying` için değişir: motor ilaçlamanın **havasını** bilir; reçeteyi, ürünü, dozu, ürünün etiketindeki özel hava koşullarını bilmez. Reçete içeriğini değerlendirmeyiz (tasarım §3). Etikette daha sıkı bir koşul varsa (örneğin daha uzun yağmura dayanım süresi) etiket geçerlidir; bu, ops'un reçete onayında göreceği bir konudur.
+- İlaçlamada yanlış "uygun"un bedeli biçmeden yüksektir: sürüklenme komşuya, kovana, suya gider; yıkanan ilaç boşa harcanır ve tekrar gerekir; ikisi de bizim sorumluluğumuzdadır (tasarım §2/3). Eşikler bu yüzden bölüm 9'dan da temkinlidir.
+- Bütün rüzgâr eşikleri tahminin **10 m ortalama rüzgârıdır** (hamle yok). Püskürtme yüksekliğine çeviri 11.2'de.
+- Önerilen sürüm: kurallar yeni faaliyet eklediği için `workability-v2`; `scan` ve `mowing` sayıları değişmez.
+
+### 11.1 Çalışma pencereleri ve ardışık saat
+
+**Öneri:**
+
+*Kalibre edilmedi; insan ziraat mühendisi onaylamadı.*
+
+| Kural (`params`) | `spraying` | `tillage` | Birim | Gerekçe |
+| --- | --- | --- | --- | --- |
+| `windows.*.summerMonths` | [6, 7, 8, 9] | [6, 7, 8, 9] | ay | Gaziantep'te bu aylarda öğle sıcağı ilaçlamayı da freze ve gözetmeni de zorlar |
+| `windows.*.sunriseOffsetMin` | 30 | 30 | dk (gün doğumundan sonra) | Şafakta çiy ve sıcaklık terselmesi (inversiyon); biçmeyle aynı |
+| `windows.*.sunsetOffsetMin` | 30 | 60 | dk (gün batımından önce) | İlaçlamada akşam serinliği değerli; terselme gün batımında başlar, robot ışıkta döner. Toprak işleme biçmeyle aynı |
+| `windows.*.summerMorningEnd` | 10 | 11 | saat (yerel) | Temmuz'da 10.00'da hava çoğunlukla 28–30 °C, nem %30 civarı: damla buharlaşır |
+| `windows.*.summerAfternoonStart` | 17 | — (akşamüstü yok) | saat (yerel) | İlaçlamada akşam penceresi: arı için de en iyi saat (11.7). Toprak işlemede kuru otta kıvılcım riski (11.5) yüzünden akşamüstü yok, biçmeyle aynı |
+| `crewHours.*.ok` | 3 | 3 | ardışık `ok` saat | Bir tank turu ve dolum dönüşü için pay |
+| `crewHours.*.min` | 2 | 2 | ardışık `ok`/`risky` saat | Toprak işleme ağaç ağaç kesilebilir; ilaçlamada en az bir tur |
+
+Ekim–Mayıs: `spraying` gün doğumu + 30 dk – gün batımı − 30 dk; `tillage` gün doğumu + 30 dk – gün batımı − 60 dk. Temmuz'da Gaziantep'te bu, ilaçlama için yaklaşık 06.10–10.00 ve 17.00–19.40 eder.
+
+**Gerekçe:** Yörede yaz ilaçlaması sabah erken ve akşamüstü yapılır; öğlen hem sıcak hem kuru hava hem de öğleden sonra açılan batı rüzgârı yüzünden yapılmaz. Akşam penceresinin başını sıcaklık ve nem kuralları (11.2) zaten keser; Temmuz'da 17.00'de hava çoğu gün hâlâ 32 °C'nin üstündedir ve pencere fiilen 18.30 civarında açılır.
+
+**Ardışık saat için not:** Sabit 3 saat bir yaklaşımdır. İlaçlamada asıl ölçü işin planlanan süresidir (alan ÷ iş hızı + dolum turları; tasarım §5.1). Karışım geceyi tankta geçirmez (§5.4), yarım bırakılan ilaçlama da tarımsal olarak kötü sonuçtur. Bu yüzden gönderme anında **işin tamamı** uygun saatlere sığmalıdır (11.4, G5). Planlayıcı da günü seçerken `ok_hours` yerine işin süresini (yukarı yuvarlanmış saat) kullanabilirse daha doğru olur; sayı 3, süre bilinmeyen durum için alt sınırdır.
+
+**Güven:** Pencerelerin biçimi: **orta–yüksek**. Saatler (10.00, 17.00): **orta**. Ardışık saat: **orta**.
+
+**Gerçek uzmana soru:** Haziran–Temmuz'da fıstıkta sabah ilaçlamasını kaçta bırakır, akşam kaçta başlarsınız? Yöre pratiğinde gece ilaçlaması var mı?
+
+### 11.2 İlaçlama: saat kuralları
+
+**Öneri:** Penceredeki her saat `ok`, `risky` ya da `blocked` olur (kuralların en kötüsü, 9.4 gibi).
+
+*Kalibre edilmedi; insan ziraat mühendisi onaylamadı.*
+
+| Kural (neden kodu) | `risky` | `blocked` | Birim | Gerekçe |
+| --- | --- | --- | --- | --- |
+| `wind` (`wind.spraying`) | w ≥ 3,0 | w ≥ 4,0 | m/s, 10 m ortalama | Püskürtme yüksekliğinde yaklaşık 2,2 ve 3,0 m/s'ye denk (aşağıda). Türkçe yayım kaynaklarında sık geçen sınır 3 m/s; hamleler 1,5 kat daha yüksek |
+| `calm_inversion` (yeni, `calm`) | w < 1,5 **ve** saat gün doğumundan sonraki ya da gün batımından önceki 120 dk içinde | — | m/s, dk | Sakin, açık sabah ve akşamda yere yakın sıcaklık terselmesi; ince damla asılı kalır, uzağa taşınır. Grid düşük rüzgârda kaba olduğu için yalnız `risky` |
+| `heat` (`heat.spraying`) | T ≥ 27 | T ≥ 32 | °C | Buharlaşma, yaprak yanığı riski, operatör ve istasyon sorumlusu. 25 °C sık önerilir, ama Gaziantep yazında her günü riskli yapar; kuru havayı ayrıca `dry_air` keser |
+| `dry_air` (yeni, `dryAir`) | ΔT > 8 | ΔT > 10 | °C (kuru − ıslak termometre) | Damlanın havada buharlaşması. ΔT, T ve RH'den Stull (2011) formülüyle hesaplanır. GRDC: ideal 2–8, 10–12 arası yalnız çok iri damla, 12 üstü yapılmaz. Robotun damla iriliği bilinmediği için sınır 10'da |
+| `rain` (mevcut `rain`) | 0 < saatlik < 0,2; 6 saatlik adımda 0,5 ≤ yağış < 3 | saatlik ≥ 0,2; 6 saatlik ≥ 3 | mm | Bölüm 9.4'le aynı |
+| `wet_vegetation` (`wet.spraying`) | Önceki 2 saat içinde biten 6 saatlik adımda ≥ 1 mm; ya da RH ≥ %90 (çiy) | Saatlik veride önceki 2 saatin toplamı ≥ 0,5 | mm, % | Islak yapraktan ilaç akar ve seyrelir. Fıstık yaprağı yazın çabuk kurur; taramanın 3 saatinden kısa |
+| `rain_after` (yeni, `rainfast`) | Saatin bitişinden sonraki 6 saatte 0,2 ≤ yağış < 1,0; ya da sonraki 24 saatte ≥ 10 | Saatin bitişinden sonraki 6 saatte ≥ 1,0 | mm, saat | Yağmura dayanım süresi ürüne göre 1–6 saat arası değişir; en uzununu aldık. 6 saatlik adımda adımın toplamı adımla kesişen saatlere uygulanır |
+| `frost` (mevcut `frost`) | — | T ≤ 1; ya da gece en düşük ≤ 2 ise T ilk kez ≥ 3 olana kadar | °C | Bölüm 9.4'le aynı (kırağı, ıslak yaprak) |
+| `cold` (yeni, `cold`) | T < 5 | — | °C | Soğukta birçok ürünün etkisi düşer; kış ve erken ilkbahar uygulamaları için uyarı. Ürüne göre değişir, yalnız `risky` |
+| `fog` (mevcut `fog`) | %25 ≤ sis < %50 | sis ≥ %50 | % | Bölüm 9.4'le aynı; sis yaprağı ıslatır ve terselme işaretidir |
+| `snow_possible` (mevcut) | tavan: en iyi `risky` | — | — | Bölüm 9.3'le aynı |
+| `mud` (mevcut `mud.wheeled`) | M ≥ 5 | M ≥ 10 | mm | Biçmeyle aynı tekerlekli sınıf (aşağıda not) |
+| `dry_grass_fire` | uygulanmaz | uygulanmaz | — | Pülverizatörde bıçak yok, kıvılcım kaynağı değil |
+
+**Rüzgârın çevirisi:** FAO-56 (Allen ve diğ., 1998, denklem 47) kısa çim yüzeyi için 2 m rüzgârını 10 m rüzgârının yaklaşık 0,75 katı verir; 4 m'de (yetişkin fıstık tacının üstü) yaklaşık 0,87 katı. Bahçenin içinde, sıra arasında rüzgâr bundan da düşüktür; ama memeler tacın üstüne doğru da püskürtür ve hamleler ortalamanın üstündedir. Bu yüzden ağaç içi azalmayı hesaba katmadık, açık alan oranını kullandık: 10 m'de 4,0 m/s ≈ 2 m'de 3,0 m/s ≈ 4 m'de 3,5 m/s. Türk yayım kaynaklarındaki "3 m/s üstünde ilaçlama yapılmaz" kuralını (hangi yükseklikte ölçüldüğü yazılmıyor) püskürtme yüksekliğinde uygulamış olduk. ABD etiketlerinde sık görülen üst sınır 10 mph (4,5 m/s, püskürtme yüksekliği) bundan gevşektir. Gaziantep'te yazın öğleden sonra batı rüzgârı sık sık 4 m/s'yi geçer; sonuç sabah penceresine kayar, bu beklenen bir durumdur.
+
+**ΔT örnekleri (yaklaşık):** 22 °C ve %50 → 6,5 (ok); 25 °C ve %45 → 7,7 (ok); 27 °C ve %40 → 9 (risky); 30 °C ve %30 → 12 (blocked). Temmuz sabahında Gaziantep'te bu, ilaçlamaya genelde 08.30–09.00'a kadar `ok` demektir. Kolay bir yol istenirse ΔT yerine yalnız RH kullanılabilir (`risky` RH < %45, `blocked` RH < %30); ama RH tek başına sıcaklığı hesaba katmaz, ΔT daha doğrudur.
+
+**Çamur notu:** Dolu tank robotu ağırlaştırır (100 L ≈ 100 kg), çamurda daha çok batar. Tekerlek kayınca ilerleme hızı ölçülen hızdan sapar ve debi kontrolü (dönüm başına doz) bozulabilir. Robot modelinin dolu ağırlığı ve zemin basıncı bilinmeden ayrı sayı vermek uydurma olur. Biçmeyle aynı sınıfı öneriyorum; robotun ilk ilaçlamalarında kayma ve saplanma kaydı (9.9 `ground`) ayrıca tutulmalı.
+
+**Gerekçe (kısa):** Sürüklenmeyi rüzgâr, damlanın havada kalma süresi (ΔT, terselme) ve memenin yüksekliği belirler; etkinliği ıslak yaprak ve sonradan gelen yağmur belirler. Bu dördü motorun tahminden bilebileceği şeylerdir. Ürünün özel sınırları (sıcaklık, don, yağmura dayanım) etikettedir ve bizim işimiz değildir; genel ve temkinli bir zarf koyduk.
+
+**Güven:** Rüzgâr eşikleri: **orta** (kaynaklarda 3 m/s ile 4,5 m/s arasında değişiyor; yükseklik çevirisi açık alan varsayımı). `calm_inversion`: **düşük–orta** (9 km'lik grid yerel terselmeyi görmez). Sıcak 27/32: **düşük–orta** (Türkçe kaynaklarda 25 °C; yöre pratiği soruluyor). ΔT 8/10: **orta** (Avustralya tarla tarımı rehberi; bahçe pülverizatörüne aktarımı belirsiz). Yağmura dayanım 6 saat ve 1 mm: **orta** (ürüne göre değişir; etiket geçer). `cold` 5 °C: **düşük**. Çamurun biçmeyle aynı olması: **düşük**.
+
+**Gerçek uzmana soru:** Fıstıkta ilaçlamayı hangi rüzgârda bırakırsınız (yaprakların sallanması, dalın sallanması gibi bir saha ölçüsüyle)? İlaçlamadan sonra kaç saat yağmur yağmazsa ilaç tutmuş sayarsınız?
+
+### 11.3 Ağaç dibi toprak işleme: saat ve gün kuralları
+
+**Öneri:** Toprak işleme bir zemin işidir. Belirleyici kural çamurdur; diğerleri biçmenin değerleriyle aynıdır.
+
+*Kalibre edilmedi; insan ziraat mühendisi onaylamadı.*
+
+| Kural (neden kodu) | `risky` | `blocked` / `unsuitable` | Birim | Gerekçe |
+| --- | --- | --- | --- | --- |
+| `mud` (yeni sınıf `mud.tillage`) | M ≥ 3 | M ≥ 6 | mm (9.3'teki ıslaklık) | Tava gelmemiş killi toprak frezede sıvanır, kesek ve sıkışma yapar, tekerlek işlenmiş yerde kayar. Taşıt geçişinden (5/10) sıkı. Ocak'ta 25 mm'den sonra yaklaşık 9 gün `unsuitable`, 13. güne kadar `risky`; yazın 3 ve 4 gün |
+| `mud_unknown` (mevcut) | tavan: en iyi `risky` | — | — | 9.3'le aynı |
+| `rain` (mevcut) | 9.4 gibi | 9.4 gibi | mm | Biçmeyle aynı |
+| `wet_vegetation` | uygulanmaz | uygulanmaz | — | Yaprak ıslaklığı toprak işlemeyi etkilemez; yüzeyin ıslaklığı çamura (M, yağmur pencereye kadar eklenir) zaten girer |
+| `frost` (mevcut) | — | 9.4 gibi (T ≤ 1; gece en düşük ≤ 2 ise T ≥ 3 olana kadar) | °C | Donmuş üst toprak freze bıçağını zorlar, kesek yapar |
+| `frozen_soil` (yeni, `frozenSoil`) | Önceki 24 saatin en düşüğü ≤ −3 | Önceki günün ortalaması ≤ 0 **ve** en düşüğü ≤ −5 | °C | Derin donda üst birkaç cm öğlene kadar donuk kalır; çözülen yüzey donuk tabakanın üstünde yapışkan çamur olur. Yalnız `tillage` |
+| `wind` (`wind.tillage`) | w ≥ 8,0 | w ≥ 10,0 | m/s, 10 m ortalama | Biçmeyle aynı (toz, gözetmen) |
+| `heat` (`heat.tillage`) | T ≥ 30 | T ≥ 35 | °C | Biçmeyle aynı |
+| `fog` (mevcut) | %25 ≤ sis < %50 | sis ≥ %50 | % | 9.4'le aynı |
+| `snow_possible` (mevcut) | tavan: en iyi `risky` | — | — | 9.3'le aynı |
+| `dry_grass_fire` (mevcut, 9.5) | 9.5 gibi | 9.5 gibi | Angström endeksi | Freze bıçağı taşa çarpınca kıvılcım çıkarır; gövde dibinde kuru ot olur. Biçmenin kuralı aynen uygulanır |
+| `dry_soil` (yeni, **yalnız bilgi notu**) | sınıfı etkilemez | sınıfı etkilemez | mm | Koşul: ay 6–10 **ve** S < 1 mm **ve** son 30 günde toplam yağış < 5 mm. Metin aşağıda |
+
+**Kuru toprak için karar: kural koymuyoruz, bilgi notu koyuyoruz.** Yaz sonunda kırmızı killi kıraç toprak taş gibi sertleşir. Freze 10–15 cm'ye inmeyebilir, toprağı tozlaştırır (rüzgâr ve sonbahar yağmurunda erozyon), aparatı aşındırır. Ama bu bir güvenlik ya da zarar sınırı değil, iş kalitesi sorunudur ve toprağın sertliğini tahminden bilemeyiz: damla sulamalı ağacın dibi Ağustos'ta nemlidir, kıraç ağacınki kurudur. Robot zaten ağaç başına "atlandı" ve nedenini raporlar (tasarım §5.6). Öneri: koşul sağlanırsa `dry_soil` bilgi notu ("Toprak çok kuru olabilir; freze istenen derinliğe inmeyebilir, toz çıkabilir."), robot "derinliğe inilemedi" gibi bir atlama nedeni raporlarsa bunlar ilk sezonda sayılır. Atlama oranı yüksek çıkarsa `workability-v3`'te `risky` yapılır. Yörede ağaç dibi işleme çoğunlukla ilkbaharda (Mart–Mayıs, yağmurdan sonra tava gelince) ve sonbaharda (ilk yağmurlardan sonra) yapılır; yaz kuruluğunda işleme sahiplerin çoğunun istemeyeceği bir şeydir.
+
+**Pencere ve ardışık saat:** 11.1'deki tablo (biçmeyle aynı pencere, ok 3 / min 2).
+
+**Gerekçe:** Toprak işlemenin tava şartı taşıt geçişinden sıkıdır: tekerlek ıslak toprakta yalnız iz bırakır; freze ise toprağı karıştırır, ıslak kilde sıvama ve iri kesek yapar, işlenmiş yerin altında sıkışmış bir taban bırakır. Bu yüzden eşikler tekerleklinin yaklaşık %60'ı alındı. Bu oran bir saha ölçümüne dayanmıyor.
+
+**Güven:** `mud.tillage` 3/6: **düşük** (ilk kalibre edilecek sayı). `frozen_soil`: **düşük**. Rüzgâr ve sıcak (biçmeyle aynı): **orta**. Kuru toprakta yalnız bilgi notu: **orta**. Kıvılcım kuralının aynen uygulanması: **orta**.
+
+**Gerçek uzmana soru:** Kırmızı killi kıraç bahçede Mart'ta 20 mm yağmurdan kaç gün sonra çapa ya da freze tava gelir; traktörle girişten kaç gün sonra? Yaz kuruluğunda ağaç dibini işler misiniz?
+
+### 11.4 İlaçlamada gönderme anı denetimi
+
+**Öneri:** Planlayıcı günü gün düzeyinde seçer (11.1–11.2). Gönderme anında saatlik tahmin (MET saatlik bölümü, ilk ~60 saat) yeniden okunur. Tanımlar: `T0` gönderme saati, `D` işin planlanan süresi (dolum turları ve dönüş dahil), `H = [T0, T0 + D)` iş saatleri, `T_end = T0 + D`.
+
+**İki aşamada denetim.** Karışım hazırlandıktan sonra gönderilmeyen iş karışımın imhası demektir (tasarım §5.4). Bu yüzden aynı denetim **iki kez** yapılır: (1) **hazırlık öncesi**, tank hazırlanmadan en çok 90 dk önce; (2) **gönderme anında**. Birincisi "gönderme" derse tank hazırlanmaz; ikincisi "gönderme" derse karışım bekler ve denetim saat başı tekrarlanır (G7).
+
+*Kalibre edilmedi; insan ziraat mühendisi onaylamadı.*
+
+| # | Kural | Gönderme (hold) koşulu | Birim | Gerekçe |
+| --- | --- | --- | --- | --- |
+| G1 | `forecast_missing` / `forecast_stale` | H'nin ya da `[T_end, T_end + 6 sa)`'in bir saati saatlik tahminde yok; ya da tahminin güncellenme zamanı 12 saatten eski | saat | Gönderme kararı yalnız güncel saatlik tahminle verilir; MET günde 4 kez güncellenir, 12 saat bir kaçırılmış koşudan fazlasıdır |
+| G2 | `wind` | H içinde herhangi bir saatte w ≥ 4,0; ya da **ilk saatte** w ≥ 3,0; ya da H'nin saatlerinin yarısından fazlasında w ≥ 3,0 | m/s, 10 m ortalama | Sürüklenme; ilk saat rüzgârlıysa bir saat beklemek en ucuz çözüm |
+| G3 | `rain` | H içinde herhangi bir saatte yağış ≥ 0,2 mm | mm | İşin ortasında yağmur, yarım ve yıkanmış uygulama |
+| G4 | `rain_after` | `[T_end, T_end + 6 sa)` içinde toplam yağış ≥ 1,0 mm; uyarıyla gönder: ≥ 0,2 mm | mm | Yağmura dayanım süresi (11.2) |
+| G5 | `short_window` | `T_end` pencere sonundan sonra; ya da H içinde 11.2'ye göre `blocked` bir saat var (`heat` ≥ 32 °C, `dry_air` ΔT > 10, `wet_vegetation`, `frost`, `fog` ≥ %50) | — | İşin tamamı uygun saatlere sığmalı; yarım bırakılan karışım imha edilir |
+| G6 | `wet_vegetation` | `[T0 − 2 sa, T0)` içinde yağış ≥ 0,5 mm ya da T0'da RH ≥ %90 | mm, % | Islak yaprak; yaz sabahı çiy kalkınca (genelde ilk 1 saat) yeniden denetlenir |
+| G7 | Yeniden deneme | Gönderilmeyen iş saat başı yeniden denetlenir. `en geç başlangıç = pencere sonu − D` geçerse o gün düşer, gün içi yeniden planlama tetiklenir (tasarım §5.7); karışım hazırlandıysa imha kaydı | saat | Tek bir rüzgârlı saat bütün günü kaybettirmemeli |
+
+- `risky` saatler (`calm_inversion`, `heat` 27–32, `dry_air` 8–10, `cold`) göndermeyi **engellemez**; nedenleri uygulama kaydına (tasarım §5.4, "o anki hava") yazılır. Böylece sonradan "riskli saatte uygulanmış" ilaçlamalar ayrılabilir.
+- **İş sırasında:** robotun üstünde rüzgârölçer yoksa işin ortasında durdurma kararı yalnız tahminin yenilenmesine dayanır. Yeni saatlik tahmin kalan saatlerde G2 ya da G3 koşulu gösterirse ops'a uyarı düşer; robotu durdurma kararı v1'de ops'tadır (yarım bırakılan karışım da imha demektir). Aparata rüzgârölçer eklenmesi ve robotun 2 m'de 1 dk ortalaması ≥ 3,0 m/s (ya da hamle ≥ 5 m/s) görünce püskürtmeyi kesmesi sonraki iştir (maraba tarafı).
+- 9.7'deki `trend_only` ve `forecast_stale` tavanları gün seçiminde aynen geçerlidir.
+
+**Gerekçe:** "Gönder"in yanlışı geri alınamaz (atılan ilaç, sürüklenme); "gönderme"nin yanlışı bir saat ya da bir gün kaybettirir. G2'deki "ilk saat" kuralı sabah rüzgârının genelde düştüğü, öğleden sonra arttığı yöre deseniyle uyumludur.
+
+**Güven:** Kuralların biçimi: **orta–yüksek**. Sayılar 11.2'den gelir, güvenleri oradaki gibidir. 90 dk hazırlık öncesi süresi: **orta** (istasyonun iş akışına göre değişir).
+
+**Gerçek uzmana soru:** Sabah tankı hazırladıktan sonra rüzgâr çıkarsa ne yaparsınız: bekler misiniz, akşama mı bırakırsınız?
+
+### 11.5 Neden kodları ve metinler (ek)
+
+**Öneri:** 9.8'deki tabloya eklenecek kodlar. `{}` içini motor doldurur.
+
+| Kod | Tür | Metin (ops) |
+| --- | --- | --- |
+| `calm_inversion` | risk | Rüzgâr çok zayıf, sabah ya da akşam: ilaç yere yakın asılı kalıp uzağa gidebilir. |
+| `dry_air` | engel / risk | Hava kuru ve sıcak; damlalar buharlaşır (ΔT {dt} °C). |
+| `rain_after` | engel / risk | Uygulamadan sonraki {saat} saatte yağmur bekleniyor ({mm} mm); ilaç yıkanabilir. |
+| `cold` | risk | Hava soğuk ({t} °C); bazı ürünlerin etkisi düşer, etikete bakın. |
+| `frozen_soil` | engel / risk | Toprak donmuş olabilir; çözülünce yüzey çamurlanır. |
+| `dry_soil` | bilgi | Toprak çok kuru olabilir; freze istenen derinliğe inmeyebilir, toz çıkabilir. |
+| `dispatch_hold` | engel (gönderme anı) | Gönderilmedi: {neden} ({saat}). {sonraki_denetim}'de yeniden denetlenecek. |
+
+`mud`, `rain`, `wind`, `heat`, `frost`, `fog`, `wet_vegetation`, `short_window` mevcut metinleriyle kullanılır.
+
+**Güven:** **orta**.
+
+### 11.6 Kalibrasyon için kayıt
+
+**Öneri:** İlaçlamanın uygulama kaydı (tasarım §5.4) o anki havayı zaten saklar. Ek olarak: gönderme anı denetiminin sonucu (gönderildi / bekletildi, nedenler, tahmin koşusu, `workability` sürümü) ekleme-yalnız saklanmalı (9.9 ile aynı gerekçe). Toprak işlemede robotun ağaç başına atlama nedenleri arasında en az `too_wet` (çamur, kayma), `too_hard` (derinliğe inilemedi), `frozen` ve `obstacle` (taş, damla hattı) ayrı kodlanmalı; `mud.tillage` ve `dry_soil` bunlarla kalibre edilir. İlk sezondan sonra yalnız eşikler değişir ve yeni sürüm olur.
+
+**Güven:** **yüksek**.
+
+### 11.7 Planlamaya ilişkin tarımsal notlar
+
+1. **Arılar.** Antep fıstığı rüzgârla tozlanır, arının çiçeği ziyareti azdır; ama bahçe altındaki çiçekli otlar (Nisan–Mayıs) ve komşu kovanlar arıyı bahçeye getirir. Etiketinde arı uyarısı olan bir ürün (bu, reçetenin değerlendirilmesi değil, etiketteki bir bilgidir) arıların uçtuğu gündüz saatlerinde atılmamalı: tercihen akşam penceresi (17.00 sonrası, 11.1) ya da gün doğumundan sonraki ilk saatler. Çiçekli ot varsa ilaçlamadan önce biçilmesi yaygın bir öneridir; bu, planlayıcıda biçmeyle ilaçlamayı birbirine bağlayan bir öneri olabilir. Reçete alanlarına "etikette arı uyarısı var/yok" eklenirse motor bu işte pencereyi akşama daraltabilir (v2 dışı öneri). Kovan sahiplerine önceden haber verilmesiyle ilgili bir yükümlülük olabilir; hukuk tarafında doğrulanmalı (11.8/4).
+2. **Hasat öncesi bekleme ve fıstığın hasat takvimi.** Gaziantep'te Uzun ve Kırmızı'nın hasadı rakıma ve yıla göre Ağustos ortası–Eylül başıdır. Psilla ve göz kurdu için yaz uygulamaları Haziran–Temmuz'a, bazen Ağustos başına düşer; bu uygulamaların bekleme süresi sahibin kendi hasadına çarpabilir. Planlayıcının `phi_conflict` kuralı yalnız bizim hasat yardımcısı rezervasyonumuzu görür, sahibin ekiple yapacağı hasadı görmez. Öneri: ilaçlama talebinde sahipten "tahmini hasat başlangıcı" (isteğe bağlı) alınsın; `planlanan bitiş + bekleme süresi > tahmini hasat` ise talep anında uyarı (`phi_harvest`) çıksın. Uyarıdır, engel değildir; karar sahibin ve onun ziraat mühendisinindir.
+3. **Yeniden girme süresi ve tarama.** Yeniden girme süresi içinde tarama ziyareti (insan) planlanmamalı (tasarım §5.7 bunu uyarı olarak koyuyor; öneri: uyarı değil engel). Ayrıca ilaçlamadan sonraki ilk taramada yaprak üstündeki ilaç izi (beyaz ya da sarımsı lekeler, kükürt ve kil kalıntısı) AI ön değerlendirmesini ve uzmanı yanıltabilir: uzman panelinde son ilaçlama tarihi ve ürünün adı ziyaretin yanında gösterilmeli.
+
+### 11.8 Belgelerdeki çelişki ve eksikler (ana ajan için)
+
+1. **Gözetmen varsayımı.** 9.1 sıcak ve rüzgâr eşiklerini "robotun yanında her zaman gözetmen var" diye personel sınırlarından türetiyor. Çok hizmetli filoda ilaçlama "sahibin parselde olması gerekmez" (tasarım §2/3) ve gözetmen yazılmıyor. Gözetmen yoksa toprak işlemedeki 30/35 °C sıcak sınırı robot elektroniğine ve aküye göre (model kaydından) yeniden düşünülmeli; ilaçlamada sıcak sınırı zaten tarımsaldır.
+2. **Reçete alanlarında yağmura dayanım süresi yok** (§5.4). Etikette yazıyorsa ops reçete onayında girebilmeli (saat, isteğe bağlı); girilirse `rainfast.hours` yerine o kullanılır (ama 6 saatten kısa ise yine en az 2 saat önerilir). Aynı yolla "etikette arı uyarısı" (11.7/1).
+3. **Toprak işlemede gövdeye yakınlık.** Tasarım yarıçapı (0,5–1 m) gövdeden dışa doğru tanımlıyor; iç sınır yok. Freze gövdeye ve kök boğazına değerse kabuk yarası açılır; kök boğazı hastalıklarına giriş kapısıdır. Öneri: model parametresine **iç güvenlik yarıçapı** (gövde yüzeyinden en az 20–30 cm, güven düşük) eklensin; envanterdeki gövde çapı ölçeği ve konum hatası (RTK, üçgenleme) buna eklenmeli. Ayrıca 10–15 cm derinlik, gövdeye yakın yerde fıstığın yüzlek köklerini keser; derinlik gövdeye yakın daha az olabilir. Gerçek uzmana sorulacak (soru 33).
+4. **Damla sulamalı bahçede lateral hatlar** ağaç dibinden geçer; freze bunları keser. Öneri: toprak işleme talep formunda damla sulamalı parsellerde "lateral hatlar işten önce kaldırılacak mı / sıra hariç tutulacak mı" sorusu zorunlu olsun. Parselin damla sulamalı olup olmadığını gösteren bir alan veri modelinde bulamadım (yalnız "sulama hattı" bölgesi, `veri-modeli.md` Zone); kayıtlı sulama hattı bölgesi varsa planlayıcı onu kullanabilir, yoksa soru sahibe sorulur. Robotun atlama nedenine `obstacle` (11.6).
+5. **Arıcılık ve sürüklenme mesafesi** (hukuk konusu, ayrıntısına girmiyorum): kovanlara ve yerleşime yakın parsellerde ilaçlama öncesi bildirim ve tampon mesafe gibi yükümlülükler olabilir. Kaynakta 30 m tampon önerisi geçiyor; resmi dayanağını doğrulayamadım. Hukuk tarafında kontrol edilmeli; tampon bir hava kuralı değil, geçilmez bölge (`no_go`) benzeri bir mekânsal kuraldır.
+6. **Gün düzeyi ile gönderme anı farkı.** Planlayıcı `risky` günü yalnız son güne kadar uygun gün yoksa seçiyor (planlayıcı tasarımı). İlaçlamada yaz günlerinin çoğu sıcak ve kuru hava yüzünden `risky` çıkabilir; o zaman ilaçlama sürekli son güne itilir. Bu ilk sezonda izlenmeli: gerekirse ilaçlamada `risky` gün, gönderme anı denetimi zaten olduğu için normal gün gibi seçilebilir.
+
+### 11.9 Pilot uzmana sorular
+
+1. Haziran–Temmuz'da fıstıkta sabah ilaçlamasını kaçta bırakır, akşam kaçta başlarsınız? Gece ilaçlaması yörede yapılıyor mu? *11.1 pencereleri (10.00, 17.00, gün batımı − 30 dk).*
+2. İlaçlamayı hangi rüzgârda bırakırsınız? Sahada "yaprak kıpırdıyor / dal sallanıyor" gibi bir ölçüyle söyler misiniz? *`wind.spraying` 3,0/4,0 m/s.*
+3. Fıstıkta 27 °C üstünde ve kuru havada ilaçlamanın tuttuğunu görüyor musunuz? *`heat.spraying` ve `dry_air`.*
+4. İlaçlamadan sonra kaç saat yağmur yağmazsa ilaç tutmuş sayılır? *`rainfast` 6 saat, 1 mm.*
+5. Sakin, açık bir Temmuz sabahında gün doğarken ilaçlar mısınız, yoksa güneşin biraz yükselmesini mi beklersiniz? *`calm_inversion`.*
+6. Kırmızı killi kıraç bahçede Mart'ta 20 mm yağmurdan kaç gün sonra çapa ya da freze tava gelir; traktör girişinden kaç gün sonra? *`mud.tillage` 3/6 mm.*
+7. Gövdeye en fazla kaç cm yaklaşırsınız; 10–15 cm derinlikte gövde yakınında kök zararı olur mu? Yazın ağaç dibini işler misiniz? *11.8/3, `dry_soil`.*
+8. Damla sulamalı bahçede ağaç dibi işlenirken lateral hatlar ne yapılıyor? *11.8/4.*
+9. Arı uyarılı bir ürünü çiçekli ot varken hangi saatte atarsınız; kovan sahiplerine kim haber veriyor? *11.7/1.*
 

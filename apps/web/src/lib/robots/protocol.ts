@@ -133,3 +133,160 @@ export function progressPercent(s: RobotState): number | null {
   if (total <= 0) return null;
   return Math.min(100, Math.max(0, (index / total) * 100));
 }
+
+// Multi-service fleet (docs/arayuzler.md "Görev türleri"): the mission types
+// an order carries and the result an order_result carries for each. An agent
+// that does not know a type rejects the order with reason
+// `unsupported_mission`.
+export const MISSION_TYPES = ["coverage", "per_tree", "rental"] as const;
+export type MissionType = (typeof MISSION_TYPES)[number];
+
+export interface TreeTarget {
+  id: string;
+  name: string;
+  lat: number;
+  lon: number;
+}
+
+export type Mission =
+  | {
+      type: "coverage";
+      area: string;
+      spray: {
+        product: string;
+        registration_no: string;
+        dose_per_donum: number;
+        dose_unit: string;
+        water_l_per_donum: number;
+        tank_l: number;
+        tanks: number;
+        refill_at: { lat: number; lon: number } | null;
+      } | null;
+    }
+  | {
+      type: "per_tree";
+      area: string;
+      trees: TreeTarget[];
+      radius_m: number | null;
+      depth_cm: number | null;
+    }
+  | {
+      type: "rental";
+      area: string;
+      entry: { lat: number; lon: number };
+      window_start: string;
+      window_end: string;
+      remote_control: boolean;
+      warn_before_end_min: number;
+    };
+
+const isPoint = (x: unknown): x is { lat: number; lon: number } =>
+  isObj(x) && isNum(x.lat) && isNum(x.lon);
+
+export function parseMission(x: unknown): Mission | null {
+  if (!isObj(x) || !oneOf(MISSION_TYPES, x.type) || !isStr(x.area)) return null;
+  if (x.type === "coverage") {
+    const params = isObj(x.params) ? x.params : {};
+    const s = params.spray;
+    if (s === undefined) return { type: "coverage", area: x.area, spray: null };
+    if (
+      !isObj(s) ||
+      !isStr(s.product) ||
+      !isStr(s.registration_no) ||
+      !isNum(s.dose_per_donum) ||
+      !isStr(s.dose_unit) ||
+      !isNum(s.water_l_per_donum) ||
+      !isNum(s.tank_l) ||
+      !isInt(s.tanks) ||
+      (s.refill_at !== undefined && !isPoint(s.refill_at))
+    )
+      return null;
+    return {
+      type: "coverage",
+      area: x.area,
+      spray: {
+        product: s.product,
+        registration_no: s.registration_no,
+        dose_per_donum: s.dose_per_donum,
+        dose_unit: s.dose_unit,
+        water_l_per_donum: s.water_l_per_donum,
+        tank_l: s.tank_l,
+        tanks: s.tanks,
+        refill_at: isPoint(s.refill_at) ? { lat: s.refill_at.lat, lon: s.refill_at.lon } : null,
+      },
+    };
+  }
+  if (x.type === "per_tree") {
+    if (!Array.isArray(x.trees) || x.trees.length === 0) return null;
+    const trees: TreeTarget[] = [];
+    for (const t of x.trees) {
+      if (!isObj(t) || !isStr(t.id) || !isStr(t.name) || !isNum(t.lat) || !isNum(t.lon))
+        return null;
+      trees.push({ id: t.id, name: t.name, lat: t.lat, lon: t.lon });
+    }
+    const p = isObj(x.params) ? x.params : {};
+    if (p.radius_m !== undefined && !isNum(p.radius_m)) return null;
+    if (p.depth_cm !== undefined && !isNum(p.depth_cm)) return null;
+    return {
+      type: "per_tree",
+      area: x.area,
+      trees,
+      radius_m: isNum(p.radius_m) ? p.radius_m : null,
+      depth_cm: isNum(p.depth_cm) ? p.depth_cm : null,
+    };
+  }
+  if (
+    !isPoint(x.entry) ||
+    !isStr(x.window_start) ||
+    !isStr(x.window_end) ||
+    Number.isNaN(Date.parse(x.window_start)) ||
+    !(Date.parse(x.window_end) > Date.parse(x.window_start)) ||
+    typeof x.remote_control !== "boolean" ||
+    !isInt(x.warn_before_end_min)
+  )
+    return null;
+  return {
+    type: "rental",
+    area: x.area,
+    entry: { lat: x.entry.lat, lon: x.entry.lon },
+    window_start: x.window_start,
+    window_end: x.window_end,
+    remote_control: x.remote_control,
+    warn_before_end_min: x.warn_before_end_min,
+  };
+}
+
+export type OrderResultDetail =
+  | { type: "coverage"; applied_mix_l?: number; refills?: number }
+  | { type: "per_tree"; trees: { id: string; done: boolean; reason?: string }[] }
+  | { type: "rental"; remote_min?: number; distance_m?: number; stops?: number };
+
+const nonNegative = (x: unknown) => x === undefined || (isNum(x) && x >= 0);
+
+/** The `result` of an order_result for a mission type; null when invalid. */
+export function parseOrderResultDetail(type: MissionType, x: unknown): OrderResultDetail | null {
+  if (!isObj(x)) return null;
+  if (type === "per_tree") {
+    if (!Array.isArray(x.trees)) return null;
+    const trees: { id: string; done: boolean; reason?: string }[] = [];
+    const seen = new Set<string>();
+    for (const t of x.trees) {
+      if (!isObj(t) || !isStr(t.id) || typeof t.done !== "boolean" || seen.has(t.id)) return null;
+      if (t.reason !== undefined && (!isStr(t.reason) || t.reason.length > 60)) return null;
+      seen.add(t.id);
+      trees.push(
+        t.reason === undefined
+          ? { id: t.id, done: t.done }
+          : { id: t.id, done: t.done, reason: t.reason },
+      );
+    }
+    return { type, trees };
+  }
+  const keys =
+    type === "rental" ? ["remote_min", "distance_m", "stops"] : ["applied_mix_l", "refills"];
+  if (!keys.every((k) => nonNegative(x[k]))) return null;
+  return {
+    type,
+    ...Object.fromEntries(keys.filter((k) => x[k] !== undefined).map((k) => [k, x[k]])),
+  } as OrderResultDetail;
+}

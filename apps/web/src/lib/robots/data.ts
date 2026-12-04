@@ -76,6 +76,56 @@ export async function listRobotModels(supabase: Client): Promise<{ id: string; n
   return data;
 }
 
+// Multi-service fleet: attachment models (sprayer, tiller, carrier) and the
+// one mounted on each robot (robot_attachment, removed_at null).
+export interface AttachmentModel {
+  id: string;
+  name: string;
+  kind: string;
+  tankL: number | null;
+  active: boolean;
+}
+
+export interface MountedAttachment {
+  robotId: string;
+  model: AttachmentModel;
+  mountedAt: string;
+}
+
+export async function listAttachmentModels(supabase: Client): Promise<AttachmentModel[]> {
+  const { data, error } = await supabase
+    .from("attachment_model")
+    .select("id, name, kind, tank_l, active")
+    .order("name");
+  if (error) throw error;
+  return data.map((m) => ({
+    id: m.id,
+    name: m.name,
+    kind: m.kind,
+    tankL: m.tank_l,
+    active: m.active,
+  }));
+}
+
+// robot id -> its mounted attachment.
+export async function listMountedAttachments(
+  supabase: Client,
+  models: AttachmentModel[],
+): Promise<Map<string, MountedAttachment>> {
+  const { data, error } = await supabase
+    .from("robot_attachment")
+    .select("robot_id, attachment_model_id, mounted_at")
+    .is("removed_at", null);
+  if (error) throw error;
+  const byId = new Map(models.map((m) => [m.id, m]));
+  const out = new Map<string, MountedAttachment>();
+  for (const a of data) {
+    const model = byId.get(a.attachment_model_id);
+    if (model) out.set(a.robot_id, { robotId: a.robot_id, model, mountedAt: a.mounted_at });
+  }
+  return out;
+}
+
 // Robots ops may send a service request to: active, of a model linked to the
 // service and, when the request names a model, of that model (as
 // ops_dispatch_robot_mission checks; it decides).
