@@ -422,6 +422,7 @@ class LoadReport:
     mirrored: int = 0
     existing: int = 0
     superseded: int = 0  # build files whose rows keep other, earlier stored bytes
+    documents: int = 0  # version 13: spraying documents uploaded to service-documents
     files: int = 0
     megabytes: float = 0.0
     status: str = ""
@@ -434,6 +435,7 @@ class LoadReport:
             f"files: {self.files} ({self.megabytes:.1f} MB); uploaded {self.uploaded} to media, "
             f"{self.mirrored} to {MIRROR}, {self.existing} already there"
             + (f", {self.superseded} kept from the loaded build" if self.superseded else "")
+            + (f"; {self.documents} documents to {DOCUMENTS}" if self.documents else "")
         )
         if self.status:
             out.append(self.status)
@@ -607,7 +609,7 @@ def upload_media(
                     log(f"media: {n}/{len(todo)}")
             for d, path in docs:
                 if client.storage_upload(DOCUMENTS, d["path"], path, d["mime"]):
-                    report.uploaded += 1
+                    report.documents += 1
             _read_back(client, build, files, mirror)
     finally:
         relock_ops(db)
