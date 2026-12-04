@@ -125,6 +125,19 @@ as $$
   select private.robot_broadcast(p_robot_id, p_event, p_payload);
 $$;
 
+-- Ages a robot's last state by p_seconds (received_at, the server's clock),
+-- so a test sees a robot that has gone silent without waiting a minute.
+create or replace function testing.age_robot_state(p_robot_id uuid, p_seconds integer)
+returns void
+language sql
+security definer
+set search_path = ''
+as $$
+  update public.robot_state
+  set received_at = received_at - make_interval(secs => p_seconds)
+  where robot_id = p_robot_id;
+$$;
+
 revoke all on function testing._robot_sim_point(double precision, double precision) from public;
 revoke all on function testing._robot_sim_box(double precision, double precision, double precision, double precision) from public;
 revoke all on function testing.purge_robot_sim() from public;
@@ -133,3 +146,5 @@ grant execute on function testing.seed_robot_sim() to service_role;
 grant execute on function testing.purge_robot_sim() to service_role;
 revoke all on function testing.robot_broadcast(uuid, text, jsonb) from public;
 grant execute on function testing.robot_broadcast(uuid, text, jsonb) to service_role;
+revoke all on function testing.age_robot_state(uuid, integer) from public;
+grant execute on function testing.age_robot_state(uuid, integer) to service_role;

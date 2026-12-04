@@ -6,7 +6,7 @@ import { getDemoInfo } from "@/lib/demo/session";
 import { siteFlags } from "@/lib/flags";
 import { createClient } from "@/lib/supabase/server";
 import { loadUserRoles } from "./load-roles";
-import { canAccessSection, type Section, type UserRoles } from "./roles";
+import { canAccessSection, canSeeFleet, type Section, type UserRoles } from "./roles";
 
 export interface SessionUser {
   id: string;
@@ -76,5 +76,12 @@ export async function requireSection(section: Section): Promise<SessionUser> {
 export async function requireAnySection(sections: Section[]): Promise<SessionUser> {
   const user = await requireUser();
   if (!sections.some((section) => canAccessSection(user.roles, section))) forbidden();
+  return user;
+}
+
+// The fleet map's gate: ops or field staff of some org; 403 otherwise.
+export async function requireFleet(): Promise<SessionUser> {
+  const user = await requireUser();
+  if (!canSeeFleet(user.roles)) forbidden();
   return user;
 }

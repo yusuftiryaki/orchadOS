@@ -50,3 +50,12 @@ export function accessibleSections(roles: UserRoles): Section[] {
 export function defaultSection(roles: UserRoles): Section | null {
   return accessibleSections(roles)[0] ?? null;
 }
+
+// The fleet map (/operasyon/filo) is the one operations screen field staff
+// open too (spec 2026-12-04-filo-haritasi-design.md §4.1): the org roles that
+// read robot_state. Owners and viewers never.
+export const FLEET_ROLES: readonly OrgRole[] = ["ops", "field_staff"];
+
+export function canSeeFleet(roles: UserRoles): boolean {
+  return FLEET_ROLES.some((role) => roles.orgRoles.includes(role));
+}

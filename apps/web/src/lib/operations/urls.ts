@@ -76,6 +76,14 @@ export const opsHref = {
   dashboard: (result?: Result) => withResult("/operasyon", result),
   owners: () => "/operasyon/sahip",
   robots: () => "/operasyon/robotlar",
+  // The fleet map; `robot` opens its panel.
+  fleet: (robot?: string | null, notice?: string) => {
+    const q = new URLSearchParams();
+    if (robot) q.set("robot", robot);
+    if (notice) q.set("bilgi", notice);
+    const s = q.toString();
+    return s ? `/operasyon/filo?${s}` : "/operasyon/filo";
+  },
   // Fleet planner: the robot × day plan and its stations.
   plan: () => "/operasyon/plan",
   // Multi-service fleet: the station staff page (tanks, products, stock).

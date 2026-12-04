@@ -1,0 +1,258 @@
+import type { LatLon } from "@/lib/office/local-frame";
+import { isPolygon } from "@/lib/map/geo";
+import { fetchAll, isUuid } from "@/lib/supabase/query";
+import type { Client } from "@/lib/supabase/types";
+import { OPEN_MISSION_STATUSES, type MissionCommand, type MissionStatus } from "./data";
+import { chunkPoints, type TrackPoint } from "./fleet-paint";
+import { parseRobotState, type RobotState } from "./protocol";
+
+// Reads of the fleet map (/operasyon/filo, spec 2026-12-04-filo-haritasi-design.md
+// §4) as the signed-in ops or field staff user: row level security decides
+// which orgs (robot, robot_state, robot_mission, robot_mission_command,
+// robot_track_chunk and station: the org's ops and field staff). No service
+// role, no new table.
+
+export interface FleetRobot {
+  id: string;
+  orgId: string;
+  name: string;
+  modelName: string;
+  homeStationId: string | null;
+  // The last state the server has and when it arrived (its clock).
+  state: RobotState | null;
+  seenAt: string | null;
+}
+
+export interface FleetMission {
+  id: string;
+  orgId: string;
+  robotId: string;
+  status: MissionStatus;
+  parcelId: string;
+  serviceRequestId: string;
+  // The site's area (outer ring) as the robot received it.
+  area: LatLon[] | null;
+  workWidthM: number | null;
+  dispatchedAt: string;
+}
+
+export interface FleetCommand extends MissionCommand {
+  missionId: string;
+}
+
+export interface FleetStation {
+  id: string;
+  name: string;
+  lat: number;
+  lon: number;
+  chargeSlots: number;
+}
+
+export interface FleetParcel {
+  id: string;
+  // Outer ring of the newest boundary, [lon, lat].
+  ring: [number, number][];
+}
+
+export interface FleetTrack {
+  missionId: string;
+  // The highest chunk_seq read; the next read asks for newer ones.
+  lastSeq: number;
+  points: TrackPoint[];
+}
+
+export interface FleetSnapshot {
+  robots: FleetRobot[];
+  missions: FleetMission[];
+  commands: FleetCommand[];
+  stations: FleetStation[];
+  // New track chunks of the open missions (after `since`), in order.
+  tracks: FleetTrack[];
+  // When the server read it.
+  readAt: string;
+}
+
+// Commands older than this are not needed: the self-pause rule looks back
+// 10 minutes; a pending one is always kept.
+const COMMAND_LOOKBACK_MS = 15 * 60_000;
+
+function areaOf(site: unknown): LatLon[] | null {
+  const features = (site as { features?: unknown } | null)?.features;
+  if (!Array.isArray(features)) return null;
+  for (const f of features) {
+    const g = (f as { geometry?: unknown; properties?: { kind?: unknown } } | null) ?? null;
+    if (g?.properties?.kind !== "area" || !isPolygon(g.geometry)) continue;
+    return g.geometry.coordinates[0]?.map(([lon, lat]) => ({ lat, lon })) ?? null;
+  }
+  return null;
+}
+
+function pointOf(value: unknown): LatLon | null {
+  const p = value as { type?: unknown; coordinates?: unknown } | null;
+  if (p?.type !== "Point" || !Array.isArray(p.coordinates)) return null;
+  const [lon, lat] = p.coordinates as unknown[];
+  return typeof lat === "number" && typeof lon === "number" ? { lat, lon } : null;
+}
+
+// `since`: mission id -> the last chunk_seq the caller has; its missions'
+// chunks are read from the next one, the others' from the start.
+export async function loadFleet(
+  supabase: Client,
+  since: ReadonlyMap<string, number> = new Map(),
+  now: Date = new Date(),
+): Promise<FleetSnapshot> {
+  const [robots, states, models, missions, stations] = await Promise.all([
+    supabase
+      .from("robot")
+      .select("id, org_id, name, robot_model_id, home_station_id")
+      .eq("active", true)
+      .order("name"),
+    supabase.from("robot_state").select("robot_id, state, received_at"),
+    supabase.from("robot_model").select("id, name"),
+    supabase
+      .from("robot_mission")
+      .select(
+        "id, org_id, robot_id, status, parcel_id, service_request_id, site, work_width_m, dispatched_at",
+      )
+      .in("status", [...OPEN_MISSION_STATUSES])
+      .order("dispatched_at"),
+    supabase
+      .from("station")
+      .select("id, name, location, charge_slots")
+      .eq("active", true)
+      .order("name"),
+  ]);
+  for (const r of [robots, states, models, missions, stations]) if (r.error) throw r.error;
+
+  const stateOf = new Map(states.data!.map((s) => [s.robot_id, s]));
+  const modelName = new Map(models.data!.map((m) => [m.id, m.name]));
+  const open = missions.data!;
+  const missionIds = open.map((m) => m.id);
+
+  const [commands, chunks] = missionIds.length
+    ? await Promise.all([
+        supabase
+          .from("robot_mission_command")
+          .select("id, mission_id, action, status, requested_at, message")
+          .in("mission_id", missionIds)
+          .or(
+            `status.eq.pending,requested_at.gte.${new Date(now.getTime() - COMMAND_LOOKBACK_MS).toISOString()}`,
+          )
+          .order("requested_at"),
+        fetchAll((from, to) =>
+          supabase
+            .from("robot_track_chunk")
+            .select("mission_id, chunk_seq, points")
+            .or(chunkFilter(missionIds, since))
+            .order("mission_id")
+            .order("chunk_seq")
+            .range(from, to),
+        ),
+      ])
+    : [null, []];
+  if (commands?.error) throw commands.error;
+
+  const tracks = new Map<string, FleetTrack>();
+  for (const c of chunks) {
+    const t = tracks.get(c.mission_id) ?? { missionId: c.mission_id, lastSeq: -1, points: [] };
+    t.points.push(...chunkPoints(c.points));
+    t.lastSeq = Math.max(t.lastSeq, c.chunk_seq);
+    tracks.set(c.mission_id, t);
+  }
+
+  return {
+    robots: robots.data!.map((r) => {
+      const s = stateOf.get(r.id);
+      return {
+        id: r.id,
+        orgId: r.org_id,
+        name: r.name,
+        modelName: modelName.get(r.robot_model_id) ?? "",
+        homeStationId: r.home_station_id,
+        state: s ? parseRobotState(s.state) : null,
+        seenAt: s?.received_at ?? null,
+      };
+    }),
+    missions: open.map((m) => ({
+      id: m.id,
+      orgId: m.org_id,
+      robotId: m.robot_id,
+      status: m.status,
+      parcelId: m.parcel_id,
+      serviceRequestId: m.service_request_id,
+      area: areaOf(m.site),
+      workWidthM: m.work_width_m,
+      dispatchedAt: m.dispatched_at,
+    })),
+    commands: (commands?.data ?? []).map((c) => ({
+      id: c.id,
+      missionId: c.mission_id,
+      action: c.action,
+      status: c.status as MissionCommand["status"],
+      requestedAt: c.requested_at,
+      message: c.message,
+    })),
+    stations: stations.data!.flatMap((s) => {
+      const p = pointOf(s.location);
+      return p
+        ? [{ id: s.id, name: s.name, lat: p.lat, lon: p.lon, chargeSlots: s.charge_slots }]
+        : [];
+    }),
+    tracks: [...tracks.values()],
+    readAt: now.toISOString(),
+  };
+}
+
+// PostgREST filter of the open missions' chunks newer than `since`.
+export function chunkFilter(
+  missionIds: readonly string[],
+  since: ReadonlyMap<string, number>,
+): string {
+  return missionIds
+    .filter(isUuid)
+    .map((id) => {
+      const seq = since.get(id);
+      return seq === undefined || !Number.isInteger(seq)
+        ? `mission_id.eq.${id}`
+        : `and(mission_id.eq.${id},chunk_seq.gt.${seq})`;
+    })
+    .join(",");
+}
+
+// "id:seq,id:seq" from the browser; anything malformed is left out.
+export function parseSince(value: string | null): Map<string, number> {
+  const out = new Map<string, number>();
+  for (const part of (value ?? "").split(",")) {
+    const [id, seq] = part.split(":");
+    const n = Number(seq);
+    if (isUuid(id) && Number.isInteger(n) && n >= -1) out.set(id, n);
+  }
+  return out;
+}
+
+export function formatSince(tracks: ReadonlyMap<string, number>): string {
+  return [...tracks.entries()].map(([id, seq]) => `${id}:${seq}`).join(",");
+}
+
+// The org's parcels with their newest boundary (faint on the map).
+export async function loadFleetParcels(supabase: Client): Promise<FleetParcel[]> {
+  const data = await fetchAll((from, to) =>
+    supabase
+      .from("boundary")
+      .select("parcel_id, version, geom::json")
+      .order("parcel_id")
+      .order("version", { ascending: false })
+      .range(from, to),
+  );
+  const seen = new Set<string>();
+  const out: FleetParcel[] = [];
+  for (const b of data) {
+    if (seen.has(b.parcel_id)) continue;
+    seen.add(b.parcel_id);
+    const g: unknown = b.geom;
+    if (isPolygon(g) && g.coordinates[0]) {
+      out.push({ id: b.parcel_id, ring: g.coordinates[0].map(([x, y]) => [x, y]) });
+    }
+  }
+  return out;
+}
