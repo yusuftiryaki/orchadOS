@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { fleetTerrainAction } from "@/app/operasyon/filo/actions";
 import { Notice } from "@/components/operations/field";
 import { TerrainToggles } from "@/components/map/terrain-layers";
@@ -33,6 +33,12 @@ import {
   chargingByStation,
   markerTone,
 } from "@/lib/robots/fleet-view";
+import {
+  currentBasemap,
+  DEFAULT_BASEMAP,
+  setBasemap,
+  subscribeBasemap,
+} from "@/lib/robots/fleet-basemap";
 import {
   appendLive,
   liveTail,
@@ -120,6 +126,8 @@ export function FleetScreen({
     null,
   );
   const [terrainLayers, setTerrainLayers] = useState<TerrainLayer[]>([]);
+  // Satellite unless this browser chose the street map (localStorage).
+  const basemap = useSyncExternalStore(subscribeBasemap, currentBasemap, () => DEFAULT_BASEMAP);
 
   // The clock, only in the browser.
   const [now, setNow] = useState<number | null>(null);
@@ -537,6 +545,7 @@ export function FleetScreen({
           fitKey={fitKey}
           terrainField={terrainField}
           terrainLayers={terrainLayers}
+          basemap={basemap}
           label={F.mapLabel}
         />
         <div className={styles.controls}>
@@ -549,6 +558,16 @@ export function FleetScreen({
             data-testid="fleet-terrain"
           >
             {F.controls.terrain}
+          </Button>
+          <Button
+            size="sm"
+            variant="secondary"
+            aria-pressed={basemap === "satellite"}
+            title={F.controls.satelliteHint}
+            onClick={() => setBasemap(basemap === "satellite" ? "osm" : "satellite")}
+            data-testid="fleet-basemap"
+          >
+            {F.controls.satellite}
           </Button>
           <Button
             size="sm"

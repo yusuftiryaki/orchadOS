@@ -54,6 +54,8 @@ export const fleetMapText = {
     terrainNone: "Bu parselde arazi katmanı yok.",
     terrainPick: "Arazi için görevdeki bir robot seçin.",
     fit: "Sığdır",
+    satellite: "Uydu",
+    satelliteHint: "Uydu görüntüsü ile sokak haritası arasında geçiş",
     layers: "Arazi katmanları",
   },
   station: (name: string, charging: string, slots: string) =>

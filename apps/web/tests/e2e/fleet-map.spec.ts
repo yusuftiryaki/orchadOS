@@ -139,6 +139,16 @@ test("ops sees the robot on the map and in the list, selects it and pauses it", 
   await expect.poll(() => robotsOnMap(page), { timeout: 15_000 }).toContain(fx.robot_id);
   await expect(page.getByTestId("fleet-map")).toHaveAttribute("data-robots", fx.robot_id);
 
+  // The basemap: satellite by default; the street map on the toggle,
+  // remembered in this browser (checked after a reload below).
+  const map = page.getByTestId("fleet-map");
+  await expect(map).toHaveAttribute("data-basemap", "satellite");
+  await expect(page.getByTestId("fleet-basemap")).toHaveAttribute("aria-pressed", "true");
+  await page.getByTestId("fleet-basemap").click();
+  await expect(map).toHaveAttribute("data-basemap", "osm");
+  await expect(map).toHaveAttribute("data-map-ready", "true");
+  await expect.poll(() => robotsOnMap(page), { timeout: 15_000 }).toContain(fx.robot_id);
+
   await row.click();
   await expect(page).toHaveURL(new RegExp(`robot=${fx.robot_id}`));
   const panel = page.getByTestId("fleet-robot-panel");
@@ -154,6 +164,10 @@ test("ops sees the robot on the map and in the list, selects it and pauses it", 
   await expect(
     page.getByTestId("fleet-robot-panel").locator('[data-robot-command="resume"]'),
   ).toBeVisible();
+
+  await page.reload();
+  await expect(page.getByTestId("fleet-map")).toHaveAttribute("data-basemap", "osm");
+  await expect(page.getByTestId("fleet-basemap")).toHaveAttribute("aria-pressed", "false");
 
   await robot!.stop();
   // A paused robot waits for resume between polls; the run ends on its own.

@@ -7,6 +7,7 @@ import mapStyles from "@/components/map/map.module.css";
 import { TERRAIN_SOURCES, useTerrainLayers } from "@/components/map/terrain-layers";
 import { useMapLibre } from "@/components/map/use-maplibre";
 import { collection, EMPTY_COLLECTION, feature, ringOutline } from "@/lib/map/features";
+import { satelliteStyle } from "@/lib/map/basemap";
 import { boundsOf, type Position } from "@/lib/map/geo";
 import { prefersReducedMotion } from "@/lib/map/motion";
 import { MAP_COLORS } from "@/lib/map/tree-style";
@@ -18,6 +19,7 @@ import {
   retarget,
   type Glide,
 } from "@/lib/robots/fleet-paint";
+import type { FleetBasemap } from "@/lib/robots/fleet-basemap";
 import type { BatteryBand, MarkerTone } from "@/lib/robots/fleet-view";
 import type { FlowField } from "@/lib/terrain/flow";
 import type { TerrainLayer } from "@/lib/terrain/layers";
@@ -230,6 +232,7 @@ export function FleetMapView({
   fitKey,
   terrainField,
   terrainLayers,
+  basemap,
   label,
 }: {
   robots: readonly MapRobot[];
@@ -249,6 +252,9 @@ export function FleetMapView({
   fitKey: number;
   terrainField: FlowField | null;
   terrainLayers: readonly TerrainLayer[];
+  // Satellite (default) or the street map; a change rebuilds the map in the
+  // same view.
+  basemap: FleetBasemap;
   label: string;
 }) {
   const containerRef = useRef<HTMLDivElement>(null);
@@ -269,12 +275,25 @@ export function FleetMapView({
     fitRef.current = fitPositions;
   });
 
+  // The view, kept across a basemap change.
+  const viewRef = useRef<{ center: [number, number]; zoom: number } | null>(null);
+
   const state = useMapLibre(
     containerRef,
     {
       label,
       overlaySources: [...SOURCES, ...TERRAIN_SOURCES],
+      // undefined: the map's own street basemap (basemapStyle).
+      style: basemap === "satellite" ? () => satelliteStyle() : undefined,
       options: () => {
+        const view = viewRef.current;
+        if (view)
+          return {
+            center: view.center,
+            zoom: view.zoom,
+            maxZoom: 22,
+            canvasContextAttributes: { preserveDrawingBuffer: true },
+          };
         const bounds = boundsOf(fitRef.current);
         return {
           bounds: bounds ?? undefined,
@@ -286,6 +305,10 @@ export function FleetMapView({
         };
       },
       onStyle: (m) => {
+        m.on("moveend", () => {
+          const c = m.getCenter();
+          viewRef.current = { center: [c.lng, c.lat], zoom: m.getZoom() };
+        });
         for (const id of SOURCES) m.addSource(id, { type: "geojson", data: EMPTY_COLLECTION });
         addRobotImages(m);
         // "boundary-line" first: the terrain layers go under it (terrain-layers.tsx).
@@ -407,7 +430,7 @@ export function FleetMapView({
         }
       },
     },
-    [],
+    [basemap],
   );
   const { mapRef, ready, setData: set } = state;
 
@@ -524,6 +547,7 @@ export function FleetMapView({
         className={`${styles.map} ${mapStyles.base}`}
         data-testid="fleet-map"
         data-robots={robots.map((r) => r.id).join(",")}
+        data-basemap={basemap}
         aria-label={label}
         role="region"
       />
