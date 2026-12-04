@@ -50,9 +50,11 @@ begin
     end if;
     if v_code = 'harvest_helper' then
       -- One open rental still ahead at a time; a missed one stays as it is.
+      -- And never a second open request on the parcel (service_request_open_uq):
+      -- a rental whose window has passed today is still open until ops closes it.
       if exists (select 1 from public.service_request r
                  where r.service_type_id = v_service and r.status in ('pre_request', 'requested', 'scheduled')
-                   and r.rental_end > now()) then
+                   and (r.rental_end > now() or r.parcel_id = v_parcel)) then
         continue;
       end if;
     elsif exists (select 1 from public.service_request r

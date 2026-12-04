@@ -22,6 +22,9 @@ VIEWER = "de900000-0000-4000-8000-000000000002"
 EXPERT = "de900000-0000-4000-8000-000000000003"
 FIELD = "de900000-0000-4000-8000-000000000004"
 OPS = "de900000-0000-4000-8000-000000000005"
+# Version 13: the Auth user of the demo org's robot unit (a robot account, never a
+# member of an org; banned like every persona).
+ROBOT = "de900000-0000-4000-8000-000000000006"
 
 EMAIL_DOMAIN = "demo.orchados.invalid"
 
@@ -32,6 +35,7 @@ PERSONAS: tuple[tuple[str, str, str, str], ...] = (
     (EXPERT, "expert", "ornek-uzman", "Örnek Uzman"),
     (FIELD, "field_staff", "ornek-saha", "Örnek Saha"),
     (OPS, "ops", "ornek-operasyon", "Örnek Operasyon"),
+    (ROBOT, "robot", "ornek-robot", "Örnek Robot"),
 )
 
 A_INVENTORY = "de200000-0000-4000-8000-000000000001"
@@ -42,6 +46,13 @@ B_SCAN_2026 = "de200000-0000-4000-8000-000000000005"
 # Version 2: parcel B's weed mowing job of 2026, its session (kind mowing) and request.
 B_MOWING_2026 = "de200000-0000-4000-8000-000000000006"
 B_MOWING_2026_REQUEST = "de300000-0000-4000-8000-000000000001"
+# Version 13: the other services' done jobs of 2026, their sessions and requests.
+A_SPRAYING_2026 = "de200000-0000-4000-8000-000000000007"
+A_SPRAYING_2026_REQUEST = "de300000-0000-4000-8000-000000000002"
+A_HARVEST_2026 = "de200000-0000-4000-8000-000000000008"
+A_HARVEST_2026_REQUEST = "de300000-0000-4000-8000-000000000003"
+B_TILLAGE_2026 = "de200000-0000-4000-8000-000000000009"
+B_TILLAGE_2026_REQUEST = "de300000-0000-4000-8000-000000000004"
 
 FIXED_PREFIXES = ("de000000-", "de100000-", "de200000-", "de300000-", "de900000-")
 

@@ -69,6 +69,16 @@ def test_no_delete_or_update_of_domain_rows(generated):
     upgrade = sqlgen.robot_upgrade()
     assert sql.count(upgrade) == 1
     rest = sql.replace(upgrade, "")
+    # Version 13: the spraying request's current prescription, set once while empty
+    # (the two rows point at each other).
+    rx = re.findall(
+        r"^update public\.service_request set prescription_id = '[^']+'\n"
+        r"where id = '[^']+' and prescription_id is null;$",
+        rest,
+        flags=re.M,
+    )
+    assert len(rx) == 1
+    rest = rest.replace(rx[0], "")
     assert not re.search(r"^\s*(delete|update|truncate)\b", rest, flags=re.M | re.I)
     assert "status = 'published'" not in sql  # sessions are inserted published, never updated
 
@@ -135,7 +145,9 @@ def test_no_viewer_invitation_and_billing_only_switches_services_on(generated):
 def test_service_layer_rows(generated):
     """docs/MVP.md Module 6: catalogue row, a done job of parcel B, robot notes."""
     _ds, manifest, script, sql = generated
-    (st,) = _rows(script, "services", "public.service_type")
+    (st,) = [
+        r for r in _rows(script, "services", "public.service_type") if r["code"] == "weed_mowing"
+    ]
     assert st["org_id"] == ids.ORG_ID and st["code"] == "weed_mowing"
     # Version 3: the service names the robot, never another method.
     assert "otonom robotumuz MARABA-I" in st["description"] and "tırpan" not in sql
@@ -165,7 +177,9 @@ def test_service_layer_rows(generated):
     assert st["recommend_from_weed_height"] == "medium" and st["observation_max_age_days"] == 60
 
     (job,) = dataset.SERVICE_JOBS
-    (req,) = _rows(script, "services", "public.service_request")
+    (req,) = [
+        r for r in _rows(script, "services", "public.service_request") if r["id"] == job.request_id
+    ]
     assert req["parcel_id"] == ids.PARCEL_B and req["status"] == "done"
     assert re.fullmatch(r"H-2026-\d{6}", req["number"])
     assert req["terms_version"] == "bakim-v2-taslak" and req["pricing_rule"] == "service-v1"
@@ -191,7 +205,11 @@ def test_service_layer_rows(generated):
     assert job.scheduled_date < job.completed_on or job.scheduled_date == job.completed_on
     assert job.completed_on < dataset.TODAY.date().isoformat()
 
-    events = _rows(script, "services", "public.service_request_event")
+    events = [
+        e
+        for e in _rows(script, "services", "public.service_request_event")
+        if e["request_id"] == job.request_id
+    ]
     assert [(e["from_status"], e["to_status"]) for e in events] == [
         (None, "requested"),
         ("requested", "scheduled"),
@@ -199,7 +217,9 @@ def test_service_layer_rows(generated):
     ]
     assert [e["created_at"] for e in events] == sorted(e["created_at"] for e in events)
 
-    (op,) = _rows(script, "services", "public.operation")
+    (op,) = [
+        o for o in _rows(script, "services", "public.operation") if o["id"] == job.operation_id
+    ]
     # Version 3: the robot did the job (internal truth, as
     # ops_complete_service_request records it by default for mowing).
     assert (op["kind"], op["performer"], op["session_id"]) == ("mowing", "robot", job.id)
@@ -217,7 +237,11 @@ def test_service_layer_rows(generated):
     assert mow["published_at"] is None and mow["published_by"] is None
 
     assets = {a["id"]: a for a in _rows(script, "services", "public.asset")}
-    links = _rows(script, "services", "public.service_request_photo")
+    links = [
+        lk
+        for lk in _rows(script, "services", "public.service_request_photo")
+        if lk["request_id"] == job.request_id
+    ]
     assert {lk["phase"] for lk in links} == {"before", "after"}
     files = {f["sha256"]: f for f in manifest["files"]}
     for lk in links:
@@ -513,14 +537,22 @@ def test_service_rows_carry_version_2_ids(generated):
     """Rows added by dataset version 2 derive their ids with v2; version 1 rows keep v1."""
     _ds, _m, script, _sql = generated
     (job,) = dataset.SERVICE_JOBS
-    (op,) = _rows(script, "services", "public.operation")
-    assert op["id"] == ids.did("operation", job.key, version=2)
+    ops = _rows(script, "services", "public.operation")
+    assert ops[0]["id"] == ids.did("operation", job.key, version=2)
     events = _rows(script, "services", "public.service_request_event")
-    assert [e["id"] for e in events] == [
+    assert [e["id"] for e in events][:3] == [
         ids.did("service_request_event", f"{job.key}:{n}", version=2) for n in range(3)
     ]
-    for a in _rows(script, "services", "public.asset"):
-        assert a["id"] in {ids.did("asset", p.key(job), version=2) for p in job.photos}
+    mowing = [a for a in _rows(script, "services", "public.asset") if a["session_id"] == job.id]
+    assert {a["id"] for a in mowing} == {
+        ids.did("asset", p.key(job), version=2) for p in job.photos
+    }
+    # Version 13: the other services' rows derive their ids with v13.
+    for j in dataset.ROBOT_JOBS:
+        assert ids.did("operation", j.key, version=13) in {o["id"] for o in ops}
+        assert ids.did("robot_mission", j.key, version=13) in {
+            m["id"] for m in _rows(script, "services", "public.robot_mission")
+        }
 
 
 def test_world_clouds(generated):
@@ -634,3 +666,50 @@ def test_winter_visits(generated):
         r["measurement_id"] for r in _rows(script, "results", "public.assessment_measurement")
     }
     assert not linked & {r["id"] for r in lidar}
+
+
+def test_multi_service_rows(generated):
+    """Version 13: three catalogue rows with schemas, the robot unit at its station,
+    one done job of each with its mission (made by the database's own functions),
+    the spraying's prescription chain and its documents."""
+    _ds, manifest, script, sql = generated
+    types = {r["code"]: r for r in _rows(script, "services", "public.service_type")}
+    assert set(types) == {"weed_mowing", "spraying", "tree_tillage", "harvest_helper"}
+    assert types["harvest_helper"]["work_mode"] == "hourly_rental"
+    assert "::jsonb" in types["tree_tillage"]["param_schema"]
+    (link,) = _rows(script, "services", "public.service_type_robot_model")
+    assert link["service_type_id"] == types["weed_mowing"]["id"]
+    (robot,) = _rows(script, "services", "public.robot")
+    assert robot["auth_user_id"] == ids.ROBOT and robot["robot_model_id"] == dataset.ROBOT_MODEL_ID
+    (station,) = _rows(script, "services", "public.station")
+    assert station["chemical_storage"] and robot["home_station_id"] == station["id"]
+    users = {u["id"]: u for u in _rows(script, "personas", "auth.users")}
+    assert users[ids.ROBOT]["raw_app_meta_data"]["robot"] is True
+    assert "robot" not in users[ids.OPS]["raw_app_meta_data"]
+    assert ids.ROBOT not in {m["user_id"] for m in _rows(script, "personas", "public.membership")}
+    missions = {
+        m["service_request_id"]: m for m in _rows(script, "services", "public.robot_mission")
+    }
+    reqs = {r["id"]: r for r in _rows(script, "services", "public.service_request")}
+    for j in dataset.ROBOT_JOBS:
+        m, r = missions[j.request_id], reqs[j.request_id]
+        assert m["status"] == "done" and m["robot_id"] == robot["id"]
+        assert "private.robot_site(" in m["site"]
+        assert r["robot_model_id"] is None and "private.service_params_check(" in r["params"]
+        assert r["status"] == "done" and r["payment_amount_kurus"] == r["quote_total_kurus"] > 0
+    till = next(j for j in dataset.ROBOT_JOBS if j.service.work_mode == "per_tree")
+    assert "private.service_trees(" in missions[till.request_id]["mission"]
+    rental = next(j for j in dataset.ROBOT_JOBS if j.rental)
+    assert reqs[rental.request_id]["price_unit"] == "hour"
+    assert reqs[rental.request_id]["rental_start"] == rental.rental[0]
+    services = sql[sql.index("-- step: services") : sql.index("-- step: weather")]
+    for t in ("prescription", "chemical_stock", "spray_preparation", "spray_application"):
+        assert f"insert into public.{t} (" in services
+    assert "from private.spray_tanks(" in services
+    docs = manifest["service_documents"]
+    assert {d["kind"] for d in docs} == {"prescription", "label"}
+    for d in docs:
+        assert d["path"] == f"{ids.ORG_ID}/{ids.PARCEL_A}/{d['sha256']}.jpg"
+        assert f"'{d['path']}'" in services
+    # The documents are not media: no asset row, no mirror.
+    assert not {d["sha256"] for d in docs} & {f["sha256"] for f in manifest["files"]}

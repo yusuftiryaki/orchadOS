@@ -48,6 +48,7 @@ export function ServiceOffers({
             data-testid="service-offer"
             data-state={card.state}
             data-offer-parcel-id={card.parcelId}
+            data-offer-service={card.serviceCode}
           >
             <div className={styles.cardBody}>
               {showParcel && <p className={styles.parcel}>{card.parcelName}</p>}
