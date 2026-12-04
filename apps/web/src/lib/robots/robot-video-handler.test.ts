@@ -45,7 +45,10 @@ const ok = (body: unknown, status = 200) => new Response(JSON.stringify(body), {
 function post(body: unknown, bearer: string | null = STAFF) {
   return new Request("http://edge.test/robot-video", {
     method: "POST",
-    headers: { "content-type": "application/json", ...(bearer ? { authorization: `Bearer ${bearer}` } : {}) },
+    headers: {
+      "content-type": "application/json",
+      ...(bearer ? { authorization: `Bearer ${bearer}` } : {}),
+    },
     body: JSON.stringify(body),
   });
 }
@@ -146,11 +149,18 @@ describe("robot-video", () => {
   });
 
   it("answers 401 without a valid token and 400 for a bad body", async () => {
-    expect((await handleRobotVideo(post({ action: "open", robot_id: ROBOT }, null), { env: ENV })).status).toBe(401);
+    expect(
+      (await handleRobotVideo(post({ action: "open", robot_id: ROBOT }, null), { env: ENV }))
+        .status,
+    ).toBe(401);
     const refused = fakeFetch({ "/auth/v1/user": () => ok({}, 401) });
     expect(
-      (await handleRobotVideo(post({ action: "open", robot_id: ROBOT }), { env: ENV, fetchImpl: refused.fetchImpl }))
-        .status,
+      (
+        await handleRobotVideo(post({ action: "open", robot_id: ROBOT }), {
+          env: ENV,
+          fetchImpl: refused.fetchImpl,
+        })
+      ).status,
     ).toBe(401);
     const { fetchImpl } = fakeFetch({ "/auth/v1/user": user });
     for (const body of [{ action: "open", robot_id: "x" }, { action: "watch" }, null]) {
@@ -190,7 +200,11 @@ describe("robot-video", () => {
 });
 
 describe("robot-snapshot-purge", () => {
-  const PURGE_ENV = { SUPABASE_URL: "http://db.test", SUPABASE_SERVICE_ROLE_KEY: "service", ORCHADOS_CRON_SECRET: "cron" };
+  const PURGE_ENV = {
+    SUPABASE_URL: "http://db.test",
+    SUPABASE_SERVICE_ROLE_KEY: "service",
+    ORCHADOS_CRON_SECRET: "cron",
+  };
   const purge = (headers: Record<string, string> = { "x-orchados-cron-secret": "cron" }) =>
     new Request("http://edge.test/robot-snapshot-purge", { method: "POST", headers, body: "{}" });
 
@@ -205,7 +219,11 @@ describe("robot-snapshot-purge", () => {
       "/storage/v1/object/robot-snapshots": () => ok([{ name: "o/r/a.jpg" }]),
       "/rpc/robot_snapshot_purge_done": () => ok(2),
     });
-    const res = await handleSnapshotPurge(purge(), { env: PURGE_ENV, fetchImpl, log: () => undefined });
+    const res = await handleSnapshotPurge(purge(), {
+      env: PURGE_ENV,
+      fetchImpl,
+      log: () => undefined,
+    });
     expect(await res.json()).toEqual({ rows: 2, objects: 1 });
     expect(calls.map((c) => c.url.replace("http://db.test", ""))).toEqual([
       "/rest/v1/rpc/robot_snapshot_purge_due",
@@ -220,10 +238,15 @@ describe("robot-snapshot-purge", () => {
 
   it("keeps the rows when the objects could not be deleted", async () => {
     const { calls, fetchImpl } = fakeFetch({
-      "/rpc/robot_snapshot_purge_due": () => ok([{ id: "s1", storage_path: "o/r/a.jpg", remove_object: true }]),
+      "/rpc/robot_snapshot_purge_due": () =>
+        ok([{ id: "s1", storage_path: "o/r/a.jpg", remove_object: true }]),
       "/storage/v1/object/robot-snapshots": () => ok({ error: "x" }, 500),
     });
-    const res = await handleSnapshotPurge(purge(), { env: PURGE_ENV, fetchImpl, log: () => undefined });
+    const res = await handleSnapshotPurge(purge(), {
+      env: PURGE_ENV,
+      fetchImpl,
+      log: () => undefined,
+    });
     expect(res.status).toBe(500);
     expect(calls.some((c) => c.url.includes("purge_done"))).toBe(false);
   });
@@ -231,7 +254,8 @@ describe("robot-snapshot-purge", () => {
   it("takes the cron secret only, and refuses a demo token", async () => {
     expect((await handleSnapshotPurge(purge({}), { env: PURGE_ENV })).status).toBe(401);
     expect(
-      (await handleSnapshotPurge(purge({ "x-orchados-cron-secret": "wrong" }), { env: PURGE_ENV })).status,
+      (await handleSnapshotPurge(purge({ "x-orchados-cron-secret": "wrong" }), { env: PURGE_ENV }))
+        .status,
     ).toBe(401);
     expect(
       (

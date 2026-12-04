@@ -1,14 +1,14 @@
 "use client";
 
-import type { RealtimeChannel } from "@supabase/supabase-js";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { parseRobotState, type RobotState } from "@/lib/robots/protocol";
-import { createClient } from "@/lib/supabase/browser";
+import { subscribeRobot, type RobotChannelEvent } from "./robot-channel-hub";
 
 // The robot's live state: the `state` broadcasts on its private Realtime
 // channel robot:<id> (docs/arayuzler.md "Robot görev protokolü"), joined with
-// the signed-in ops user's session (the channel policies let the org's ops
-// listen; only the robot itself may send). Read only: commands go through
+// the signed-in ops user's session through the shared subscription
+// (robot-channel-hub.ts; the channel policies let the org's ops listen; only
+// the robot itself may send). Read only: commands go through
 // ops_robot_command. A message that does not
 // parse, or that is older than the one shown (lower seq), is ignored. Without
 // a robot, or until the channel is joined, `connected` is false. A state is
@@ -26,37 +26,40 @@ export function useRobotChannel(robotId: string | null): {
 
   useEffect(() => {
     if (!robotId) return;
-    const client = createClient();
-    let channel: RealtimeChannel | null = null;
-    let cancelled = false;
-
-    (async () => {
-      const { data } = await client.auth.getSession();
-      await client.realtime.setAuth(data.session?.access_token ?? null);
-      if (cancelled) return;
-      channel = client.channel(`robot:${robotId}`, { config: { private: true } });
-      channel.on("broadcast", { event: "state" }, (msg) => {
-        const next = parseRobotState(msg.payload);
+    const stop = subscribeRobot(
+      robotId,
+      (event: RobotChannelEvent, payload: unknown) => {
+        if (event !== "state") return;
+        const next = parseRobotState(payload);
         if (!next) return;
         const receivedAt = new Date().toISOString();
         setHeard((prev) => nextHeard(prev, robotId, next, receivedAt));
-      });
-      channel.subscribe((status) => {
-        if (!cancelled) setConnected(status === "SUBSCRIBED");
-      });
-    })().catch(() => {
-      if (!cancelled) setConnected(false);
-    });
-
+      },
+      setConnected,
+    );
     return () => {
-      cancelled = true;
+      stop();
       setConnected(false);
-      if (channel) void client.removeChannel(channel);
     };
   }, [robotId]);
 
   const mine = heard && heard.robotId === robotId ? heard : null;
   return { state: mine?.state ?? null, receivedAt: mine?.receivedAt ?? null, connected };
+}
+
+/** Every broadcast on the robot's channel, through the shared subscription. */
+export function useRobotEvents(
+  robotId: string | null,
+  onEvent: (event: RobotChannelEvent, payload: unknown) => void,
+): void {
+  const handlerRef = useRef(onEvent);
+  useEffect(() => {
+    handlerRef.current = onEvent;
+  });
+  useEffect(() => {
+    if (!robotId) return;
+    return subscribeRobot(robotId, (event, payload) => handlerRef.current(event, payload));
+  }, [robotId]);
 }
 
 export interface Heard {
