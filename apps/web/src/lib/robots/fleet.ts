@@ -167,36 +167,49 @@ export function autoSnapshotFilter(alerts: ReadonlyMap<string, number>, now: num
     .join(",");
 }
 
+// Rows per read of the automatic photos.
+export const AUTO_SNAPSHOT_PAGE = 500;
+
 // The newest automatic photo per alerting robot (row level security: the
 // org's ops and field staff; the image itself is signed in the browser).
+// A read that comes back full may hold one busy robot's photos only: the
+// robots it found are left out of the next read, until a read comes back
+// short or every robot is found, so no robot loses its photo to another.
 export async function loadAutoSnapshots(
   supabase: Client,
   alerts: ReadonlyMap<string, number>,
   now: Date = new Date(),
 ): Promise<FleetAutoSnapshot[]> {
-  const filter = autoSnapshotFilter(alerts, now.getTime());
-  if (!filter) return [];
-  const { data, error } = await supabase
-    .from("robot_snapshot")
-    .select("id, robot_id, kind, reason, taken_at, received_at, storage_path")
-    .in("reason", ["self_paused", "error"])
-    .or(filter)
-    .order("received_at", { ascending: false })
-    .order("id")
-    .limit(500);
-  if (error) throw error;
   const out = new Map<string, FleetAutoSnapshot>();
-  for (const r of data) {
-    if (out.has(r.robot_id)) continue;
-    out.set(r.robot_id, {
-      id: r.id,
-      robotId: r.robot_id,
-      kind: r.kind as CameraKind,
-      reason: r.reason as SnapshotReason,
-      takenAt: r.taken_at,
-      receivedAt: r.received_at,
-      storagePath: r.storage_path,
-    });
+  let left: ReadonlyMap<string, number> = alerts;
+  for (;;) {
+    const filter = autoSnapshotFilter(left, now.getTime());
+    if (!filter) break;
+    const { data, error } = await supabase
+      .from("robot_snapshot")
+      .select("id, robot_id, kind, reason, taken_at, received_at, storage_path")
+      .in("reason", ["self_paused", "error"])
+      .or(filter)
+      .order("received_at", { ascending: false })
+      .order("id")
+      .limit(AUTO_SNAPSHOT_PAGE);
+    if (error) throw error;
+    for (const r of data) {
+      if (out.has(r.robot_id)) continue;
+      out.set(r.robot_id, {
+        id: r.id,
+        robotId: r.robot_id,
+        kind: r.kind as CameraKind,
+        reason: r.reason as SnapshotReason,
+        takenAt: r.taken_at,
+        receivedAt: r.received_at,
+        storagePath: r.storage_path,
+      });
+    }
+    // A short read held every photo left; a full one found at least one
+    // more robot, so the loop ends.
+    if (data.length < AUTO_SNAPSHOT_PAGE) break;
+    left = new Map([...left].filter(([id]) => !out.has(id)));
   }
   return [...out.values()];
 }
