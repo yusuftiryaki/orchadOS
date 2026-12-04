@@ -57,8 +57,10 @@ async function opsClient() {
 
 // Ops sends the fixture's request to the seed robot (the request page's form
 // has its own test in robot-mowing.spec.ts); the fake robot drives 40 points
-// and holds there until a command comes.
-async function dispatchAndHold() {
+// and holds there until a command comes. The run's outcome is returned in an
+// object, handled from the start: stopping the robot rejects it, maybe before
+// the caller awaits it.
+async function dispatchAndHold(): Promise<{ run: Promise<unknown> }> {
   const ops = await opsClient();
   const { error } = await ops.rpc("ops_dispatch_robot_mission", {
     p_request_id: fx.request_id,
@@ -67,8 +69,9 @@ async function dispatchAndHold() {
   if (error) throw error;
   await ops.auth.signOut({ scope: "local" });
   const run = robot!.runNextOrder({ pauseAfterPoints: 40, timeoutMs: 60_000 });
+  run.catch(() => {});
   await expect.poll(() => robot!.phase, { timeout: 15_000 }).toBe("holding");
-  return run;
+  return { run };
 }
 
 // Whether the page has joined the robot's private channel: the Realtime
@@ -134,7 +137,7 @@ test("ops sees the robot on the map and in the list, selects it and pauses it", 
   await expect(row).toContainText("MARABA-I sim");
   await expect.poll(joined, { timeout: 15_000 }).toBeGreaterThan(0);
 
-  const run = dispatchAndHold();
+  const { run } = await dispatchAndHold();
   await expect(row).toContainText("Çalışıyor", { timeout: 20_000 });
   await expect.poll(() => robotsOnMap(page), { timeout: 15_000 }).toContain(fx.robot_id);
   await expect(page.getByTestId("fleet-map")).toHaveAttribute("data-robots", fx.robot_id);
@@ -163,8 +166,7 @@ test("ops sees the robot on the map and in the list, selects it and pauses it", 
 
 test("a silent robot with an open mission is in the attention list", async ({ browser }) => {
   test.setTimeout(120_000);
-  const run = dispatchAndHold();
-  await expect.poll(() => robot!.phase, { timeout: 20_000 }).toBe("holding");
+  const { run } = await dispatchAndHold();
   // The robot drops off: no more states; its last one is five minutes old.
   await robot!.stop();
   await run.catch(() => {});
@@ -189,8 +191,7 @@ test("a silent robot with an open mission is in the attention list", async ({ br
 
 test("field staff see the fleet without commands", async ({ browser }) => {
   test.setTimeout(120_000);
-  const run = dispatchAndHold();
-  await expect.poll(() => robot!.phase, { timeout: 20_000 }).toBe("holding");
+  const { run } = await dispatchAndHold();
 
   const { context, page } = await signedIn(
     browser,
