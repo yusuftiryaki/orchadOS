@@ -166,7 +166,9 @@ describe("robotAlerts", () => {
     ).toEqual(["self_paused"]);
     // Other actions do not matter.
     expect(
-      rules(input({ state: paused, commands: [cmd("pause", 30 * 60), cmd("abort", 60, "failed")] })),
+      rules(
+        input({ state: paused, commands: [cmd("pause", 30 * 60), cmd("abort", 60, "failed")] }),
+      ),
     ).toEqual([]);
   });
 

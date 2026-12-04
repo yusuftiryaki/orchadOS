@@ -39,6 +39,7 @@ import {
   chargingByStation,
   markerTone,
 } from "@/lib/robots/fleet-view";
+import { mergeTracks, sinceOf } from "@/lib/robots/fleet-tracks";
 import type { RobotState } from "@/lib/robots/protocol";
 import { availableLayers } from "@/components/map/terrain-layers";
 import type { FlowField } from "@/lib/terrain/flow";
@@ -52,11 +53,6 @@ import styles from "./fleet.module.css";
 // The server's data is read again this often (spec §4.3).
 export const REFRESH_MS = 30_000;
 const EARLY_READ_MS = 5_000;
-
-interface Track {
-  lastSeq: number;
-  points: TrackPoint[];
-}
 
 // What this browser keeps per robot from the live states it hears.
 interface Seen {
@@ -74,23 +70,6 @@ const emptySeen = (): Seen => ({
   trail: [],
   paint: new Map(),
 });
-
-function mergeTracks(
-  prev: ReadonlyMap<string, Track>,
-  snapshot: FleetSnapshot,
-): Map<string, Track> {
-  const open = new Set(snapshot.missions.map((m) => m.id));
-  const out = new Map<string, Track>();
-  for (const [id, t] of prev) if (open.has(id)) out.set(id, t);
-  for (const t of snapshot.tracks) {
-    const had = out.get(t.missionId);
-    out.set(t.missionId, {
-      lastSeq: Math.max(had?.lastSeq ?? -1, t.lastSeq),
-      points: [...(had?.points ?? []), ...t.points],
-    });
-  }
-  return out;
-}
 
 // Robots with an open mission first (their channels matter most under the cap).
 function channelOrder(robots: readonly FleetRobot[], missions: readonly FleetMission[]): string[] {
@@ -171,10 +150,9 @@ export function FleetScreen({
     const read = async () => {
       if (busy || document.visibilityState === "hidden") return;
       busy = true;
-      const since = new Map([...tracksRef.current].map(([id, t]) => [id, t.lastSeq]));
       try {
         const res = await fetch(
-          `/operasyon/filo/veri?since=${encodeURIComponent(formatSince(since))}`,
+          `/operasyon/filo/veri?since=${encodeURIComponent(formatSince(sinceOf(tracksRef.current)))}`,
           { cache: "no-store" },
         );
         if (!res.ok || stopped) return;

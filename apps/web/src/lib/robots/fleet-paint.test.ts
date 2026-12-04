@@ -1,6 +1,11 @@
 import { describe, expect, it } from "vitest";
 import {
+  addChunks,
   chunkPoints,
+  contiguousSince,
+  EMPTY_TRACK,
+  heldAbove,
+  isGap,
   joinTrack,
   lerpPosition,
   metresPerPixel,
@@ -90,6 +95,45 @@ describe("workSegments", () => {
       workSegments([p(0, 0, 0), p(1, 0, 1000), p(2, 0, 120_000)]).map((r) => r.length),
     ).toEqual([2]);
     expect(workSegments([p(0, 0, 0)])).toEqual([]);
+  });
+
+  it("breaks where time goes backwards", () => {
+    expect(isGap(p(0, 0, 2000), p(1, 0, 1000))).toBe(true);
+    expect(isGap(p(0, 0, 1000), p(1, 0, 2000))).toBe(false);
+    expect(
+      workSegments([p(0, 0, 0), p(1, 0, 1000), p(2, 0, 500), p(3, 0, 1500)]).map((r) => r.length),
+    ).toEqual([2, 2]);
+  });
+});
+
+describe("stored tracks: chunks out of order", () => {
+  const chunk = (seq: number, from: number) => ({
+    seq,
+    points: [p(from, 0, from * 1000), p(from + 1, 0, (from + 1) * 1000)],
+  });
+
+  it("the contiguous mark stops at the first missing seq", () => {
+    expect(contiguousSince(new Set())).toBe(-1);
+    expect(contiguousSince(new Set([0, 1, 3]))).toBe(1);
+    expect(contiguousSince(new Set([1, 2]))).toBe(-1);
+    expect(contiguousSince(new Set([0, 1, 2, 3]), 1)).toBe(3);
+  });
+
+  it("a late chunk is sorted in by time and moves the mark past the gap", () => {
+    const a = addChunks(EMPTY_TRACK, [chunk(0, 0), chunk(2, 4)]);
+    expect(a.since).toBe(0);
+    expect(heldAbove(a)).toEqual([2]);
+    const b = addChunks(a, [chunk(1, 2)]);
+    expect(b.since).toBe(2);
+    expect(heldAbove(b)).toEqual([]);
+    expect(b.points.map((x) => x.t)).toEqual([0, 1000, 2000, 3000, 4000, 5000]);
+    expect(workSegments(b.points).map((r) => r.length)).toEqual([6]);
+  });
+
+  it("a chunk held already is ignored (no copy)", () => {
+    const a = addChunks(EMPTY_TRACK, [chunk(0, 0), chunk(1, 2)]);
+    expect(addChunks(a, [chunk(1, 2), chunk(0, 0)])).toBe(a);
+    expect(addChunks(EMPTY_TRACK, [chunk(0, 0), chunk(0, 0)]).points).toHaveLength(2);
   });
 });
 

@@ -54,11 +54,24 @@ export interface FleetParcel {
   ring: [number, number][];
 }
 
+export interface FleetChunk {
+  seq: number;
+  points: TrackPoint[];
+}
+
 export interface FleetTrack {
   missionId: string;
-  // The highest chunk_seq read; the next read asks for newer ones.
-  lastSeq: number;
-  points: TrackPoint[];
+  // The chunks read, by chunk_seq. The robot's outbox can deliver chunk N
+  // after N+1: the caller keeps what it has (storedTrack) and asks again
+  // from its contiguous high-water mark.
+  chunks: FleetChunk[];
+}
+
+// What the caller already has of a mission's track: every chunk up to
+// `after` (its contiguous high-water mark; -1 none) and these later ones.
+export interface FleetSince {
+  after: number;
+  have: number[];
 }
 
 export interface FleetSnapshot {
@@ -66,7 +79,7 @@ export interface FleetSnapshot {
   missions: FleetMission[];
   commands: FleetCommand[];
   stations: FleetStation[];
-  // New track chunks of the open missions (after `since`), in order.
+  // Track chunks of the open missions the caller does not have (`since`).
   tracks: FleetTrack[];
   // When the server read it.
   readAt: string;
@@ -95,11 +108,11 @@ function pointOf(value: unknown): LatLon | null {
   return typeof lat === "number" && typeof lon === "number" ? { lat, lon } : null;
 }
 
-// `since`: mission id -> the last chunk_seq the caller has; its missions'
-// chunks are read from the next one, the others' from the start.
+// `since`: mission id -> what the caller has of its track; the other
+// missions' chunks are read from the start.
 export async function loadFleet(
   supabase: Client,
-  since: ReadonlyMap<string, number> = new Map(),
+  since: ReadonlyMap<string, FleetSince> = new Map(),
   now: Date = new Date(),
 ): Promise<FleetSnapshot> {
   const [robots, states, models, missions, stations] = await Promise.all([
@@ -168,9 +181,8 @@ export async function loadFleet(
 
   const tracks = new Map<string, FleetTrack>();
   for (const c of chunks) {
-    const t = tracks.get(c.mission_id) ?? { missionId: c.mission_id, lastSeq: -1, points: [] };
-    t.points.push(...chunkPoints(c.points));
-    t.lastSeq = Math.max(t.lastSeq, c.chunk_seq);
+    const t = tracks.get(c.mission_id) ?? { missionId: c.mission_id, chunks: [] };
+    t.chunks.push({ seq: c.chunk_seq, points: chunkPoints(c.points) });
     tracks.set(c.mission_id, t);
   }
 
@@ -236,40 +248,58 @@ export function mergeCommands<T extends CommandRow>(
     latest.add(c.mission_id);
     if (!byId.has(c.id)) byId.set(c.id, c);
   }
-  return [...byId.values()].sort(
-    (a, b) => Date.parse(a.requested_at) - Date.parse(b.requested_at),
-  );
+  return [...byId.values()].sort((a, b) => Date.parse(a.requested_at) - Date.parse(b.requested_at));
 }
 
-// PostgREST filter of the open missions' chunks newer than `since`.
+// PostgREST filter of the open missions' chunks the caller does not have.
 export function chunkFilter(
   missionIds: readonly string[],
-  since: ReadonlyMap<string, number>,
+  since: ReadonlyMap<string, FleetSince>,
 ): string {
   return missionIds
     .filter(isUuid)
     .map((id) => {
-      const seq = since.get(id);
-      return seq === undefined || !Number.isInteger(seq)
-        ? `mission_id.eq.${id}`
-        : `and(mission_id.eq.${id},chunk_seq.gt.${seq})`;
+      const s = since.get(id);
+      if (!s || !Number.isInteger(s.after)) return `mission_id.eq.${id}`;
+      const have = s.have.filter((n) => Number.isInteger(n) && n > s.after);
+      return have.length
+        ? `and(mission_id.eq.${id},chunk_seq.gt.${s.after},chunk_seq.not.in.(${have.join(",")}))`
+        : `and(mission_id.eq.${id},chunk_seq.gt.${s.after})`;
     })
     .join(",");
 }
 
-// "id:seq,id:seq" from the browser; anything malformed is left out.
-export function parseSince(value: string | null): Map<string, number> {
-  const out = new Map<string, number>();
+// Later chunks named in `since` at most: the URL stays short; one not named
+// is read again and dropped by the caller.
+export const SINCE_MAX_HAVE = 50;
+
+// "id:after[:seq.seq…],…" from the browser; anything malformed is left out.
+export function parseSince(value: string | null): Map<string, FleetSince> {
+  const out = new Map<string, FleetSince>();
   for (const part of (value ?? "").split(",")) {
-    const [id, seq] = part.split(":");
-    const n = Number(seq);
-    if (isUuid(id) && Number.isInteger(n) && n >= -1) out.set(id, n);
+    const [id, after, have = ""] = part.split(":");
+    const n = Number(after);
+    if (!isUuid(id) || after === undefined || after === "" || !Number.isInteger(n) || n < -1) {
+      continue;
+    }
+    const later = have
+      .split(".")
+      .filter((x) => x !== "")
+      .map(Number)
+      .filter((x) => Number.isInteger(x) && x > n)
+      .slice(0, SINCE_MAX_HAVE);
+    out.set(id, { after: n, have: later });
   }
   return out;
 }
 
-export function formatSince(tracks: ReadonlyMap<string, number>): string {
-  return [...tracks.entries()].map(([id, seq]) => `${id}:${seq}`).join(",");
+export function formatSince(since: ReadonlyMap<string, FleetSince>): string {
+  return [...since.entries()]
+    .map(([id, s]) => {
+      const have = s.have.slice(0, SINCE_MAX_HAVE);
+      return have.length ? `${id}:${s.after}:${have.join(".")}` : `${id}:${s.after}`;
+    })
+    .join(",");
 }
 
 // The org's parcels with their newest boundary (faint on the map).

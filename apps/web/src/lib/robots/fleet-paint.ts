@@ -80,6 +80,12 @@ export function distanceM(a: LatLon, b: LatLon): number {
 export const MAX_GAP_M = 15;
 export const MAX_GAP_MS = 60_000;
 
+// A break between consecutive points: too long or too far apart, or time
+// going backwards (points out of order are not one stretch).
+export function isGap(a: TrackPoint, b: TrackPoint): boolean {
+  return b.t < a.t || b.t - a.t > MAX_GAP_MS || distanceM(a, b) > MAX_GAP_M;
+}
+
 // Runs of consecutive working points (at least two), broken where work stops
 // or the track has a gap.
 export function workSegments(points: readonly TrackPoint[]): LatLon[][] {
@@ -91,7 +97,7 @@ export function workSegments(points: readonly TrackPoint[]): LatLon[][] {
     run = [];
   };
   for (const p of points) {
-    const gap = prev !== null && (p.t - prev.t > MAX_GAP_MS || distanceM(prev, p) > MAX_GAP_M);
+    const gap = prev !== null && isGap(prev, p);
     if (!p.work || gap) flush();
     if (p.work) {
       if (run.length === 0 && prev?.work && !gap) run.push({ lat: prev.lat, lon: prev.lon });
@@ -101,6 +107,58 @@ export function workSegments(points: readonly TrackPoint[]): LatLon[][] {
   }
   flush();
   return out;
+}
+
+// A mission's stored track as the browser keeps it: the chunks received (by
+// chunk_seq), their points in time order, and the contiguous high-water mark
+// (the highest seq with every lower one received; -1 none), which the next
+// read asks from.
+export interface StoredTrack {
+  seqs: ReadonlySet<number>;
+  since: number;
+  points: TrackPoint[];
+}
+
+export const EMPTY_TRACK: StoredTrack = { seqs: new Set(), since: -1, points: [] };
+
+// The highest n >= from with every seq up to n in `seqs` (from: a mark known
+// to hold).
+export function contiguousSince(seqs: ReadonlySet<number>, from = -1): number {
+  let n = from;
+  while (seqs.has(n + 1)) n++;
+  return n;
+}
+
+const byTime = (a: TrackPoint, b: TrackPoint) => a.t - b.t;
+
+// The track with new chunks added: chunks already held are dropped, the
+// points kept in time order (a late chunk is sorted in), the mark moved on.
+// The same object back when nothing is new.
+export function addChunks(
+  prev: StoredTrack,
+  chunks: readonly { seq: number; points: readonly TrackPoint[] }[],
+): StoredTrack {
+  let seqs: Set<number> | null = null;
+  let points: TrackPoint[] | null = null;
+  let sorted = true;
+  for (const c of chunks) {
+    if (!Number.isInteger(c.seq) || prev.seqs.has(c.seq) || seqs?.has(c.seq)) continue;
+    seqs ??= new Set(prev.seqs);
+    points ??= [...prev.points];
+    seqs.add(c.seq);
+    for (const p of c.points) {
+      if (points.length && p.t < points[points.length - 1].t) sorted = false;
+      points.push(p);
+    }
+  }
+  if (!seqs || !points) return prev;
+  if (!sorted) points.sort(byTime);
+  return { seqs, since: contiguousSince(seqs, prev.since), points };
+}
+
+// The chunks above the mark that are held, for the next read's `since`.
+export function heldAbove(track: StoredTrack): number[] {
+  return [...track.seqs].filter((n) => n > track.since).sort((a, b) => a - b);
 }
 
 // The stored track with the live points after it: live points the track
@@ -160,7 +218,7 @@ export function recentTrail(
       const b = points[i];
       const age = now - b.t;
       if (age > TRAIL_MS || age < -TRAIL_MS) continue;
-      if (b.t - a.t > MAX_GAP_MS || distanceM(a, b) > MAX_GAP_M) continue;
+      if (isGap(a, b)) continue;
       const fade = Math.max(0, Math.min(1, 1 - Math.max(0, age) / TRAIL_MS));
       features.push(
         feature({ type: "LineString", coordinates: [pos(a), pos(b)] }, { robot: robotId, fade }),

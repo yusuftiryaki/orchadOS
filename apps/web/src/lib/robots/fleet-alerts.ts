@@ -157,9 +157,7 @@ export function nextFixOnset(
 }
 
 // The newest pause or resume command (by request time), or null.
-export function latestPauseOrResume(
-  commands: readonly MissionCommand[],
-): MissionCommand | null {
+export function latestPauseOrResume(commands: readonly MissionCommand[]): MissionCommand | null {
   let best: MissionCommand | null = null;
   for (const c of commands) {
     if (c.action !== "pause" && c.action !== "resume") continue;
