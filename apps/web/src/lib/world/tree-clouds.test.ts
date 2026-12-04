@@ -7,6 +7,7 @@ import {
   decodeTreeBlock,
   decodeTreeChunk,
   isTreePoint,
+  MAX_TREE_CLOUDS_HEADER_BYTES,
   parseTreeCloudsHeader,
   TREE_CLOUDS_SCHEMA,
   treeBlockRange,
@@ -141,6 +142,13 @@ describe("tree clouds file", () => {
     bytes.set([0x4f, 0x57, 0x43, 0x31], 0); // OWC1
     expect(() => treeCloudsHeaderBytes(bytes.buffer)).toThrow(TreeCloudsError);
     expect(() => treeCloudsHeaderBytes(new ArrayBuffer(4))).toThrow(/too short/);
+    // A header length past the cap (a damaged or hostile file) is refused
+    // before anything that size is allocated.
+    const long = new Uint8Array(file.slice(0, 8));
+    new DataView(long.buffer).setUint32(4, MAX_TREE_CLOUDS_HEADER_BYTES + 1, true);
+    expect(() => treeCloudsHeaderBytes(long.buffer)).toThrow(/too long/);
+    new DataView(long.buffer).setUint32(4, MAX_TREE_CLOUDS_HEADER_BYTES, true);
+    expect(treeCloudsHeaderBytes(long.buffer)).toBe(MAX_TREE_CLOUDS_HEADER_BYTES + 8);
 
     const header = parseTreeCloudsHeader(file);
     // Same header length as the file's (JSON padded with spaces), so the offsets
@@ -171,6 +179,9 @@ describe("tree clouds file", () => {
       ],
     };
     expect(() => parseTreeCloudsHeader(encode(badChunks))).toThrow(/chunk 0 .* out of place/);
+    // A block past the cap is refused before its place is even checked.
+    const huge = { ...header, trees: [{ ...t0, point_count: 10_000_000 }] };
+    expect(() => parseTreeCloudsHeader(encode(huge))).toThrow(/too long/);
     const entry = header.trees[1];
     expect(() => decodeTreeBlock(entry, file.slice(0, entry.offset))).toThrow(/out of bounds/);
   });

@@ -117,7 +117,7 @@ export interface Visit {
   publishedAt: string | null;
 }
 
-function toVisit(row: VisitRow & { published_at?: string | null }): Visit {
+export function toVisit(row: VisitRow & { published_at?: string | null }): Visit {
   return {
     id: row.id,
     time: sessionTime(row),
@@ -160,7 +160,7 @@ const STAFF_TOUR_STATUSES: Enums["session_status"][] = ["published", ...QUEUE_ST
 // The tour's visits of the given parcels, newest first. The owner path is
 // publishedVisits itself; staff add the visits in review (row level security
 // gives org staff every visit of their org).
-async function tourVisitRows(supabase: Client, parcelIds: string[], audience: TourAudience) {
+export async function tourVisitRows(supabase: Client, parcelIds: string[], audience: TourAudience) {
   if (audience === "owner") return publishedVisits(supabase, parcelIds);
   if (parcelIds.length === 0) return [];
   const rows = await fetchAll((from, to) =>
@@ -1210,7 +1210,7 @@ export async function getTour(
 }
 
 // LiDAR crown values of every tree in the given visits (visit -> tree -> values).
-async function crownsOfVisits(supabase: Client, visitIds: string[]) {
+export async function crownsOfVisits(supabase: Client, visitIds: string[]) {
   if (visitIds.length === 0) return new Map<string, Map<string, CrownValues>>();
   const { data: defs, error } = await supabase
     .from("metric_definition")
@@ -1236,7 +1236,7 @@ async function crownsOfVisits(supabase: Client, visitIds: string[]) {
 
 // The newest 3D world cloud of each visit (visit -> asset id and file).
 // Row level security limits parcel readers to published visits.
-async function worldCloudsOfVisits(supabase: Client, visitIds: string[]) {
+export async function worldCloudsOfVisits(supabase: Client, visitIds: string[]) {
   const out = new Map<string, { id: string; uri: string }>();
   if (visitIds.length === 0) return out;
   const { data, error } = await supabase

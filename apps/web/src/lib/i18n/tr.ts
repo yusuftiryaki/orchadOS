@@ -1777,6 +1777,30 @@ export const tr = {
       },
     },
   },
+  // A tree's 3D on its card and in the expert's review (docs/3d-dunya.md §12).
+  tree3d: {
+    title: "3D",
+    intro:
+      "Ağacın LiDAR taramasından nokta bulutu; renkleri panoramalardan gelir. Sürükleyerek çevirin, tekerlekle ya da iki parmakla yakınlaştırın. Soluk noktalar ağacın çevresindeki zemindir.",
+    visit: "Denetim",
+    visitOption: (date: string, inReview: boolean) => (inReview ? `${date} (İncelemede)` : date),
+    canvas: (code: string, date: string) =>
+      `${code} ağacının ${date} taramasından 3D nokta bulutu. Sürükleyerek ya da ok tuşlarıyla çevirin.`,
+    canvasRole: "3D görünüm",
+    keys: "Sol ve sağ ok tuşları ağacı çevirir; yukarı ok ya da artı yakınlaştırır, aşağı ok ya da eksi uzaklaştırır.",
+    controls: "3D görünüm denetimleri",
+    fullscreen: "Tam ekran",
+    exitFullscreen: "Tam ekrandan çık",
+    inGarden: "Bahçede gör",
+    inGardenHint: "Gezinin 3D dünyasını bu ağaçta, tek ağaç kipinde aç",
+    loading: "3D görünüm yükleniyor…",
+    partial: "Ağacın bir kısmı gösteriliyor; kalanı geliyor…",
+    failed: "3D görünüm açılamadı",
+    capped: "Demo oturumunun görüntü sınırına ulaşıldı; 3D görünüm açılamadı.",
+    measures:
+      "Sarı çizgiler bu denetimin LiDAR ölçüleridir: ağaç boyu, taç çapı halkası ve kesikli taç tabanı.",
+    noMeasures: "Bu denetimde ağacın LiDAR ölçüsü yok; çizgi gösterilmiyor.",
+  },
   // The 3D world and the LiDAR size class suggestion on the staff screens
   // (expert panel, office workspace; docs/3d-dunya.md §9).
   staffWorld: {

@@ -72,6 +72,12 @@ export interface TreeCloudBlock {
 
 export class TreeCloudsError extends Error {}
 
+// Sanity caps before anything is allocated from a length the file states: a
+// header (some 400 bytes per tree) and one tree's block (9 bytes per point).
+// A file past them is refused as damaged.
+export const MAX_TREE_CLOUDS_HEADER_BYTES = 8 * 1024 * 1024;
+export const MAX_TREE_BLOCK_BYTES = 64 * 1024 * 1024;
+
 const align4 = (n: number) => (n + 3) & ~3;
 
 // Offset of the colours within a chunk of n points, and the chunk's length.
@@ -99,7 +105,11 @@ export function treeCloudsHeaderBytes(prefix: ArrayBuffer): number {
   if (prefix.byteLength < 8) throw new TreeCloudsError("file too short");
   const magic = String.fromCharCode(...new Uint8Array(prefix, 0, 4));
   if (magic !== TREE_CLOUDS_MAGIC) throw new TreeCloudsError(`unknown magic ${magic}`);
-  return 8 + new DataView(prefix).getUint32(4, true);
+  const length = new DataView(prefix).getUint32(4, true);
+  if (length > MAX_TREE_CLOUDS_HEADER_BYTES) {
+    throw new TreeCloudsError(`header of ${length} bytes is too long`);
+  }
+  return 8 + length;
 }
 
 const isTriple = (v: unknown): v is [number, number, number] =>
@@ -126,6 +136,9 @@ export function parseTreeCloudsHeader(prefix: ArrayBuffer): TreeCloudsHeader {
       throw new TreeCloudsError("bad tree entry");
     }
     const byteLength = blockLength(t.point_count, t.context_count);
+    if (byteLength > MAX_TREE_BLOCK_BYTES) {
+      throw new TreeCloudsError(`block of ${t.tree_id} is too long`);
+    }
     if (t.offset !== next || t.byte_length !== byteLength) {
       throw new TreeCloudsError(`block of ${t.tree_id} out of place`);
     }

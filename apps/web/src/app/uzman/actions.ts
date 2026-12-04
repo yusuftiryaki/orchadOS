@@ -17,6 +17,7 @@ import { setTreeAttributes } from "@/lib/office/inventory-edits";
 import { approveFinding, cancelFollowup, requestFollowup } from "@/lib/expert/followups";
 import { parseFilter, reviewHref, safeReturnPath, summaryHref, withParam } from "@/lib/expert/urls";
 import { editMessage, replyToQuestion, type QuestionWriteResult } from "@/lib/portal/questions";
+import { signTreeCloudsAsStaff, type SignedTreeClouds } from "@/lib/portal/tree-3d-data";
 import { createClient } from "@/lib/supabase/server";
 
 // Server actions of the expert panel. They run as the signed-in user: row
@@ -253,4 +254,18 @@ export async function signStaffWorldAction(
   }
   const url = await signStaffWorldCloud(await createClient(), parcelId, assetId, user.id);
   return { url, capped: false };
+}
+
+// Signed URL of a visit's tree clouds file (the selected tree's 3D,
+// components/portal/tree-viewer.tsx): published and in-review visits of the
+// parcel, with the expert's permissions.
+export async function signStaffTreeCloudsAction(
+  parcelId: unknown,
+  assetId: unknown,
+): Promise<SignedTreeClouds> {
+  const user = await requireSection("uzman");
+  if (typeof parcelId !== "string" || typeof assetId !== "string") {
+    return { url: null, capped: false };
+  }
+  return signTreeCloudsAsStaff(await createClient(), user, parcelId, assetId);
 }

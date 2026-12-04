@@ -91,11 +91,21 @@ export function isAbortError(error: unknown): boolean {
   );
 }
 
+type ProbeCanvas = Pick<HTMLCanvasElement, "getContext">;
+
 // WebGL is required by the viewer; without it PSV throws in its constructor.
-export function webglAvailable(): boolean {
+// `webgl2`: only a WebGL 2 context will do (three.js 0.163 and later, used
+// directly by the tree's 3D, dropped WebGL 1); the panorama viewers accept
+// either.
+export function webglAvailable(
+  { webgl2 = false }: { webgl2?: boolean } = {},
+  createCanvas: () => ProbeCanvas = () => document.createElement("canvas"),
+): boolean {
   try {
-    const canvas = document.createElement("canvas");
-    const gl = canvas.getContext("webgl2") ?? canvas.getContext("webgl");
+    const canvas = createCanvas();
+    const gl = webgl2
+      ? canvas.getContext("webgl2")
+      : (canvas.getContext("webgl2") ?? canvas.getContext("webgl"));
     if (!gl) return false;
     gl.getExtension("WEBGL_lose_context")?.loseContext();
     return true;

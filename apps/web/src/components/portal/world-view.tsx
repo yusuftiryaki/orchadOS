@@ -15,6 +15,7 @@ import {
 import { formatMeasure, t } from "@/lib/i18n";
 import type { Position } from "@/lib/map/geo";
 import { prefersReducedMotion } from "@/lib/map/motion";
+import { sliceText } from "@/lib/world/slice-text";
 import type { MarkerState } from "@/lib/map/tree-style";
 import { crownGuide, type CrownMeasure, type CrownValues } from "@/lib/portal/crown-guide";
 import type { WorldCloud } from "@/lib/world/format";
@@ -126,6 +127,7 @@ export default function WorldView({
   treeExtra,
   sizeFlags,
   focusTreeId = null,
+  focusTreeMode = false,
   backLabel = tw.back,
   hint = tw.hint,
   viewpoints,
@@ -158,6 +160,9 @@ export default function WorldView({
   sizeFlags?: Record<string, SizeFlag>;
   // Selected and flown to once the world is open.
   focusTreeId?: string | null;
+  // The focus tree opens in the single-tree mode instead (a tree's 3D,
+  // "Bahçede gör"; docs/3d-dunya.md §12), when the cloud has its points.
+  focusTreeMode?: boolean;
   backLabel?: string;
   hint?: string;
   // The tour: visit id -> its panorama viewpoints; a ring flies down into one.
@@ -280,6 +285,9 @@ export default function WorldView({
     if (status === "world" || status === "error" || status === "capped") readyRef.current?.();
   }, [status]);
   const focusRef = useRef(focusTreeId);
+  const focusModeRef = useRef(focusTreeMode);
+  // enterTreeMode, for the scene's onEntered (built before it).
+  const enterTreeModeRef = useRef<(treeId: string) => boolean>(() => false);
   // Overview or walk, and what the keys and the direction pad ask for.
   const [nav, setNav] = useState<Navigation>("orbit");
   // Where the view looks (8 points, for the compass's name); the needle
@@ -370,7 +378,9 @@ export default function WorldView({
           const focus = focusRef.current;
           if (focus && sceneRef.current) {
             setSelected(focus);
-            sceneRef.current.flyTo(focus);
+            if (!(focusModeRef.current && enterTreeModeRef.current(focus))) {
+              sceneRef.current.flyTo(focus);
+            }
           }
         },
       });
@@ -541,14 +551,14 @@ export default function WorldView({
 
   // The single-tree mode: in (the turntable starts unless motion is to be
   // reduced; walking ends) and out (the tree stays selected).
-  const enterTreeMode = useCallback((treeId: string) => {
+  const enterTreeMode = useCallback((treeId: string): boolean => {
     const scene = sceneRef.current;
-    if (!scene) return;
+    if (!scene) return false;
     const spin = !prefersReducedMotion();
     keysRef.current.clear();
     padRef.current = {};
     scene.setWalkInput(NO_INPUT);
-    if (!scene.enterTreeMode(treeId, spin)) return;
+    if (!scene.enterTreeMode(treeId, spin)) return false;
     setNav("orbit");
     setTreeMode(treeId);
     setTurning(spin);
@@ -556,7 +566,11 @@ export default function WorldView({
     // The button pressed goes away with the panel's other half: the focus
     // moves to the mode's first control (as closeReplay does).
     window.setTimeout(() => turntableRef.current?.focus({ preventScroll: true }), 0);
+    return true;
   }, []);
+  useEffect(() => {
+    enterTreeModeRef.current = enterTreeMode;
+  }, [enterTreeMode]);
   const exitTreeMode = useCallback(() => {
     sceneRef.current?.exitTreeMode();
     setTreeMode(null);
@@ -1247,13 +1261,6 @@ function sceneTrees(
       sizeFlag: sizeFlags?.[tree.id] ?? null,
     };
   });
-}
-
-// "Yükseklik 2,4 m", "Gövdeden 0,6 m" (the slice's place).
-function sliceText(kind: SliceKind, value: number): string {
-  if (kind === "horizontal") return tm.height(formatMeasure(value, "m"));
-  const text = formatMeasure(Math.abs(value), "m");
-  return tm.fromTrunk(value < -0.005 ? `−${text}` : text);
 }
 
 function labelText(tree: SceneTree): string {
