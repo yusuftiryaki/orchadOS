@@ -24,6 +24,7 @@ import {
   type RobotAction,
   type RobotState,
 } from "@/lib/robots/protocol";
+import { unreachedCommand } from "@/lib/robots/commands";
 import { RobotCloseMission } from "./robot-close-mission";
 import { RobotMissionMap } from "./robot-mission-map";
 import styles from "./robot-live-card.module.css";
@@ -33,8 +34,8 @@ const R = opsRobotsText;
 const M = R.mission;
 const NONE = "—";
 
-// A command the robot has not answered within this time has not reached it.
-export const COMMAND_TIMEOUT_MS = 15_000;
+export { COMMAND_TIMEOUT_MS, unreachedCommand } from "@/lib/robots/commands";
+
 // While a command waits (or the mission's result), the page reads again this often.
 const REFRESH_MS = 5_000;
 // After the robot's final state, the first read comes sooner.
@@ -42,21 +43,6 @@ const CLOSING_REFRESH_MS = 1_000;
 
 // States after which the robot takes no more commands for the order.
 const FINAL_STATES: readonly MissionState[] = ["done", "failed", "aborted"];
-
-// The latest command still pending after COMMAND_TIMEOUT_MS, or null (also
-// before the clock is known, on the server).
-export function unreachedCommand(
-  commands: MissionCommand[],
-  now: number | null,
-): MissionCommand | null {
-  if (now == null) return null;
-  for (let i = commands.length - 1; i >= 0; i--) {
-    const c = commands[i];
-    if (c.status !== "pending") continue;
-    if (now - Date.parse(c.requestedAt) > COMMAND_TIMEOUT_MS) return c;
-  }
-  return null;
-}
 
 // The newer of the live state (Realtime) and the server's (the page's last
 // read), by the robot's seq: Realtime may stop while the robot keeps reporting
