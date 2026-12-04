@@ -15,6 +15,7 @@ import {
   groundAt,
   groundGrid,
   lerpPose,
+  OVERVIEW_FOV,
   overviewPose,
   panoramaPose,
   type LocalFrame,
@@ -74,8 +75,8 @@ import {
   clampToBox,
   CONTEXT_SHARE,
   contextRadius,
-  fadeAt,
   FADE_MS,
+  fitDistance,
   focusCamera,
   focusOf,
   horizontalSlice,
@@ -84,8 +85,10 @@ import {
   SLICE_M,
   SLICE_OUTSIDE_SHARE,
   treeBox,
+  treeFade,
   treeIndexOf,
   turnDeg,
+  unionBox,
   verticalSlice,
   zoomLimits,
   type Focus,
@@ -237,6 +240,9 @@ interface TreeMode {
   // points), and the sphere the camera frames.
   box: TreeBox | null;
   focus: Focus | null;
+  // Where panning may take the target: the box on entering, only ever
+  // widened by a visit switch (the camera never moves on a switch, §2.6).
+  panBox: TreeBox | null;
   // Crown middle above the ground (the horizontal slice starts there).
   middleM: number | null;
   // Where the camera was before (the way back).
@@ -491,6 +497,8 @@ const RAIN_RGB = [0.78, 0.86, 0.95] as const;
 // WATER_RADIUS_M of where one stands or looks.
 const WATER_LIFT_M = 0.04;
 const WATER_RADIUS_M = 25;
+// Far below the ground: a particle put here is not seen.
+const HIDDEN_Y = -1e5;
 const WATER_RGB = 0xd8f2ff;
 // Rain falls around a point this far in front of the camera at most (from
 // above: among the trees, not only next to the lens).
@@ -616,6 +624,9 @@ export class WorldScene {
   // shares (each layer has its own tree index, trunk and slice: indices and
   // origins differ between clouds).
   private tree: TreeMode | null = null;
+  // The pose the flight out of the mode is heading for, until it lands: a
+  // re-entry during that flight still comes back there, not to mid-air.
+  private treeReturn: Pose | null = null;
   private readonly focusUniforms = {
     uFocusOn: { value: 0 },
     uFocusFade: { value: 0 },
@@ -914,7 +925,8 @@ export class WorldScene {
     if (!look) return;
     const share = this.budget.share;
     const rainCount = Math.floor(look.rain.count * share);
-    const waterCount = Math.floor(look.water.count * share);
+    const area = this.waterArea();
+    const waterCount = Math.floor(look.water.count * share * area.share);
     if (
       rainCount !== this.rainDrawn ||
       waterCount !== this.waterDrawn ||
@@ -941,7 +953,7 @@ export class WorldScene {
     if (waterCount > 0) {
       const points = this.waterPoints ?? this.buildWater();
       if (!this.water || this.water.e.length !== waterCount) {
-        this.water = newWater(waterCount, this.focusEN(), WATER_RADIUS_M);
+        this.water = newWater(waterCount, area.centre, area.radius);
       }
       // Darker and fainter at night, as the points around them.
       const material = points.material as THREE.PointsMaterial;
@@ -954,6 +966,23 @@ export class WorldScene {
       this.water = null;
       if (this.waterPoints) this.waterPoints.visible = false;
     }
+  }
+
+  // Where the surface water runs: round where one stands or looks; in the
+  // single-tree mode only on the context ground round the trunk (the rest of
+  // the ground is not drawn), with as many particles as that area's share.
+  private waterArea(): { centre: [number, number]; radius: number; share: number } {
+    if (this.treeOn) {
+      const radius = Math.min(WATER_RADIUS_M, this.focusUniforms.uFocusRadius.value);
+      return { centre: this.tree!.trunk, radius, share: (radius / WATER_RADIUS_M) ** 2 };
+    }
+    return { centre: this.focusEN(), radius: WATER_RADIUS_M, share: 1 };
+  }
+
+  // The water is born again in its area (entering or leaving the mode).
+  private resetWater() {
+    this.water = null;
+    if (this.replay) this.applyRainCounts();
   }
 
   private buildRain(): THREE.LineSegments {
@@ -1022,11 +1051,15 @@ export class WorldScene {
     if (!w || !points) return;
     const attr = points.geometry.getAttribute("position") as THREE.BufferAttribute;
     const out = attr.array as Float32Array;
+    // The single-tree mode: water that ran out of the context ground (which
+    // alone is drawn) is not drawn either, until it is born again inside.
+    const area = this.treeOn ? this.waterArea() : null;
     for (let i = 0; i < w.e.length; i++) {
       const e = w.e[i]!;
       const n = w.n[i]!;
+      const gone = area && Math.hypot(e - area.centre[0], n - area.centre[1]) > area.radius;
       out[i * 3] = e;
-      out[i * 3 + 1] = groundBilinear(this.ground, e, n).z + WATER_LIFT_M;
+      out[i * 3 + 1] = gone ? HIDDEN_Y : groundBilinear(this.ground, e, n).z + WATER_LIFT_M;
       out[i * 3 + 2] = -n;
     }
     attr.clearUpdateRanges();
@@ -1054,7 +1087,8 @@ export class WorldScene {
       centre.multiplyScalar(this.nav === "walk" ? 0 : ahead).add(this.camera.position);
     }
     if (this.water) {
-      stepWater(this.water, this.ground, stepS, look.water.speed, this.focusEN(), WATER_RADIUS_M);
+      const area = this.waterArea();
+      stepWater(this.water, this.ground, stepS, look.water.speed, area.centre, area.radius);
       this.placeWater();
     }
     this.replayDirty = true;
@@ -1193,11 +1227,17 @@ export class WorldScene {
     if (!treeBox(this.layer.cloud.enu, this.layer.cloud.tree, this.layer.cloud.count, index)) {
       return false;
     }
-    // Where the camera is and looks, before walking ends (a mode on its way
-    // out still goes back to where it began).
+    // Where the camera is and looks, before walking ends. The way back: a
+    // mode on its way out (or its flight back) still goes back to where it
+    // began; from walking, to the overview the walk button would give
+    // (docs/3d-dunya.md §11.1).
     const from = this.poseNow();
     const heading = this.headingNow();
-    const before = this.tree ? this.tree.before : from;
+    const before =
+      this.tree?.before ??
+      this.treeReturn ??
+      (this.nav === "walk" ? this.overviewFromWalk() : from);
+    this.treeReturn = null;
     this.flight = null;
     // Walking ends: the mode orbits the tree.
     if (this.nav === "walk") {
@@ -1214,6 +1254,7 @@ export class WorldScene {
       groundU: groundAt(this.ground, sceneTree.en[0], sceneTree.en[1]),
       box: null,
       focus: null,
+      panBox: null,
       middleM: sceneTree.guide?.bracketM ?? null,
       before,
       // A mode still fading out fades back in from where it is.
@@ -1232,23 +1273,31 @@ export class WorldScene {
     this.weed.visible = false;
     this.cursor.visible = false;
     this.labelState.clear();
-    // The camera: round the tree, keeping the way it looks.
+    this.resetWater();
+    // The camera: round the tree, keeping the way it looks, with the orbit's
+    // field of view (walking may have zoomed in), and the fit for it.
     const focus = this.tree.focus!;
-    const fov = this.camera.fov;
-    const position = focusCamera(focus, fov, this.camera.aspect, heading);
+    const position = focusCamera(focus, OVERVIEW_FOV, this.camera.aspect, heading);
     const to: Pose = {
       position: sceneOf(...position),
       target: sceneOf(...focus.target),
-      fovDeg: fov,
+      fovDeg: OVERVIEW_FOV,
     };
     this.controls.enabled = false;
     this.fly(from, to, CAMERA_MS, () => {
       const tree = this.tree;
       if (!tree || tree.leaving) return;
-      const limits = zoomLimits(tree.focus?.radius ?? focus.radius);
+      // Never closer than the fit (portrait screens), and the camera stays
+      // where it landed even if a visit switch changed the box meanwhile.
+      const limits = this.treeZoom(tree.focus?.radius ?? focus.radius);
+      const reach = Math.hypot(
+        to.position[0] - to.target[0],
+        to.position[1] - to.target[1],
+        to.position[2] - to.target[2],
+      );
       this.controls.target.set(...to.target);
-      this.controls.minDistance = limits.min;
-      this.controls.maxDistance = limits.max;
+      this.controls.minDistance = Math.min(limits.min, reach);
+      this.controls.maxDistance = Math.max(limits.max, reach);
       this.controls.maxPolarAngle = TREE_MAX_POLAR;
       // The target stays on the tree: the wheel zooms towards it.
       this.controls.zoomToCursor = false;
@@ -1267,6 +1316,10 @@ export class WorldScene {
     tree.leaving = true;
     tree.spin = false;
     tree.fadeStart = performance.now() - (1 - this.focusUniforms.uFocusFade.value) * FADE_MS;
+    // The slice ends at once (render() would otherwise keep turning the
+    // vertical one while everything fades back in).
+    tree.slice = { kind: "none", value: 0 };
+    this.focusUniforms.uSliceOn.value = 0;
     this.restoreOrbit();
     this.showGuides();
     this.showSkeletons();
@@ -1275,12 +1328,16 @@ export class WorldScene {
     this.labelState.clear();
     this.spin = null;
     this.controls.enabled = false;
+    this.resetWater();
     const back = tree.before;
     this.fly(this.poseNow(), back, CAMERA_MS, () => {
+      this.treeReturn = null;
       this.controls.target.set(...back.target);
       this.controls.enabled = true;
       this.controls.update();
     });
+    // After fly(), which forgets any earlier way back.
+    this.treeReturn = back;
     this.dirty = true;
   }
 
@@ -1308,6 +1365,7 @@ export class WorldScene {
   // At once, without the way back (the world closes, or flies down into a
   // panorama).
   private dropTreeMode() {
+    this.treeReturn = null;
     if (!this.tree) return;
     this.tree = null;
     this.focusUniforms.uFocusOn.value = 0;
@@ -1320,6 +1378,12 @@ export class WorldScene {
     if (this.viewpointMesh) this.viewpointMesh.visible = true;
     this.labelState.clear();
     this.dirty = true;
+  }
+
+  // Zoom limits round the tree: never closer than the fit for the orbit's
+  // field of view on this screen.
+  private treeZoom(radius: number): { min: number; max: number } {
+    return zoomLimits(radius, fitDistance(radius, OVERVIEW_FOV, this.camera.aspect));
   }
 
   private restoreOrbit() {
@@ -1362,10 +1426,15 @@ export class WorldScene {
         count: local.count,
       };
       tree.focus = focusOf(tree.box, tree.trunk);
-      if (!tree.leaving && !this.flight) {
-        const limits = zoomLimits(tree.focus.radius);
-        this.controls.minDistance = limits.min;
-        this.controls.maxDistance = limits.max;
+      // Entering: the flight's end sets the limits. A visit switch keeps the
+      // camera (§2.6): the pan box and the zoom limits only widen, so a
+      // smaller tree in the other visit pulls nothing in.
+      const switched = !!tree.panBox;
+      tree.panBox = tree.panBox ? unionBox(tree.panBox, tree.box) : tree.box;
+      if (switched && !tree.leaving && !this.flight) {
+        const limits = this.treeZoom(tree.focus.radius);
+        this.controls.minDistance = Math.min(this.controls.minDistance, limits.min);
+        this.controls.maxDistance = Math.max(this.controls.maxDistance, limits.max);
       }
     }
     // The skeleton of the tree in this cloud (rebuilt for its index).
@@ -1434,16 +1503,19 @@ export class WorldScene {
   private stepTreeFade(now: number): boolean {
     const tree = this.tree;
     if (!tree) return false;
-    const p = fadeAt(now - tree.fadeStart);
-    const fade = tree.leaving ? 1 - p : p;
-    if (this.focusUniforms.uFocusFade.value === fade) return false;
-    this.focusUniforms.uFocusFade.value = fade;
-    if (tree.leaving && p >= 1) {
+    // The end first: entered and left before a frame, the value has not
+    // moved, but the mode must still end (tree-focus.ts treeFade).
+    const { fade, over } = treeFade(now - tree.fadeStart, tree.leaving);
+    if (over) {
       this.tree = null;
       this.focusUniforms.uFocusOn.value = 0;
+      this.focusUniforms.uFocusFade.value = 0;
       this.focusUniforms.uSliceOn.value = 0;
       for (const layer of this.layers.values()) this.dropFocusSkeleton(layer);
+      return true;
     }
+    if (this.focusUniforms.uFocusFade.value === fade) return false;
+    this.focusUniforms.uFocusFade.value = fade;
     return true;
   }
 
@@ -1451,10 +1523,10 @@ export class WorldScene {
   // ground (tree-focus.ts). True when it moved anything.
   private constrainTreeCamera(): boolean {
     const tree = this.tree;
-    if (!tree?.box || tree.leaving || this.flight) return false;
+    if (!tree?.panBox || tree.leaving || this.flight) return false;
     const t = this.controls.target;
     const c = this.camera.position;
-    const [e, n, u] = clampToBox([t.x, -t.z, t.y], tree.box);
+    const [e, n, u] = clampToBox([t.x, -t.z, t.y], tree.panBox);
     const dx = e - t.x;
     const dy = u - t.y;
     const dz = -n - t.z;
@@ -1519,9 +1591,10 @@ export class WorldScene {
   // Overview <-> walk. Walking starts where the overview looks (the orbit's
   // target on the ground), facing the same way, from the walk button on the
   // nearest viewpoint there (`snap`); the overview comes back above and
-  // behind where one walked.
-  setNavigation(nav: Navigation, done?: () => void, snap = true) {
-    if (this.phase !== "world" || nav === this.nav || this.flight || this.tree) return;
+  // behind where one walked. False when it cannot now (the world not open,
+  // a flight under way, the single-tree mode): nothing changes.
+  setNavigation(nav: Navigation, done?: () => void, snap = true): boolean {
+    if (this.phase !== "world" || nav === this.nav || this.flight || this.tree) return false;
     const from = this.poseNow();
     if (nav === "walk") {
       const t = this.controls.target;
@@ -1540,10 +1613,7 @@ export class WorldScene {
       this.arrowsFrom = null;
       this.fly(from, this.walkPose(), NAV_MS, () => done?.());
     } else {
-      const eye = this.walkEye();
-      const groundY = groundAt(this.ground, this.walk.e, this.walk.n);
-      const extent = Math.hypot(this.ground.cols, this.ground.rows) * this.ground.cell;
-      const to = overviewPose(eye, groundY, this.walk.yawDeg, extent);
+      const to = this.overviewFromWalk();
       this.walkInput = NO_INPUT;
       this.walkTarget = null;
       this.nav = "orbit";
@@ -1554,6 +1624,15 @@ export class WorldScene {
         done?.();
       });
     }
+    return true;
+  }
+
+  // The overview leaving the walk: above and behind where one walked.
+  private overviewFromWalk(): Pose {
+    const eye = this.walkEye();
+    const groundY = groundAt(this.ground, this.walk.e, this.walk.n);
+    const extent = Math.hypot(this.ground.cols, this.ground.rows) * this.ground.cell;
+    return overviewPose(eye, groundY, this.walk.yawDeg, extent);
   }
 
   // Where walking starts from a point the overview looks at: inside the
@@ -1744,6 +1823,8 @@ export class WorldScene {
   }
 
   private fly(from: Pose, to: Pose, ms: number, done: () => void) {
+    // A new flight replaces the one out of the single-tree mode.
+    this.treeReturn = null;
     this.flight = {
       from,
       to,

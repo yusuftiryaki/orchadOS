@@ -28,7 +28,7 @@ import type { WeedLayer } from "@/lib/satellite/types";
 import { worldWeedCells } from "@/lib/satellite/weed";
 import { arSupported } from "@/lib/world/ar";
 import { NO_INPUT, type WalkInput } from "@/lib/world/walk";
-import { treesWithPoints, type SliceKind } from "@/lib/world/tree-focus";
+import { SLICE_STEP_M, treesWithPoints, type SliceKind } from "@/lib/world/tree-focus";
 import {
   WorldScene,
   type ColorMode,
@@ -243,6 +243,8 @@ export default function WorldView({
   });
   const [focusInfo, setFocusInfo] = useState<TreeFocusInfo | null>(null);
   const [pointTrees, setPointTrees] = useState<Record<string, Set<string>>>({});
+  const turntableRef = useRef<HTMLButtonElement>(null);
+  const treeModeButtonRef = useRef<HTMLButtonElement>(null);
   useEffect(() => {
     let live = true;
     void arSupported().then((ok) => live && setArReady(ok));
@@ -476,8 +478,8 @@ export default function WorldView({
     keysRef.current.clear();
     padRef.current = {};
     scene.setWalkInput(NO_INPUT);
-    scene.setNavigation(next);
-    setNav(next);
+    // The scene may refuse (a flight, the single-tree mode): React follows it.
+    if (scene.setNavigation(next)) setNav(next);
   }, [nav]);
 
   // Letting go of the keys elsewhere (the window losing focus) stops walking.
@@ -551,6 +553,9 @@ export default function WorldView({
     setTreeMode(treeId);
     setTurning(spin);
     setSlice({ kind: "none", value: 0 });
+    // The button pressed goes away with the panel's other half: the focus
+    // moves to the mode's first control (as closeReplay does).
+    window.setTimeout(() => turntableRef.current?.focus({ preventScroll: true }), 0);
   }, []);
   const exitTreeMode = useCallback(() => {
     sceneRef.current?.exitTreeMode();
@@ -558,6 +563,8 @@ export default function WorldView({
     setTurning(false);
     setSlice({ kind: "none", value: 0 });
     setFocusInfo(null);
+    // Back to "Yalnız bu ağaç" (Escape leaves the tree selected).
+    window.setTimeout(() => treeModeButtonRef.current?.focus({ preventScroll: true }), 0);
   }, []);
   const toggleTurntable = useCallback(() => {
     const next = !turning;
@@ -963,13 +970,14 @@ export default function WorldView({
             <>
               <div className={styles.actions}>
                 <button
+                  ref={turntableRef}
                   type="button"
                   className={styles.button}
                   onClick={toggleTurntable}
                   aria-pressed={turning}
                   data-testid="world-turntable"
                 >
-                  {turning ? tm.stop : tm.turn}
+                  {tm.turn}
                 </button>
                 <label className={styles.mode}>
                   {tm.slice}
@@ -993,7 +1001,7 @@ export default function WorldView({
                     type="range"
                     min={sliceRange.min}
                     max={sliceRange.max}
-                    step={0.05}
+                    step={SLICE_STEP_M}
                     value={sliceValue}
                     onChange={(e) => chooseSlice(slice.kind, Number(e.target.value))}
                     aria-valuetext={sliceText(slice.kind, sliceValue)}
@@ -1032,6 +1040,7 @@ export default function WorldView({
               </button>
               {pointTrees[shown]?.has(tree.id) && !treeMode && (
                 <button
+                  ref={treeModeButtonRef}
                   type="button"
                   className={styles.button}
                   onClick={() => enterTreeMode(tree.id)}

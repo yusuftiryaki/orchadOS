@@ -31,6 +31,8 @@ export const TURN_MS = 40_000;
 // A slice is this thick; the tree's points outside it stay this bright.
 export const SLICE_M = 0.3;
 export const SLICE_OUTSIDE_SHARE = 0.08;
+// The slice slider moves this much a step; its ends are multiples of it.
+export const SLICE_STEP_M = 0.05;
 // Tree index of a point that belongs to no tree (format.ts NO_TREE).
 const NO_TREE = 65535;
 
@@ -141,13 +143,25 @@ export function focusCamera(focus: Focus, fovDeg: number, aspect: number, azimut
   ];
 }
 
-export function zoomLimits(radius: number): { min: number; max: number } {
-  return { min: ZOOM_MIN_SHARE * radius, max: ZOOM_MAX_SHARE * radius };
+// `fitM`: the fit distance on this screen (fitDistance). On a narrow
+// portrait screen it is more than ZOOM_MAX_SHARE × r; the limit must not
+// pull the camera closer than the distance that shows the whole crown.
+export function zoomLimits(radius: number, fitM = 0): { min: number; max: number } {
+  return { min: ZOOM_MIN_SHARE * radius, max: Math.max(ZOOM_MAX_SHARE * radius, fitM) };
 }
 
 // Panning keeps the target inside the tree's box.
 export function clampToBox(p: V3, box: TreeBox): V3 {
   return [0, 1, 2].map((k) => Math.min(box.max[k], Math.max(box.min[k], p[k]))) as V3;
+}
+
+// The box holding both (a visit switch only ever widens where one may pan).
+export function unionBox(a: TreeBox, b: TreeBox): TreeBox {
+  return {
+    min: [0, 1, 2].map((k) => Math.min(a.min[k], b.min[k])) as V3,
+    max: [0, 1, 2].map((k) => Math.max(a.max[k], b.max[k])) as V3,
+    count: Math.max(a.count, b.count),
+  };
 }
 
 // Lowest the camera may go (up, metres) over ground at `groundU`.
@@ -191,9 +205,17 @@ export function inSlice(p: V3, slice: Slice): boolean {
   return Math.abs(sliceDistance(p, slice)) <= slice.half;
 }
 
-// The slider of a slice: its range and where it starts. Horizontal: height
-// above the ground from 0 to the tree's top, starting at the crown's middle
-// (`middleM`, else the box's). Vertical: −r…+r from the trunk, starting at 0.
+// A whole number of slider steps (no float residue: 0.1 + 0.2 stays 0.3).
+function steps(value: number, round: (x: number) => number): number {
+  return Number((round(value / SLICE_STEP_M - 1e-9 * Math.sign(value)) * SLICE_STEP_M).toFixed(4));
+}
+
+// The slider of a slice: its range and where it starts, on whole steps of
+// SLICE_STEP_M (a range input counts its steps from `min`: an odd `min`
+// would make 0 unreachable). Horizontal: height above the ground from 0 to
+// the tree's top (rounded up, so the top is reachable), starting at the
+// crown's middle (`middleM`, else the box's). Vertical: −r…+r from the trunk
+// (rounded out), starting at exactly 0.
 export function sliceRange(
   kind: Exclude<SliceKind, "none">,
   box: TreeBox,
@@ -201,10 +223,13 @@ export function sliceRange(
   radius: number,
   middleM: number | null = null,
 ): { min: number; max: number; initial: number } {
-  if (kind === "vertical") return { min: -radius, max: radius, initial: 0 };
-  const top = Math.max(0, box.max[2] - groundU);
+  if (kind === "vertical") {
+    const r = steps(Math.max(0, radius), Math.ceil);
+    return { min: r === 0 ? 0 : -r, max: r, initial: 0 };
+  }
+  const top = steps(Math.max(0, box.max[2] - groundU), Math.ceil);
   const middle = middleM ?? (box.min[2] + box.max[2]) / 2 - groundU;
-  return { min: 0, max: top, initial: Math.min(top, Math.max(0, middle)) };
+  return { min: 0, max: top, initial: steps(Math.min(top, Math.max(0, middle)), Math.round) };
 }
 
 // Degrees the turntable turns in `dtMs`.
@@ -215,6 +240,15 @@ export function turnDeg(dtMs: number): number {
 // How far the fade has gone after `ms` (0 at the start, 1 done).
 export function fadeAt(ms: number): number {
   return Math.min(1, Math.max(0, ms / FADE_MS));
+}
+
+// One frame of the mode's fade, `ms` after it (re)started: the uniform's
+// value (1: everything but the tree faded out) and whether the mode is over
+// (left and faded back in). `over` holds even when the value did not move
+// (entered and left before a frame): the scene must still end the mode.
+export function treeFade(ms: number, leaving: boolean): { fade: number; over: boolean } {
+  const p = fadeAt(ms);
+  return { fade: leaving ? 1 - p : p, over: leaving && p >= 1 };
 }
 
 // How bright one point is drawn in the mode (the vertex shader's rule,

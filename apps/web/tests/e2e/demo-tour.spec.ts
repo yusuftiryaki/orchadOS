@@ -1472,6 +1472,8 @@ test.describe("3D world", () => {
     expect((await enter.boundingBox())!.height).toBeGreaterThanOrEqual(44);
     await enter.click();
     await expect(world).toHaveAttribute("data-tree-mode", treeId);
+    // The pressed button went away: the focus is on the turntable.
+    await expect(page.getByTestId("world-turntable")).toBeFocused();
 
     // In the mode: no walk, no panorama descent, no other tree's label; the
     // panel names the visit and keeps the measurements and the card link.
@@ -1493,11 +1495,12 @@ test.describe("3D world", () => {
     await expect(page.getByTestId("world-tree-crown")).toContainText("Boy");
     await expect(page.getByTestId("world-card")).toBeVisible();
 
-    // The turntable starts by itself; Durdur / Döndür.
+    // The turntable starts by itself: one label, "Döndür", aria-pressed
+    // carries the state.
     const turn = page.getByTestId("world-turntable");
     expect((await turn.boundingBox())!.height).toBeGreaterThanOrEqual(44);
     await expect(turn).toHaveAttribute("aria-pressed", "true");
-    await expect(turn).toHaveText("Durdur");
+    await expect(turn).toHaveText("Döndür");
     await turn.click();
     await expect(turn).toHaveAttribute("aria-pressed", "false");
     await expect(turn).toHaveText("Döndür");
@@ -1514,6 +1517,8 @@ test.describe("3D world", () => {
     await expect(sliceText).toHaveText("Yükseklik 1,5 m");
     await slice.selectOption("vertical");
     await expect(sliceText).toContainText("Gövdeden");
+    // The slider starts exactly at the trunk (its ends are whole steps).
+    await expect(page.getByTestId("world-slice-value")).toHaveValue("0");
 
     // The 2025 visit: the mode, the slice and the tree stay.
     const visit2025 = await page
@@ -1540,6 +1545,7 @@ test.describe("3D world", () => {
     await expect.poll(() => world.getAttribute("data-tree-mode")).toBeNull();
     await expect(panel).toHaveAttribute("data-tree-id", treeId);
     await expect(page.getByTestId("world-tree-mode")).toBeVisible();
+    await expect(page.getByTestId("world-tree-mode")).toBeFocused();
     await expect(page.getByTestId("world-walk")).toBeVisible();
 
     // In again, out with "Bahçeye dön".
@@ -1551,6 +1557,7 @@ test.describe("3D world", () => {
     await back.click();
     await expect.poll(() => world.getAttribute("data-tree-mode")).toBeNull();
     await expect(panel).toHaveAttribute("data-tree-id", treeId);
+    await expect(page.getByTestId("world-tree-mode")).toBeFocused();
     await page.keyboard.press("Escape");
     await expect(panel).toHaveCount(0);
     expect(errors).toEqual([]);

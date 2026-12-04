@@ -1765,7 +1765,6 @@ export const tr = {
           enter: "Yalnız bu ağaç",
           exit: "Bahçeye dön",
           turn: "Döndür",
-          stop: "Durdur",
           slice: "Kesit",
           slices: { none: "Yok", horizontal: "Yatay", vertical: "Dikey" },
           sliceValue: "Kesitin yeri",

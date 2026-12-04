@@ -15,7 +15,9 @@ import {
   sliceDistance,
   sliceRange,
   SLICE_OUTSIDE_SHARE,
+  SLICE_STEP_M,
   treeBox,
+  treeFade,
   treeIndexOf,
   treesWithPoints,
   turnDeg,
@@ -138,6 +140,19 @@ describe("focus and camera", () => {
     expect(z.max).toBeCloseTo(8);
   });
 
+  it("never zooms closer than the fit on a portrait phone (390 x 844)", () => {
+    const r = 2;
+    const fit = fitDistance(r, 50, 390 / 844);
+    // The narrow horizontal view needs about 5.5 r, more than 4 r.
+    expect(fit / r).toBeGreaterThan(5.4);
+    expect(fit / r).toBeLessThan(5.6);
+    const z = zoomLimits(r, fit);
+    expect(z.max).toBeCloseTo(fit);
+    expect(z.min).toBeCloseTo(0.6);
+    // A wide screen: the fit is inside 4 r, the share decides.
+    expect(zoomLimits(r, fitDistance(r, 50, 1.6)).max).toBeCloseTo(8);
+  });
+
   it("keeps the panned target inside the box, and the camera above the ground", () => {
     expect(clampToBox([12, 18, 102], box)).toEqual([11, 19, 102]);
     expect(clampToBox([10, 20, 103], box)).toEqual([10, 20, 103]);
@@ -185,6 +200,21 @@ describe("slices", () => {
     expect(sliceRange("horizontal", box, 100, 3).initial).toBeCloseTo(2.15);
     expect(sliceRange("vertical", box, 100, 3)).toEqual({ min: -3, max: 3, initial: 0 });
   });
+
+  it("puts the slider's ends on whole steps: 0 and the top reachable", () => {
+    const box = { min: [9, 19, 100.3] as V3, max: [11, 21, 104] as V3, count: 10 };
+    const steps = (x: number) => Math.abs(x / SLICE_STEP_M - Math.round(x / SLICE_STEP_M));
+    // An odd radius: −r…+r rounded out, so 0 is a step from min.
+    const v = sliceRange("vertical", box, 100, 2.3456);
+    expect(v).toEqual({ min: -2.35, max: 2.35, initial: 0 });
+    expect(steps(v.initial - v.min)).toBeLessThan(1e-9);
+    // An odd top: rounded up, so the top is on the slider.
+    const odd = { ...box, max: [11, 19, 104.2345] as V3 };
+    const h = sliceRange("horizontal", odd, 100, 3, 2.4321);
+    expect(h).toEqual({ min: 0, max: 4.25, initial: 2.45 });
+    expect(h.max).toBeGreaterThanOrEqual(4.2345);
+    expect(steps(h.max)).toBeLessThan(1e-9);
+  });
 });
 
 describe("turntable and fade", () => {
@@ -199,6 +229,15 @@ describe("turntable and fade", () => {
     expect(fadeAt(400)).toBe(1);
     expect(fadeAt(900)).toBe(1);
     expect(fadeAt(-5)).toBe(0);
+  });
+
+  it("ends the mode once faded back in, even when the value did not move", () => {
+    expect(treeFade(200, false)).toEqual({ fade: 0.5, over: false });
+    expect(treeFade(400, false)).toEqual({ fade: 1, over: false });
+    expect(treeFade(100, true)).toEqual({ fade: 0.75, over: false });
+    // Entered and left before a frame: the exit starts at the full fade
+    // (value 0 still), so the first frame sees 0 -> 0 and must end the mode.
+    expect(treeFade(400, true)).toEqual({ fade: 0, over: true });
   });
 
   it("brightness: the tree whole, the context at 40 %, the rest gone", () => {
