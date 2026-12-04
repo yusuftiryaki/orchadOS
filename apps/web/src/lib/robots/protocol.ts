@@ -34,6 +34,14 @@ export interface RobotState {
   battery: { soc?: number; supervisor: string } | null;
   skipped: number;
   errors: string[];
+  // Optional (camera, docs/arayuzler.md "Kamera"): what the robot can do now.
+  camera?: CameraCaps;
+}
+
+export interface CameraCaps {
+  front: boolean;
+  live: boolean;
+  pano360: boolean;
 }
 
 export interface InstantAction {
@@ -97,7 +105,9 @@ export function parseRobotState(x: unknown): RobotState | null {
   if (battery === undefined) return null;
   if (!isNum(x.skipped)) return null;
   if (!Array.isArray(x.errors) || !x.errors.every(isStr)) return null;
+  const camera = parseCameraCaps(x.camera);
   return {
+    ...(camera ? { camera } : {}),
     ...env,
     order_id: x.order_id,
     seq: x.seq,
@@ -110,6 +120,16 @@ export function parseRobotState(x: unknown): RobotState | null {
     skipped: x.skipped,
     errors: x.errors,
   };
+}
+
+// state.camera: an additive field, so a malformed one is no camera rather
+// than a rejected state.
+function parseCameraCaps(x: unknown): CameraCaps | null {
+  if (!isObj(x)) return null;
+  const { front, live, pano360 } = x;
+  if (typeof front !== "boolean" || typeof live !== "boolean" || typeof pano360 !== "boolean")
+    return null;
+  return { front, live, pano360 };
 }
 
 export function parseInstantAction(x: unknown): InstantAction | null {
@@ -289,4 +309,154 @@ export function parseOrderResultDetail(type: MissionType, x: unknown): OrderResu
     type,
     ...Object.fromEntries(keys.filter((k) => x[k] !== undefined).map((k) => [k, x[k]])),
   } as OrderResultDetail;
+}
+
+// --- camera (docs/arayuzler.md "Kamera") -------------------------------------
+
+export const CAMERA_KINDS = ["front", "pano360"] as const;
+export type CameraKind = (typeof CAMERA_KINDS)[number];
+export const SNAPSHOT_REASONS = ["requested", "self_paused", "error"] as const;
+export type SnapshotReason = (typeof SNAPSHOT_REASONS)[number];
+export const CAMERA_FAILURES = [
+  "camera_unavailable",
+  "camera_busy",
+  "too_soon",
+  "upload_failed",
+] as const;
+export const VIDEO_SIGNAL_TYPES = ["offer", "answer", "ice", "bye"] as const;
+export type VideoSignalType = (typeof VIDEO_SIGNAL_TYPES)[number];
+/** Byte caps by kind: front camera 512 KB, 360° 4 MB (the bucket's limit). */
+export const SNAPSHOT_MAX_BYTES: Record<CameraKind, number> = {
+  front: 512 * 1024,
+  pano360: 4 * 1024 * 1024,
+};
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const isUuid = (x: unknown): x is string => isStr(x) && UUID_RE.test(x);
+
+export interface CameraRequest {
+  schema: string;
+  robot_id: string;
+  ts: string;
+  request_id: string;
+  kind: CameraKind;
+}
+
+export function parseCameraRequest(x: unknown): CameraRequest | null {
+  if (!isObj(x)) return null;
+  const env = parseEnvelope(x);
+  if (!env || !isUuid(x.request_id) || !oneOf(CAMERA_KINDS, x.kind)) return null;
+  return { ...env, request_id: x.request_id, kind: x.kind };
+}
+
+export interface SnapshotMessage {
+  schema: string;
+  robot_id: string;
+  ts: string;
+  snapshot_id: string;
+  request_id: string | null;
+  kind: CameraKind;
+  reason: SnapshotReason;
+  sha256: string;
+  bytes: number;
+  width: number;
+  height: number;
+  taken_at: string;
+  order_id: string | null;
+  position: RobotState["position"];
+  heading_deg: number | null;
+}
+
+/** The same rules as robot_report_snapshot (the server decides). */
+export function parseSnapshot(x: unknown): SnapshotMessage | null {
+  if (!isObj(x)) return null;
+  const env = parseEnvelope(x);
+  if (!env || !isUuid(x.snapshot_id)) return null;
+  if (!oneOf(CAMERA_KINDS, x.kind) || !oneOf(SNAPSHOT_REASONS, x.reason)) return null;
+  if (x.request_id !== null && !isUuid(x.request_id)) return null;
+  if ((x.reason === "requested") !== (x.request_id !== null)) return null;
+  if (!isStr(x.sha256) || !/^[0-9a-f]{64}$/.test(x.sha256)) return null;
+  if (!isInt(x.bytes) || x.bytes <= 0 || x.bytes > SNAPSHOT_MAX_BYTES[x.kind]) return null;
+  if (!isInt(x.width) || !isInt(x.height) || x.width <= 0 || x.height <= 0) return null;
+  if (!isStr(x.taken_at) || Number.isNaN(Date.parse(x.taken_at))) return null;
+  if (x.order_id !== null && !isUuid(x.order_id)) return null;
+  const position = parsePosition(x.position);
+  if (position === undefined) return null;
+  if (x.heading_deg !== null && !isNum(x.heading_deg)) return null;
+  return {
+    ...env,
+    snapshot_id: x.snapshot_id,
+    request_id: x.request_id,
+    kind: x.kind,
+    reason: x.reason,
+    sha256: x.sha256,
+    bytes: x.bytes,
+    width: x.width,
+    height: x.height,
+    taken_at: x.taken_at,
+    order_id: x.order_id,
+    position,
+    heading_deg: x.heading_deg,
+  };
+}
+
+export interface CameraResult {
+  schema: string;
+  robot_id: string;
+  ts: string;
+  request_id: string;
+  ok: false;
+  // A known failure code, or the robot's own text (shown as is).
+  message: string;
+}
+
+export function parseCameraResult(x: unknown): CameraResult | null {
+  if (!isObj(x)) return null;
+  const env = parseEnvelope(x);
+  if (!env || !isUuid(x.request_id) || x.ok !== false || !isStr(x.message)) return null;
+  return { ...env, request_id: x.request_id, ok: false, message: x.message };
+}
+
+export interface IceCandidate {
+  candidate: string;
+  sdpMid: string | null;
+  sdpMLineIndex: number | null;
+}
+
+export type VideoSignal = {
+  schema: string;
+  robot_id: string;
+  ts: string;
+  video_session_id: string;
+} & (
+  | { type: "offer" | "answer"; sdp: string }
+  | { type: "ice"; candidate: IceCandidate }
+  | { type: "bye"; reason?: string }
+);
+
+export function parseVideoSignal(x: unknown): VideoSignal | null {
+  if (!isObj(x)) return null;
+  const env = parseEnvelope(x);
+  if (!env || !isUuid(x.video_session_id) || !oneOf(VIDEO_SIGNAL_TYPES, x.type)) return null;
+  const base = { ...env, video_session_id: x.video_session_id };
+  if (x.type === "offer" || x.type === "answer") {
+    return isStr(x.sdp) && x.sdp.length > 0 ? { ...base, type: x.type, sdp: x.sdp } : null;
+  }
+  if (x.type === "ice") {
+    const c = x.candidate;
+    if (!isObj(c) || !isStr(c.candidate)) return null;
+    if (c.sdpMid !== undefined && c.sdpMid !== null && !isStr(c.sdpMid)) return null;
+    if (c.sdpMLineIndex !== undefined && c.sdpMLineIndex !== null && !isInt(c.sdpMLineIndex))
+      return null;
+    return {
+      ...base,
+      type: "ice",
+      candidate: {
+        candidate: c.candidate,
+        sdpMid: isStr(c.sdpMid) ? c.sdpMid : null,
+        sdpMLineIndex: isInt(c.sdpMLineIndex) ? c.sdpMLineIndex : null,
+      },
+    };
+  }
+  return isStr(x.reason) ? { ...base, type: "bye", reason: x.reason } : { ...base, type: "bye" };
 }

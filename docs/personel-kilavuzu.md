@@ -124,6 +124,17 @@ Planlanmış bir ot biçme talebini robota doğrudan gönderebilirsiniz: robot p
 4. **Kapsamaya bakın ve kapatın.** Görev "Bitti" olunca talep sayfasında "Kapsama" paneli çıkar: robotun izinden hesaplanan biçilen oran, biçilen ve biçilebilir alan (m²) ve biçilen alanın haritası. Biçilebilir alan sınırın içinde, ağaç çevreleri ve geçilmez bölgeler dışındaki alandır. Robotun izi eksikse oran "Bilinmiyor" görünür; iz tam geldiği halde hesap hata verdiyse "Kapsama hesaplanamadı" yazar (teknik ekibe bildirin). Hesap uzun sürüp kesildiyse "Kapsama hesabı uzun sürdü" yazar: sistem 10 dakika içinde kendiliğinden yeniden dener. Kapsamayı sahibe göstermek istiyorsanız işi kapatmadan bekleyin, sonra sayfayı yenileyin. İş kapandıktan sonra panel kapsamanın sahibe gösterilip gösterilmediğini de yazar ("Sahibe gösterildi" ya da "Sahibe gösterilmedi"). Oran robotun kendi konum kaydından ölçülür; RTK'sız bir konumla yanlış olabilir, sahibe göstermeden önce haritaya bakın. İşi "Tamamla" ile kapatırken (yukarıdaki 2. adım) oran biliniyorsa formda "Biçilen alanı sahibe göster" kutusu vardır: "İşi kim yaptı?" Robot iken işaretli gelir, kaldırabilirsiniz; Saha ekibi seçiliyse kapalıdır, kapsama gösterilmez. Oran bilinmiyorsa ya da robot görevi yoksa kutu hiç görünmez. Seçim kapanışta kesinleşir ve denetim kaydına girer.
 5. **Sahibin gördüğü.** Kutuyu işaretlediyseniz sahip portalındaki talep sayfasında yalnız "Biçilen alan: %…" oranını ve bahçesinin sınırı üstünde biçilen alanın haritasını görür. Robotun adını, izini, görev olaylarını ve işi kimin yaptığını hiçbir durumda görmez. İşaretlemediyseniz sahip yalnız "Tamamlandı" görür; eksik bir oran ya da "kapsama yok" yazısı da görmez.
 
+### Robot kamerası (talep sayfasındaki robot kartı)
+
+Kamerası olan robotun kartında "Kamera" bölümü görünür; robot kamerasını bildirmiyorsa ya da bir dakikadır haber vermiyorsa görünmez. Düğmeler robotun o an yapabildiğine göre çıkar:
+
+- **Fotoğraf:** robotun ön kamerasından bir kare. Robot birkaç saniyede gönderir; gelince küçük resmi "Son fotoğraflar"da belirir. Aynı robottan 10 saniyede en çok bir fotoğraf istenebilir. 60 saniyede gelmezse "Robot cevap vermedi" yazar; yeniden deneyin.
+- **360°:** kitin 360° kamerasından bir fotoğraf (kit takılı ve kamera bağlıyken). Kamera kayıttaysa (tarama sürerken) robot "kayıtta" der; tarama bitince yeniden deneyin. Açınca panorama görüntüleyicisinde çevrilerek bakılır.
+- **Canlı:** robotun ön kamerasından canlı görüntü (yalnız robot destekliyorsa). 5 dakika açık kalır; "Devam" 5'er dakika uzatır, en çok 30 dakika. Sekmeyi değiştirince ya da "Kapat"a basınca kapanır. Aynı robotu aynı anda tek kişi izler; başkası açarsa sizinki kapanır. Robotun hattı zayıfsa "Bağlantı kurulamadı" der; fotoğraf isteyin. Canlı görüntü kaydedilmez.
+- **Kendiliğinden fotoğraf:** robot görevi kendisi duraklattığında (engel, takılma) ve hata verdiğinde bir fotoğraf çekip gönderir ("robot durdu", "hata"). Duraklatan robotu sürdürmeden önce bu fotoğrafa bakın.
+
+Fotoğraflar ve canlı görüntü yalnız operasyon ve saha ekibine açıktır; bahçe sahibi ve izleyici görmez. Görüntüde kişi olabilir: fotoğrafları dışarıya göndermeyin, ekran görüntüsü almayın. Fotoğraflar 30 gün sonra kendiliğinden silinir.
+
 ### Filo planı (`/operasyon/plan`)
 
 Filo planlayıcısı açıksa hangi biçme işini hangi robotun hangi gün yapacağına sistem karar verir; siz yalnız istisnalara bakarsınız. Kapalıyken hiçbir şey değişmez: işleri bugünkü gibi elle tarihlersiniz ve "Robota gönder" ile yollarsınız.

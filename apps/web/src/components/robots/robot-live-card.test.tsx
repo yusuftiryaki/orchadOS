@@ -94,6 +94,31 @@ describe("robot live card", () => {
     expect(buttons(render("done", "running"))).toEqual([]);
   });
 
+  it("the camera block follows the robot's state.camera", () => {
+    const withCamera = (camera: RobotState["camera"]) =>
+      renderToStaticMarkup(
+        <RobotLiveCard
+          mission={MISSION}
+          initialState={{ ...state("running"), camera }}
+          initialTrack={[]}
+          commands={[]}
+        />,
+      );
+    const actions = (html: string) =>
+      [...html.matchAll(/data-camera-action="([a-z0-9]+)"/g)].map((m) => m[1]);
+    expect(actions(withCamera({ front: true, live: false, pano360: false }))).toEqual(["front"]);
+    expect(actions(withCamera({ front: true, live: true, pano360: true }))).toEqual([
+      "front",
+      "pano360",
+      "live",
+    ]);
+    // An older agent sends no camera: no block at all.
+    expect(render("running", "running")).not.toContain('data-testid="robot-camera"');
+    expect(withCamera({ front: false, live: false, pano360: false })).not.toContain(
+      'data-testid="robot-camera"',
+    );
+  });
+
   it("shows the state, progress, battery and the robot", () => {
     const html = render("running", "running");
     // Turkish puts the sign first (%25), as the rest of the site.

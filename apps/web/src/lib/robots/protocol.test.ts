@@ -3,7 +3,11 @@ import { readdirSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import {
+  parseCameraRequest,
+  parseCameraResult,
   parseInstantAction,
+  parseSnapshot,
+  parseVideoSignal,
   parseMission,
   parseOrderResultDetail,
   parseRobotState,
@@ -162,5 +166,68 @@ describe("robot protocol v1: mission types (multi-service)", () => {
       parseOrderResultDetail("per_tree", result("order_result.per_tree_bad_tree.json", "invalid")),
     ).toBeNull();
     expect(parseOrderResultDetail("rental", { remote_min: -1 })).toBeNull();
+  });
+
+  describe("camera (additive)", () => {
+    it("reads state.camera and keeps a state without it", () => {
+      expect(parseRobotState(vector("valid", "state.camera.json"))!.camera).toEqual({
+        front: true,
+        live: true,
+        pano360: false,
+      });
+      expect("camera" in parseRobotState(vector("valid", "state.running.json"))!).toBe(false);
+    });
+
+    it("treats a malformed camera as none, not as a bad state", () => {
+      const raw = { ...(vector("valid", "state.camera.json") as object), camera: { front: 1 } };
+      const parsed = parseRobotState(raw);
+      expect(parsed).not.toBeNull();
+      expect(parsed!.camera).toBeUndefined();
+    });
+
+    it("parses the valid camera vectors", () => {
+      expect(parseCameraRequest(vector("valid", "camera_request.front.json"))!.kind).toBe("front");
+      expect(parseCameraRequest(vector("valid", "camera_request.pano360.json"))!.kind).toBe(
+        "pano360",
+      );
+      for (const name of [
+        "snapshot.requested.json",
+        "snapshot.self_paused.json",
+        "snapshot.pano360.json",
+      ]) {
+        expect(parseSnapshot(vector("valid", name)), name).not.toBeNull();
+      }
+      expect(parseCameraResult(vector("valid", "camera_result.busy.json"))!.message).toBe(
+        "camera_busy",
+      );
+      for (const type of ["offer", "answer", "ice", "bye"]) {
+        expect(parseVideoSignal(vector("valid", `video_signal.${type}.json`))!.type).toBe(type);
+      }
+      const fetched = vector("valid", "fetch.camera_requests.json") as {
+        camera_requests: unknown[];
+      };
+      expect(fetched.camera_requests.map(parseCameraRequest).every(Boolean)).toBe(true);
+    });
+
+    it("rejects the invalid camera vectors", () => {
+      expect(parseCameraRequest(vector("invalid", "camera_request.unknown_kind.json"))).toBeNull();
+      expect(parseSnapshot(vector("invalid", "snapshot.bad_sha256.json"))).toBeNull();
+      expect(
+        parseSnapshot(vector("invalid", "snapshot.requested_without_request.json")),
+      ).toBeNull();
+      expect(parseCameraResult(vector("invalid", "camera_result.ok_true.json"))).toBeNull();
+      expect(parseVideoSignal(vector("invalid", "video_signal.unknown_type.json"))).toBeNull();
+      expect(
+        parseVideoSignal(vector("invalid", "video_signal.answer_without_sdp.json")),
+      ).toBeNull();
+    });
+
+    it("caps the snapshot size by kind", () => {
+      const front = vector("valid", "snapshot.requested.json") as Record<string, unknown>;
+      expect(parseSnapshot({ ...front, bytes: 512 * 1024 })).not.toBeNull();
+      expect(parseSnapshot({ ...front, bytes: 512 * 1024 + 1 })).toBeNull();
+      const pano = vector("valid", "snapshot.pano360.json") as Record<string, unknown>;
+      expect(parseSnapshot({ ...pano, bytes: 4 * 1024 * 1024 + 1 })).toBeNull();
+    });
   });
 });

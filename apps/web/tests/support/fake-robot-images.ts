@@ -1,0 +1,44 @@
+// Synthetic camera images for the fake robot (tests/support/fake-robot.ts):
+// a tiny "front camera" frame (sky, grass, a grey post) and a tiny
+// equirectangular "360°" frame (2:1). Generated, not photographed: no real
+// field image enters the repository. Base64 JPEG.
+
+export const FAKE_FRONT_JPEG = {
+  width: 64,
+  height: 36,
+  base64:
+    "/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAoHBwgHBgoICAgLCgoLDhgQDg0NDh0VFhEYIx8lJCIfIiEmKzcvJik0KS" +
+    "EiMEExNDk7Pj4+JS5ESUM8SDc9Pjv/2wBDAQoLCw4NDhwQEBw7KCIoOzs7Ozs7Ozs7Ozs7Ozs7Ozs7Ozs7Ozs7Ozs7" +
+    "Ozs7Ozs7Ozs7Ozs7Ozs7Ozs7Ozs7Ozv/wAARCAAkAEADASIAAhEBAxEB/8QAHwAAAQUBAQEBAQEAAAAAAAAAAAECAw" +
+    "QFBgcICQoL/8QAtRAAAgEDAwIEAwUFBAQAAAF9AQIDAAQRBRIhMUEGE1FhByJxFDKBkaEII0KxwRVS0fAkM2JyggkK" +
+    "FhcYGRolJicoKSo0NTY3ODk6Q0RFRkdISUpTVFVWV1hZWmNkZWZnaGlqc3R1dnd4eXqDhIWGh4iJipKTlJWWl5iZmq" +
+    "KjpKWmp6ipqrKztLW2t7i5usLDxMXGx8jJytLT1NXW19jZ2uHi4+Tl5ufo6erx8vP09fb3+Pn6/8QAHwEAAwEBAQEB" +
+    "AQEBAQAAAAAAAAECAwQFBgcICQoL/8QAtREAAgECBAQDBAcFBAQAAQJ3AAECAxEEBSExBhJBUQdhcRMiMoEIFEKRob" +
+    "HBCSMzUvAVYnLRChYkNOEl8RcYGRomJygpKjU2Nzg5OkNERUZHSElKU1RVVldYWVpjZGVmZ2hpanN0dXZ3eHl6goOE" +
+    "hYaHiImKkpOUlZaXmJmaoqOkpaanqKmqsrO0tba3uLm6wsPExcbHyMnK0tPU1dbX2Nna4uPk5ebn6Onq8vP09fb3+P" +
+    "n6/9oADAMBAAIRAxEAPwDuKKKK9E88KKKguby3tNvnybN2ccE5x9KTaW40m9ieiq9vf2t1IUhl3MBkjaRx+NWKE09g" +
+    "aa3CiiimI4D/AISbWP8An8/8hJ/hR/wk2sf8/n/kJP8ACsqivn/bVP5n95zcz7mr/wAJNrH/AD+f+Qk/wqWDU7zUd3" +
+    "2ubzPL+78oGM9eg9hWLV7TZEj8ze6rnGMnHrVwqzcrOTNqEn7RXZdmvrnT0E1rJ5bk7SdoPHXv9Kh/4SbWP+fz/wAh" +
+    "J/hUeoSxvAoSRWO7oDnsazqdSpNStFlYiX7zRmr/AMJNrH/P5/5CT/Cj/hJtY/5/P/ISf4VlUVn7ap/M/vOfmfcKKK" +
+    "KzEFFFFABRRRQAUUUUAf/Z",
+};
+
+export const FAKE_PANO_JPEG = {
+  width: 128,
+  height: 64,
+  base64:
+    "/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAoHBwgHBgoICAgLCgoLDhgQDg0NDh0VFhEYIx8lJCIfIiEmKzcvJik0KS" +
+    "EiMEExNDk7Pj4+JS5ESUM8SDc9Pjv/2wBDAQoLCw4NDhwQEBw7KCIoOzs7Ozs7Ozs7Ozs7Ozs7Ozs7Ozs7Ozs7Ozs7" +
+    "Ozs7Ozs7Ozs7Ozs7Ozs7Ozs7Ozs7Ozv/wAARCABAAIADASIAAhEBAxEB/8QAHwAAAQUBAQEBAQEAAAAAAAAAAAECAw" +
+    "QFBgcICQoL/8QAtRAAAgEDAwIEAwUFBAQAAAF9AQIDAAQRBRIhMUEGE1FhByJxFDKBkaEII0KxwRVS0fAkM2JyggkK" +
+    "FhcYGRolJicoKSo0NTY3ODk6Q0RFRkdISUpTVFVWV1hZWmNkZWZnaGlqc3R1dnd4eXqDhIWGh4iJipKTlJWWl5iZmq" +
+    "KjpKWmp6ipqrKztLW2t7i5usLDxMXGx8jJytLT1NXW19jZ2uHi4+Tl5ufo6erx8vP09fb3+Pn6/8QAHwEAAwEBAQEB" +
+    "AQEBAQAAAAAAAAECAwQFBgcICQoL/8QAtREAAgECBAQDBAcFBAQAAQJ3AAECAxEEBSExBhJBUQdhcRMiMoEIFEKRob" +
+    "HBCSMzUvAVYnLRChYkNOEl8RcYGRomJygpKjU2Nzg5OkNERUZHSElKU1RVVldYWVpjZGVmZ2hpanN0dXZ3eHl6goOE" +
+    "hYaHiImKkpOUlZaXmJmaoqOkpaanqKmqsrO0tba3uLm6wsPExcbHyMnK0tPU1dbX2Nna4uPk5ebn6Onq8vP09fb3+P" +
+    "n6/9oADAMBAAIRAxEAPwDt80ZpmaM133OGw/NGaZmjNFwsPzRmmZozRcLD80ZpmaM0XCw/NGaZmjNFwsPzRmmZozRc" +
+    "LD80ZpmaM0XCw/NGaZmjNFwsNzRmmZozWVy7D80ZpmaM0XCw/NGaZmjNFwsPzRmmZozRcLD80ZpmaM0XCw/NGaZmjN" +
+    "FwsPzRmmZozRcLD80ZpmaM0XCx5mtSLUa1IteAjngNk/hoWiT+GhaI7Dl8bHrUS1KtRLSgOfQetEn8NC0Sfw0R3HL4" +
+    "GNWpVqJalWhBAhWpFqNakWmiIDZP4aFok/hoWiOw5fGx61EtSrUS0oDn0BakWo1qRaaJgNk/hoWiT+GhaI7Dl8bHrU" +
+    "S1KtRLSgOfQetEn8NC0Sfw0R3HL4GNWpVqJalWhBAhWpFqNakWmiIDZP4aFok/hoWiOw5fGx61EtSrUS0oDn0P/9k=",
+};

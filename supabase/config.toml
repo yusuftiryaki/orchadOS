@@ -504,6 +504,15 @@ verify_jwt = false
 [functions.fleet-planner]
 verify_jwt = false
 
+# Robot camera live view (open: ops and field staff; ice: the robot). Optional
+# secrets CF_TURN_KEY_ID and CF_TURN_KEY_API_TOKEN add Cloudflare TURN.
+[functions.robot-video]
+verify_jwt = true
+
+# Robot camera retention: called by pg_cron; the cron secret is checked in code.
+[functions.robot-snapshot-purge]
+verify_jwt = false
+
 [analytics]
 # Not needed for IP1 (also pulls logflare + vector).
 enabled = false
