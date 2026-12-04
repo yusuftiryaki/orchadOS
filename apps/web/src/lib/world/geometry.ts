@@ -268,35 +268,166 @@ export function panoramaPose(
   };
 }
 
-// Above and behind the panorama's viewpoint, looking the same way at the
-// ground some way ahead: the parcel opens up in the direction the visitor
-// was looking. `extentM` is the size of the cloud (its diagonal).
-export function overviewPose(
-  eye: Vec3,
-  groundY: number,
-  azimuthDeg: number,
-  extentM: number,
-): Pose {
-  const ahead = Math.min(40, Math.max(12, extentM * 0.3));
-  const range = Math.min(90, Math.max(28, extentM * 0.6));
-  const h = directionOf(azimuthDeg, 0);
-  const target: Vec3 = [eye[0] + h[0] * ahead, groundY, eye[2] + h[2] * ahead];
-  const el = OVERVIEW_ELEVATION * RAD;
+// The overview (docs/3d-dunya.md §3, point 5): the whole parcel framed from
+// the direction the visitor was looking. `ParcelBox` is an axis-aligned box in
+// east, north, up metres of the scene's frame.
+export interface ParcelBox {
+  minE: number;
+  minN: number;
+  maxE: number;
+  maxN: number;
+  // Ground height at the box's centre, and the top of what stands in it.
+  groundZ: number;
+  topZ: number;
+}
+
+export const OVERVIEW_MIN_DISTANCE_M = 25;
+
+// The camera at `elevationDeg` above the box's centre (on the ground), seen
+// from `azimuthDeg` (the camera looks along it), as near as all eight corners
+// of the box still fit in the frame with `margin` (of the half-width / half-
+// height, in normalised device coordinates) on every side, for the screen's
+// `aspect` (width / height): both the vertical and the horizontal field of
+// view bind. Closed form: in the camera's frame a corner at (x, y) across and
+// `z` deep fits when z >= |x| / ((1 - margin) tan(hfov / 2)) and likewise for
+// y; z grows one for one with the distance, so each corner gives a lower
+// bound on it. At least OVERVIEW_MIN_DISTANCE_M.
+export function framedOverviewPose({
+  box,
+  azimuthDeg,
+  aspect,
+  fovDeg = OVERVIEW_FOV,
+  elevationDeg = OVERVIEW_ELEVATION,
+  margin = 0.08,
+}: {
+  box: ParcelBox;
+  azimuthDeg: number;
+  aspect: number;
+  fovDeg?: number;
+  elevationDeg?: number;
+  margin?: number;
+}): Pose {
+  const ce = (box.minE + box.maxE) / 2;
+  const cn = (box.minN + box.maxN) / 2;
+  const target = sceneOf(ce, cn, box.groundZ);
+  // Forward (camera -> target), right and up, in scene axes.
+  const f = directionOf(azimuthDeg, -elevationDeg);
+  const r: Vec3 = [-f[2], 0, f[0]];
+  const rl = Math.hypot(r[0], r[2]) || 1;
+  r[0] /= rl;
+  r[2] /= rl;
+  const u: Vec3 = [r[1] * f[2] - r[2] * f[1], r[2] * f[0] - r[0] * f[2], r[0] * f[1] - r[1] * f[0]];
+  const tanV = Math.tan((fovDeg * RAD) / 2) * (1 - margin);
+  const tanH = tanV * (Number.isFinite(aspect) && aspect > 0 ? aspect : 1);
+  let distance = OVERVIEW_MIN_DISTANCE_M;
+  for (const e of [box.minE, box.maxE]) {
+    for (const n of [box.minN, box.maxN]) {
+      for (const z of [box.groundZ, box.topZ]) {
+        const p = sceneOf(e, n, z);
+        const rel: Vec3 = [p[0] - target[0], p[1] - target[1], p[2] - target[2]];
+        const x = rel[0] * r[0] + rel[1] * r[1] + rel[2] * r[2];
+        const y = rel[0] * u[0] + rel[1] * u[1] + rel[2] * u[2];
+        const depth = rel[0] * f[0] + rel[1] * f[1] + rel[2] * f[2];
+        distance = Math.max(distance, Math.abs(x) / tanH - depth, Math.abs(y) / tanV - depth);
+      }
+    }
+  }
   return {
     position: [
-      target[0] - h[0] * range * Math.cos(el),
-      groundY + range * Math.sin(el),
-      target[2] - h[2] * range * Math.cos(el),
+      target[0] - f[0] * distance,
+      target[1] - f[1] * distance,
+      target[2] - f[2] * distance,
     ],
     target,
-    fovDeg: OVERVIEW_FOV,
+    fovDeg,
   };
 }
 
+// A tree for the parcel's box: where it stands (scene frame, east/north) and
+// its crown radius, if measured.
+export interface BoxTree {
+  id: string;
+  en: [number, number];
+  crownRadiusM: number | null;
+}
+
+const BOX_SAMPLE = 60000;
+const BOX_MIN_TREES = 3;
+const BOX_TREE_PAD_M = 3;
+
+// The box the overview frames: the footprint of the trees that have points in
+// the cloud, widened by their crown radius (3 m without one), when there are
+// at least three of them; otherwise the 2nd-98th percentile east/north extent
+// of the points (stray points left out). Up: from the ground at the box's
+// centre to the 98th percentile of the heights of the points in the box. The
+// cloud's points are offset by `offset` (east, north, up: another visit's
+// origin in the scene's frame); `groundZ` is the scene's ground. A sample of
+// the points (evenly strided) is enough. Null for an empty cloud.
+export function parcelBox(
+  cloud: { enu: Float32Array; count: number; tree: Uint16Array; treeIds: Map<number, string> },
+  trees: BoxTree[],
+  groundZ: (e: number, n: number) => number,
+  offset: Vec3 = [0, 0, 0],
+): ParcelBox | null {
+  const stride = Math.max(1, Math.ceil(cloud.count / BOX_SAMPLE));
+  const es: number[] = [];
+  const ns: number[] = [];
+  const us: number[] = [];
+  const present = new Set<number>();
+  for (let i = 0; i < cloud.count; i++) {
+    const t = cloud.tree[i];
+    if (t !== NO_TREE) present.add(t);
+  }
+  for (let i = 0; i < cloud.count; i += stride) {
+    const e = cloud.enu[i * 3] + offset[0];
+    const n = cloud.enu[i * 3 + 1] + offset[1];
+    const u = cloud.enu[i * 3 + 2] + offset[2];
+    if (!Number.isFinite(e) || !Number.isFinite(n) || !Number.isFinite(u)) continue;
+    es.push(e);
+    ns.push(n);
+    us.push(u);
+  }
+  if (es.length === 0) return null;
+  const ids = new Set([...present].map((index) => cloud.treeIds.get(index)).filter(Boolean));
+  const withPoints = trees.filter((t) => ids.has(t.id));
+  let minE: number;
+  let minN: number;
+  let maxE: number;
+  let maxN: number;
+  if (withPoints.length >= BOX_MIN_TREES) {
+    minE = minN = Infinity;
+    maxE = maxN = -Infinity;
+    for (const t of withPoints) {
+      const pad = t.crownRadiusM != null && t.crownRadiusM > 0 ? t.crownRadiusM : BOX_TREE_PAD_M;
+      minE = Math.min(minE, t.en[0] - pad);
+      maxE = Math.max(maxE, t.en[0] + pad);
+      minN = Math.min(minN, t.en[1] - pad);
+      maxN = Math.max(maxN, t.en[1] + pad);
+    }
+  } else {
+    [minE, maxE] = percentiles(es, 0.02, 0.98);
+    [minN, maxN] = percentiles(ns, 0.02, 0.98);
+  }
+  const ground = groundZ((minE + maxE) / 2, (minN + maxN) / 2);
+  const inside: number[] = [];
+  for (let k = 0; k < es.length; k++) {
+    if (es[k] >= minE && es[k] <= maxE && ns[k] >= minN && ns[k] <= maxN) inside.push(us[k]);
+  }
+  const top = inside.length > 0 ? percentiles(inside, 0.98, 0.98)[0] : ground;
+  return { minE, minN, maxE, maxN, groundZ: ground, topZ: Math.max(ground, top) };
+}
+
+// Two quantiles (nearest rank) of the values.
+function percentiles(values: number[], lo: number, hi: number): [number, number] {
+  const v = Float64Array.from(values).sort();
+  const at = (q: number) => v[Math.min(v.length - 1, Math.max(0, Math.round(q * (v.length - 1))))];
+  return [at(lo), at(hi)];
+}
+
 // Where a world opened without a panorama starts (staff, docs/3d-dunya.md
-// §9.4): the middle of the cloud's southern edge, looking north, so the
-// overview pose shows the parcel ahead. East, north metres; null for an
-// empty cloud.
+// §9.4): the middle of the cloud's southern edge, looking north; the
+// overview frames the whole parcel from that direction (framedOverviewPose).
+// East, north metres; null for an empty cloud.
 export function overviewStart(
   enu: Float32Array,
   count: number,

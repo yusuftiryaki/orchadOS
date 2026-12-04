@@ -14,8 +14,10 @@ import {
   farthest,
   groundAt,
   groundGrid,
+  framedOverviewPose,
   lerpPose,
-  overviewPose,
+  parcelBox,
+  type ParcelBox,
   panoramaPose,
   type LocalFrame,
   pickNearest,
@@ -183,6 +185,9 @@ interface Layer {
   drawn: number;
   // Winter scans: the branch skeleton, pruned wood and cuts (Faz 2b).
   skeleton: THREE.Group | null;
+  // What the overview frames (docs/3d-dunya.md §3), from this cloud and its
+  // trees; null for an empty cloud.
+  box: ParcelBox | null;
 }
 
 const SWITCH_MS = 1400;
@@ -415,7 +420,10 @@ export class WorldScene {
   private readonly weed = new THREE.Group();
   private readonly ground: GroundGrid;
   private readonly start: Pose;
-  private readonly overview: Pose;
+  // The overview the world rises to; framed for the screen's aspect, so
+  // recomputed when the size is known (onResize) until the rise starts.
+  private overview: Pose;
+  private readonly azimuth: number;
   private readonly maxReveal: number;
   private readonly eye: Vec3;
   private readonly frameHeightM: number;
@@ -482,6 +490,8 @@ export class WorldScene {
   private selected: string | null = null;
   private scale = 1;
   private disposed = false;
+  // The container has had a size (the overview is framed for it).
+  private sized = false;
   // The replay (İP24 Faz 2): uniforms every point layer shares, the hour on
   // screen, the rain and surface water layers, and the share of their counts
   // drawn (halved while frames are slow, replay-3d.ts stepBudget).
@@ -566,8 +576,7 @@ export class WorldScene {
     this.eye = sceneOf(...eyeEnu);
     const azimuth = options.headingDeg + options.yawDeg;
     this.start = panoramaPose(this.eye, azimuth, options.pitchDeg, options.fovDeg);
-    const extent = Math.hypot(this.ground.cols, this.ground.rows) * this.ground.cell;
-    this.overview = overviewPose(this.eye, groundZ, azimuth, extent);
+    this.azimuth = azimuth;
     this.maxReveal = Math.max(10, farthest(cloud.enu, cloud.count, eyeEnu)) + WAVE_M;
 
     this.camera = new THREE.PerspectiveCamera(options.fovDeg, 1, 0.05, 2000);
@@ -581,6 +590,8 @@ export class WorldScene {
     this.layer = this.makeLayer(options.visit);
     this.layers.set(this.layer.key, this.layer);
     this.trees = options.visit.trees;
+    // Framed for a square screen until onResize knows the real one.
+    this.overview = this.framedOverview(azimuth);
 
     // The photo sphere around the panorama's camera.
     const depth = depthPanorama(
@@ -703,6 +714,7 @@ export class WorldScene {
     const shown = old.drawn === old.cloud.count;
     this.fillLayer(old, visit.cloud);
     old.trees = visit.trees;
+    old.box = this.boxOf(old);
     if (shown) old.drawn = old.cloud.count;
     old.points.geometry.setDrawRange(0, old.drawn);
     this.paint(old);
@@ -1056,9 +1068,10 @@ export class WorldScene {
   }
 
   // Overview <-> walk. Walking starts where the overview looks (the orbit's
-  // target on the ground), facing the same way, from the walk button on the
-  // nearest viewpoint there (`snap`); the overview comes back above and
-  // behind where one walked.
+  // target on the ground: the parcel's centre unless one moved it), facing
+  // the same way, from the walk button on the nearest viewpoint there
+  // (`snap`); the overview comes back framing the whole parcel, seen the way
+  // one was walking.
   setNavigation(nav: Navigation, done?: () => void, snap = true) {
     if (this.phase !== "world" || nav === this.nav || this.flight) return;
     const from = this.poseNow();
@@ -1079,10 +1092,8 @@ export class WorldScene {
       this.arrowsFrom = null;
       this.fly(from, this.walkPose(), NAV_MS, () => done?.());
     } else {
-      const eye = this.walkEye();
-      const groundY = groundAt(this.ground, this.walk.e, this.walk.n);
-      const extent = Math.hypot(this.ground.cols, this.ground.rows) * this.ground.cell;
-      const to = overviewPose(eye, groundY, this.walk.yawDeg, extent);
+      // The whole parcel, seen the way one walked.
+      const to = this.framedOverview(this.walk.yawDeg);
       this.walkInput = NO_INPUT;
       this.walkTarget = null;
       this.nav = "orbit";
@@ -1409,8 +1420,10 @@ export class WorldScene {
       trees: visit.trees,
       drawn: cloud.count,
       skeleton: null,
+      box: null,
     };
     this.fillLayer(layer, cloud);
+    layer.box = this.boxOf(layer);
     this.paint(layer);
     return layer;
   }
@@ -1567,6 +1580,37 @@ export class WorldScene {
   private current: Pose | null = null;
 
   // No transition: reduced motion, or a world opened without a panorama.
+  // The overview of the visit on screen: its parcel box (docs/3d-dunya.md §3,
+  // point 5) framed from `azimuthDeg` for the screen's aspect now.
+  private framedOverview(azimuthDeg: number): Pose {
+    const [e, n] = [this.eye[0], -this.eye[2]];
+    const box = this.layer.box ?? {
+      minE: e - 10,
+      minN: n - 10,
+      maxE: e + 10,
+      maxN: n + 10,
+      groundZ: groundAt(this.ground, e, n),
+      topZ: groundAt(this.ground, e, n) + DEFAULT_TOP_M,
+    };
+    return framedOverviewPose({ box, azimuthDeg, aspect: this.camera.aspect });
+  }
+
+  // A layer's parcel box: its trees (scene frame) and points (at the layer's
+  // offset), on the scene's ground.
+  private boxOf(layer: Layer): ParcelBox | null {
+    const p = layer.points.position;
+    return parcelBox(
+      layer.cloud,
+      layer.trees.map((t) => ({
+        id: t.id,
+        en: t.en,
+        crownRadiusM: t.guide ? t.guide.widthM / 2 : null,
+      })),
+      (e, n) => groundAt(this.ground, e, n),
+      [p.x, -p.z, p.y],
+    );
+  }
+
   private get instant() {
     return this.options.reducedMotion || !!this.options.startOverview;
   }
@@ -1575,6 +1619,12 @@ export class WorldScene {
     if (this.disposed) return;
     this.frame = requestAnimationFrame(this.tick);
     const now = performance.now();
+    if (this.phase === "entering" && !this.sized) {
+      // The screen's size is not known yet: the overview cannot be framed,
+      // so the transition waits for it (onResize).
+      this.phaseStart = now;
+      return;
+    }
     if (this.phase === "entering") {
       const ms = this.instant || this.options.enterAbove ? ENTER_MS : now - this.phaseStart;
       this.applyState(enterState(ms), this.start, this.overview, true);
@@ -1735,6 +1785,16 @@ export class WorldScene {
     this.renderer.domElement.style.height = "100%";
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
+    this.sized = true;
+    // The overview frames the parcel for this screen, until the rise starts.
+    if (
+      this.phase === "entering" &&
+      enterState(performance.now() - this.phaseStart).rise === 0 &&
+      this.controls
+    ) {
+      this.overview = this.framedOverview(this.azimuth);
+      this.controls.target.set(...this.overview.target);
+    }
     this.updateScale();
     this.covered = null;
     this.dirty = true;
