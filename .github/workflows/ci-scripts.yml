@@ -18,6 +18,7 @@ on:
       - "scripts/provision-pilot-signup.sh"
       - "scripts/vault-signup-cleanup.sh"
       - "scripts/vault-fleet-planner.sh"
+      - "scripts/vault-robot-snapshot-purge.sh"
       - "scripts/weather-forecast-setup.sh"
       - "scripts/test-provision-pilot.sh"
       - "scripts/test-demo-lock-sql.sh"
@@ -43,6 +44,7 @@ on:
       - "scripts/provision-pilot-signup.sh"
       - "scripts/vault-signup-cleanup.sh"
       - "scripts/vault-fleet-planner.sh"
+      - "scripts/vault-robot-snapshot-purge.sh"
       - "scripts/weather-forecast-setup.sh"
       - "scripts/test-provision-pilot.sh"
       - "scripts/test-demo-lock-sql.sh"
@@ -87,6 +89,7 @@ jobs:
           shellcheck scripts/provision-demo.sh scripts/test-provision-demo.sh scripts/demo-lock-check.sh \
             scripts/retention-check.sh scripts/test-demo-lock-sql.sh scripts/test-script-sql.sh \
             scripts/provision-pilot-signup.sh scripts/vault-signup-cleanup.sh scripts/vault-fleet-planner.sh \
+            scripts/vault-robot-snapshot-purge.sh \
             scripts/weather-forecast-setup.sh scripts/test-provision-pilot.sh
 
       - name: actionlint
