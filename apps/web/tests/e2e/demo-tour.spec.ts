@@ -1834,3 +1834,165 @@ test.describe("3D world", () => {
     expect(errors).toEqual([]);
   });
 });
+
+// The tree card's 3D (docs/3d-dunya.md §12): the guided tour's tree, S3-6.
+async function demoTreeId(code: string): Promise<string> {
+  const { data, error } = await admin
+    .from("slot")
+    .select("code, tree(id, status)")
+    .eq("parcel_id", PARCEL_A)
+    .eq("code", code)
+    .single();
+  if (error) throw error;
+  const tree = (data.tree as { id: string; status: string }[]).find((t) => t.status === "active");
+  expect(tree).toBeTruthy();
+  return tree!.id;
+}
+
+test.describe("tree card 3D", () => {
+  test("shows the tree in 3D: turntable, slice, visits, keys, and into the world", async ({
+    page,
+  }) => {
+    test.setTimeout(180_000);
+    const errors = collectErrors(page);
+    await startDemo(page);
+    await page.getByTestId("tour-close").click();
+    const treeId = await demoTreeId("S3-6");
+    await page.goto(`${REPORT}/agac/${treeId}`);
+
+    const section = page.getByTestId("tree-3d");
+    await expect(section.getByRole("heading", { name: "3D" })).toBeVisible();
+    const viewer = page.getByTestId("tree-3d-viewer");
+    await expect(viewer).toHaveAttribute("data-status", "ready", { timeout: 60_000 });
+    const canvas = page.getByTestId("tree-3d-canvas");
+    await expect(canvas).toHaveAttribute("aria-label", /S3-6/);
+    // An interactive canvas: its keys are in its accessible description.
+    await expect(canvas).toHaveAttribute("role", "application");
+    await expect(canvas).toHaveAttribute("aria-roledescription", "3D görünüm");
+    await expect(canvas).toHaveAccessibleDescription(/ok tuşları/);
+    await expect(canvas.locator("canvas")).toHaveCount(1);
+    // The points are drawn: the canvas is not one flat colour.
+    const shot = await canvas.screenshot();
+    expect(shot.byteLength).toBeGreaterThan(5_000);
+    await expect(page.getByTestId("tree-3d-measures")).toContainText("LiDAR");
+
+    // The turntable starts by itself: one label, aria-pressed carries the state.
+    const turn = page.getByTestId("tree-3d-turntable");
+    await expect(turn).toHaveText("Döndür");
+    await expect(turn).toHaveAttribute("aria-pressed", "true");
+    await turn.click();
+    await expect(turn).toHaveAttribute("aria-pressed", "false");
+    await expect(turn).toHaveText("Döndür");
+    await turn.click();
+    await expect(turn).toHaveAttribute("aria-pressed", "true");
+    expect((await turn.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+
+    // Keys on the canvas turn the tree (and stop the turntable).
+    await canvas.focus();
+    await page.keyboard.press("ArrowLeft");
+    await expect(turn).toHaveAttribute("aria-pressed", "false");
+    await turn.click();
+
+    // A horizontal slice stops it; the slider says the height.
+    const slice = page.getByTestId("tree-3d-slice");
+    await slice.selectOption("horizontal");
+    await expect(viewer).toHaveAttribute("data-slice", "horizontal");
+    await expect(turn).toHaveAttribute("aria-pressed", "false");
+    const sliceText = page.getByTestId("tree-3d-slice-text");
+    await expect(sliceText).toContainText("Yükseklik");
+    await page.getByTestId("tree-3d-slice-value").fill("1.5");
+    await expect(sliceText).toHaveText("Yükseklik 1,5 m");
+    await slice.selectOption("vertical");
+    await expect(sliceText).toContainText("Gövdeden");
+    await expect(page.getByTestId("tree-3d-slice-value")).toHaveValue("0");
+
+    // Another visit: its tree loads; the slice stays.
+    const picker = page.getByTestId("tree-3d-visit");
+    const options = await picker
+      .locator("option")
+      .evaluateAll((opts) =>
+        opts.map((o) => ({ value: (o as HTMLOptionElement).value, text: o.textContent ?? "" })),
+      );
+    expect(options.length).toBeGreaterThanOrEqual(2);
+    const first = options[0].value;
+    await expect(viewer).toHaveAttribute("data-visit", first);
+    const older = options.find((o) => o.text.includes("2025")) ?? options[1];
+    await picker.selectOption(older.value);
+    await expect(viewer).toHaveAttribute("data-visit", older.value);
+    await expect(viewer).toHaveAttribute("data-status", "ready", { timeout: 60_000 });
+    await expect(slice).toHaveValue("vertical");
+
+    // Fullscreen is a labelled button and takes the whole viewer: the
+    // controls stay reachable, the canvas fills the rest.
+    const full = page.getByTestId("tree-3d-fullscreen");
+    await expect(full).toHaveAttribute("aria-label", "Tam ekran");
+    await full.click();
+    await expect
+      .poll(() => page.evaluate(() => document.fullscreenElement?.getAttribute("data-testid")))
+      .toBe("tree-3d-viewer");
+    await expect(full).toHaveAttribute("aria-label", "Tam ekrandan çık");
+    await expect(slice).toBeVisible();
+    await expect(turn).toBeVisible();
+    await expect(page.getByTestId("tree-3d-slice-value")).toBeVisible();
+    const box = (await canvas.boundingBox())!;
+    const viewport = page.viewportSize()!;
+    expect(box.height).toBeGreaterThan(viewport.height * 0.5);
+    await full.click();
+    await expect.poll(() => page.evaluate(() => document.fullscreenElement)).toBeNull();
+
+    // "Bahçede gör": the tour's world on that visit, in the single-tree mode.
+    const link = page.getByTestId("tree-3d-world");
+    await expect(link).toHaveText("Bahçede gör");
+    await expect(link).toHaveAttribute(
+      "href",
+      `${REPORT}/gezi?ziyaret=${older.value}&agac=${treeId}&dunya=agac`,
+    );
+    await link.click();
+    const world = page.getByTestId("world");
+    await expect(world).toHaveAttribute("data-status", "world", { timeout: 60_000 });
+    await expect(world).toHaveAttribute("data-tree-mode", treeId);
+    await expect(world).toHaveAttribute("data-visit", older.value);
+    await expect(page.getByTestId("world-tree")).toHaveAttribute("data-tree-id", treeId);
+    expect(errors).toEqual([]);
+  });
+
+  test("without WebGL the section is not there; the rest of the card is", async ({ page }) => {
+    await page.addInitScript(() => {
+      const original = HTMLCanvasElement.prototype.getContext;
+      HTMLCanvasElement.prototype.getContext = function (
+        this: HTMLCanvasElement,
+        type: string,
+        ...rest: unknown[]
+      ) {
+        if (/webgl/.test(type)) return null;
+        return (original as (...a: unknown[]) => unknown).call(this, type, ...rest);
+      } as typeof original;
+    });
+    await startDemo(page);
+    await page.getByTestId("tour-close").click();
+    await page.goto(`${REPORT}/agac/${await demoTreeId("S3-6")}`);
+    await expect(page.getByTestId("tree-card")).toBeVisible();
+    await expect(page.getByTestId("tree-class")).toBeVisible();
+    await expect(page.getByTestId("tree-3d")).toHaveCount(0);
+  });
+
+  test("with WebGL 1 only the section is not there (three.js needs WebGL 2)", async ({ page }) => {
+    await page.addInitScript(() => {
+      const original = HTMLCanvasElement.prototype.getContext;
+      HTMLCanvasElement.prototype.getContext = function (
+        this: HTMLCanvasElement,
+        type: string,
+        ...rest: unknown[]
+      ) {
+        if (type === "webgl2") return null;
+        return (original as (...a: unknown[]) => unknown).call(this, type, ...rest);
+      } as typeof original;
+    });
+    await startDemo(page);
+    await page.getByTestId("tour-close").click();
+    await page.goto(`${REPORT}/agac/${await demoTreeId("S3-6")}`);
+    await expect(page.getByTestId("tree-card")).toBeVisible();
+    await expect(page.getByTestId("tree-class")).toBeVisible();
+    await expect(page.getByTestId("tree-3d")).toHaveCount(0);
+  });
+});

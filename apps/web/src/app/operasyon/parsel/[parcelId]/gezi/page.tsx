@@ -11,6 +11,7 @@ export default async function Page({
     panorama?: string | string[];
     agac?: string | string[];
     ziyaret?: string | string[];
+    dunya?: string | string[];
   }>;
 }) {
   const user = await requireSection("operasyon");
