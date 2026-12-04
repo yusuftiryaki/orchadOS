@@ -949,7 +949,7 @@ Ek diziler (konumlar noktalarla aynı nicemlemeyle; sınır kutusu parçaları v
 
 ## Ağaç bulutları
 
-Ağaç karnesindeki tek ağaç 3D'sinin ([superpowers/specs/2026-12-04-tek-agac-design.md](superpowers/specs/2026-12-04-tek-agac-design.md) §3) okuduğu, ağaç başına bloklu bulut. `world.owc` bütün bahçeyi tek karışık dizide ve en çok 1,5 milyon noktayla tutar; tek ağaç için o dosyanın tamamını indirmek gerekir ve ağacın noktası seyrektir. Bu dosyada her ağacın noktaları kendi bloğundadır: web önce başlığı, sonra tek bir ağacın bloğunu HTTP aralık isteğiyle indirir. Kayıtlı buluttan (`cloud.ply`), envanterden ve oturumun panoramalarından `orchados-pipeline lidar trees` üretir; ağaç ataması ve renklendirme `lidar world`'ünkiyle aynı koddur (`lidar/world.py`: `drop_carrier`, `assign_trees`, `colour_points`). Web (`apps/web/src/lib/world/tree-clouds.ts`) okur. Ziyaret başına tek dosya; bir `asset` satırı (`kind = tree_clouds`, `mime_type = application/vnd.orchados.tree-clouds`, konumu bulutun orijini, `pose = {schema, tree_count, crs: local_enu, registration_id}`), içerik hash'iyle adreslenir. Okuma ve imza kuralları `world_cloud` ile aynıdır.
+Ağaç karnesindeki tek ağaç 3D'sinin ([superpowers/specs/2026-12-04-tek-agac-design.md](superpowers/specs/2026-12-04-tek-agac-design.md) §3) okuduğu, ağaç başına bloklu bulut. `world.owc` bütün bahçeyi tek karışık dizide ve en çok 1,5 milyon noktayla tutar; tek ağaç için o dosyanın tamamını indirmek gerekir ve ağacın noktası seyrektir. Bu dosyada her ağacın noktaları kendi bloğundadır: web önce başlığı, sonra tek bir ağacın bloğunu (önce ilk parçasını, sonra kalanını) HTTP aralık isteğiyle indirir. Kayıtlı buluttan (`cloud.ply`), envanterden ve oturumun panoramalarından `orchados-pipeline lidar trees` üretir; ağaç ataması ve renklendirme `lidar world`'ünkiyle aynı koddur (`lidar/world.py`: `drop_carrier`, `assign_trees`, `colour_points`). Web (`apps/web/src/lib/world/tree-clouds.ts`) okur. Ziyaret başına tek dosya; bir `asset` satırı (`kind = tree_clouds`, `mime_type = application/vnd.orchados.tree-clouds`, konumu bulutun orijini, `pose = {schema, tree_count, crs: local_enu, registration_id}`), içerik hash'iyle adreslenir. Okuma ve imza kuralları `world_cloud` ile aynıdır. Aynı ziyaret ve kayıt için birden çok satır olabilir (`lidar process --reuse-registration --upload` ağaç aşamasını yeniden çalıştırınca yeni dosya yükler; dosyalar değişmez, eski satır silinmez): okuyucu `(session_id, pose.registration_id)` başına `created_at`'i en yeni satırı alır (eşitlikte `id`).
 
 ```
 <oturum>.processed/lidar/trees.otc          (yanında tree_clouds.json: başlığın kopyası, hash, boyut, üretici)
@@ -982,17 +982,23 @@ Ağaç karnesindeki tek ağaç 3D'sinin ([superpowers/specs/2026-12-04-tek-agac-
 | Alan | Tür | Anlamı |
 | --- | --- | --- |
 | `tree_id` | uuid | Ağaç kimliği (envanter) |
-| `offset`, `byte_length` | int | Bloğun dosyadaki yeri ve uzunluğu (bayt) |
+| `offset`, `byte_length` | int | Bloğun (iki parçanın birlikte) dosyadaki yeri ve uzunluğu (bayt) |
 | `point_count` | int | Ağacın kendi noktaları |
 | `context_count` | int | Bağlam noktaları (ağaca ait olmayan zemin ve ot) |
+| `chunks` | `[{offset, byte_length, count}, {…}]` | Bloğun iki parçası: `offset` dosyanın başından bayt, `count` parçadaki nokta. Parça 0 `offset`'te başlar, parça 1 parça 0'ın sonunda; ikisinin uzunluğu `byte_length`'tir |
 | `quantization` | `{min: [x, y, z], scale: [sx, sy, sz]}` | Bloğun kendi sınır kutusu: konum = `min + q × scale` (metre) |
 | `trunk` | `[x, y]` | Gövde (envanter konumu), bulut düzleminde, metre |
 | `ground_z` | sayı | Gövdedeki zemin yüksekliği (ağacın zemin düzlemi), metre |
 | `context_radius_m` | sayı | Bağlamın alındığı yatay yarıçap (taç yarıçapı + 1 m, taç çapı yoksa 2,5 m) |
 
-**Blok:** `n = point_count + context_count` nokta; önce ağacın noktaları, sonra bağlam. Diziler blok içinde art arda, her biri 4 bayta dolgulu: `position` `uint16` × 3 (`6n` bayt, dolgu), `color` `uint8` × 3, sRGB (`3n` bayt, dolgu). Yani renkler blok içinde `align4(6n)`'de başlar, `byte_length = align4(6n) + align4(3n)`.
+**Blok:** `point_count + context_count` nokta; önce ağacın noktaları, sonra bağlam. Blok bitişik iki parçadır, her parça kendi başına çözülür:
 
-- **Ağaç noktaları:** Kayıtlı bulut taşıyandan arındırılır, 1,5 cm vokselle seyreltilir (vokselin ağırlık merkezi), her nokta `lidar world` kuralıyla ağacına atanır (en yakın gövde, `extract_radius_m` içinde, ağacın zemin düzleminin üstünde). Ağaç başına en çok 60 000 nokta; fazlaysa sabit tohumlu düzgün alt örnek. Ağacın noktaları sabit tohumla karıştırılmış sıradadır: bloğun her ön kısmı ağacın düzgün bir alt örneğidir (web büyük bloğun önce ilk dörtte birini indirebilir).
+- **Parça 0:** ağacın noktalarının ilk `c0 = ⌈point_count / 4⌉`'ü (`point_count < 4` ise hepsi); yalnız ağaç noktası.
+- **Parça 1:** ağacın kalan `point_count − c0` noktası, sonra `context_count` bağlam noktası (`count = point_count − c0 + context_count`; ağaç kısmı 0 olabilir).
+
+Parça içinde `c = count` nokta için diziler art arda, her biri 4 bayta dolgulu: `position` `uint16` × 3 (`6c` bayt, dolgu), `color` `uint8` × 3, sRGB (`3c` bayt, dolgu). Yani renkler parça içinde `align4(6c)`'de başlar, parçanın `byte_length`'i `align4(6c) + align4(3c)`'dir. İki parça bloğun nicemlemesini (`quantization`) paylaşır. Web önce parça 0'ı indirip renkli gösterebilir (ağacın düzgün bir alt örneği), sonra parça 1'i; ya da bloğu tek istekte alır.
+
+- **Ağaç noktaları:** Kayıtlı bulut taşıyandan arındırılır, 1,5 cm vokselle seyreltilir (vokselin ağırlık merkezi), her nokta `lidar world` kuralıyla ağacına atanır (en yakın gövde, `extract_radius_m` içinde, ağacın zemin düzleminin üstünde). Ağaç başına en çok 60 000 nokta; fazlaysa sabit tohumlu düzgün alt örnek. Ağacın noktaları sabit tohumla karıştırılmış sıradadır: ağaç noktalarının her ön kısmı ağacın düzgün bir alt örneğidir (parça 0 ilk dörtte biridir).
 - **Bağlam:** Hiçbir ağaca ait olmayan noktalar 4 cm vokselle yeniden seyreltilir; gövdeden yatayda `context_radius_m` içindekiler, en çok 15 000 (sabit tohumlu alt örnek), karışık sırada. Taç yarıçapı aynı klasördeki `crown.json`'dan (`lidar crown`) alınır.
 - **Renk:** `lidar world` kuralı; bloklardaki bütün noktalar birlikte renklendirilir, böylece komşu ağaçlar dünyadaki gibi örter.
 - **Zaman ve iz yok (H05):** Başlık zaman, yörünge ya da kare sırası taşımaz.

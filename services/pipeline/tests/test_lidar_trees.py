@@ -27,8 +27,11 @@ from orchados_pipeline.lidar.trees import (
     MAGIC,
     SCHEMA,
     TreeCloudsParams,
-    block_layout,
+    block_length,
     build_tree_clouds,
+    chunk_counts,
+    chunk_layout,
+    decode_tree_chunk,
     encode_tree_clouds,
     read_tree_clouds,
 )
@@ -135,7 +138,15 @@ def test_sample_layout():
     assert set(data[8 + hlen : off]) <= {0}
     for t in h["trees"]:
         assert t["offset"] == off and off % 4 == 0
-        assert t["byte_length"] == block_layout(t["point_count"] + t["context_count"])[1]
+        assert t["byte_length"] == block_length(t["point_count"], t["context_count"])
+        # Two chunks back to back: the first quarter of the tree, then the rest and
+        # the context.
+        c0, c1 = t["chunks"]
+        assert c0["offset"] == off and c1["offset"] == off + c0["byte_length"]
+        assert c0["count"] == -(-t["point_count"] // 4)
+        assert c0["count"] + c1["count"] == t["point_count"] + t["context_count"]
+        for c in (c0, c1):
+            assert c["offset"] % 4 == 0 and c["byte_length"] == chunk_layout(c["count"])[1]
         off += t["byte_length"]
     assert off == len(data)
     t1, t2 = h["trees"]
@@ -172,6 +183,42 @@ def test_blocks_hold_the_tree_then_its_context():
         # Every decoded point is one of the input points.
         near = np.abs(b.position[:, None, :] - pts[None, :, :]).max(2).min(1)
         assert near.max() < 1e-3
+
+
+def test_first_chunk_decodes_on_its_own():
+    f = read_tree_clouds(SAMPLE.read_bytes())
+    for e in f.header["trees"]:
+        whole = f.block(e["tree_id"])
+        c0, c1 = e["chunks"]
+        # A range request for chunk 0 alone: its bytes and nothing else.
+        alone = f.data[c0["offset"] : c0["offset"] + c0["byte_length"]]
+        pos, rgb = decode_tree_chunk(e, 0, alone, base=c0["offset"])
+        assert len(pos) == c0["count"] <= e["point_count"]
+        assert np.array_equal(pos, whole.position[: c0["count"]])
+        assert np.array_equal(rgb, whole.color[: c0["count"]])
+        rest = f.data[c1["offset"] : c1["offset"] + c1["byte_length"]]
+        pos1, rgb1 = decode_tree_chunk(e, 1, rest, base=c1["offset"])
+        assert np.array_equal(np.vstack([pos, pos1]), whole.position)
+        assert np.array_equal(np.vstack([rgb, rgb1]), whole.color)
+        with pytest.raises(CloudError, match="chunk 1 range"):
+            decode_tree_chunk(e, 1, alone, base=c0["offset"])
+
+
+def test_chunk_counts_of_small_trees():
+    assert chunk_counts(1, 5) == (1, 5)
+    assert chunk_counts(3, 0) == (3, 0)
+    assert chunk_counts(4, 2) == (1, 5)
+    assert chunk_counts(9, 1) == (3, 7)
+    assert chunk_counts(80, 40) == (20, 100)
+    # A block of a three-point tree: chunk 0 all of it, chunk 1 only context.
+    plot = make_plot([["sapling"]], np.random.default_rng(1), leafy=True)
+    tc = build_tree_clouds(
+        plot.points, plot.meta, plot.positions, [], TreeCloudsParams(max_tree_points=3)
+    )
+    f = read_tree_clouds(encode_tree_clouds(tc))
+    (e,) = f.header["trees"]
+    assert e["point_count"] == 3 and [c["count"] for c in e["chunks"]] == [3, e["context_count"]]
+    assert np.array_equal(f.block(e["tree_id"]).color, tc.blocks[0].color)
 
 
 def test_tree_order_is_shuffled_and_capped():

@@ -23,7 +23,10 @@ single tree needs its own points, denser, fetched alone. Steps:
    some block, at once, so a tree's neighbours occlude it as in the world.
 6. Blocks: the tree's points in a fixed-seed shuffled order (any prefix is a
    uniform subsample), then its context points (shuffled too). Positions are
-   quantised to uint16 over the block's own bounding box.
+   quantised to uint16 over the block's own bounding box. A block is two
+   self-contained chunks (positions, then colours, each): chunk 0 the first
+   quarter of the tree's points, chunk 1 the rest and the context, so a viewer
+   can show chunk 0 before it fetches chunk 1.
 
 H05: the file carries no time, no trajectory and no frame order.
 """
@@ -259,10 +262,22 @@ def _align4(n: int) -> int:
     return (n + 3) & ~3
 
 
-def block_layout(n: int) -> tuple[int, int]:
-    """(colour offset within the block, block length) of a block of n points."""
+def chunk_layout(n: int) -> tuple[int, int]:
+    """(colour offset within the chunk, chunk length) of a chunk of n points."""
     color_at = _align4(6 * n)
     return color_at, color_at + _align4(3 * n)
+
+
+def chunk_counts(point_count: int, context_count: int) -> tuple[int, int]:
+    """Points of a block's two chunks: chunk 0 is the first quarter of the tree's
+    points (rounded up; all of them under 4), chunk 1 the rest and the context."""
+    c0 = point_count if point_count < 4 else -(-point_count // 4)
+    return c0, point_count - c0 + context_count
+
+
+def block_length(point_count: int, context_count: int) -> int:
+    """Bytes of a tree's block (its two chunks back to back)."""
+    return sum(chunk_layout(c)[1] for c in chunk_counts(point_count, context_count))
 
 
 def encode_tree_clouds(tc: TreeClouds) -> bytes:
@@ -273,22 +288,27 @@ def encode_tree_clouds(tc: TreeClouds) -> bytes:
         off = _align4(8 + hlen)
         entries = []
         for b in tc.blocks:
-            n = b.point_count + b.context_count
-            length = block_layout(n)[1]
+            chunks = []
+            at = off
+            for c in chunk_counts(b.point_count, b.context_count):
+                length = chunk_layout(c)[1]
+                chunks.append({"offset": at, "byte_length": length, "count": c})
+                at += length
             entries.append(
                 {
                     "tree_id": b.tree_id,
                     "offset": off,
-                    "byte_length": length,
+                    "byte_length": at - off,
                     "point_count": b.point_count,
                     "context_count": b.context_count,
+                    "chunks": chunks,
                     "quantization": {"min": b.qmin, "scale": b.qscale},
                     "trunk": list(b.trunk),
                     "ground_z": b.ground_z,
                     "context_radius_m": b.context_radius_m,
                 }
             )
-            off += length
+            off = at
         header["trees"] = entries
         text = json.dumps(header, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
         if len(text) == hlen:
@@ -299,14 +319,39 @@ def encode_tree_clouds(tc: TreeClouds) -> bytes:
     out = bytearray(MAGIC + struct.pack("<I", hlen) + text)
     for b, e in zip(tc.blocks, header["trees"], strict=True):
         out += b"\0" * (e["offset"] - len(out))
-        n = b.point_count + b.context_count
-        color_at, length = block_layout(n)
-        block = bytearray(length)
-        block[: 6 * n] = b.position.astype("<u2").tobytes()
-        block[color_at : color_at + 3 * n] = b.color.astype("u1").tobytes()
-        out += block
+        start = 0
+        for ch in e["chunks"]:
+            c = ch["count"]
+            color_at, length = chunk_layout(c)
+            chunk = bytearray(length)
+            chunk[: 6 * c] = b.position[start : start + c].astype("<u2").tobytes()
+            chunk[color_at : color_at + 3 * c] = b.color[start : start + c].astype("u1").tobytes()
+            out += chunk
+            start += c
     tc.header = header
     return bytes(out)
+
+
+def decode_tree_chunk(
+    entry: dict[str, Any], k: int, data: bytes, base: int = 0
+) -> tuple[np.ndarray, np.ndarray]:
+    """Chunk k of a tree's block: (positions in metres (n, 3), colours (n, 3) uint8).
+
+    data holds the file from offset base (0 for the whole file, the chunk's offset
+    for a ranged fetch of the chunk alone)."""
+    chunks = entry.get("chunks")
+    if not isinstance(chunks, list) or len(chunks) != 2 or k not in (0, 1):
+        raise CloudError(f"tree {entry.get('tree_id')}: bad chunks")
+    ch = chunks[k]
+    c = int(ch["count"])
+    color_at, need = chunk_layout(c)
+    at = int(ch["offset"]) - base
+    if int(ch["offset"]) % 4 or int(ch["byte_length"]) != need or at < 0 or at + need > len(data):
+        raise CloudError(f"tree {entry.get('tree_id')}: bad chunk {k} range")
+    q = np.frombuffer(data, dtype="<u2", count=3 * c, offset=at).reshape(c, 3)
+    rgb = np.frombuffer(data, dtype="u1", count=3 * c, offset=at + color_at).reshape(c, 3)
+    qm = entry["quantization"]
+    return np.array(qm["min"]) + q.astype(np.float64) * np.array(qm["scale"]), rgb
 
 
 @dataclass
@@ -329,20 +374,30 @@ class TreeCloudsFile:
         return next((t for t in self.header["trees"] if t["tree_id"] == tree_id), None)
 
     def block(self, tree_id: str) -> TreeCloudBlock:
+        """The whole block (both chunks)."""
         e = self.entry(tree_id)
         if e is None:
             raise CloudError(f"tree {tree_id} has no block")
+        pc, cc = int(e["point_count"]), int(e["context_count"])
         off, length = int(e["offset"]), int(e["byte_length"])
-        n = int(e["point_count"]) + int(e["context_count"])
-        color_at, need = block_layout(n)
-        if off % 4 or length != need or off + length > len(self.data):
+        chunks = e.get("chunks") or []
+        counts = [int(ch.get("count", -1)) for ch in chunks]
+        if (
+            off % 4
+            or length != block_length(pc, cc)
+            or counts != list(chunk_counts(pc, cc))
+            or chunks[0]["offset"] != off
+            or chunks[1]["offset"] != off + chunks[0]["byte_length"]
+            or off + length > len(self.data)
+        ):
             raise CloudError(f"tree {tree_id}: bad block range")
-        q = np.frombuffer(self.data, dtype="<u2", count=3 * n, offset=off).reshape(n, 3)
-        rgb = np.frombuffer(self.data, dtype="u1", count=3 * n, offset=off + color_at)
-        qm = e["quantization"]
-        pos = np.array(qm["min"]) + q.astype(np.float64) * np.array(qm["scale"])
+        parts = [decode_tree_chunk(e, k, self.data) for k in (0, 1)]
         return TreeCloudBlock(
-            tree_id, pos, rgb.reshape(n, 3), int(e["point_count"]), int(e["context_count"])
+            tree_id,
+            np.vstack([p[0] for p in parts]),
+            np.vstack([p[1] for p in parts]),
+            pc,
+            cc,
         )
 
 
