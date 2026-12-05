@@ -1,9 +1,12 @@
 import { pickCloud } from "@/lib/lidar/pick-cloud";
 import type { HealthClass } from "@/lib/map/tree-style";
+import { seasonOfMonth } from "@/lib/expert/season";
 import {
   CROWN_FALLBACK_MONTHS,
   monthsBefore,
   rootZone,
+  validCrownDiameter,
+  validTreeHeight,
   type Irrigation,
   type RootZone,
 } from "@/lib/world/root-zone";
@@ -78,9 +81,9 @@ export interface Tree3dVisit {
   // The tree's published overall class in this visit (root zone: dead and
   // absent draw none; docs/uzman-ajan-onerileri.md 13.3, 13.8/6).
   generalClass: HealthClass | null;
-  // Without the visit's own crown values: the newest of the tree's earlier
-  // ones within 18 months (13.3), for the root zone only (the measurement
-  // lines never use it).
+  // The crown values the root zone draws from instead of the visit's own
+  // (crownFallbackFor, 13.3): for the root zone only (the measurement lines
+  // never use it).
   crownFallback: CrownFallback | null;
 }
 
@@ -149,28 +152,63 @@ export interface CrownVisit {
   crown: CrownValues | null;
 }
 
-// The crown fallback of a visit without crown values of its own (13.3): the
-// newest of the tree's crown values from an earlier visit at most
-// CROWN_FALLBACK_MONTHS before it (the boundary day included), seen with
-// the same visibility (the owner: published visits only). Null when the
-// visit has its own values or no earlier visit qualifies.
+// Whether a visit falls in the leafless (winter) season: methodology §2,
+// winter November–March (the v0.2 calendar; sessions carry no season field,
+// the month decides, UTC). A leafless scan measures a narrower crown.
+export function isLeaflessVisit(time: string): boolean {
+  return seasonOfMonth(new Date(time).getUTCMonth() + 1, "methodology-v0.2") === "winter";
+}
+
+// Whether crown values can draw a root zone (13.3): a valid diameter or,
+// failing that, a valid height.
+function drawable(values: CrownValues | null): values is CrownValues {
+  return (
+    !!values &&
+    (validCrownDiameter(values.diameterM?.value) || validTreeHeight(values.heightM?.value))
+  );
+}
+
+// The crown fallback of a visit (13.3), for the root zone only (the
+// measurement lines never use it). Candidates: the tree's crown values from
+// earlier visits at most CROWN_FALLBACK_MONTHS before it (the boundary day
+// included), seen with the same visibility (the owner: published visits
+// only). Among them, leafy-season visits first, then: the newest with a
+// valid diameter, else the newest with a valid height.
+//
+// - A visit with drawable values of its own outside winter uses them: null.
+// - A winter (leafless) visit uses the newest leafy-season candidate when
+//   one exists, even over its own values; without one, its own values (when
+//   drawable), else a winter candidate.
+// - A visit without drawable values of its own: the candidates above.
 export function crownFallbackFor(
   visit: CrownVisit,
   visits: CrownVisit[],
   audience: "owner" | "staff",
 ): CrownFallback | null {
-  if (visit.crown) return null;
+  const own = drawable(visit.crown);
+  const winter = isLeaflessVisit(visit.time);
+  if (own && !winter) return null;
   const at = Date.parse(visit.time);
   const since = monthsBefore(visit.time, CROWN_FALLBACK_MONTHS).getTime();
-  let best: CrownVisit | null = null;
-  for (const v of visits) {
-    if (v.id === visit.id || !v.crown) continue;
-    if (audience === "owner" && v.inReview) continue;
+  const candidates = visits.filter((v) => {
+    if (v.id === visit.id || !drawable(v.crown)) return false;
+    if (audience === "owner" && v.inReview) return false;
     const t = Date.parse(v.time);
-    if (!(t < at) || t < since) continue;
-    if (!best || t > Date.parse(best.time)) best = v;
-  }
-  return best && best.crown ? { values: best.crown, visitDate: best.time } : null;
+    return t < at && t >= since;
+  });
+  const newest = (list: CrownVisit[], valid: (c: CrownValues) => boolean) =>
+    list
+      .filter((v) => valid(v.crown!))
+      .reduce<CrownVisit | null>(
+        (best, v) => (!best || Date.parse(v.time) > Date.parse(best.time) ? v : best),
+        null,
+      );
+  const pick = (list: CrownVisit[]) =>
+    newest(list, (c) => validCrownDiameter(c.diameterM?.value)) ??
+    newest(list, (c) => validTreeHeight(c.heightM?.value));
+  const leafy = pick(candidates.filter((v) => !isLeaflessVisit(v.time)));
+  const best = leafy ?? (own ? null : pick(candidates));
+  return best ? { values: best.crown!, visitDate: best.time } : null;
 }
 
 // The tree's published overall class per visit (root zone, 13.8/6): the
@@ -234,14 +272,17 @@ export function tourWorldTree(
   return trees.some((t) => t.id === treeId) ? treeId : null;
 }
 
-// The visit's schematic root zone (root-zone.ts): from its own crown values,
-// else the 18-month fallback (the label then names its scan's day).
+// The visit's schematic root zone (root-zone.ts): from the crown fallback
+// when the visit has one (crownFallbackFor: its own values were missing, or
+// a winter scan with a leafy-season crown within 18 months), else from its
+// own crown values. The label names the fallback scan's day only for a
+// crown diameter taken from it.
 export function visitRootZone(
   visit: Pick<Tree3dVisit, "crown" | "crownFallback" | "generalClass">,
   irrigation: Irrigation,
 ): RootZone {
-  const fallback = visit.crown ? null : visit.crownFallback;
-  const values = visit.crown ?? fallback?.values ?? null;
+  const fallback = visit.crownFallback;
+  const values = fallback?.values ?? visit.crown;
   return rootZone({
     crownDiameterM: values?.diameterM?.value ?? null,
     treeHeightM: values?.heightM?.value ?? null,

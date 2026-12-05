@@ -74,20 +74,27 @@ export function rootZone(input: RootZoneInput): RootZone;
 
 - Sabitler 13.2 ve 13.3'ten birebir (`full_size_crown_m`, katsayı tablosu, `min_*`/`max_*`, geçerli aralıklar, `height_to_crown_factor`). Kodda bölüm 13'e atıf.
 - **Kuru ya da Yok** (yayımlanmış `overall_class` `dead` ya da `absent`; sahip için yalnız yayımlanmış değerlendirme): `none/dead_or_missing`. Uzman incelemesinde sınıf yoksa çizilir (13.8/6).
-- **18 aylık geri dönüş** (13.3): ziyaretin `lidar_crown`'u yoksa, aynı ağacın o ziyaretten önceki 18 ay içindeki en yeni `lidar_crown`'u (aynı görünürlük: sahip için yayımlanmış ziyaretler). Sunucu tarafı veri yükleyicisinde (`tree-3d-data.ts`) seçilir, ziyaret başına `crownFallback: { values, visitDate } | null` olarak verilir. Ölçü çizgileri (§12) geri dönüşü kullanmaz; yalnız kök bölgesi kullanır.
+- **18 aylık geri dönüş** (13.3, "en yeni yapraklı dönem `lidar_crown`'u"): adaylar aynı ağacın o ziyaretten önceki 18 ay içindeki `lidar_crown`'larıdır (sınır günü dahil; aynı görünürlük: sahip için yayımlanmış ziyaretler; geçerli taç çapı ya da geçerli boy taşıyanlar). Adaylar arasında önce yapraklı dönem ziyaretleri, sonra: geçerli taç çapı olan en yenisi, yoksa geçerli boyu olan en yenisi.
+  - **Yapraklı dönem** kış dışıdır. **Kış** metodoloji §2'deki eşleme: Kasım–Mart (ziyaretin ayı, UTC; oturumda ayrı bir mevsim alanı yok). İşleme hattı yapraksız kış taramasından da taç yükler (yalnız uyarıyla); kışın taç daha dar ölçülür.
+  - **Kış ziyareti** kendi tacı olsa bile kendi tacını kullanmaz, 18 ay içinde aynı ağacın yapraklı dönem tacı varsa onu kullanır. Yoksa kendi tacını kullanır (13.3'ün alt satırları geçerli); o da yoksa kış adaylarından seçilir.
+  - **Kış dışındaki ziyaret** kendi geçerli taç çapını ya da boyunu kullanır; ikisi de yoksa adaylardan seçilir.
+  - Sunucu tarafı veri yükleyicisinde (`tree-3d-data.ts`, `tree-3d.ts` `crownFallbackFor`) seçilir, ziyaret başına `crownFallback: { values, visitDate } | null` olarak verilir; varsa kök bölgesi ondan çizilir. Ölçü çizgileri (§12) geri dönüşü kullanmaz, her zaman ziyaretin kendi tacını gösterir; kural yalnız kök bölgesi içindir.
+  - Etiketin "· taç ölçüsü <tarih> taramasından" eki yalnız başka ziyaretin **taç çapından** çizilince eklenir (`source === "crown"`). Başka ziyaretin yalnız boyundan çizilince "· taç ölçüsü yok, ağacın boyundan çizildi"den başka ek yoktur; iki ek birlikte görünmez.
 - **Geometri** (`tree-viewer-scene.ts`):
   - `upper`: gövde merkezli, yarıçap `R1`; her (x, y) için üst yüzü `heightAt(x, y)`, alt yüzü `heightAt(x, y) − D1`; alt kenar `D1 / 2` yarıçapla yuvarlatılmış (13.1, 13.5).
   - `deep`: gövde dibindeki zeminden (`groundAtTrunk`) aşağı dikey yarım elipsoit (yatay `R2`, derinlik `D2`); yalnız `D1`'in altında kalan kısmı görünür (13.1).
   - Çizim yöntemi uygulayıcıya bırakılır (ışın yürütmeli hacim shader'ı ya da iç içe saydam kabuklar). Görsel koşullar bağlayıcıdır: tek renk kırık beyaz (`#f1ead8`), üst katman en çok %30, derin katman en çok %15 örtücülük; dış %30'da (`edge_fade_fraction`) yatayda ve derinlikte saydamlık sıfıra iner; kontur, ızgara, sayı yok (13.4). Renk kiplerinden etkilenmez. Derinlik yazımı yok (saydam sıralama sorunları için `depthWrite: false`, kesik bloğun içinde çizilir).
+  - Uygulama (ışın yürütme): kesik çeyreğin prizması iki yüzlü çizilir; kamera prizmanın dışındayken ön yüzler, içindeyken (0,15 m pay) arka yüzler ışını başlatır, böylece kamera kesiğe inince bölge kaybolmaz. Arka yüzler bloğun kesik yüzleriyle çakıştığından derinlikleri kameraya doğru küçük bir payla çekilir (negatif polygon offset'in karşılığı; parça derinliği gölgelendiricide yazıldığı için orada). Parça derinliği prizmanın düz üst yüzünün değil, örtücülüğü olan ilk örneğin derinliğidir (`gl_FragDepth`): eğimde ağacın kesik çeyrekte zemin üstündeki kendi noktaları bölgenin önündeyse örtülmez. Örnek sayısı prizmanın içindeki ışın parçasının uzunluğuna göredir: yaklaşık 2,5 cm'de bir, en az 16, en çok 96 (telefonda ekranın çoğunu kaplayan kısa parçalar az örnek alır; görüntü aynı kalır).
   - Blok kesiğinin dışında kalan kısmı bloğun arkasında kalır; kesik çeyrekte kök bölgesi açıkça görünür.
-- Kamera: zemin altına inmez (`lowestCamera` aynı). Düğme açılınca kamera bir kez, yumuşakça (0,6 s), bloğu da içine alacak biçimde uzaklaşır ve yükselme açısı en az 25° olur; kapanınca dokunulmaz.
+- Kamera: zemin altına inmez (`lowestCamera` aynı). Düğme açılınca kamera bir kez, yumuşakça (0,6 s), bloğu da içine alacak biçimde uzaklaşır ve yükselme açısı en az 25° olur; kapanınca dokunulmaz: uzaklaşma sınırı ağacınkine iner ama kameranın o anki uzaklığının altına düşmez, kullanıcı yakınlaştıkça onunla birlikte iner (bir sonraki sürükleme ya da tekerlek kamerayı içeri çekmez). Blok açıkken ziyaret değişince yeni ziyaretin ilk bloğu bloğu da içine alacak biçimde, anında çerçevelenir ve uzaklaşma sınırı bloğu kapsar.
 
 ## 6. Arayüz
 
 - Görüntüleyicinin denetimlerine bir aç-kapa düğmesi: **"Toprak ve kök bölgesi (şematik)"**, `aria-pressed`, varsayılan kapalı. Durumu ziyaret değişince korunur; ağaç değişince sıfırlanır (görüntüleyici zaten ağaç kimliğiyle anahtarlı).
 - Açıkken sabit etiket (canvas üstünde, kamera dönünce kaybolmaz): "**Kök bölgesi · şematik, ölçülmedi**" / "root-zone-v1" + koşula göre ekler (13.6: boydan çizildi, `<tarih>` taramasından, sulama bilinmiyor).
 - Kök bölgesi çizilmiyorsa (ölçü yok): etiket yerine "Bu ağacın taç ölçüsü yok; kök bölgesi çizilmedi." Toprak bloğu yine çizilir. Kuru ya da Yok: "Bu ziyarette ağaç kuru ya da yok olarak sınıflandı; kök bölgesi çizilmedi."
-- "Bu nedir?" açılır metni: 13.6'daki açıklama ve sulama türüne göre pratik not (13.11'de güncellenmiş hali), ziyaret değişince şekil değişirse bir kez "Şekil taç ölçüsüyle birlikte değişir; köklerin değiştiğini göstermez."
+- "Bu nedir?" açılır metni: 13.6'daki açıklama ve sulama türüne göre pratik not (13.11'de güncellenmiş hali). Çizim açıkken bir ziyaret değişimi çizilen şekli değiştirdiyse o değişimde "Şekil taç ölçüsüyle birlikte değişir; köklerin değiştiğini göstermez." görünür; bir sonraki ziyaret değişiminde ya da düğme kapanınca kalkar.
+- Etiketin canlı bölgesi ve etiket ziyaret değişirken yüklenme sürerken de yerinde kalır (yalnız gizlenir); metin değişmezse yeniden okunmaz.
 - Bütün metinler `t.tree3d` altında, 13.6 ve 13.11'den kelimesi kelimesine. 13.7'deki yasak söylemler hiçbir metne girmez.
 - Tam ekranda düğme ve etiket de görünür.
 - Az hareket tercihi: kamera geçişi anında olur.
@@ -109,7 +116,8 @@ export function rootZone(input: RootZoneInput): RootZone;
 - Birim (`ground-surface.test.ts`): düz ve eğimli sentetik zemin (eğim korunur, 20. yüzdelik ot tepesini atar), boş hücre ara değeri ve işareti, 3'ten az hücrede yatay düzlem, yarıçap kuralı, `heightAt`.
 - Birim (`root-zone.test.ts`): 13.2'deki örnek tablonun beş satırı (tolerans 0,01 m), sınırlar, boydan geri dönüş, aralık dışı ölçü, Kuru/Yok, `unknown` = `rainfed` sayıları ve `irrigationUnknown`.
 - Birim: kesik çeyreğin azimuttan hesaplanması (saf yardımcı).
-- Birim (veri): 18 aylık geri dönüş seçimi (en yeni, sınırda 18 ay, yayımlanmamışı sahip görmez).
+- Birim (veri): 18 aylık geri dönüş seçimi (en yeni, sınırda 18 ay, yayımlanmamışı sahip görmez; kış ziyareti 18 ay içindeki yapraklı dönem tacını kendi tacına yeğler, yoksa kendi tacı; adaylarda yapraklı dönem önce; geçerli çap yoksa geçerli boy) ve etiket ekleri (`root-zone-text.test.ts`: boydan çizilince tarih eki yok).
+- Birim (`tree-viewer-scene.test.ts`, WebGL'siz): blok açıkken ziyaret değişiminde çerçeve ve uzaklaşma sınırı bloğu kapsar; blok kapanınca kamera yerinde kalır, sınır yakınlaşmayla iner.
 - Tarayıcı (`demo-tour.spec.ts`, ağaç karnesi 3D): düğme varsayılan `aria-pressed=false`; açınca etiket görünür ve "root-zone-v1" içerir; canvas görüntüsü değişir (piksel karşılaştırması yok, boş olmama ve farklılık); kapatınca etiket gider; "Bu nedir?" metni açılır. Demo verisinde parsel sulama türü neyse ona uygun pratik not.
 - Erişilebilirlik: düğme gerçek `button`, etiket `aria-live="polite"` bölgede bir kez okunur.
 

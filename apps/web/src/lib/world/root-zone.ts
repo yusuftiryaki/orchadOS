@@ -64,8 +64,9 @@ export interface RootZoneInput {
   // Published overall_class (health_class) of the tree in that visit, if any
   // (methodology §5); "dead" and "absent" draw nothing.
   generalClass: GeneralClass | null;
-  // Crown source when the visit had none (13.3, 18-month fallback): the
-  // visit day of the measure used, else null.
+  // The visit day of crown values taken from another visit (13.3, the
+  // 18-month fallback), else null; kept only for a crown diameter (a height
+  // from another visit adds nothing to the label beyond the height suffix).
   crownFromVisitDate: string | null;
 }
 
@@ -83,8 +84,14 @@ export type RootZone =
     };
 
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
-const within = (v: number | null, [lo, hi]: [number, number]): v is number =>
+const within = (v: number | null | undefined, [lo, hi]: [number, number]): v is number =>
   typeof v === "number" && Number.isFinite(v) && v >= lo && v <= hi;
+
+// 13.3: a crown diameter, a tree height the zone can be drawn from.
+export const validCrownDiameter = (v: number | null | undefined): v is number =>
+  within(v, CROWN_VALID_RANGE_M);
+export const validTreeHeight = (v: number | null | undefined): v is number =>
+  within(v, HEIGHT_VALID_RANGE_M);
 
 export function rootZone(input: RootZoneInput): RootZone {
   if (input.generalClass === "dead" || input.generalClass === "absent") {
@@ -116,7 +123,9 @@ export function rootZone(input: RootZoneInput): RootZone {
     R2,
     D2,
     source,
-    crownFromVisitDate: input.crownFromVisitDate,
+    // The "<tarih> taramasından" suffix names a crown diameter's scan; a
+    // height from another visit says no more than the height suffix.
+    crownFromVisitDate: source === "crown" ? input.crownFromVisitDate : null,
     irrigationUnknown: input.irrigation === "unknown",
   };
 }
