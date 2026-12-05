@@ -110,3 +110,16 @@ export function easeInOut(t: number): number {
   const x = Math.min(1, Math.max(0, t));
   return x < 0.5 ? 2 * x * x : 1 - (-2 * x + 2) ** 2 / 2;
 }
+
+// The zoom-out limit given the computed one and the camera's distance: never
+// below the distance (a lowered limit does not move the camera), and while
+// above the computed limit, no higher than `current` (it only comes down as
+// the user zooms in). `target`: the computed limit still to reach, or null.
+export function softMaxDistance(
+  computed: number,
+  distance: number,
+  current = Infinity,
+): { max: number; target: number | null } {
+  if (distance <= computed + 1e-6) return { max: computed, target: null };
+  return { max: Math.min(current, distance), target: computed };
+}

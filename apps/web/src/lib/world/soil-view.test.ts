@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { cutQuarter, easeInOut, inCutQuarter, soilAlpha, soilPullBack } from "./soil-view";
+import {
+  cutQuarter,
+  easeInOut,
+  inCutQuarter,
+  soilAlpha,
+  soilPullBack,
+  softMaxDistance,
+} from "./soil-view";
 
 // The soil block's cut quarter, fade and camera pull-back (docs/3d-dunya.md §13).
 
@@ -69,5 +76,18 @@ describe("easeInOut", () => {
     expect(easeInOut(0)).toBe(0);
     expect(easeInOut(1)).toBe(1);
     expect(easeInOut(0.5)).toBeCloseTo(0.5, 6);
+  });
+});
+
+describe("softMaxDistance", () => {
+  it("is the computed limit when the camera is within it", () => {
+    expect(softMaxDistance(10, 8)).toEqual({ max: 10, target: null });
+  });
+  it("holds the camera's distance above it and follows it in", () => {
+    expect(softMaxDistance(10, 20)).toEqual({ max: 20, target: 10 });
+    // Zoomed in to 15: the limit comes down with it, never back up.
+    expect(softMaxDistance(10, 15, 20)).toEqual({ max: 15, target: 10 });
+    expect(softMaxDistance(10, 15, 12)).toEqual({ max: 12, target: 10 });
+    expect(softMaxDistance(10, 9, 15)).toEqual({ max: 10, target: null });
   });
 });

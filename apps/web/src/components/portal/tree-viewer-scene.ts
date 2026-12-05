@@ -25,6 +25,7 @@ import {
   SOIL_DARKEN,
   soilPullBack,
   soilRadius,
+  softMaxDistance,
   type CutQuarter,
 } from "@/lib/world/soil-view";
 import type { TreeCloudBlock } from "@/lib/world/tree-clouds";
@@ -82,8 +83,19 @@ const CUT_STEP_M = 0.25;
 const ORDER_GROUND = 1;
 const ORDER_SOIL = 2;
 const ORDER_ROOTS = 3;
-// Rays through the root zone take this many samples.
-const ROOT_STEPS = 96;
+// Rays through the root zone take one sample per ROOT_STEP_M of the segment
+// inside the prism, at least ROOT_MIN_STEPS and at most ROOT_MAX_STEPS (a
+// short segment, most of the screen on a phone, costs few samples).
+const ROOT_STEP_M = 0.025;
+const ROOT_MIN_STEPS = 16;
+const ROOT_MAX_STEPS = 96;
+// The camera counts as inside the root zone's prism within this margin (the
+// near plane would clip the faces in front before it crosses them).
+const ROOT_INSIDE_MARGIN_M = 0.15;
+// Back faces of the prism (drawn with the camera inside it) lie on the soil
+// block's cut faces: their depth is pulled this far (NDC depth) towards the
+// camera, like a small negative polygon offset.
+const ROOT_BACK_DEPTH_BIAS = 1e-5;
 
 const srgb = (hex: string) => {
   const c = new THREE.Color();
@@ -224,6 +236,12 @@ const SOIL_FRAGMENT = /* glsl */ `
 // keeps the strongest share of each layer, so neither ever passes its cap
 // (upper 30 %, deep 15 %) however thick it is seen. One off-white colour,
 // edges fading over the outer 30 %, no contour.
+//
+// Both sides are drawn: the front faces with the camera outside the prism,
+// the back faces with it inside (uInside), so the zone does not vanish when
+// the camera dips into the cut. The fragment's depth is that of the first
+// sample with any opacity (not the prism's flat top), so the tree's own
+// points in front of the zone on a slope are not veiled.
 const ROOT_VERTEX = /* glsl */ `
   varying vec3 vWorld;
   void main() {
@@ -250,7 +268,9 @@ const ROOT_FRAGMENT = /* glsl */ `
   uniform float uDeepMax;
   uniform float uFadeShare;
   uniform float uDim;
+  uniform float uInside;
   uniform vec3 uColor;
+  uniform mat4 projectionMatrix;
   varying vec3 vWorld;
   ${CUT_GLSL}
   float cell(int i, int j) {
@@ -274,6 +294,8 @@ const ROOT_FRAGMENT = /* glsl */ `
     return clamp((1.0 - u) / uFadeShare, 0.0, 1.0);
   }
   void main() {
+    // Outside the prism its front faces start the rays, inside its back faces.
+    if (gl_FrontFacing == (uInside > 0.5)) discard;
     vec3 ro = vec3(cameraPosition.x, -cameraPosition.z, cameraPosition.y);
     vec3 wp = vec3(vWorld.x, -vWorld.z, vWorld.y);
     vec3 rd = normalize(wp - ro);
@@ -300,29 +322,48 @@ const ROOT_FRAGMENT = /* glsl */ `
       discard;
     }
     if (t1 <= t0) discard;
-    float dt = (t1 - t0) / float(${ROOT_STEPS});
+    int steps = int(clamp(
+      ceil((t1 - t0) / ${ROOT_STEP_M.toFixed(4)}),
+      ${ROOT_MIN_STEPS.toFixed(1)},
+      ${ROOT_MAX_STEPS.toFixed(1)}
+    ));
+    float dt = (t1 - t0) / float(steps);
     float jitter = fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453);
     float upper = 0.0;
     float deep = 0.0;
+    float hit = -1.0;
     float k = uD1 * 0.5;
-    for (int i = 0; i < ${ROOT_STEPS}; i++) {
-      vec3 p = ro + rd * (t0 + (float(i) + jitter) * dt);
+    for (int i = 0; i < ${ROOT_MAX_STEPS}; i++) {
+      if (i >= steps) break;
+      float t = t0 + (float(i) + jitter) * dt;
+      vec3 p = ro + rd * t;
       if (!inCut(p.xy)) continue;
       float d = groundAt(p.xy) - p.z;
       if (d < 0.0) continue;
       float r = length(p.xy);
       float cx = r - (uR1 - k);
       float cy = d - k;
+      float u = 0.0;
       if (!(cx > 0.0 && cy > 0.0 && cx * cx + cy * cy > k * k)) {
-        upper = max(upper, fade(r / uR1) * fade(d / uD1));
+        u = fade(r / uR1) * fade(d / uD1);
+        upper = max(upper, u);
       }
       float below = uTrunkGround - p.z;
+      float e = 0.0;
       if (d > uD1 && below >= 0.0) {
-        deep = max(deep, fade(length(vec2(r / uR2, below / uD2))));
+        e = fade(length(vec2(r / uR2, below / uD2)));
+        deep = max(deep, e);
       }
+      if (hit < 0.0 && (u > 0.0 || e > 0.0)) hit = t;
     }
     float alpha = (1.0 - (1.0 - uUpperMax * upper) * (1.0 - uDeepMax * deep)) * uDim;
-    if (alpha < 0.002) discard;
+    if (alpha < 0.002 || hit < 0.0) discard;
+    // Depth of the first sample with opacity (scene frame: x, up, -north).
+    vec3 q = ro + rd * hit;
+    vec4 clip = projectionMatrix * viewMatrix * vec4(q.x, q.z, -q.y, 1.0);
+    float depth = 0.5 * (clip.z / clip.w) + 0.5;
+    if (!gl_FrontFacing) depth -= ${ROOT_BACK_DEPTH_BIAS.toExponential()};
+    gl_FragDepth = clamp(depth, 0.0, 1.0);
     gl_FragColor = vec4(uColor, alpha);
   }
 `;
@@ -380,6 +421,12 @@ export class TreeViewerScene {
   private soilOn = false;
   private cutAzimuth: number | null = null;
   private pull: PullBack | null = null;
+  // The zoom-out limit while it is above the computed one (softMaxDistance):
+  // the computed limit it comes down to as the user zooms in.
+  private targetMax: number | null = null;
+  // The root zone's prism in the tree frame (radius, bottom, top): whether
+  // the camera is inside it.
+  private rootPrism: { radius: number; bottom: number; top: number } | null = null;
   private box: TreeBox | null = null;
   private focus: Focus | null = null;
   private guide: CrownGuide | null = null;
@@ -447,7 +494,10 @@ export class TreeViewerScene {
       fragmentShader: ROOT_FRAGMENT,
       transparent: true,
       depthWrite: false,
+      // Front faces from outside the prism, back faces from inside (uInside).
+      side: THREE.DoubleSide,
       uniforms: {
+        uInside: { value: 0 },
         uGround: { value: null },
         uSize: { value: 1 },
         uCell: { value: 0.25 },
@@ -482,6 +532,7 @@ export class TreeViewerScene {
     });
     this.controls.addEventListener("change", () => {
       this.constrain();
+      this.easeMaxDistance();
       this.dirty = true;
     });
 
@@ -525,13 +576,19 @@ export class TreeViewerScene {
     const fresh = ownBox(local, block);
     const first = this.box === null;
     this.box = fresh ? (this.box ? unionBox(this.box, fresh) : fresh) : this.box;
+    if (this.box) this.focus = focusOf(this.box, [0, 0]);
+    this.setGuide(guide);
+    // The ground first: the zoom limit and the framing with the soil block
+    // on hold the block (its surface).
+    this.setGround(local, block, guide, zone);
     if (this.box) {
-      this.focus = focusOf(this.box, [0, 0]);
-      if (first) this.frameTree();
+      if (first) {
+        this.frameTree();
+        // The block on since an earlier visit: framed with it at once.
+        if (this.soilOn) this.pullBack(false);
+      }
       this.applyLimits();
     }
-    this.setGuide(guide);
-    this.setGround(local, block, guide, zone);
     this.reportRanges();
     this.applySlice();
     this.dirty = true;
@@ -557,6 +614,8 @@ export class TreeViewerScene {
   reset() {
     this.box = null;
     this.focus = null;
+    this.pull = null;
+    this.targetMax = null;
     if (this.points) {
       this.scene.remove(this.points);
       this.points.geometry.dispose();
@@ -598,6 +657,7 @@ export class TreeViewerScene {
     this.camera.position.copy(target).add(offset);
     this.camera.lookAt(target);
     this.constrain();
+    this.easeMaxDistance();
     this.dirty = true;
   }
 
@@ -639,7 +699,23 @@ export class TreeViewerScene {
     const fit = fitDistance(radius, FOV_DEG, this.aspect());
     const { min, max } = zoomLimits(this.focus.radius, fit);
     this.controls.minDistance = min;
-    this.controls.maxDistance = max;
+    const soft = softMaxDistance(max, this.distance());
+    this.controls.maxDistance = soft.max;
+    this.targetMax = soft.target;
+  }
+
+  // A lowered zoom-out limit (the soil block off, a resize) does not pull the
+  // camera in: the limit stays at the camera's distance and follows it in as
+  // the user zooms in, until it reaches the computed one.
+  private easeMaxDistance() {
+    if (this.targetMax === null) return;
+    const soft = softMaxDistance(this.targetMax, this.distance(), this.controls.maxDistance);
+    this.controls.maxDistance = soft.max;
+    this.targetMax = soft.target;
+  }
+
+  private distance(): number {
+    return this.camera.position.distanceTo(this.controls.target);
   }
 
   // Panning keeps the target in the tree's box; the camera stays above the
@@ -789,6 +865,7 @@ export class TreeViewerScene {
       u.uRp.value = zone.R1 * 1.02;
       u.uTop.value = top;
       u.uBottom.value = bottom;
+      this.rootPrism = { radius: zone.R1 * 1.05, bottom, top };
       this.roots = new THREE.Mesh(wedgePrism(zone.R1 * 1.05, top, bottom), this.rootMaterial);
       this.roots.renderOrder = ORDER_ROOTS;
       this.roots.frustumCulled = false;
@@ -811,6 +888,7 @@ export class TreeViewerScene {
     this.rootMaterial.uniforms.uGround.value = null;
     this.surface = null;
     this.zone = null;
+    this.rootPrism = null;
     this.cutAzimuth = null;
   }
 
@@ -842,6 +920,17 @@ export class TreeViewerScene {
     // A positive turn round the scene's y moves east towards north
     // (azimuth down): east (90°) to the cut's centre (az + 180°).
     if (this.roots) this.roots.rotation.y = (-(az + 90) * Math.PI) / 180;
+  }
+
+  // The camera in the root zone's prism (within a margin). The cut faces the
+  // camera, so it is always at the cut's middle azimuth: radius and height
+  // decide.
+  private cameraInPrism(): boolean {
+    const prism = this.rootPrism;
+    if (!prism) return false;
+    const [e, n, u] = local3(this.camera.position);
+    const m = ROOT_INSIDE_MARGIN_M;
+    return Math.hypot(e, n) <= prism.radius + m && u >= prism.bottom - m && u <= prism.top + m;
   }
 
   private setGuide(guide: CrownGuide | null) {
@@ -953,6 +1042,7 @@ export class TreeViewerScene {
     // The vertical slice faces the camera, turning with it; so does the cut.
     if (this.sliceKind === "vertical") this.applySlice();
     if (this.soilOn) this.applyCut();
+    this.rootMaterial.uniforms.uInside.value = this.cameraInPrism() ? 1 : 0;
     this.renderer.render(this.scene, this.camera);
   };
 }
