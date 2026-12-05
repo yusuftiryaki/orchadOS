@@ -474,6 +474,7 @@ uv run orchados-pipeline sim export /tmp/demo-a --out /tmp/sahne-a [--format sdf
     [--surface otlu] [--cell 0.5] [--roughness-cell 0.1] [--materials materials.json] \
     [--parcel parsel.geojson] [--skeleton skeleton.json] [--georef] [--time 2026-07-14T09:00:00Z] [--derived]
 GZ_SIM_RESOURCE_PATH=/tmp/sahne-a/gazebo/models gz sim /tmp/sahne-a/gazebo/world.sdf
+uv run orchados-pipeline sim drive /tmp/sahne-a --out /tmp/kosu.json [--speed 0.5] [--timeout 900] [--world varyant.sdf] [--replay saha_kosusu.json]
 ```
 
 | Katman | Nasıl üretilir |
@@ -489,6 +490,8 @@ GZ_SIM_RESOURCE_PATH=/tmp/sahne-a/gazebo/models gz sim /tmp/sahne-a/gazebo/world
 - **Sürüm:** `scene_id` girdilerin (bulut, ağaçlar, parsel, iskelet, malzeme) ve parametrelerin hash'idir. Aynı klasöre aynı sahne yeniden yazılabilir; başka bir sahne reddedilir (yeni klasör).
 - **Coğrafi konum:** yalnız `--georef` ile `scene.json`'a yazılır.
 - **USD:** Isaac Sim'de henüz açılıp denenmedi. Ağaç prim adı `tree_<kimlik>` (USD'nin kabul etmediği karakterler `_`), asıl kimlik `orchados:treeId`.
+
+**Sürüş (`sim drive`):** `gz sim` başsız açılır; `probe_robot` sıralar arası koridorların orta çizgisinden (tek sıra: iki yanından 1,5 m) yılan biçiminde, girişe en yakın uçtan başlayarak, saf takip (pure pursuit, 1 m ileri bakış) ile gider. `--replay` başka bir koşunun komut hızlarını (`v_wheel_mps`, sapma hızı) aynı zamanlarda yeniden gönderir. Gerçek konum `/model/probe_robot/pose`'tan, temaslar `/model/probe_robot/contact`'tan (gövde ve taç: `trunk:<kimlik>`, `crown:<kimlik>`); koşu `orchados.sim_run/1` olarak 10 Hz örnekle yazılır. Gazebo ile gz Python bağları (`gz.transport13`) üzerinden konuşur; Ubuntu paketleri sistem Python 3.12'si için derlendiği için bağlar bu ortamda yoksa küçük bir köprü süreci `python3.12` ile çalışır, o da yoksa `gz topic` (yavaş). Temas sensörü yalnız gövdededir (şasi); tekerin dokunduğu bir şey olay olarak yazılmaz. Gazebo gerektiren testler `gazebo` işaretlidir ve `gz` yoksa atlanır.
 
 Demo parseli A (test profili, 4 çekirdek): `demo-session` ~17 s; `export --format sdf,usd` ~4,5 s; 70 ağaç (69 gövde buluttan, 1 varsayılan: veri kümesinde `absent` ağaç), 245 x 211 hücre; sahne 25 MB (Gazebo 16 MB, USD 8 MB).
 

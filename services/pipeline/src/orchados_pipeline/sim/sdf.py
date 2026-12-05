@@ -50,6 +50,10 @@ CASTER_MASS_KG = 0.2
 CHASSIS_MASS_KG = ROBOT_MASS_KG - 2 * WHEEL_MASS_KG - 2 * CASTER_MASS_KG
 CHASSIS_Z = 0.15  # chassis centre above the ground contact plane
 CASTER_X = 0.28
+# Casters sit this much above the drive wheels' contact plane: with all four touching a
+# flat plane the robot would rest on its casters on uneven ground and lift its drive
+# wheels (found on a synthetic scene: the robot stuck after its first turn).
+CASTER_CLEARANCE_M = 0.01
 SPAWN_CLEARANCE_M = 0.02
 
 TRUNK_COLOR = (0.36, 0.25, 0.16)
@@ -222,7 +226,7 @@ def _probe_model(models: Path) -> Path:
     rc, mc = CASTER_RADIUS_M, CASTER_MASS_KG
     for name, x in (("caster_front", CASTER_X), ("caster_rear", -CASTER_X)):
         link = _sub(model, "link", name=name)
-        _sub(link, "pose", _pose(x, 0, rc, 0, 0, 0))
+        _sub(link, "pose", _pose(x, 0, rc + CASTER_CLEARANCE_M, 0, 0, 0))
         ic = 2 / 5 * mc * rc * rc
         _inertial(link, mc, ic, ic, ic)
         for tag in ("collision", "visual"):
