@@ -6,7 +6,43 @@
 // The input is what public.fleet_planner_claim returns plus the day verdicts of
 // workability-v1; the output is what public.fleet_planner_apply takes.
 
+//
+// planner-v3 (station network; docs/superpowers/specs/2026-12-05-istasyon-agi-design.md
+// §6) runs when the input carries `network` (fleet_planner_claim adds it for
+// an org with station_network_enabled); without it the engine is planner-v2,
+// byte for byte. Every planner-v3 field is optional and additive. The JSON
+// that fleet_planner_claim builds for an org with the switch on (only the
+// new keys; ids are uuids, times ISO 8601 UTC, days YYYY-MM-DD):
+//
+//   input.network = {
+//     nodes: [{ id, kind: "station"|"parcel_entry"|"junction",
+//               stationId?: uuid (kind station), parcelId?: uuid (kind parcel_entry),
+//               lat, lon }],                       -- active nodes only
+//     edges: [{ id, from: node id, to: node id, lengthM, bidirectional }]
+//                                                  -- approved, both ends active
+//   }
+//   input.stations[i] += { kind: "depot"|"charge", fillLat: number|null,
+//                          fillLon: number|null, hasHeading: boolean }
+//   input.robots[i]   += { currentStationId: uuid|null,
+//                          transit: boolean,      -- state.transit reported
+//                          transitFailed: boolean, -- last transit leg failed, not docked since
+//                          anchor: { nodeId, at, batteryMin?: number|null } | null,
+//                          relocation: { id, toStationId, fromStationId, mode: "self"|"vehicle",
+//                                        status: "proposed"|"approved"|"in_progress",
+//                                        plannedDay: day|null, proposedAt } | null }
+//   input.requests[i] += { entryNodeId: node id|null }   -- the parcel's entry node
+//   input.openRelocations = [RelocationRecord]   -- status proposed|approved|in_progress
+//   input.relocationHistory = [RelocationRecord] -- other statuses, decided or completed
+//                                                   in the last 7 days
+//   RelocationRecord = { id, robotId, fromStationId, toStationId, status, mode,
+//                        proposedAt, decidedAt: ISO|null, completedAt: ISO|null }
+//
+// and planner-v3 adds to the output: `legs`, `relocationProposals`,
+// `relocationDays`, `expireRelocationIds`, and `reason.path` on every placed
+// assignment (see PlannerOutput).
+
 export const METHOD_VERSION = "planner-v2";
+export const METHOD_VERSION_V3 = "planner-v3";
 
 // workability for the request's activity; null: unknown (no forecast,
 // beyond its horizon).
@@ -27,7 +63,18 @@ export interface Station {
   chargeSlots: number;
   // Keeps plant protection products (a spraying robot lives here).
   chemicalStorage?: boolean;
+  // planner-v3: a depot keeps products and fills tanks; a charge station only
+  // charges and holds robots. Absent: charge.
+  kind?: StationKind;
+  // planner-v3: the depot's tank filling point (refill_at; null: its place).
+  fillLat?: number | null;
+  fillLon?: number | null;
+  // planner-v3: dock_heading_deg is set. A station without it is not docked
+  // at in the network (station_no_heading); its node is only passed through.
+  hasHeading?: boolean;
 }
+
+export type StationKind = "depot" | "charge";
 
 export interface ModelSpec {
   mowRateM2H: number;
@@ -75,6 +122,66 @@ export interface Robot {
   // The attachment model mounted now, and a sprayer's tank (L).
   attachmentModelId?: string | null;
   tankL?: number | null;
+  // planner-v3 (all absent under planner-v2) ---------------------------------
+  // The station the robot last reported docked at (robot.current_station_id);
+  // today starts there. Null: its home (stationId).
+  currentStationId?: string | null;
+  // The agent reported state.transit (it runs transit missions and
+  // order.dock). False or absent: planned home-centred as under planner-v2
+  // (robot_no_transit).
+  transit?: boolean;
+  // Its last transit leg failed and it has not docked (or been marked at a
+  // station by ops) since: not planned at all (transit_failed).
+  transitFailed?: boolean;
+  // Today's start in an intraday replan: the end node and estimated end of
+  // the dispatched leg chain, which stays frozen. batteryMin: minutes of
+  // work left then (absent: full at a station, half at a parcel entry).
+  anchor?: Anchor | null;
+  // Its open relocation, if any.
+  relocation?: RobotRelocation | null;
+}
+
+export interface Anchor {
+  nodeId: string;
+  at: string;
+  batteryMin?: number | null;
+}
+
+export type RelocationStatus =
+  | "proposed"
+  | "approved"
+  | "rejected"
+  | "expired"
+  | "in_progress"
+  | "done"
+  | "failed"
+  | "cancelled";
+
+// A robot's open relocation (robot_relocation, status proposed, approved or
+// in_progress). An approved self relocation gets a relocation day; a vehicle
+// one waits for ops (ops_complete_vehicle_relocation).
+export interface RobotRelocation {
+  id: string;
+  fromStationId: string;
+  toStationId: string;
+  mode: "self" | "vehicle";
+  status: "proposed" | "approved" | "in_progress";
+  // The day an earlier run chose (kept while the robot is still free then).
+  plannedDay: string | null;
+  proposedAt: string;
+}
+
+// A row of robot_relocation as the proposal rules read it.
+export interface RelocationRecord {
+  id: string;
+  robotId: string;
+  fromStationId: string;
+  toStationId: string;
+  status: RelocationStatus;
+  mode: "self" | "vehicle";
+  proposedAt: string;
+  decidedAt: string | null;
+  completedAt: string | null;
 }
 
 // A (model, attachment) that can do a request's service, with its rate.
@@ -154,6 +261,10 @@ export interface Request {
   // hourly_rental: the owner's window (ISO).
   rental?: { start: string; end: string } | null;
   spray?: SprayFacts | null;
+  // planner-v3: the network node of the parcel's entry point. Null or
+  // absent: the parcel cannot be planned on the network (no_path,
+  // why no_entry_node).
+  entryNodeId?: string | null;
 }
 
 export type AssignmentStatus = "proposed" | "committed" | "dispatched";
@@ -204,6 +315,40 @@ export interface PlannerInput {
   sprayWindows?: Record<string, SprayWindow[]>;
   // Spraying jobs held at dispatch by the hourly check (request id -> why).
   sprayHolds?: Record<string, string[]>;
+  // planner-v3 switch: present only for an org with station_network_enabled.
+  network?: Network;
+  // planner-v3: the org's open relocations (proposed, approved, in_progress).
+  openRelocations?: RelocationRecord[];
+  // planner-v3: relocations decided or completed in the last 7 days (the
+  // proposal limits: rejected ones are not repeated, a robot that moved is
+  // left alone).
+  relocationHistory?: RelocationRecord[];
+}
+
+export type NetworkNodeKind = "station" | "parcel_entry" | "junction";
+
+export interface NetworkNode {
+  id: string;
+  kind: NetworkNodeKind;
+  stationId?: string | null;
+  parcelId?: string | null;
+  lat: number;
+  lon: number;
+}
+
+// An approved path between two nodes; one-way when not bidirectional (from
+// -> to). Only bidirectional edges carry an order.dock route.
+export interface NetworkEdge {
+  id: string;
+  from: string;
+  to: string;
+  lengthM: number;
+  bidirectional: boolean;
+}
+
+export interface Network {
+  nodes: NetworkNode[];
+  edges: NetworkEdge[];
 }
 
 export type WarningCode =
@@ -227,7 +372,16 @@ export type WarningCode =
   | "phi_conflict"
   | "no_attachment"
   // A spraying job whose tanks are not prepared at its start (ops).
-  | "prep_missing";
+  | "prep_missing"
+  // Station network (planner-v3).
+  | "no_path"
+  | "no_depot"
+  | "no_berth"
+  | "station_no_heading"
+  | "robot_no_transit"
+  | "relocation_proposed"
+  | "relocation_failed"
+  | "transit_failed";
 
 export interface Warning {
   code: WarningCode;
@@ -252,7 +406,66 @@ export interface PlannedAssignment {
   // committed: a committed one that stays on its day (another robot or
   // hour); dispatched rows are always kept.
   status: AssignmentStatus;
+  // planner-v3 adds `path` for a network robot: { km (home or day start to
+  // the entry), charge_stops, dock_station_id (order.dock), depot_id
+  // (spraying), night_station_id (after the job's last day) }, or null when
+  // the job's way is not known (a dispatched job without legs).
   reason: Record<string, unknown>;
+}
+
+// planner-v3: one piece of a robot's day (plan_leg). A transit leg is one
+// robot order (a long way is split so that its geometry stays within
+// MAX_ORDER_M of its first point); work legs of one request are its single
+// work order (a charge or refill leg between them is the robot returning to
+// order.dock inside that order); charge and night legs at the end of a
+// transit are its docking. A job over days stays one order: its evening is a
+// night leg with the request and the order.dock route (fromNode entry,
+// toNode the night station), and the next morning starts with a work leg
+// with the route back (fromNode the night station, toNode entry). The dock
+// station keeps a place over the job's work (not a leg).
+export type LegKind = "transit" | "work" | "charge" | "refill" | "night";
+
+export interface PlannedLeg {
+  robotId: string;
+  day: string;
+  // 1.. within the robot's day, by start.
+  seq: number;
+  kind: LegKind;
+  // The request of a work leg, and of a charge or refill leg inside its
+  // work order (fleet_planner_apply maps it to the assignment).
+  requestId: string | null;
+  // The relocation a transit, charge or night leg walks for.
+  relocationId: string | null;
+  // charge, refill, night: where; transit with docking at its end: there.
+  stationId: string | null;
+  fromNode: string | null;
+  toNode: string | null;
+  // Edges in order with their direction (true: from -> to).
+  edgeIds: string[];
+  edgeDirs: boolean[];
+  start: string;
+  end: string;
+  // Length of the way walked (transit; charge and refill: there and back).
+  lengthM: number;
+}
+
+// A relocation the planner proposes (robot_relocation, origin planner).
+export interface RelocationProposal {
+  robotId: string;
+  fromStationId: string;
+  toStationId: string;
+  // { u_min_target, utilization_source, robot_utilization, services,
+  //   path_km, charge_stops, est_days } (design §6.5).
+  reason: Record<string, unknown>;
+}
+
+// The day an approved self relocation walks (robot_relocation.planned_day).
+export interface RelocationDay {
+  relocationId: string;
+  robotId: string;
+  day: string;
+  fromStationId: string;
+  toStationId: string;
 }
 
 export interface PlannerOutput {
@@ -279,4 +492,10 @@ export interface PlannerOutput {
     // Share of the robots' working minutes over the horizon that is planned.
     utilization: number;
   };
+  // planner-v3 only (absent under planner-v2).
+  legs?: PlannedLeg[];
+  relocationProposals?: RelocationProposal[];
+  relocationDays?: RelocationDay[];
+  // Proposals older than RELOCATION_PROPOSAL_TTL (2 days): set expired.
+  expireRelocationIds?: string[];
 }
