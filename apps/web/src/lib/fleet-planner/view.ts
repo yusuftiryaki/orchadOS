@@ -500,6 +500,8 @@ export function fleetErrorText(
       return Object.hasOwn(E.field, detail) ? E.field[detail] : E.generic;
     case "invalid_status":
       if (detail === "no_robot") return E.no_robot;
+      if (detail === "expired") return E.relocation_expired;
+      if (detail === "open_relocation") return E.open_relocation;
       if (detail === "priced") return E.priced;
       if (detail === "planner_disabled") return E.planner_disabled;
       return E.invalid_status;
@@ -530,6 +532,9 @@ export const PLAN_NOTICES = [
   "run_sent",
   "run_unavailable",
   "station_saved",
+  "relocation_approved",
+  "relocation_rejected",
+  "relocation_moved",
 ] as const;
 export type PlanNotice = (typeof PLAN_NOTICES)[number];
 

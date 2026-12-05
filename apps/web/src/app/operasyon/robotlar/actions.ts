@@ -133,6 +133,15 @@ export async function setRobotHomeStationAction(
     p_station_id: (station || null) as string,
   });
   if (error) return { error: fleetErrorText(error) };
+  // Station network on: a vehicle relocation was opened instead of a move.
+  if (station) {
+    const { data } = await supabase
+      .from("robot")
+      .select("home_station_id")
+      .eq("id", id)
+      .maybeSingle();
+    if (data && data.home_station_id !== station) done("home_station_relocation");
+  }
   done("home_station_saved");
 }
 

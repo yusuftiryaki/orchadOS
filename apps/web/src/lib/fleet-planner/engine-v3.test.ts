@@ -313,6 +313,9 @@ describe("planner-v3: ways and battery (§6.2)", () => {
       charge_stops: 0,
       dock_station_id: "A",
       night_station_id: "A",
+      // The order.dock route for the dispatcher (entry -> A, bidirectional).
+      dock_edge_ids: ["ed-006-n-A-e-p-a"],
+      dock_edge_dirs: [false],
     });
     expect(brief(legsOf(out, "r1", day(1)))).toEqual([
       "transit 07:00-07:20",

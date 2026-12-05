@@ -60,9 +60,23 @@ export const fleetMapText = {
     satellite: "Uydu",
     satelliteHint: "Uydu görüntüsü ile sokak haritası arasında geçiş",
     layers: "Arazi katmanları",
+    // Station network (spec 2026-12-05-istasyon-agi-design.md §9).
+    network: "Yol ağı",
+    networkHint: "Onaylı yolları göster ya da gizle",
   },
-  station: (name: string, charging: string, slots: string) =>
-    `${name} · şarjda ${charging}/${slots}`,
+  station: (name: string, docked: string, slots: string) => `${name} · yanaşmış ${docked}/${slots}`,
+  // A robot under an approved or walking relocation (badge), and the transit
+  // order's way ("Kuzey istasyonuna gidiyor, 1,2 km kaldı").
+  relocation: {
+    status: { approved: "Geçiş onaylı", in_progress: "Geçişte" },
+    to: (station: string) => `yeni ev: ${station}`,
+  },
+  transit: {
+    label: "Yol",
+    toStation: (station: string, km: string) => `${station} istasyonuna gidiyor, ${km} km kaldı`,
+    toEntry: (km: string) => `Parsel girişine gidiyor, ${km} km kaldı`,
+    unknownLeft: "kalan yol bilinmiyor",
+  },
   panel: {
     title: "Robot",
     close: "Kapat",

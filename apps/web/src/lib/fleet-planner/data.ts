@@ -11,6 +11,15 @@ import {
   type NetNode,
   type NodeKind,
 } from "@/lib/fleet-planner/network";
+import {
+  LEG_KINDS,
+  LEG_STATUSES,
+  OPEN_RELOCATION_STATUSES,
+  type LegKind,
+  type LegStatus,
+  type PlanLeg,
+  type Relocation,
+} from "@/lib/fleet-planner/legs";
 import type { Client } from "@/lib/supabase/types";
 
 // Reads of the ops fleet plan screens (design §5.5), as the signed-in ops
@@ -453,4 +462,78 @@ export async function networkOrgs(
     byOrg.set(m.org_id, o);
   }
   return [...byOrg.values()].sort((a, b) => a.name.localeCompare(b.name, "tr"));
+}
+
+// ---------------------------------------------------------------------------
+// Plan legs and relocations (spec 2026-12-05-istasyon-agi-design.md §9)
+// ---------------------------------------------------------------------------
+
+// The org's legs from a day on (the plan screen's horizon), in order.
+export async function listPlanLegs(
+  supabase: Client,
+  orgId: string,
+  fromDay: string,
+): Promise<PlanLeg[]> {
+  const { data, error } = await supabase
+    .from("plan_leg")
+    .select(
+      "id, robot_id, day, seq, kind, status, station_id, assignment_id, relocation_id, start_at, end_at",
+    )
+    .eq("org_id", orgId)
+    .gte("day", fromDay)
+    .order("day")
+    .order("seq");
+  if (error) throw error;
+  return data.flatMap((l) =>
+    (LEG_KINDS as readonly string[]).includes(l.kind) &&
+    (LEG_STATUSES as readonly string[]).includes(l.status)
+      ? [
+          {
+            id: l.id,
+            robotId: l.robot_id,
+            day: l.day,
+            seq: l.seq,
+            kind: l.kind as LegKind,
+            status: l.status as LegStatus,
+            stationId: l.station_id,
+            assignmentId: l.assignment_id,
+            relocationId: l.relocation_id,
+            startAt: l.start_at,
+            endAt: l.end_at,
+          },
+        ]
+      : [],
+  );
+}
+
+// Open relocations (proposed, approved, in_progress) and failed ones of the
+// last 2 days, newest first.
+export async function listRelocations(supabase: Client, orgId: string): Promise<Relocation[]> {
+  const since = new Date(Date.now() - 2 * 86_400_000).toISOString();
+  const { data, error } = await supabase
+    .from("robot_relocation")
+    .select(
+      "id, robot_id, from_station_id, to_station_id, origin, mode, status, reason, planned_day, proposed_at, completed_at",
+    )
+    .eq("org_id", orgId)
+    .or(
+      `status.in.(${OPEN_RELOCATION_STATUSES.join(",")}),and(status.eq.failed,completed_at.gte.${since})`,
+    )
+    .order("proposed_at", { ascending: false });
+  if (error) throw error;
+  return data.map((r) => ({
+    id: r.id,
+    robotId: r.robot_id,
+    fromStationId: r.from_station_id,
+    toStationId: r.to_station_id,
+    origin: r.origin === "ops" ? "ops" : "planner",
+    mode: r.mode === "vehicle" ? "vehicle" : "self",
+    status: r.status,
+    reason:
+      r.reason && typeof r.reason === "object" && !Array.isArray(r.reason)
+        ? (r.reason as Record<string, unknown>)
+        : {},
+    plannedDay: r.planned_day,
+    proposedAt: r.proposed_at,
+  }));
 }

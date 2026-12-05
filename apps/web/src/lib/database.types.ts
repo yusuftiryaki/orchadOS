@@ -4019,6 +4019,7 @@ export type Database = {
           name: string;
           org_id: string;
           robot_model_id: string;
+          transit_failed_at: string | null;
           updated_at: string;
         };
         ComputedFields: never;
@@ -4034,6 +4035,7 @@ export type Database = {
           name: string;
           org_id: string;
           robot_model_id: string;
+          transit_failed_at?: string | null;
           updated_at?: string;
         };
         Update: {
@@ -4048,6 +4050,7 @@ export type Database = {
           name?: string;
           org_id?: string;
           robot_model_id?: string;
+          transit_failed_at?: string | null;
           updated_at?: string;
         };
         Relationships: [
@@ -4184,6 +4187,7 @@ export type Database = {
           boundary_id: string | null;
           dispatched_at: string;
           dispatched_by: string | null;
+          dock: Json | null;
           finished_at: string | null;
           id: string;
           kind: string;
@@ -4209,6 +4213,7 @@ export type Database = {
           boundary_id?: string | null;
           dispatched_at?: string;
           dispatched_by?: string | null;
+          dock?: Json | null;
           finished_at?: string | null;
           id?: string;
           kind?: string;
@@ -4233,6 +4238,7 @@ export type Database = {
           boundary_id?: string | null;
           dispatched_at?: string;
           dispatched_by?: string | null;
+          dock?: Json | null;
           finished_at?: string | null;
           id?: string;
           kind?: string;

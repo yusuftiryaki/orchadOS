@@ -36,6 +36,9 @@ export const opsRobotsText = {
   notices: {
     active_changed: "Robotun durumu güncellendi.",
     home_station_saved: "Robotun ana istasyonu kaydedildi.",
+    // Station network on: the home moves when ops marks the robot carried.
+    home_station_relocation:
+      'İstasyon ağı açık: ev hemen değişmedi, araçla taşıma kaydı açıldı. Robot yeni istasyona getirilince Filo planı ekranında "Araçla taşındı" deyin.',
     attachment_saved: "Robotun aparatı güncellendi; planlayıcı planı yeniden yapar.",
   } as Record<string, string>,
   // Multi-service fleet: the attachment mounted on a robot (ops mounts and
@@ -213,6 +216,14 @@ export const opsRobotsText = {
     angle_deg: "Şerit açısı 0 ile 360° arasında olmalı.",
     service_type: "Robota yalnız biçme işi gönderilebilir.",
     invalid_status: "Robota yalnız planlanmış bir talep gönderilebilir. Sayfayı yenileyin.",
+    // Station network (spec 2026-12-05-istasyon-agi-design.md §7.1).
+    not_at_parcel:
+      "Robot parselde değil: son konumu parselin içinde ya da girişine 15 m yakın değil. İstasyon ağı açıkken robotu parsele planlayıcı götürür. Planlayıcıya bırak ya da günü kilitle.",
+    dock_route:
+      'Robotun şarj için döneceği istasyonun yolu artık onaylı değil. Planı yeniden çalıştırın (Filo planı, "Şimdi planla").',
+    station_no_heading:
+      "Dönüş istasyonunun yanaşma yönü girilmemiş. İstasyonlar sayfasından girin.",
+    site_spread: "Siparişin haritası robotun sınırını (5 km) aşıyor; dönüş yolu çok uzun.",
   } as Record<string, string>,
   // The robot's short codes (docs/arayuzler.md "Robot görev protokolü"; maraba
   // robot_fleet_agent): a mission's reason (order_ack reason, order_result

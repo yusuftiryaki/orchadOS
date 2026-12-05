@@ -161,3 +161,29 @@ export async function saveStationAction(_prev: BoFormState, form: FormData): Pro
   });
   return settle(error, planHref.stations(orgId, "station_saved"));
 }
+
+// Station network (spec 2026-12-05-istasyon-agi-design.md §5.5, §9): approve
+// or reject a relocation proposal; mark a robot carried to its new station.
+export async function decideRelocationAction(
+  _prev: BoFormState,
+  form: FormData,
+): Promise<BoFormState> {
+  const supabase = await context();
+  const read = formReader(form);
+  const id = read("relocation_id");
+  if (!isUuid(id)) return notFound;
+  const approve = read("approve") === "true";
+  const { error } = await supabase.rpc("ops_decide_relocation", { p_id: id, p_approve: approve });
+  return settle(error, back(form, approve ? "relocation_approved" : "relocation_rejected"));
+}
+
+export async function completeVehicleRelocationAction(
+  _prev: BoFormState,
+  form: FormData,
+): Promise<BoFormState> {
+  const supabase = await context();
+  const id = formReader(form)("relocation_id");
+  if (!isUuid(id)) return notFound;
+  const { error } = await supabase.rpc("ops_complete_vehicle_relocation", { p_id: id });
+  return settle(error, back(form, "relocation_moved"));
+}
