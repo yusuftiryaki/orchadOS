@@ -272,6 +272,17 @@ export function tourWorldTree(
   return trees.some((t) => t.id === treeId) ? treeId : null;
 }
 
+// The crown diameter the visit's root zone is drawn from (its own crown or
+// the 18-month fallback's), for the yellow crown-edge lines (13.12); null
+// when there is none (root-zone-display.ts crownEdgeRadius also wants the
+// zone drawn from it).
+export function visitCrownDiameter(
+  visit: Pick<Tree3dVisit, "crown" | "crownFallback">,
+): number | null {
+  const values = visit.crownFallback?.values ?? visit.crown;
+  return values?.diameterM?.value ?? null;
+}
+
 // The visit's schematic root zone (root-zone.ts): from the crown fallback
 // when the visit has one (crownFallbackFor: its own values were missing, or
 // a winter scan with a leafy-season crown within 18 months), else from its

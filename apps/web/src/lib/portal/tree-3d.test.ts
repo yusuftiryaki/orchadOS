@@ -6,6 +6,7 @@ import {
   isLeaflessVisit,
   initialTree3dVisit,
   publishedClasses,
+  visitCrownDiameter,
   visitRootZone,
   newestTreeClouds,
   tourWorldTree,
@@ -378,5 +379,19 @@ describe("visitRootZone", () => {
       "rainfed",
     );
     expect(zone).toMatchObject({ kind: "zone", source: "height", crownFromVisitDate: null });
+  });
+});
+
+describe("visitCrownDiameter", () => {
+  it("is the crown the zone is drawn from: the fallback first", () => {
+    expect(visitCrownDiameter({ crown: values(5), crownFallback: null })).toBe(5);
+    expect(
+      visitCrownDiameter({
+        crown: values(2),
+        crownFallback: { values: values(4), visitDate: "2025-08-01" },
+      }),
+    ).toBe(4);
+    expect(visitCrownDiameter({ crown: values(null, 4), crownFallback: null })).toBeNull();
+    expect(visitCrownDiameter({ crown: null, crownFallback: null })).toBeNull();
   });
 });
