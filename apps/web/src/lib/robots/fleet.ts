@@ -28,8 +28,9 @@ export interface FleetMission {
   orgId: string;
   robotId: string;
   status: MissionStatus;
-  parcelId: string;
-  serviceRequestId: string;
+  // Null for a transit mission (station network): no parcel, no request.
+  parcelId: string | null;
+  serviceRequestId: string | null;
   // The site's area (outer ring) as the robot received it.
   area: LatLon[] | null;
   workWidthM: number | null;

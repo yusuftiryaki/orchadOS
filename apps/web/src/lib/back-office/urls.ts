@@ -29,6 +29,7 @@ export const BO_NOTICES = [
   "settings_saved",
   // Fleet planner switch (its own function, not ops_save_billing_setting).
   "fleet_planner_saved",
+  "station_network_saved",
   // IP15 (docs/MVP.md Module 6)
   "service_prices_saved",
   // IP14 (docs/bahce-yonetimi.md §12)

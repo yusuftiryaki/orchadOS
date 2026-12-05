@@ -172,6 +172,21 @@ Ot biçmenin yanında ilaçlama (alan kapsama), ağaç dibi toprak işleme (ağa
 4. **Plan ekranındaki yeni uyarılar:** onaylı reçete yok (ya da süresi dolmuş), istasyonda ürün yok ya da yetersiz, konumlu ağaç yok, hasat öncesi bekleme çakışıyor, aparat yok, tank hazırlığı kaydedilmedi. Hasat yardımcısının penceresi değişmez: planlayıcı yalnız robotu seçer; hava "uygun değil" olursa kaydırmaz, uyarı düşer, sahiple konuşursunuz. Robot sağlanamazsa sahibe "robot sağlanamadı" gider; ücret alınmaz, yeni bir saat önerirsiniz; kabul etmezse talep ücretsiz iptal olur. Kiralamayı başka güne taşıyamazsınız, yalnız robotunu değiştirebilirsiniz.
 5. **Ziyaret planlarken** bir parselde ilaçlamanın yeniden girme süresi sürüyorsa ekibi göndermeyin (`ops_parcel_reentry`).
 
+### İstasyon ağı (`/operasyon/plan/ag`)
+
+Birden çok istasyonlu filoda robotlar istasyonlar ve bahçeler arasında yalnız onaylı yollardan gider. Ağ ve istasyonlar yalnız personel içindir; sahip görmez. Ağın planlamaya girmesi ayrı bir anahtardır (`/operasyon/ayarlar`, "İstasyon ağı"; yalnız filo planlayıcısı açıkken açılır). Kapalıyken ağı çizip onaylayabilirsiniz ama planlayıcı bugünkü gibi ana istasyondan planlar. Planlayıcının ağı kullanması ve robota yol görevi gönderilmesi sonraki sürümdedir.
+
+1. **İstasyon türü** (`/operasyon/plan/istasyonlar`): **Depo** (şarj yeri, ilaç deposu, tank dolumu) ya da **Şarj** (yalnız şarj ve bekleme; ilaç tutulmaz, dolum noktası yok). Konumu haritaya tıklayarak seçebilirsiniz: konum yanaşmış robotun duracağı yerdir. **Yanaşma yönü** yanaşmış robotun baktığı pusula yönüdür (0 kuzey, 90 doğu); ağda kullanılan istasyonda zorunludur. Depoda dolum noktasını da haritadan seçebilir, kayıtlı dolum noktasını silebilirsiniz. Taslak ya da onaylı yolu olan bir istasyon 3 metreden fazla taşınamaz; önce yolları kaldırın.
+2. **Ağ ekranı:** haritada istasyonlar (depo mavi, şarj kırmızı), ağdaki parsel girişleri (yeşil), henüz ağda olmayan giriş noktaları (içi boş halka), kavşaklar (koyu) ve yollar (onaylı düz yeşil, taslak kesikli sarı; "Kaldırılan yolları göster" ile kaldırılanlar). Bir şeye tıklayınca yan panelde ayrıntısı açılır.
+3. **Parsel girişini ağa ekleyin:** içi boş halkaya tıklayın, "Girişi ağa ekle". Giriş noktası olmayan parsel ağda planlanamaz; giriş noktası envanterde bir bölgedir.
+4. **Kavşak ekleyin:** "Kavşak ekle", haritada yere tıklayın, adını yazıp kaydedin.
+5. **Yol çizin:** "Yol çiz", başlangıç düğümüne tıklayın, yol boyunca noktalar ekleyin, bitiş düğümüne tıklayın; uçlar yakındaki düğüme yapışır, noktaları sürükleyerek taşıyabilirsiniz. "Çizimi bitir", isterseniz ad verin ve "Taslak olarak kaydet". Kurallar: iki uç farklı düğümlerde ve onlara 3 m'den yakın, yol en çok 2.500 m (daha uzununu bir kavşakla bölün), çizgi kendini kesmez. **İki yönlü** işaretli değilse robot yolu yalnız çizim yönünde kullanır.
+6. **Robotla kaydedilen yol:** robotun öğret-kaydet çıktısını (saha dosyasındaki rota, GeoJSON) "Robotla kaydedilen yolu içe aktar" ile yapıştırın ya da dosyadan seçin; uçlar 3 m içindeki düğümlere oturur, yol taslak açılır.
+7. **Onaylayın:** yol listesinde ya da yan panelde "Onayla". Yalnız onaylı ve iki ucu etkin yollar planlamaya ve robota girer. Onaylı bir yolu "Düzenle" ile değiştirirseniz yeni bir taslak açılır; o onaylanınca eski yol kaldırılır. "Kaldır" yolu geçmişte bırakarak devreden çıkarır. Listede her yolun uzunluğu ve sorunları (ör. bir uç pasif, uç düğümden uzak) yazar.
+8. **Geçiş (robotun evini taşımak):** planlayıcı iş yüküne göre bir robotun evini başka istasyona taşımayı önerebilir; öneriyi onaylar ya da reddedersiniz (2 gün içinde karar verilmeyen öneri düşer). Robot yeni evine kendisi yürür ve yanaşınca ev değişir; araçla taşıdıysanız "Araçla taşındı" ile hemen değişir. Robot yolda kalırsa bir istasyona getirildiğini işaretleyin. Öneri kartı plan ekranına sonraki sürümde gelir.
+
+Saha personeli ağ ekranını görür ama değiştiremez.
+
 ### İstasyon sorumlusu (`/operasyon/istasyon`)
 
 Org'un ops ve saha personeli istasyon işlerini yapar. Kimyasalın teslimi, saklanması, karıştırılması ve kalanı bizim sorumluluğumuzdadır.

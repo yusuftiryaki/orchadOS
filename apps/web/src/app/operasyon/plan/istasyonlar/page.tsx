@@ -1,12 +1,12 @@
 import Link from "next/link";
 import { ActionForm } from "@/components/back-office/action-form";
 import { OrgPicker } from "@/components/back-office/parts";
-import { Field, Notice } from "@/components/operations/field";
+import { Notice } from "@/components/operations/field";
 import ops from "@/components/operations/operations.module.css";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
-import { Checkbox } from "@/components/ui/field";
+import { StationFields } from "@/components/fleet-planner/station-fields";
 import { PageHeader } from "@/components/ui/page-header";
 import { Panel } from "@/components/ui/panel";
 import { Table, cell } from "@/components/ui/table";
@@ -25,10 +25,9 @@ import { saveStationAction } from "../actions";
 const T = fleetPlannerText.stations;
 const NONE = "—";
 
-// A degree as typed in Turkey ("38,4237").
-const degree = (v: number | null) => (v === null ? "" : String(v).replace(".", ","));
-
-// The org's stations (design §5.5): list, a new one, and editing one
+// The org's stations (design §5.5; station network spec
+// 2026-12-05-istasyon-agi-design.md §9: kind, docking heading, the map picker,
+// a fill point only at a depot): list, a new one, and editing one
 // (?duzenle=<station>). Saving goes through ops_save_station; the robots'
 // home stations are chosen on the robots page.
 export default async function Page({
@@ -70,7 +69,9 @@ export default async function Page({
             <thead>
               <tr>
                 <th>{T.columns.name}</th>
+                <th>{T.kindColumn}</th>
                 <th>{T.columns.position}</th>
+                <th>{T.headingColumn}</th>
                 <th>{T.columns.slots}</th>
                 <th>{T.columns.active}</th>
                 <th>{T.storageColumn}</th>
@@ -82,10 +83,18 @@ export default async function Page({
               {stations.map((s) => (
                 <tr key={s.id} data-station-id={s.id}>
                   <td className={cell.nowrap}>{s.name}</td>
+                  <td data-testid="station-kind">
+                    <Badge tone={s.kind === "depot" ? "info" : "neutral"}>{T.kinds[s.kind]}</Badge>
+                  </td>
                   <td className={cell.nowrap}>
                     {s.lat !== null && s.lon !== null
                       ? T.positionValue(formatNumber(s.lat, 6), formatNumber(s.lon, 6))
                       : NONE}
+                  </td>
+                  <td className={cell.num}>
+                    {s.dockHeading !== null
+                      ? T.headingValue(formatNumber(s.dockHeading, 1))
+                      : T.headingNone}
                   </td>
                   <td className={cell.num}>{formatNumber(s.chargeSlots)}</td>
                   <td>
@@ -122,97 +131,31 @@ export default async function Page({
 
       {editing && (
         <Panel title={T.editTitle(editing.name)} testId="station-edit">
-          <StationForm orgId={org.id} station={editing} />
+          <StationForm orgId={org.id} station={editing} stations={stations} />
         </Panel>
       )}
       <Panel title={T.newTitle} testId="station-new">
-        <StationForm orgId={org.id} />
+        <StationForm orgId={org.id} stations={stations} />
       </Panel>
     </main>
   );
 }
 
-function StationForm({ orgId, station }: { orgId: string; station?: Station }) {
+function StationForm({
+  orgId,
+  station,
+  stations,
+}: {
+  orgId: string;
+  station?: Station;
+  stations: Station[];
+}) {
   const prefix = station ? `station-${station.id}` : "station-new";
   return (
     <ActionForm action={saveStationAction} testId={`${prefix}-form`}>
       <input type="hidden" name="org_id" value={orgId} />
       {station && <input type="hidden" name="station_id" value={station.id} />}
-      <div className={ops.grid}>
-        <Field label={T.name}>
-          <input
-            id={`${prefix}-name`}
-            name="name"
-            maxLength={80}
-            defaultValue={station?.name ?? ""}
-            required
-          />
-        </Field>
-        <Field label={T.lat} hint={T.latHint}>
-          <input
-            id={`${prefix}-lat`}
-            name="lat"
-            inputMode="decimal"
-            defaultValue={degree(station?.lat ?? null)}
-            required
-          />
-        </Field>
-        <Field label={T.lon} hint={T.lonHint}>
-          <input
-            id={`${prefix}-lon`}
-            name="lon"
-            inputMode="decimal"
-            defaultValue={degree(station?.lon ?? null)}
-            required
-          />
-        </Field>
-        <Field label={T.slots} hint={T.slotsHint}>
-          <input
-            id={`${prefix}-slots`}
-            name="charge_slots"
-            type="number"
-            min={1}
-            max={50}
-            defaultValue={station?.chargeSlots ?? 1}
-            required
-          />
-        </Field>
-      </div>
-      <Checkbox
-        id={`${prefix}-active`}
-        name="active"
-        label={T.activeLabel}
-        defaultChecked={station?.active ?? true}
-      />
-      <Checkbox
-        id={`${prefix}-chemical-storage`}
-        name="chemical_storage"
-        label={T.chemicalStorage}
-        hint={T.chemicalStorageHint}
-        defaultChecked={station?.chemicalStorage ?? false}
-      />
-      <fieldset className={ops.fieldset}>
-        <legend>{T.fillTitle}</legend>
-        <p className={ops.hint}>{T.fillHint}</p>
-        <div className={ops.grid}>
-          <Field label={T.fillLat} hint={T.latHint} optional>
-            <input
-              id={`${prefix}-fill-lat`}
-              name="fill_lat"
-              inputMode="decimal"
-              defaultValue={degree(station?.fillLat ?? null)}
-            />
-          </Field>
-          <Field label={T.fillLon} hint={T.lonHint} optional>
-            <input
-              id={`${prefix}-fill-lon`}
-              name="fill_lon"
-              inputMode="decimal"
-              defaultValue={degree(station?.fillLon ?? null)}
-            />
-          </Field>
-        </div>
-      </fieldset>
+      <StationFields prefix={prefix} station={station} others={stations} />
       <div className={ops.actions}>
         <Button type="submit">{station ? T.save : T.create}</Button>
       </div>

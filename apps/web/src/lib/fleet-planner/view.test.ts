@@ -1,9 +1,13 @@
 import { describe, expect, it } from "vitest";
 import { fleetPlannerText as T } from "@/lib/i18n/messages/fleet-planner";
+import { stationNetworkText as N } from "@/lib/i18n/messages/station-network";
 import {
   buildGrid,
   fleetErrorText,
   localTime,
+  networkErrorText,
+  parseHeading,
+  readNetworkNotice,
   moveDays,
   parseDegree,
   parseSlots,
@@ -368,6 +372,7 @@ describe("station form", () => {
     ).toEqual({
       ok: true,
       value: {
+        kind: "charge",
         name: "Merkez",
         lat: 38.42,
         lon: 27.14,
@@ -375,6 +380,9 @@ describe("station form", () => {
         active: true,
         chemicalStorage: false,
         fill: null,
+        // A charge station never keeps a fill point.
+        clearFill: true,
+        dockHeading: null,
       },
     });
     expect(parseStationForm(reader({ lat: "1", lon: "1", charge_slots: "1" }))).toEqual({
@@ -393,7 +401,7 @@ describe("station form", () => {
   });
 
   it("chemical storage and the fill point (both or none)", () => {
-    const base = { name: "A", lat: "38,4", lon: "27,1", charge_slots: "1" };
+    const base = { kind: "depot", name: "A", lat: "38,4", lon: "27,1", charge_slots: "1" };
     expect(
       parseStationForm(
         reader({ ...base, chemical_storage: "on", fill_lat: "38,41", fill_lon: "27.12" }),
@@ -411,6 +419,66 @@ describe("station form", () => {
       field: "fill_point",
     });
     expect(T.errors.field.fill_point).toBeTruthy();
+    // Clearing the stored fill point at a depot.
+    expect(
+      parseStationForm(reader({ ...base, fill_clear: "on", fill_lat: "38", fill_lon: "27" })),
+    ).toMatchObject({ ok: true, value: { fill: null, clearFill: true } });
+  });
+
+  it("kind and docking heading (station network)", () => {
+    const base = { name: "A", lat: "38,4", lon: "27,1", charge_slots: "1" };
+    // A charge station drops storage and the fill point.
+    expect(
+      parseStationForm(
+        reader({ ...base, kind: "charge", chemical_storage: "on", fill_lat: "38", fill_lon: "27" }),
+      ),
+    ).toMatchObject({ ok: true, value: { kind: "charge", chemicalStorage: false, fill: null } });
+    expect(
+      parseStationForm(reader({ ...base, kind: "depot", dock_heading: "90,5" })),
+    ).toMatchObject({ ok: true, value: { kind: "depot", dockHeading: 90.5, clearFill: false } });
+    expect(parseStationForm(reader({ ...base, kind: "silo" }))).toEqual({
+      ok: false,
+      field: "kind",
+    });
+    expect(parseStationForm(reader({ ...base, dock_heading: "360" }))).toEqual({
+      ok: false,
+      field: "dock_heading",
+    });
+    expect(T.errors.field.kind && T.errors.field.dock_heading).toBeTruthy();
+  });
+
+  it("reads a heading", () => {
+    expect(parseHeading("")).toBeNull();
+    expect(parseHeading(" 0 ")).toBe(0);
+    expect(parseHeading("359,9")).toBe(359.9);
+    // Any decimals, as the database stores them (a value saved through the RPC).
+    expect(parseHeading("12,3456")).toBe(12.3456);
+    expect(parseHeading("360")).toBeUndefined();
+    expect(parseHeading("-5")).toBeUndefined();
+    expect(parseHeading("kuzey")).toBeUndefined();
+  });
+});
+
+describe("networkErrorText", () => {
+  it("maps the path rules and fields", () => {
+    expect(networkErrorText({ message: "edge_endpoint_far", details: "to" })).toBe(
+      N.errors.edge_endpoint_far.to,
+    );
+    expect(networkErrorText({ message: "edge_endpoint_far", details: "from" }, true)).toBe(
+      N.errors.edge_endpoint_far.import_from,
+    );
+    expect(networkErrorText({ message: "edge_too_long", details: "2613" })).toBe(
+      N.errors.edgeTooLong("2.613"),
+    );
+    expect(networkErrorText({ message: "invalid_input", details: "self_intersecting" })).toBe(
+      N.errors.field.self_intersecting,
+    );
+    expect(networkErrorText({ message: "invalid_input", details: "???" })).toBe(N.errors.generic);
+    expect(networkErrorText({ message: "node_in_use", details: "moved" })).toBe(
+      N.errors.node_in_use,
+    );
+    expect(networkErrorText({ message: "x", code: "42501" })).toBe(N.errors.forbidden);
+    expect(fleetErrorText({ message: "node_in_use" })).toBe(T.errors.node_in_use);
   });
 });
 
@@ -444,5 +512,8 @@ describe("addresses", () => {
     expect(planHref.stations(null, undefined, "s1")).toBe("/operasyon/plan/istasyonlar?duzenle=s1");
     expect(readPlanNotice({ bilgi: "moved" })).toBe(T.notices.moved);
     expect(readPlanNotice({ bilgi: "<script>" })).toBeNull();
+    expect(planHref.network("o1", "edge_saved")).toBe("/operasyon/plan/ag?org=o1&bilgi=edge_saved");
+    expect(readNetworkNotice({ bilgi: "edge_approved" })).toBe(N.notices.edge_approved);
+    expect(readNetworkNotice({ bilgi: "moved" })).toBeNull();
   });
 });
