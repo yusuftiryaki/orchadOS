@@ -188,3 +188,73 @@
 .rootInfo p {
   margin: var(--space-1) 0;
 }
+
+/* The scene's words (13.12): pills placed by the scene over their 3D
+   anchors; hidden until placed. */
+.sceneLabels {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+.sceneLabel {
+  position: absolute;
+  top: 0;
+  left: 0;
+  visibility: hidden;
+  padding: 2px var(--space-1);
+  border-radius: 999px;
+  background: rgb(0 0 0 / 0.72);
+  color: #fff;
+  font-size: var(--text-xs, 0.75rem);
+  font-weight: 600;
+  line-height: 1.3;
+  white-space: nowrap;
+}
+
+/* The one message and the legend under the viewer (13.12). */
+.takeaway {
+  display: grid;
+  gap: var(--space-1);
+}
+
+.takeaway p {
+  margin: 0;
+  font-weight: 600;
+}
+
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-3, 1rem);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--text-sm);
+}
+
+.legend li {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+/* Cream hair-root strokes over the soil colour, like the cut faces. */
+.swatchRoots {
+  display: inline-block;
+  width: 28px;
+  height: 16px;
+  border-radius: 3px;
+  background:
+    repeating-linear-gradient(-12deg, transparent 0 3px, #f1ead8 3px 4px),
+    repeating-linear-gradient(20deg, transparent 0 5px, rgb(241 234 216 / 0.8) 5px 6px), #8b6a4b;
+}
+
+/* Yellow dashes, like the crown-edge line. */
+.swatchCrown {
+  display: inline-block;
+  width: 28px;
+  height: 4px;
+  background: repeating-linear-gradient(90deg, #ffd34d 0 7px, transparent 7px 11px);
+}

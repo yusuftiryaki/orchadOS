@@ -47,27 +47,34 @@ describe("soilAlpha", () => {
 describe("soilPullBack", () => {
   const base = {
     target: [0, 0, 2] as [number, number, number],
-    treeRadius: 3,
-    blockRadius: 4,
+    treeTop: 4,
+    treeHalfWidth: 2,
+    blockRadius: 3,
     blockTop: 0,
     blockBottom: -2.5,
     fovDeg: 50,
     aspect: 4 / 3,
   };
-  it("moves away, rises to at least 25° and keeps the azimuth", () => {
-    const { position } = soilPullBack({ ...base, camera: [0, -6, 2.5] });
-    const [e, n, u] = position;
-    const horizontal = Math.hypot(e, n);
-    expect(Math.hypot(e, n, u - 2)).toBeGreaterThan(6);
-    expect((Math.atan2(u - 2, horizontal) * 180) / Math.PI).toBeCloseTo(25, 6);
-    expect(Math.abs(e)).toBeLessThan(1e-9);
-    expect(n).toBeLessThan(0);
+  const elevationDeg = (p: number[], t: number[]) =>
+    (Math.atan2(p[2] - t[2], Math.hypot(p[0] - t[0], p[1] - t[1])) * 180) / Math.PI;
+  it("goes to 12°, keeps the azimuth, looks between the tree top and the block", () => {
+    const { position, target } = soilPullBack({ ...base, camera: [0, -6, 2.5] });
+    // From 4 m down to 0.6 × 2.5 m under the ground.
+    expect(target).toEqual([0, 0, (4 - 1.5) / 2]);
+    expect(elevationDeg(position, target)).toBeCloseTo(12, 6);
+    expect(Math.abs(position[0])).toBeLessThan(1e-9);
+    expect(position[1]).toBeLessThan(0);
   });
-  it("never comes closer or lower", () => {
-    const camera: [number, number, number] = [0, -40, 30];
-    const { position } = soilPullBack({ ...base, camera });
-    expect(position[1]).toBeCloseTo(-40, 6);
-    expect(position[2]).toBeCloseTo(30, 6);
+  it("frames the same from near or far, a high camera coming down", () => {
+    const near = soilPullBack({ ...base, camera: [0, -2, 2] });
+    const far = soilPullBack({ ...base, camera: [0, -40, 30] });
+    for (let k = 0; k < 3; k++) expect(near.position[k]).toBeCloseTo(far.position[k], 6);
+  });
+  it("holds the block's width in a narrow view", () => {
+    const wide = soilPullBack({ ...base, camera: [0, -6, 2] });
+    const narrow = soilPullBack({ ...base, camera: [0, -6, 2], aspect: 0.5 });
+    const dist = (p: number[], t: number[]) => Math.hypot(p[0] - t[0], p[1] - t[1], p[2] - t[2]);
+    expect(dist(narrow.position, narrow.target)).toBeGreaterThan(dist(wide.position, wide.target));
   });
 });
 

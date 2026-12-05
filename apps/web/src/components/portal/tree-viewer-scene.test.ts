@@ -140,3 +140,38 @@ describe("TreeViewerScene with the soil block", () => {
     scene.dispose();
   });
 });
+
+describe("TreeViewerScene's words in the scene (13.12)", () => {
+  const labels = () => ({
+    upper: document.createElement("span"),
+    deep: document.createElement("span"),
+    crown: document.createElement("span"),
+  });
+  const shown = (el: HTMLElement) => el.style.visibility === "visible";
+
+  it("shows the three words only with the soil block on", async () => {
+    const { scene } = await makeScene();
+    const els = labels();
+    scene.setLabels(els);
+    scene.setBlock(block(), null, 0.05, zone, 2);
+    expect([els.upper, els.deep, els.crown].some(shown)).toBe(false);
+    scene.setSoil(true, false);
+    expect(shown(els.upper)).toBe(true);
+    expect(shown(els.deep)).toBe(true);
+    expect(shown(els.crown)).toBe(true);
+    scene.setSoil(false);
+    expect([els.upper, els.deep, els.crown].some(shown)).toBe(false);
+    scene.dispose();
+  });
+
+  it("has no crown-edge word without a measured crown edge", async () => {
+    const { scene } = await makeScene();
+    const els = labels();
+    scene.setLabels(els);
+    scene.setBlock(block(), null, 0.05, zone, null);
+    scene.setSoil(true, false);
+    expect(shown(els.upper)).toBe(true);
+    expect(shown(els.crown)).toBe(false);
+    scene.dispose();
+  });
+});

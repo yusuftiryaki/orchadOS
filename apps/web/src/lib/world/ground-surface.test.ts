@@ -5,6 +5,8 @@ import {
   heightAt,
   NEUTRAL_SOIL,
   shadeAt,
+  SMOOTH_SOIL,
+  smoothShadeAt,
   surfaceRadius,
 } from "./ground-surface";
 
@@ -132,5 +134,27 @@ describe("edgeAlpha", () => {
     expect(edgeAlpha(3, 2.5)).toBe(1);
     expect(edgeAlpha(3, 2.75)).toBeCloseTo(0.5, 6);
     expect(edgeAlpha(3, 3)).toBe(0);
+  });
+});
+
+describe("smoothShadeAt", () => {
+  it("evens out speckle and pulls towards the soil colour", () => {
+    // A checkerboard of dark and bright points every 0.25 m.
+    const c = cloud(() => 0, 2, 0.125);
+    for (let p = c.from; p < c.to; p++) {
+      const x = c.local[3 * p];
+      const y = c.local[3 * p + 1];
+      const v = (Math.floor(x / 0.25) + Math.floor(y / 0.25)) % 2 === 0 ? 30 : 220;
+      c.color.set([v, v, v], 3 * p);
+    }
+    const s = groundSurface({ ...c, radius: 2 });
+    const a = smoothShadeAt(s, 0.1, 0.1);
+    const b = smoothShadeAt(s, 0.35, 0.1);
+    expect(Math.abs(a[0] - b[0])).toBeLessThan(0.05);
+    const raw = shadeAt(s, 0.1, 0.1);
+    // Warmer than the grey input: red above blue like the soil colour.
+    expect(a[0] - a[2]).toBeGreaterThan(0.05);
+    expect(SMOOTH_SOIL[0]).toBeGreaterThan(SMOOTH_SOIL[2]);
+    expect(raw[0]).toBeCloseTo(raw[2], 6);
   });
 });

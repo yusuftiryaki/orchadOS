@@ -229,6 +229,34 @@ export function shadeAt(s: GroundSurface, x: number, y: number): [number, number
   return out;
 }
 
+// With the soil block on (docs/uzman-ajan-onerileri.md 13.12) the block's
+// top is drawn smooth: the colour averaged over SMOOTH_REACH_M round the
+// point (a 5 × 5 sample grid), most of its saturation taken out and pulled
+// towards the soil's own colour, so the top reads as ground, not as speckle.
+export const SMOOTH_REACH_M = 0.6;
+export const SMOOTH_DESATURATE = 0.6;
+export const SMOOTH_SOIL_SHARE = 0.45;
+// sRGB 0–1; a little lighter than the block's sides (soil-view.ts SOIL_COLOR).
+export const SMOOTH_SOIL: [number, number, number] = [0x9a / 255, 0x7a / 255, 0x5a / 255];
+
+export function smoothShadeAt(s: GroundSurface, x: number, y: number): [number, number, number] {
+  const sum: [number, number, number] = [0, 0, 0];
+  let n = 0;
+  for (let i = -2; i <= 2; i++) {
+    for (let j = -2; j <= 2; j++) {
+      const c = shadeAt(s, x + (i * SMOOTH_REACH_M) / 2, y + (j * SMOOTH_REACH_M) / 2);
+      for (let k = 0; k < 3; k++) sum[k] += c[k];
+      n++;
+    }
+  }
+  const mean = sum.map((v) => v / n);
+  const grey = 0.3 * mean[0] + 0.59 * mean[1] + 0.11 * mean[2];
+  return mean.map((v, k) => {
+    const flat = v + (grey - v) * SMOOTH_DESATURATE;
+    return flat + (SMOOTH_SOIL[k] - flat) * SMOOTH_SOIL_SHARE;
+  }) as [number, number, number];
+}
+
 // Opacity of the surface at a horizontal distance from the trunk: whole
 // inside, falling to 0 over the outer EDGE_FADE_M, none past the radius.
 export function edgeAlpha(radius: number, distanceM: number): number {

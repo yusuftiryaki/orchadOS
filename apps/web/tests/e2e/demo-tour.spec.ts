@@ -1979,6 +1979,9 @@ test.describe("tree card 3D", () => {
     expect((await toggle.boundingBox())!.height).toBeGreaterThanOrEqual(44);
     await expect(page.getByTestId("tree-3d-roots-label")).toHaveCount(0);
     await expect(page.getByTestId("tree-3d-roots-info")).toHaveCount(0);
+    await expect(page.getByTestId("tree-3d-roots-takeaway")).toHaveCount(0);
+    // The scene's words are hidden while the drawing is off.
+    await expect(page.getByTestId("tree-3d-roots-upper")).toBeHidden();
     const canvas = page.getByTestId("tree-3d-canvas");
     const before = await canvas.screenshot();
 
@@ -1998,6 +2001,29 @@ test.describe("tree card 3D", () => {
     const after = await canvas.screenshot();
     expect(after.byteLength).toBeGreaterThan(5_000);
     expect(after.equals(before)).toBe(false);
+
+    // The one message and the legend under the viewer, not behind "Bu nedir?"
+    // (docs/uzman-ajan-onerileri.md 13.12); the demo tree's crown is measured.
+    const takeaway = page.getByTestId("tree-3d-roots-takeaway");
+    await expect(takeaway).toContainText(
+      "Ağacı besleyen ince köklerin çoğu taç kenarının altında ve toprağın üst kısmındadır; gövde dibinde değil.",
+    );
+    await expect(takeaway).toContainText("Kök bölgesi (şematik, ölçülmedi)");
+    await expect(page.getByTestId("tree-3d-roots-legend-crown")).toHaveText("Taç kenarı (ölçüldü)");
+    // The words in the scene: placed over the cut faces, hidden from screen
+    // readers (the fixed label and the takeaway carry them), no numbers.
+    for (const [id, text] of [
+      ["tree-3d-roots-upper", "Emici kökler"],
+      ["tree-3d-roots-deep", "Seyrek derin kökler"],
+      ["tree-3d-roots-crown", "Taç kenarı"],
+    ]) {
+      const word = page.getByTestId(id);
+      await expect(word).toBeVisible();
+      await expect(word).toHaveText(text);
+    }
+    await expect(
+      page.locator('[aria-hidden="true"]').filter({ hasText: "Emici kökler" }),
+    ).toHaveCount(1);
 
     // "Bu nedir?": the explanation and the demo parcel's (irrigated) note.
     const info = page.getByTestId("tree-3d-roots-info");
@@ -2040,6 +2066,8 @@ test.describe("tree card 3D", () => {
     await expect(page.getByTestId("tree-3d-roots-label")).toHaveCount(0);
     await expect(page.getByTestId("tree-3d-soil-note")).toHaveCount(0);
     await expect(page.getByTestId("tree-3d-roots-info")).toHaveCount(0);
+    await expect(page.getByTestId("tree-3d-roots-takeaway")).toHaveCount(0);
+    await expect(page.getByTestId("tree-3d-roots-upper")).toBeHidden();
     expect(errors).toEqual([]);
   });
 

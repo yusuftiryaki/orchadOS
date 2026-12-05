@@ -7,17 +7,19 @@
 // Frame: the viewer's tree frame (east, north, up; trunk at its ground 0).
 // Azimuths are clockwise from north, degrees, the way the camera looks.
 
-import { fitDistance, type V3 } from "./tree-focus";
+import { FIT_MARGIN, type V3 } from "./tree-focus";
 import { SOIL_BLOCK_DEPTH_M } from "./root-zone";
 
 const RAD = Math.PI / 180;
 
-// The camera rises to at least this elevation when the block switches on.
-export const SOIL_MIN_ELEVATION_DEG = 25;
+// The camera goes to this elevation when the block switches on: low and
+// side-on, so the cut faces and the tree read together (13.12).
+export const SOIL_ELEVATION_DEG = 12;
 // The pull-back takes this long (instant with reduced motion).
 export const SOIL_CAMERA_MS = 600;
-// The block's colour (sRGB) and its darkening towards the bottom.
-export const SOIL_COLOR = "#5a4632";
+// The block's colour (sRGB, light and warm so the cream roots contrast;
+// 13.12) and its darkening towards the bottom.
+export const SOIL_COLOR = "#8b6a4b";
 export const SOIL_DARKEN = 0.25;
 
 // The quarter of the block cut away towards the camera: the 90° wedge round
@@ -51,39 +53,51 @@ export function soilAlpha(below: number, depth = SOIL_BLOCK_DEPTH_M): number {
   return (depth - below) / half;
 }
 
-// The camera after the pull-back: around the same target, at least as far as
-// it is and far enough to hold the tree and the block (a cylinder of
-// `blockRadius` from the surface `blockTop` down to `blockBottom`), at least
-// SOIL_MIN_ELEVATION_DEG high, the azimuth kept. `treeRadius` is the radius
-// of the tree's sphere round the target.
+// The framing frames the block down to this share of its depth (below it
+// the block fades out, 13.11/4).
+export const SOIL_FRAME_DEPTH_SHARE = 0.6;
+
+// The camera after the pull-back (13.12): at SOIL_ELEVATION_DEG, the azimuth
+// kept, looking at the middle between the tree's top and the framed part of
+// the block (`target` keeps its east and north), as close as holds the tree
+// (`treeTop`, `treeHalfWidth`: its box) and the block (a cylinder of
+// `blockRadius` from the surface `blockTop` down to `blockBottom`) in view.
 export function soilPullBack(options: {
   camera: V3;
   target: V3;
-  treeRadius: number;
+  treeTop: number;
+  treeHalfWidth: number;
   blockRadius: number;
   blockTop: number;
   blockBottom: number;
   fovDeg: number;
   aspect: number;
-}): { position: V3; radius: number } {
-  const { camera, target } = options;
-  const radius = soilRadius(options);
+}): { position: V3; target: V3 } {
+  const { camera, blockRadius } = options;
+  const bottom =
+    options.blockTop - SOIL_FRAME_DEPTH_SHARE * (options.blockTop - options.blockBottom);
+  const top = Math.max(options.treeTop, options.blockTop);
+  const target: V3 = [options.target[0], options.target[1], (top + bottom) / 2];
+  const halfHeight = (top - bottom) / 2;
+  const halfWidth = Math.max(blockRadius, options.treeHalfWidth);
+  const vertical = (options.fovDeg * RAD) / 2;
+  const horizontal = Math.atan(Math.tan(vertical) * options.aspect);
+  // The block's near rim stands blockRadius in front of the target.
+  const distance =
+    (1 + FIT_MARGIN) * Math.max(halfHeight / Math.tan(vertical), halfWidth / Math.tan(horizontal)) +
+    blockRadius;
   const de = camera[0] - target[0];
   const dn = camera[1] - target[1];
-  const du = camera[2] - target[2];
-  const now = Math.hypot(de, dn, du);
-  const distance = Math.max(now, fitDistance(radius, options.fovDeg, options.aspect));
-  const horizontal = Math.hypot(de, dn);
-  const elevation = Math.max(Math.atan2(du, horizontal), SOIL_MIN_ELEVATION_DEG * RAD);
+  const elevation = SOIL_ELEVATION_DEG * RAD;
   // Without a horizontal direction (straight above), look from the south.
-  const az = horizontal > 1e-9 ? Math.atan2(de, dn) : Math.PI;
+  const az = Math.hypot(de, dn) > 1e-9 ? Math.atan2(de, dn) : Math.PI;
   return {
     position: [
       target[0] + Math.sin(az) * Math.cos(elevation) * distance,
       target[1] + Math.cos(az) * Math.cos(elevation) * distance,
       target[2] + Math.sin(elevation) * distance,
     ],
-    radius,
+    target,
   };
 }
 

@@ -277,6 +277,17 @@ export function tourWorldTree(
 // a winter scan with a leafy-season crown within 18 months), else from its
 // own crown values. The label names the fallback scan's day only for a
 // crown diameter taken from it.
+// The crown diameter the visit's root zone is drawn from (its own crown or
+// the 18-month fallback's), for the yellow crown-edge lines (13.12); null
+// when there is none (root-zone-display.ts crownEdgeRadius also wants the
+// zone drawn from it).
+export function visitCrownDiameter(
+  visit: Pick<Tree3dVisit, "crown" | "crownFallback">,
+): number | null {
+  const values = visit.crownFallback?.values ?? visit.crown;
+  return values?.diameterM?.value ?? null;
+}
+
 export function visitRootZone(
   visit: Pick<Tree3dVisit, "crown" | "crownFallback" | "generalClass">,
   irrigation: Irrigation,

@@ -25,10 +25,8 @@ export const CROWN_VALID_RANGE_M: [number, number] = [0.3, 12];
 export const HEIGHT_VALID_RANGE_M: [number, number] = [0.5, 10];
 export const HEIGHT_TO_CROWN_FACTOR = 1.0;
 export const CROWN_FALLBACK_MONTHS = 18;
-// 13.4: the outer share of both layers fades to transparent; the soil block.
-export const EDGE_FADE_FRACTION = 0.3;
-export const UPPER_MAX_OPACITY = 0.3;
-export const DEEP_MAX_OPACITY = 0.15;
+// 13.4: the soil block's depth. How strongly the zone is drawn (opacities,
+// edge fade) is the display's: root-zone-display.ts (13.12).
 export const SOIL_BLOCK_DEPTH_M = 2.5;
 // 13.4: one neutral colour, off-white (fine feeder roots).
 export const ROOT_ZONE_COLOR = "#f1ead8";
@@ -136,44 +134,6 @@ export function sameShape(a: RootZone | null, b: RootZone | null): boolean {
   if (!a || !b || a.kind !== "zone" || b.kind !== "zone") return a?.kind === b?.kind;
   const eq = (x: number, y: number) => Math.abs(x - y) < 1e-6;
   return eq(a.R1, b.R1) && eq(a.D1, b.D1) && eq(a.R2, b.R2) && eq(a.D2, b.D2);
-}
-
-// Opacity share of the outer fade: 1 inside (u ≤ 1 − EDGE_FADE_FRACTION),
-// falling linearly to 0 at the boundary (u = 1), 0 outside. `u` is the
-// normalised distance from the centre (0) to the boundary (1).
-export function edgeFade(u: number): number {
-  const inner = 1 - EDGE_FADE_FRACTION;
-  if (u <= inner) return 1;
-  if (u >= 1) return 0;
-  return (1 - u) / EDGE_FADE_FRACTION;
-}
-
-// Opacity of the upper layer at horizontal distance r from the trunk and
-// depth d below the local ground surface (13.1, 13.4): a flat cylinder of
-// radius R1 and thickness D1, its lower edge rounded with radius D1 / 2,
-// fading over the outer 30 % horizontally and in depth; at most 30 %.
-// The volume shader (tree-viewer-scene.ts) follows the same rule.
-export function upperOpacity(zone: { R1: number; D1: number }, r: number, d: number): number {
-  if (d < 0) return 0;
-  const k = zone.D1 / 2;
-  const cx = r - (zone.R1 - k);
-  const cy = d - k;
-  if (cx > 0 && cy > 0 && cx * cx + cy * cy > k * k) return 0;
-  return UPPER_MAX_OPACITY * edgeFade(r / zone.R1) * edgeFade(d / zone.D1);
-}
-
-// Opacity of the deep layer: a vertical half ellipsoid hanging from the
-// ground at the trunk (`below`: metres below it), drawn only deeper than
-// the upper layer (`d` > D1 below the local surface); at most 15 %.
-export function deepOpacity(
-  zone: { R2: number; D1: number; D2: number },
-  r: number,
-  below: number,
-  d: number,
-): number {
-  if (below < 0 || d <= zone.D1) return 0;
-  const e = Math.sqrt((r / zone.R2) ** 2 + (below / zone.D2) ** 2);
-  return DEEP_MAX_OPACITY * edgeFade(e);
 }
 
 // Months before a date (UTC calendar; the day clamps to the month's end).
