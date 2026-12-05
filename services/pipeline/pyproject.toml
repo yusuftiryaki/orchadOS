@@ -24,6 +24,8 @@ dependencies = [
 satellite = ["rasterio>=1.4"]
 # lidar advice: the pruning model (CPU wheel with its own OpenMP).
 advice = ["xgboost-cpu>=3"]
+# sim export --format usd: OpenUSD (pxr).
+sim = ["usd-core>=24.11"]
 
 [project.scripts]
 orchados-pipeline = "orchados_pipeline.cli:main"
