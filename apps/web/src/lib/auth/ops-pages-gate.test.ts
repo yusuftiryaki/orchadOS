@@ -5,8 +5,9 @@ import { describe, expect, it } from "vitest";
 import { canSeeFleet, type UserRoles } from "./roles";
 
 // The operations layout lets field staff in for the fleet map
-// (/operasyon/filo); every other operations page must keep its own
-// requireSection("operasyon"), or field staff would reach it.
+// (/operasyon/filo) and the station network (/operasyon/plan/ag, read only);
+// every other operations page must keep its own requireSection("operasyon"),
+// or field staff would reach it.
 
 const OPS_DIR = fileURLToPath(new URL("../../app/operasyon", import.meta.url));
 
@@ -27,7 +28,12 @@ describe("operations pages gate", () => {
 
   it.each(all.map((p) => [relative(OPS_DIR, p), p]))("%s checks its own access", (rel, path) => {
     const source = readFileSync(path, "utf8");
-    if (rel.startsWith("filo/") || rel.startsWith("filo\\")) {
+    const fleetPage =
+      rel.startsWith("filo/") ||
+      rel.startsWith("filo\\") ||
+      rel === "plan/ag/page.tsx" ||
+      rel === "plan\\ag\\page.tsx";
+    if (fleetPage) {
       expect(source).toContain("requireFleet()");
     } else {
       expect(source).toContain('requireSection("operasyon")');

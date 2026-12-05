@@ -390,7 +390,8 @@ export async function robotCommandAction(_prev: BoFormState, form: FormData): Pr
     .select("id, service_request_id")
     .eq("id", missionId)
     .maybeSingle();
-  if (!mission) return notFound;
+  // A transit mission (station network) has no request page.
+  if (!mission?.service_request_id) return notFound;
   const { error } = await supabase.rpc("ops_robot_command", {
     p_mission_id: mission.id,
     p_action: action as RobotAction,
@@ -414,7 +415,8 @@ export async function robotCloseMissionAction(
     .select("id, service_request_id")
     .eq("id", missionId)
     .maybeSingle();
-  if (!mission) return notFound;
+  // A transit mission (station network) has no request page.
+  if (!mission?.service_request_id) return notFound;
   const note = read("note").trim();
   const { error } = await supabase.rpc("ops_close_robot_mission", {
     p_mission_id: mission.id,

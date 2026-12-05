@@ -85,9 +85,14 @@ export default async function Page({
       lead={T.lead}
       actions={
         org && (
-          <ButtonLink variant="secondary" href={planHref.stations(org.id)}>
-            {T.stationsLink}
-          </ButtonLink>
+          <>
+            <ButtonLink variant="secondary" href={planHref.stations(org.id)}>
+              {T.stationsLink}
+            </ButtonLink>
+            <ButtonLink variant="secondary" href={planHref.network(org.id)}>
+              {T.networkLink}
+            </ButtonLink>
+          </>
         )
       }
     />
