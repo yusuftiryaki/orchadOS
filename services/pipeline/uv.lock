@@ -1,5 +1,5 @@
 version = 1
-revision = 5
+revision = 3
 requires-python = ">=3.12"
 resolution-markers = [
     "python_full_version >= '3.14' and sys_platform == 'win32'",
@@ -558,6 +558,7 @@ dependencies = [
     { name = "numpy" },
     { name = "opencv-python-headless" },
     { name = "pydantic" },
+    { name = "scipy" },
     { name = "xarray" },
 ]
 
@@ -588,6 +589,7 @@ requires-dist = [
     { name = "opencv-python-headless", specifier = ">=4.9" },
     { name = "pydantic", specifier = ">=2.6" },
     { name = "rasterio", marker = "extra == 'satellite'", specifier = ">=1.4" },
+    { name = "scipy", specifier = ">=1.13" },
     { name = "xarray", specifier = ">=2024.6" },
     { name = "xgboost-cpu", marker = "extra == 'advice'", specifier = ">=3" },
 ]
