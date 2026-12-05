@@ -1189,7 +1189,7 @@ Kavram: [simulasyon-sahneleri.md](simulasyon-sahneleri.md). Modeller `services/p
   validation.json            orchados.sim_validation/1; yalnız field validate --scene ile
 ```
 
-- **Çerçeve:** metre, x doğu, y kuzey, z yukarı; bulutun başlangıç noktasına göre. Coğrafi konum `scene.json`'da yalnız `--georef` ile bulunur.
+- **Çerçeve:** metre, x doğu, y kuzey, z yukarı; bulutun başlangıç noktasına göre. Coğrafi konum `scene.json`'da yalnız `--georef` ile bulunur. Onsuz `sun.time_utc` en yakın tam saate, `sun.azimuth_deg` ve `sun.elevation_deg` tam dereceye yuvarlanır; kesin zaman ve açı birlikte yaklaşık enlem ve boylamı verir.
 - **Gazebo adları sözleşmedir:** dünya `orchard`, zemin modelleri `orchard_ground_dry` ve `orchard_ground_wet` (`world.sdf` sahnenin durumundakini `model://` ile içerir; diğerine geçmek için yalnız URI değişir), ağaçlar `orchard_trees` (link adı `tree_<tree_id>`, gövde çarpışması `trunk`, taç çarpışması `crown`), robot `probe_robot` (hız komutu `/model/probe_robot/cmd_vel`, gerçek konum `/model/probe_robot/pose`), güneş ışığı `sun`. Modeller `GZ_SIM_RESOURCE_PATH=<sahne>/gazebo/models` ile bulunur.
 - **Zemin durumu:** `scene.json`'da `ground.state` (`dry` ya da `wet`), `world.sdf`'in içerdiği zemin modelidir. İsteğe bağlıdır: bu alandan önce yazılmış sahnelerde yoktur, okuyan `<include>` URI'sinden çıkarır. İkisi uyuşmazsa senaryo dünyası yazılmaz.
 - **Malzeme:** zemin sınıfları `kirac_tasli`, `surulmus`, `otlu`, `yol`, `set_kenari`; her biri kuru ve ıslak için `mu`, `mu2`, `rolling_resistance`, `roughness_rms_m`, `sinkage_m`. `materials-v0` tahmindir; her değerin kaynağı `provenance`'ta (`default` ya da `field`). Gazebo yalnız sürtünmeyi uygular; yuvarlanma direnci ve batma `scene.json` ve USD'de bilgi olarak taşınır.

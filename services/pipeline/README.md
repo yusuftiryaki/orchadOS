@@ -483,12 +483,12 @@ uv run orchados-pipeline sim drive /tmp/sahne-a --out /tmp/kosu.json [--speed 0.
 | Gövde | `lidar trunk-check`'in gövde araması; envanter ağacına 1,5 m içinde eşleşen adayın çemberi (konum ve yarıçap). Bulamazsa envanter konumu, 0,08 m yarıçap, `source = default` |
 | Taç | Ağacın gövde üstündeki noktalarının dışbükey kabuğu (en az 50 nokta, yoksa taç yok); kış iskeleti verilirse 2. sıraya kadar, 2 cm'den kalın dallar silindir olarak (`kind = branches`). Taç ağları ağaç yereldir (gövde tabanı başlangıç) |
 | Etiketler | Parsel GeoJSON'u (lon, lat; `properties.role`: `boundary`, `no_go`, `entry`); verilmezse `<oturum>/parcel.geojson`. Sıra yönü ağaçlardan |
-| Güneş | `--time`, yoksa bulutun başlangıç zamanı, yoksa tarama günü 09.00 UTC, yoksa 2026-06-15 09.00 UTC; NOAA güneş konumu |
+| Güneş | `--time`, yoksa bulutun başlangıç zamanı, yoksa tarama günü 09.00 UTC, yoksa 2026-06-15 09.00 UTC; NOAA güneş konumu. `--georef` yoksa zaman en yakın tam saate, açılar tam dereceye yuvarlanır (kesin zaman ve açı parselin yerini ele verir) |
 | Malzeme | `--materials` (vars. `materials-v0`, tahmin). Gazebo yalnız sürtünmeyi (`mu`, `mu2`) uygular |
 
 - **Zemin alanı:** sınır verilmişse sınırın kutusu + 5 m, yoksa bulutun kutusu.
 - **Sürüm:** `scene_id` girdilerin (bulut, ağaçlar, parsel, iskelet, malzeme) ve parametrelerin hash'idir. Aynı klasöre aynı sahne yeniden yazılabilir; başka bir sahne reddedilir (yeni klasör).
-- **Coğrafi konum:** yalnız `--georef` ile `scene.json`'a yazılır.
+- **Coğrafi konum:** yalnız `--georef` ile `scene.json`'a yazılır. Onsuz güneşin zamanı saate, açıları dereceye yuvarlanır.
 - **USD:** Isaac Sim'de henüz açılıp denenmedi. Ağaç prim adı `tree_<kimlik>` (USD'nin kabul etmediği karakterler `_`), asıl kimlik `orchados:treeId`.
 
 **Sürüş (`sim drive`):** `gz sim` başsız açılır; `probe_robot` sıralar arası koridorların orta çizgisinden (tek sıra: iki yanından 1,5 m) yılan biçiminde, girişe en yakın uçtan başlayarak, saf takip (pure pursuit, 1 m ileri bakış) ile gider. `--replay` başka bir koşunun komut hızlarını (`v_wheel_mps`, sapma hızı) aynı zamanlarda yeniden gönderir. Gerçek konum `/model/probe_robot/pose`'tan, temaslar `/model/probe_robot/contact`'tan (gövde ve taç: `trunk:<kimlik>`, `crown:<kimlik>`); koşu `orchados.sim_run/1` olarak 10 Hz örnekle yazılır. Gazebo ile gz Python bağları (`gz.transport13`) üzerinden konuşur; Ubuntu paketleri sistem Python 3.12'si için derlendiği için bağlar bu ortamda yoksa küçük bir köprü süreci `python3.12` ile çalışır, o da yoksa `gz topic` (yavaş). Temas sensörü yalnız gövdededir (şasi); tekerin dokunduğu bir şey olay olarak yazılmaz. Gazebo gerektiren testler `gazebo` işaretlidir ve `gz` yoksa atlanır.

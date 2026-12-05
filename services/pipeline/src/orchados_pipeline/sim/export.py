@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import json
 import time
+from datetime import timedelta
 from pathlib import Path
 from typing import Literal
 
@@ -85,6 +86,12 @@ def _scan_date(session_dir: Path, gps_start_ns: int | None) -> tuple[str | None,
         if utc:
             return parse_utc(utc).date().isoformat(), None
     return None, None
+
+
+def _round_to_hour(time_utc: str) -> str:
+    """ISO time rounded to the nearest whole hour, as ``YYYY-MM-DDTHH:00:00Z``."""
+    t = parse_utc(time_utc) + timedelta(minutes=30)
+    return t.replace(minute=0, second=0, microsecond=0).strftime("%Y-%m-%dT%H:00:00Z")
 
 
 def _check_out_dir(out_dir: Path, scene_id: str) -> None:
@@ -194,7 +201,12 @@ def export_scene(
     scan_date, scan_start = _scan_date(session_dir, meta.gps_time_start_ns)
     time_utc = p.time_utc or scan_start or (scan_date and f"{scan_date}T09:00:00Z")
     time_utc = time_utc or DEFAULT_TIME_UTC
+    if not p.georef:
+        # A precise time with precise sun angles would hint at the location.
+        time_utc = _round_to_hour(time_utc)
     az, el = solar_position(parse_utc(time_utc), meta.origin_lat, meta.origin_lon)
+    digits = 3 if p.georef else 0
+    az, el = round(az, digits) % 360.0, round(el, digits)
 
     z_all = ground[p.state].vertices[:, 2]
     rel = {st: f"{GAZEBO_DIR}/models/orchard_ground_{st}/meshes/ground.obj" for st in ground}
@@ -238,7 +250,7 @@ def export_scene(
         labels=labels,
         materials_version=materials.version,
         materials_calibrated=materials.calibrated,
-        sun=Sun(time_utc=time_utc, azimuth_deg=round(az, 3), elevation_deg=round(el, 3)),
+        sun=Sun(time_utc=time_utc, azimuth_deg=az, elevation_deg=el),
         formats=list(p.formats),
     )
 

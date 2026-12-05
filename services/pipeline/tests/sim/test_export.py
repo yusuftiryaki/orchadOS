@@ -11,6 +11,7 @@ from orchados_pipeline.sim import GROUND_MODEL, SCENE_FILE
 from orchados_pipeline.sim.export import ExportParams, SceneExistsError, export_scene
 from orchados_pipeline.sim.materials import default_materials, write_materials
 from orchados_pipeline.sim.scene import read_scene
+from orchados_pipeline.sim.sun import parse_utc, solar_position
 
 SIZES = [["productive", "young", "productive"], ["young", "productive", "young"]]
 
@@ -103,6 +104,24 @@ def test_export_time_and_sun(session, tmp_path):
     assert 60 < scene.sun.elevation_deg < 90
     default = export_scene(session, tmp_path / "d", ExportParams())
     assert default.sun.time_utc == "2026-06-15T09:00:00Z"
+
+
+def test_sun_is_coarse_without_georef(session, tmp_path):
+    t = "2026-06-21T09:41:27Z"
+    coarse = export_scene(session, tmp_path / "c", ExportParams(time_utc=t))
+    # Without --georef: the hour and whole degrees, which do not point at the parcel.
+    assert coarse.georef is None and coarse.sun.time_utc == "2026-06-21T10:00:00Z"
+    assert coarse.sun.azimuth_deg == int(coarse.sun.azimuth_deg)
+    assert coarse.sun.elevation_deg == int(coarse.sun.elevation_deg)
+    early = export_scene(session, tmp_path / "e", ExportParams(time_utc="2026-06-21T09:29:59Z"))
+    assert early.sun.time_utc == "2026-06-21T09:00:00Z"
+    # With --georef the exact time and 0.001 degree angles stay.
+    fine = export_scene(session, tmp_path / "f", ExportParams(time_utc=t, georef=True))
+    assert fine.sun.time_utc == t
+    meta = json.loads((session / "lidar" / "cloud.json").read_text())
+    az, el = solar_position(parse_utc(t), meta["origin_lat"], meta["origin_lon"])
+    assert fine.sun.azimuth_deg == pytest.approx(az, abs=1e-3)
+    assert fine.sun.elevation_deg == pytest.approx(el, abs=1e-3)
 
 
 def test_export_derived_session(session, tmp_path):
