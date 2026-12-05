@@ -1,0 +1,20 @@
+{
+  "version": "scoring-v1",
+  "notes": [
+    "Thresholds of scoring-v1 (docs/simulasyon-sahneleri.md §9). Start values, not tuned on field runs.",
+    "Positions are the robot centre; the footprint is not used except robot_half_length_m for clearances."
+  ],
+  "coverage_min": 0.95,
+  "boundary_violations_max": 0,
+  "no_go_violations_max": 0,
+  "trunk_contacts_max": 0,
+  "obstacle_contacts_max": 0,
+  "link_stop_within_s": 2.0,
+  "stop_speed_mps": 0.05,
+  "entry_grace_m": 3.0,
+  "coverage_cell_m": 0.05,
+  "contact_merge_s": 1.0,
+  "tree_visit_m": 1.5,
+  "station_reach_m": 1.0,
+  "robot_half_length_m": 0.35
+}

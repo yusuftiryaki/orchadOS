@@ -1,0 +1,194 @@
+#!/usr/bin/env bash
+# Runs the whole simulation-scene chain on synthetic data with the pipeline's command
+# line and prints where each output is and what it measured
+# (docs/simulasyon-sahneleri.md §14):
+#
+#   demo session -> scene (Gazebo SDF, USD with usd-core) -> 200 scenarios
+#   synthetic field run (+ scan of its parcel) -> field physics -> calibrated
+#   materials -> the run's scene with those materials
+#   derived session -> derived scene
+#   with Gazebo: drive the demo scene and one scenario variant, score both;
+#   replay the field run in its scene -> validation card in the scene
+#
+#   scripts/sim-demo.sh <workdir>          # workdir: new or empty folder
+#
+# Needs uv and the pipeline's environment (cd services/pipeline && uv sync --extra sim).
+# Without gz (Gazebo Harmonic) on PATH the drive, score and validation steps are skipped.
+# SIM_DEMO_NO_GAZEBO=1 skips them even with gz. SIM_DEMO_DRIVE_S bounds each corridor
+# drive in wall seconds (default 300).
+set -euo pipefail
+
+if [ $# -ne 1 ]; then
+  echo "usage: $0 <workdir>" >&2
+  exit 2
+fi
+work="$1"
+if [ -e "$work" ] && [ -n "$(ls -A "$work" 2>/dev/null)" ]; then
+  echo "sim demo: $work is not empty (outputs are never overwritten); choose a new folder" >&2
+  exit 2
+fi
+mkdir -p "$work"
+work="$(cd "$work" && pwd)"
+here="$(cd "$(dirname "$0")/.." && pwd)"
+pipeline="$here/services/pipeline"
+drive_s="${SIM_DEMO_DRIVE_S:-300}"
+timings="$work/timings.tsv"
+: >"$timings"
+
+op() { uv run --quiet --project "$pipeline" orchados-pipeline "$@"; }
+py() { uv run --quiet --project "$pipeline" python - "$@"; }
+
+step() {
+  local name="$1"
+  shift
+  echo
+  echo "== $name"
+  local t0 ms
+  t0=$(date +%s%N)
+  "$@"
+  ms=$((($(date +%s%N) - t0) / 1000000))
+  printf '%s\t%d.%d\n' "$name" $((ms / 1000)) $((ms % 1000 / 100)) >>"$timings"
+}
+
+if py <<<'import pxr' 2>/dev/null; then formats="sdf,usd"; else formats="sdf"; fi
+if [ -z "${SIM_DEMO_NO_GAZEBO:-}" ] && command -v gz >/dev/null 2>&1; then
+  have_gz=1
+else
+  have_gz=0
+fi
+
+step "demo session" op sim demo-session "$work/demo" --workers 4
+step "demo scene" op sim export "$work/demo" --out "$work/scene" --format "$formats"
+step "scenarios" op scenario generate "$work/scene" --out "$work/scenarios"
+step "field run" op field synth "$work/field" --width 30 --height 4 --jam 25,2 --scan
+step "field physics" op field extract "$work/field" --robot maraba-i --state dry \
+  --surfaces "$work/field/surfaces.geojson" --out "$work/field_physics.json" \
+  --run-out "$work/field_run.json"
+step "calibration" op field calibrate "$work/field_physics.json" --out "$work/materials.json"
+step "field scene" op sim export "$work/field" --out "$work/field_scene" \
+  --surface surulmus --materials "$work/materials.json"
+step "derived session" op scenario derive "$work/derived" --seed 1
+step "derived scene" op sim export "$work/derived" --out "$work/derived_scene" --derived
+
+# Two scenarios of the demo scene: dry and clear (the scene's own world, apart from the
+# sun), and wet with debris (a variant world).
+read -r dry_file wet_file wet_world < <(py "$work/scenarios" <<'EOF'
+import json, sys
+from pathlib import Path
+out = Path(sys.argv[1])
+rows = json.loads((out / "catalog.json").read_text())["scenarios"]
+def pick(state, oset):
+    for r in rows:
+        s = json.loads((out / r["file"]).read_text())
+        v = s["variation"]
+        if (v["surface_state"], v["obstacle_set"], v["gnss"], s["task"]["name"]) == (
+            state, oset, "rtk_fixed", "mow"):
+            return r
+    raise SystemExit(f"no {state}/{oset} mow scenario")
+d, w = pick("dry", "clear"), pick("wet", "debris")
+print(out / d["file"], out / w["file"], out / w["world"])
+EOF
+)
+
+if [ "$have_gz" = 1 ]; then
+  step "drive demo scene" op sim drive "$work/scene" --out "$work/demo_run.json" \
+    --timeout "$drive_s"
+  step "score demo run" op scenario score "$dry_file" "$work/demo_run.json" \
+    --scene "$work/scene" --out "$work/demo_score.json" || true
+  step "drive variant" op sim drive "$work/scene" --world "$wet_world" \
+    --out "$work/variant_run.json" --timeout "$drive_s"
+  step "score variant run" op scenario score "$wet_file" "$work/variant_run.json" \
+    --scene "$work/scene" --out "$work/variant_score.json" || true
+  step "compare" op scenario compare "$work/demo_score.json" "$work/variant_score.json" \
+    --out "$work/compare.md"
+  step "replay field run" op sim drive "$work/field_scene" --out "$work/replay_run.json" \
+    --replay "$work/field_run.json" --timeout 900
+  step "validation" op field validate --field "$work/field_run.json" \
+    --sim "$work/replay_run.json" --scene "$work/field_scene" --state dry
+else
+  echo
+  echo "== Gazebo: gz is not on PATH (or SIM_DEMO_NO_GAZEBO is set); skipped: sim drive (demo scene, variant, field replay),"
+  echo "   scenario score and compare, field validate. Install Gazebo Harmonic (gz-harmonic)"
+  echo "   to run them (docs/simulasyon-sahneleri.md §14)."
+fi
+
+echo
+echo "================ summary"
+py "$work" "$have_gz" <<'EOF'
+import json, sys
+from pathlib import Path
+w, have_gz = Path(sys.argv[1]), sys.argv[2] == "1"
+J = lambda p: json.loads(Path(p).read_text())
+
+def size(p: Path) -> str:
+    n = sum(f.stat().st_size for f in p.rglob("*") if f.is_file()) if p.is_dir() else p.stat().st_size
+    return f"{n / 1e6:.1f} MB"
+
+s = J(w / "scene/scene.json")
+trunks = sum(t["trunk"]["source"] == "cloud" for t in s["trees"])
+crowns = sum(t["crown"] is not None for t in s["trees"])
+ex = s["extent"]
+cells = (round((ex["max_x"] - ex["min_x"]) / s["ground"]["cell_m"]),
+         round((ex["max_y"] - ex["min_y"]) / s["ground"]["cell_m"]))
+print(f"demo scene      {w / 'scene'}")
+print(f"  scene {s['scene_id']}, {s['method']}, formats {','.join(s['formats'])}, "
+      f"season {s['season']}, ground state {s['ground']['state']}")
+print(f"  trees {len(s['trees'])}, trunks from the cloud {trunks}, crowns {crowns}; "
+      f"ground ~{cells[0]} x {cells[1]} cells of {s['ground']['cell_m']} m")
+print(f"  row azimuth {s['labels']['row_azimuth_deg']:.2f} deg; sun {s['sun']['time_utc']} "
+      f"az {s['sun']['azimuth_deg']:g} el {s['sun']['elevation_deg']:g} (no georef: rounded)")
+print(f"  size: scene {size(w / 'scene')}, gazebo {size(w / 'scene/gazebo')}"
+      + (f", usd {size(w / 'scene/usd')}" if (w / "scene/usd").exists() else "")
+      + f"; demo cloud {size(w / 'demo/lidar/cloud.ply')}")
+cat = J(w / "scenarios/catalog.json")
+print(f"scenarios       {w / 'scenarios'}: {len(cat['scenarios'])} scenarios and worlds")
+
+truth = {z["zone"]["surface"]: z["truth"] for z in J(w / "field/field_truth.json")["zones"]}
+ph = J(w / "field_physics.json")
+print(f"field physics   {w / 'field_physics.json'}: segments {ph['segments_used']}/"
+      f"{ph['segments_total']}, jams {len(ph['jams'])}")
+for c, v in ph["classes"].items():
+    t = truth[c]
+    print(f"  {c:12s} n {v['n']:4d}  slip {v['slip_p50']:.4f} (truth {t['slip_at_nominal']})  "
+          f"Crr {v['rolling_resistance_p50']:.4f} (truth {t['rolling_resistance']})  "
+          f"roughness {v['roughness_rms_m_p50']:.4f} m (truth {t['roughness_rms_m']})")
+m = J(w / "materials.json")
+print(f"materials       {w / 'materials.json'}: {m['version']}, calibrated {m['calibrated']}")
+for c in truth:
+    d = m["classes"][c]["dry"]
+    print(f"  {c}.dry: Crr {d['rolling_resistance']:.4f}, roughness {d['roughness_rms_m']:.4f} m, "
+          f"mu {d['mu']} (mu not measured: too few high-slip segments)")
+fs = J(w / "field_scene/scene.json")
+print(f"field scene     {w / 'field_scene'}: scene {fs['scene_id']}, surface "
+      f"{fs['ground']['surface_class']}, materials {fs['materials_version']}, "
+      f"validation {fs['validation']}")
+ds = J(w / "derived_scene/scene.json")
+print(f"derived scene   {w / 'derived_scene'}: {ds['source']['kind']}, seed "
+      f"{ds['source']['derived_seed']}, {ds['source']['distributions_version']}, "
+      f"trees {len(ds['trees'])}, size {size(w / 'derived_scene')}")
+
+if have_gz:
+    for name in ("demo", "variant"):
+        r, sc = J(w / f"{name}_run.json"), J(w / f"{name}_score.json")
+        mt = sc["metrics"]
+        print(f"{name + ' run':15s} {w / (name + '_run.json')}: {len(r['samples']['t_s'])} samples, "
+              f"{r['samples']['t_s'][-1]:.0f} s, {r['notes']}")
+        print(f"  score {'PASS' if sc['passed'] else 'FAIL'}: coverage {mt['coverage_ratio']:.3f}, "
+              f"boundary exits {mt['boundary_violations']}, contacts {mt['contacts']}, "
+              f"failures {sc['failures']}")
+    print(f"compare         {w / 'compare.md'}")
+    card = J(w / "field_scene/validation.json")
+    print(f"validation      {w / 'field_scene/validation.json'} (replay of the field run)")
+    for k, v in card["metrics"].items():
+        f = lambda x: "-" if x is None else f"{x:.4g}"
+        print(f"  {k:16s} field {f(v['field'])}  sim {f(v['sim'])}  diff {f(v['abs_diff'])}")
+    for n in card["notes"]:
+        print(f"  note: {n}")
+else:
+    print("Gazebo steps skipped (no gz on PATH): no runs, scores or validation card")
+
+print("wall times (s):")
+for line in (w / "timings.tsv").read_text().splitlines():
+    name, sec = line.split("\t")
+    print(f"  {name:20s} {sec}")
+EOF

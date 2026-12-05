@@ -1,0 +1,24 @@
+{
+  "schema": "orchados.orchard_distributions/1",
+  "version": "distributions-v0",
+  "notes": [
+    "distributions-v0: guesses, not measured from scans (docs/simulasyon-sahneleri.md §8).",
+    "Replace with `scenario stats` over real sessions when enough scans exist."
+  ],
+  "sources": [],
+  "spacing_m": {"low": 7.0, "high": 10.0},
+  "rows": {"low": 3, "high": 8},
+  "trees_per_row": {"low": 4, "high": 10},
+  "row_azimuth_deg": {"low": 0.0, "high": 180.0},
+  "size_classes": {"sapling": 0.05, "young": 0.25, "productive": 0.55, "old": 0.15},
+  "slope_pct": {"low": 0.0, "high": 8.0},
+  "terraces": {
+    "probability": 0.3,
+    "step_height_m": {"low": 0.3, "high": 0.8},
+    "every_rows": {"low": 1, "high": 3}
+  },
+  "ditch": {"probability": 0.3, "depth_m": 0.5, "width_m": 1.0},
+  "missing_tree_probability": 0.05,
+  "ground_density_per_m2": 40.0,
+  "grass_height_m": 0.15
+}

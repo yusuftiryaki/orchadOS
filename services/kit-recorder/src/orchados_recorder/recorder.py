@@ -534,6 +534,7 @@ class Recorder:
                 "imu": self.deps.bag.config.imu_topic,
                 "ubx": self.deps.bag.config.ubx_topic,
             },
+            "robot_topics": list(self.deps.bag.config.robot_topics),
             "segments": self.deps.bag.segments(writer.lidar_dir),
             "points_total": self._points_total,
             "imu_messages_total": self._imu_total,

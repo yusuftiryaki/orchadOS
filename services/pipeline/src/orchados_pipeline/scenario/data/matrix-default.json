@@ -1,0 +1,27 @@
+{
+  "schema": "orchados.sim_matrix/1",
+  "notes": [
+    "Default matrix: 2 ground states x 2 times x 5 obstacle sets x 2 GNSS conditions x 1 link pattern x 5 tasks = 200 scenarios per scene.",
+    "Seasons null: the scene's own season (scan scenes cannot change it)."
+  ],
+  "seed": 0,
+  "seasons": null,
+  "surface_states": ["dry", "wet"],
+  "local_times": ["09:00", "17:00"],
+  "obstacle_sets": [
+    {"name": "clear", "counts": {}},
+    {"name": "debris", "counts": {"rock": 4, "clod": 6}},
+    {"name": "forgotten", "counts": {"hose": 1, "tool": 2}},
+    {"name": "person", "counts": {"person": 1}},
+    {"name": "animal_vehicle", "counts": {"animal": 1, "vehicle": 1}}
+  ],
+  "gnss": ["rtk_fixed", {"mode": "rtk_lost", "window_s": [300, 480]}],
+  "link_drops": [[[120, 150]]],
+  "tasks": [
+    {"kind": "area_coverage", "name": "mow", "tool_width_m": 0.5},
+    {"kind": "area_coverage", "name": "spray", "tool_width_m": 2.0},
+    {"kind": "per_tree", "name": "till", "tool_width_m": 0.5},
+    {"kind": "go_to_tree", "name": "go_to_tree", "time_limit_s": 900},
+    {"kind": "return_to_station", "name": "return", "time_limit_s": 900}
+  ]
+}
