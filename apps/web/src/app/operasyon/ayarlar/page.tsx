@@ -1,7 +1,10 @@
 import type { ReactNode } from "react";
 import Link from "next/link";
 import { saveSettingsAction } from "@/app/operasyon/back-office-actions";
-import { setFleetPlannerEnabledAction } from "@/app/operasyon/plan/actions";
+import {
+  setFleetPlannerEnabledAction,
+  setStationNetworkEnabledAction,
+} from "@/app/operasyon/plan/actions";
 import { ActionForm } from "@/components/back-office/action-form";
 import { BoResultNotice, Facts, OrgPicker, Warning } from "@/components/back-office/parts";
 import { Field } from "@/components/operations/field";
@@ -14,7 +17,7 @@ import { Checkbox } from "@/components/ui/field";
 import { PageHeader } from "@/components/ui/page-header";
 import { requireSection } from "@/lib/auth/session";
 import { chooseOrg, getSetting } from "@/lib/back-office/data";
-import { plannerEnabled } from "@/lib/fleet-planner/data";
+import { plannerSwitches } from "@/lib/fleet-planner/data";
 import { planHref } from "@/lib/fleet-planner/view";
 import { fleetPlannerText } from "@/lib/i18n/messages/fleet-planner";
 import { completeCompany } from "@/lib/legal/company-placeholders";
@@ -85,9 +88,10 @@ export default async function Page({
   const supabase = await createClient();
   const orgs = await opsOrgs(supabase, user.id);
   const org = chooseOrg(orgs, firstParam(query.org));
-  const [s, planner] = org
-    ? await Promise.all([getSetting(supabase, org.id), plannerEnabled(supabase, org.id)])
-    : [null, false];
+  const [s, switches] = org
+    ? await Promise.all([getSetting(supabase, org.id), plannerSwitches(supabase, org.id)])
+    : [null, { planner: false, network: false }];
+  const planner = switches.planner;
   const companyComplete =
     s &&
     completeCompany({
@@ -317,6 +321,30 @@ export default async function Page({
                 {planner && (
                   <Link href={planHref.plan(org.id)}>{fleetPlannerText.settings.planLink}</Link>
                 )}
+              </div>
+            </Group>
+          </ActionForm>
+
+          <ActionForm action={setStationNetworkEnabledAction} testId="station-network-form">
+            <input type="hidden" name="org_id" value={org.id} />
+            <Group
+              legend={fleetPlannerText.settings.networkLegend}
+              state={onOff(planner && switches.network)}
+              hint={fleetPlannerText.settings.networkHint}
+              testId="station-network-settings"
+            >
+              <Checkbox
+                id="f-station_network_enabled"
+                name="enabled"
+                label={fleetPlannerText.settings.networkLabel}
+                defaultChecked={switches.network}
+                disabled={!planner && !switches.network}
+              />
+              <div className={local.saveBar}>
+                <Button type="submit" variant="secondary" disabled={!planner && !switches.network}>
+                  {fleetPlannerText.settings.networkSave}
+                </Button>
+                <Link href={planHref.network(org.id)}>{fleetPlannerText.settings.networkLink}</Link>
               </div>
             </Group>
           </ActionForm>

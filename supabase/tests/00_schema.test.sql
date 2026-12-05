@@ -51,7 +51,9 @@ select tables_are(
     -- Multi-service fleet: attachments.
     'attachment_model', 'robot_attachment',
     -- Multi-service fleet: spraying records.
-    'prescription', 'chemical_stock', 'chemical_stock_movement', 'spray_preparation', 'spray_application'
+    'prescription', 'chemical_stock', 'chemical_stock_movement', 'spray_preparation', 'spray_application',
+    -- Station network: nodes, paths, relocations, plan legs.
+    'transit_node', 'transit_edge', 'robot_relocation', 'plan_leg'
   ],
   'public has exactly the MVP tables'
 );
@@ -118,7 +120,7 @@ select enum_has_labels('public', 'measurement_source', array['staff', 'algorithm
 select enum_has_labels('public', 'metric_value_type', array['numeric', 'scale', 'category', 'boolean'], 'metric value types');
 
 select views_are(
-  'public', array['tree_latest_assessment', 'tree_latest_measurement'], 'public has the latest-value views'
+  'public', array['tree_latest_assessment', 'tree_latest_measurement', 'transit_node_point'], 'public has the latest-value views'
 );
 select is(
   (select count(*) from pg_class c join pg_namespace n on n.oid = c.relnamespace

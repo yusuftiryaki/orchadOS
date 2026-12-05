@@ -14,6 +14,7 @@ import { fleetPlannerText } from "@/lib/i18n/messages/fleet-planner";
 import { opsRobotsText } from "@/lib/i18n/messages/ops-robots";
 import { opsServicesText } from "@/lib/i18n/messages/ops-services";
 import { stationsText } from "@/lib/i18n/messages/stations";
+import { stationNetworkText } from "@/lib/i18n/messages/station-network";
 import { notificationsHref } from "@/lib/notifications/urls";
 import { serviceHref } from "@/lib/operations/services";
 import { opsHref } from "@/lib/operations/urls";
@@ -84,9 +85,16 @@ function matches(path: string, href: string) {
   return href === "/operasyon" ? path === href : path === href || path.startsWith(`${href}/`);
 }
 
-// Field staff see only the fleet map (the one operations screen they open).
+// Field staff see only the fleet map and the station network (read only):
+// the operations screens they open.
 const fleetGroups: typeof allGroups = [
-  { label: B.groupField, items: [{ href: opsHref.fleet(), label: fleetMapText.nav }] },
+  {
+    label: B.groupField,
+    items: [
+      { href: opsHref.fleet(), label: fleetMapText.nav },
+      { href: "/operasyon/plan/ag", label: stationNetworkText.title },
+    ],
+  },
 ];
 
 // The operations screens, grouped: a sidebar on wide screens, a menu that

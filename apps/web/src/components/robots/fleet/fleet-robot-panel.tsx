@@ -132,7 +132,7 @@ export function FleetRobotPanel({
           <p>{state.errors.map((e) => robotCodeText("mission", e)).join(", ")}</p>
         </Alert>
       )}
-      {mission && canCommand && (
+      {mission?.serviceRequestId && canCommand && (
         <Link href={serviceHref.request(mission.serviceRequestId)} className={styles.link}>
           {F.panel.request}
         </Link>

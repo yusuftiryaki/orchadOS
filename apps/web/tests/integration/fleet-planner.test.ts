@@ -163,7 +163,7 @@ async function robotsAct(day: string) {
             ready_at: new Date(Date.parse(ack.ts) + readyInMin * 60_000).toISOString(),
           });
         await robotRpc(unit, "robot_ack_order", { p_ack: ack });
-        unit.refused.push(m!.service_request_id);
+        unit.refused.push(m!.service_request_id!);
         unit.refuseNext = null;
         await report(unit, "idle");
         continue;
@@ -178,10 +178,10 @@ async function robotsAct(day: string) {
       });
       unit.order = {
         id: order.order_id,
-        requestId: m!.service_request_id,
-        until: await slotEnd(m!.service_request_id, day),
+        requestId: m!.service_request_id!,
+        until: await slotEnd(m!.service_request_id!, day),
       };
-      unit.orders.push({ requestId: m!.service_request_id, at: clock });
+      unit.orders.push({ requestId: m!.service_request_id!, at: clock });
       unit.paused = false;
     }
     if (unit.order && !unit.paused && clock >= unit.order.until) {
