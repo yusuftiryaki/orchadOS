@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vitest";
+import type { AssessmentRow } from "./classes";
+import type { CrownValues } from "./crown-guide";
 import {
+  crownFallbackFor,
+  isLeaflessVisit,
   initialTree3dVisit,
+  publishedClasses,
+  visitRootZone,
   newestTreeClouds,
   tourWorldTree,
   tree3dVisits,
@@ -99,8 +105,24 @@ describe("tree3dVisits", () => {
       new Map([["v1", crown]]),
     );
     expect(list).toEqual([
-      { id: "v3", time: "2026-09-01", inReview: true, assetId: "c3", crown: null },
-      { id: "v1", time: "2024-09-01", inReview: false, assetId: "c1", crown },
+      {
+        id: "v3",
+        time: "2026-09-01",
+        inReview: true,
+        assetId: "c3",
+        crown: null,
+        generalClass: null,
+        crownFallback: null,
+      },
+      {
+        id: "v1",
+        time: "2024-09-01",
+        inReview: false,
+        assetId: "c1",
+        crown,
+        generalClass: null,
+        crownFallback: null,
+      },
     ]);
   });
 
@@ -138,5 +160,223 @@ describe("Bahçede gör", () => {
     expect(tourWorldTree("agac", undefined, trees)).toBeNull();
     expect(tourWorldTree("agac", "t9", trees)).toBeNull();
     expect(tourWorldTree("baska", "t1", trees)).toBeNull();
+  });
+});
+
+// The root zone's data (docs/3d-dunya.md §13; docs/uzman-ajan-onerileri.md
+// 13.3, 13.8/6): the 18-month crown fallback and the published class.
+const values = (diameter: number | null, height: number | null = null): CrownValues => ({
+  diameterM: diameter === null ? null : { value: diameter, uncertainty: null },
+  heightM: height === null ? null : { value: height, uncertainty: null },
+  volumeM3: null,
+  baseM: null,
+});
+
+describe("crownFallbackFor", () => {
+  const winter = { id: "w", time: "2026-01-15T09:00:00Z", inReview: false, crown: null };
+  it("takes the newest earlier visit's crown within 18 months", () => {
+    const visits = [
+      winter,
+      { id: "a", time: "2025-08-01T09:00:00Z", inReview: false, crown: values(3) },
+      { id: "b", time: "2025-06-01T09:00:00Z", inReview: false, crown: values(2) },
+      { id: "later", time: "2026-06-01T09:00:00Z", inReview: false, crown: values(9) },
+    ];
+    expect(crownFallbackFor(winter, visits, "owner")).toEqual({
+      values: values(3),
+      visitDate: "2025-08-01T09:00:00Z",
+    });
+  });
+
+  it("includes the boundary day 18 months before, not a day earlier", () => {
+    const at = { id: "edge", time: "2024-07-15T09:00:00Z", inReview: false, crown: values(4) };
+    expect(crownFallbackFor(winter, [winter, at], "owner")?.visitDate).toBe(at.time);
+    const before = { ...at, time: "2024-07-14T09:00:00Z" };
+    expect(crownFallbackFor(winter, [winter, before], "owner")).toBeNull();
+  });
+
+  it("owners never get it from a visit in review; staff do", () => {
+    const review = { id: "r", time: "2025-09-01T09:00:00Z", inReview: true, crown: values(5) };
+    const pub = { id: "p", time: "2025-05-01T09:00:00Z", inReview: false, crown: values(2) };
+    expect(crownFallbackFor(winter, [winter, review, pub], "owner")?.visitDate).toBe(pub.time);
+    expect(crownFallbackFor(winter, [winter, review, pub], "staff")?.visitDate).toBe(review.time);
+  });
+
+  it("is not used when a visit outside winter has its own crown values", () => {
+    const own = { id: "s", time: "2026-06-15T09:00:00Z", inReview: false, crown: values(1) };
+    const old = { id: "o", time: "2025-08-01T09:00:00Z", inReview: false, crown: values(3) };
+    expect(crownFallbackFor(own, [own, old], "owner")).toBeNull();
+    // A height alone is drawable too (13.3).
+    const height = { ...own, crown: values(null, 3) };
+    expect(crownFallbackFor(height, [height, old], "owner")).toBeNull();
+  });
+
+  // Rule 13.3 "en yeni yapraklı dönem lidar_crown": a leafless winter scan
+  // (methodology §2: November–March) measures a narrower crown.
+  it("a winter visit takes a leafy-season crown within 18 months over its own", () => {
+    for (const time of ["2025-11-10T09:00:00Z", "2026-03-20T09:00:00Z"]) {
+      const own = { id: "w", time, inReview: false, crown: values(2) };
+      const leafy = { id: "l", time: "2025-07-01T09:00:00Z", inReview: false, crown: values(4) };
+      expect(crownFallbackFor(own, [own, leafy], "owner")).toEqual({
+        values: values(4),
+        visitDate: leafy.time,
+      });
+    }
+  });
+
+  it("a winter visit keeps its own crown without a leafy one within 18 months", () => {
+    const own = { ...winter, crown: values(2) };
+    const oldLeafy = { id: "l", time: "2024-06-01T09:00:00Z", inReview: false, crown: values(4) };
+    const earlierWinter = {
+      id: "w0",
+      time: "2025-12-01T09:00:00Z",
+      inReview: false,
+      crown: values(3),
+    };
+    expect(crownFallbackFor(own, [own, oldLeafy, earlierWinter], "owner")).toBeNull();
+    // Without its own values, an earlier winter crown still serves.
+    expect(crownFallbackFor(winter, [winter, oldLeafy, earlierWinter], "owner")?.visitDate).toBe(
+      earlierWinter.time,
+    );
+  });
+
+  it("prefers leafy-season candidates over newer winter ones", () => {
+    const summer = { id: "s", time: "2026-07-01T09:00:00Z", inReview: false, crown: null };
+    const leafy = { id: "l", time: "2025-09-01T09:00:00Z", inReview: false, crown: values(3) };
+    const newerWinter = {
+      id: "w",
+      time: "2026-02-01T09:00:00Z",
+      inReview: false,
+      crown: values(2),
+    };
+    expect(crownFallbackFor(summer, [summer, leafy, newerWinter], "owner")?.visitDate).toBe(
+      leafy.time,
+    );
+  });
+
+  it("takes the newest valid diameter, else the newest valid height", () => {
+    const heightOnly = {
+      id: "h",
+      time: "2025-09-01T09:00:00Z",
+      inReview: false,
+      crown: values(null, 3),
+    };
+    const diameter = { id: "d", time: "2025-06-01T09:00:00Z", inReview: false, crown: values(4) };
+    const outOfRange = {
+      id: "x",
+      time: "2025-10-01T09:00:00Z",
+      inReview: false,
+      crown: values(20),
+    };
+    expect(
+      crownFallbackFor(winter, [winter, heightOnly, diameter, outOfRange], "owner")?.visitDate,
+    ).toBe(diameter.time);
+    expect(crownFallbackFor(winter, [winter, heightOnly, outOfRange], "owner")?.visitDate).toBe(
+      heightOnly.time,
+    );
+  });
+});
+
+describe("isLeaflessVisit", () => {
+  it("is November to March (methodology §2), by the UTC month", () => {
+    const months = Array.from({ length: 12 }, (_, i) =>
+      isLeaflessVisit(`2026-${String(i + 1).padStart(2, "0")}-15T12:00:00Z`),
+    );
+    expect(months).toEqual([
+      true,
+      true,
+      true,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      true,
+      true,
+    ]);
+    expect(isLeaflessVisit("2026-03-31T23:30:00Z")).toBe(true);
+    expect(isLeaflessVisit("2026-04-01T00:30:00Z")).toBe(false);
+  });
+});
+
+describe("publishedClasses", () => {
+  const a = (
+    id: string,
+    session: string,
+    source: AssessmentRow["source"],
+    cls: AssessmentRow["overall_class"],
+    assessed = "2026-06-01T00:00:00Z",
+  ): AssessmentRow => ({
+    id,
+    tree_id: "t",
+    session_id: session,
+    source,
+    overall_class: cls,
+    auto_approved: false,
+    approved_at: null,
+    assessed_at: assessed,
+    created_at: assessed,
+  });
+  it("takes the shown assessment of published visits, never an AI row", () => {
+    const map = publishedClasses(
+      [
+        a("1", "s1", "model", "healthy"),
+        a("2", "s1", "expert", "dead"),
+        a("3", "s2", "ai", "absent"),
+        a("4", "s3", "expert", "dead"),
+      ],
+      new Set(["s1", "s2"]),
+    );
+    expect(map.get("s1")).toBe("dead");
+    expect(map.has("s2")).toBe(false);
+    // s3 is in review: no class yet, the zone is drawn (13.8/6).
+    expect(map.has("s3")).toBe(false);
+  });
+});
+
+describe("visitRootZone", () => {
+  it("uses the visit's crown, else the fallback with its day", () => {
+    const own = visitRootZone(
+      { crown: values(5), crownFallback: null, generalClass: "healthy" },
+      "irrigated",
+    );
+    expect(own).toMatchObject({ kind: "zone", R1: 2.5, crownFromVisitDate: null });
+    const fb = visitRootZone(
+      {
+        crown: null,
+        crownFallback: { values: values(5), visitDate: "2025-08-01" },
+        generalClass: null,
+      },
+      "rainfed",
+    );
+    expect(fb).toMatchObject({ kind: "zone", R1: 3.75, crownFromVisitDate: "2025-08-01" });
+    expect(
+      visitRootZone({ crown: values(5), crownFallback: null, generalClass: "absent" }, "rainfed"),
+    ).toEqual({ kind: "none", reason: "dead_or_missing" });
+  });
+
+  it("a winter visit's fallback wins over its own crown", () => {
+    const zone = visitRootZone(
+      {
+        crown: values(2),
+        crownFallback: { values: values(5), visitDate: "2025-08-01" },
+        generalClass: null,
+      },
+      "irrigated",
+    );
+    expect(zone).toMatchObject({ kind: "zone", R1: 2.5, crownFromVisitDate: "2025-08-01" });
+  });
+
+  it("names the other scan's day only for a crown diameter from it", () => {
+    const zone = visitRootZone(
+      {
+        crown: null,
+        crownFallback: { values: values(null, 4), visitDate: "2025-08-01" },
+        generalClass: null,
+      },
+      "rainfed",
+    );
+    expect(zone).toMatchObject({ kind: "zone", source: "height", crownFromVisitDate: null });
   });
 });
