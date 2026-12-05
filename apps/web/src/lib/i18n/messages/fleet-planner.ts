@@ -140,7 +140,7 @@ export const fleetPlannerText = {
       km: string,
       stops: string,
     ) =>
-      `${target} istasyonunda ${hours} saatlik iş karşılanmıyor; ${robot} robotunun önümüzdeki 7 günlük doluluğu %${pct}; yol ${km} km, ${stops}.`,
+      `${target}: ${hours} saatlik iş karşılanmıyor; ${robot} robotunun önümüzdeki 7 günlük doluluğu %${pct}; yol ${km} km, ${stops}.`,
     stops: (n: number) => (n === 0 ? "şarj durağı yok" : `${n} şarj durağı`),
     estDays: (n: string) => `Tahminen ${n} günlük iş.`,
     byOps: "Ops'un kaydı.",

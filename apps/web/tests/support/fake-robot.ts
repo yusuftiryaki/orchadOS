@@ -23,7 +23,11 @@ import { FAKE_FRONT_JPEG, FAKE_PANO_JPEG } from "./fake-robot-images";
 // spraying coverage drives back to its refill point between tanks and reports
 // the mix applied; per_tree visits the trees and reports each; a rental goes
 // to the entry, waits for the window, is driven by a fake remote control (a
-// few legs) inside it and ends at the window's end. Used
+// few legs) inside it and ends at the window's end. With `transit` (station
+// network, docs/arayuzler.md "İstasyon ağı"; minimal, package D extends it):
+// states carry state.transit and state.dock; a transit order walks its site
+// route point by point (no track; paced, at travelKmh) and, when it docks,
+// ends at order.dock's station and reports state.dock there. Used
 // by the web integration tests, the Playwright e2e and the fleet sim. Relative
 // imports only: Playwright and the fleet sim CLI load it too.
 
@@ -89,6 +93,12 @@ export interface FakeRobotOptions {
    * before (the fleet sim does not set it).
    */
   camera?: { front?: boolean; pano360?: boolean; live?: boolean };
+  /**
+   * Station network (minimal): report state.transit true and state.dock
+   * (`dock`: the station it starts docked at, "ST-…", or null); walk transit
+   * orders at travelKmh (default 3) when paced. Default: none, as before.
+   */
+  transit?: { dock?: string | null; travelKmh?: number; at?: { lat: number; lon: number } };
   /** Defaults: the local stack (tests/local-supabase.ts). */
   url?: string;
   anonKey?: string;
@@ -189,7 +199,13 @@ export class FakeRobot {
   selfPauses = 0;
   cameraFailures: { requestId: string; message: string }[] = [];
 
-  private readonly opts: Required<Omit<FakeRobotOptions, "url" | "anonKey" | "home" | "camera">>;
+  private readonly opts: Required<
+    Omit<FakeRobotOptions, "url" | "anonKey" | "home" | "camera" | "transit">
+  >;
+  /** Station network: transit support, the station it is docked at now. */
+  private readonly transit: { travelKmh: number } | null;
+  dockedAt: string | null = null;
+  private dockedPos: { lat: number; lon: number } | null = null;
   private readonly home: { lat: number; lon: number } | null;
   private readonly camera: { front: boolean; live: boolean; pano360: boolean } | null;
   private snapshotPrefix: string | null = null;
@@ -222,6 +238,9 @@ export class FakeRobot {
       heartbeatMs: opts.heartbeatMs ?? 0,
     };
     this.home = opts.home ?? null;
+    this.transit = opts.transit ? { travelKmh: opts.transit.travelKmh ?? 3 } : null;
+    this.dockedAt = opts.transit?.dock ?? null;
+    this.dockedPos = opts.transit?.at ?? null;
     this.camera = opts.camera
       ? {
           front: opts.camera.front ?? false,
@@ -306,7 +325,7 @@ export class FakeRobot {
     const order = await this.awaitOrder(timeoutMs);
     const orderId = order.order_id;
     try {
-      const plan = planMission(order, this.opts.workWidthM, this.opts.pointMs);
+      const plan = planMission(order, this.opts.workWidthM, this.opts.pointMs, this.transit);
       if (!plan) {
         await this.rpc("robot_ack_order", {
           p_ack: this.msg({
@@ -392,9 +411,15 @@ export class FakeRobot {
         skipped: 0,
         errors: [],
         ...this.cameraState(),
+        ...(this.transit ? { transit: true, dock: null } : {}),
       });
     const flush = async () => {
       if (pending.length === 0) return;
+      // A transit order sends no track (package D adds it).
+      if (plan.type === "transit") {
+        pending = [];
+        return;
+      }
       await this.rpc("robot_append_track", {
         p_chunk: this.msg({ order_id: orderId, chunk_seq: chunkSeq, points: pending }),
       });
@@ -429,6 +454,15 @@ export class FakeRobot {
           await new Promise((r) => setTimeout(r, 2_000 * attempt));
         }
       }
+      // Docked at the end of a transit: where it is now (state.dock).
+      if (plan.type === "transit" && outcome === "done" && plan.dockAt) {
+        this.dockedAt = plan.dockAt.name;
+        this.dockedPos = { lat: plan.dockAt.lat, lon: plan.dockAt.lon };
+        await this.rpc("robot_report_state", { p_state: this.idleState() });
+      } else if (plan.type === "transit" || last) {
+        this.dockedAt = null;
+        this.dockedPos = last ? { lat: last[1], lon: last[2] } : this.dockedPos;
+      }
       return outcome;
     };
     const over = () => this.stopAt !== null && Date.now() >= this.stopAt;
@@ -436,6 +470,8 @@ export class FakeRobot {
     this.lastResult = null;
     this.lastType = plan.type;
     this.phase = "running";
+    // Out of the station.
+    if (this.transit) this.dockedAt = null;
     await this.rpc("robot_report_state", { p_state: state("starting", 0) });
     await this.rpc("robot_report_state", { p_state: state("running", 0) });
 
@@ -563,7 +599,10 @@ export class FakeRobot {
       const [x, y, work] = plan.points[i];
       const [lat, lon] = plan.toLatLon(x, y);
       if (paced) {
-        await this.sleep(this.opts.pointMs, () => this.queue.length > 0 || over());
+        await this.sleep(
+          plan.pointMsAt?.(i) ?? this.opts.pointMs,
+          () => this.queue.length > 0 || over(),
+        );
         if (over()) return finish("aborted", i, "sim_end");
         t = Math.max(t + 0.01, Math.round(Date.now() / 10) / 100);
       }
@@ -756,14 +795,17 @@ export class FakeRobot {
       mission_state: "idle",
       progress: null,
       work: false,
-      position: this.home
-        ? { lat: this.home.lat, lon: this.home.lon, fix: "rtk_fixed", sigma_m: 0.02 }
-        : null,
+      position: this.dockedPos
+        ? { lat: this.dockedPos.lat, lon: this.dockedPos.lon, fix: "rtk_fixed", sigma_m: 0.02 }
+        : this.home
+          ? { lat: this.home.lat, lon: this.home.lon, fix: "rtk_fixed", sigma_m: 0.02 }
+          : null,
       heading_deg: null,
       battery: { soc: 0.9, supervisor: "ok" },
       skipped: 0,
       errors: [],
       ...this.cameraState(),
+      ...(this.transit ? { transit: true, dock: this.dockedAt } : {}),
     });
   }
 
@@ -956,6 +998,10 @@ interface Plan {
   stops?: Map<number, Stop>;
   /** The result for robot_finish_order after `index` points (done or not). */
   result?: (index: number, done: boolean) => Record<string, unknown> | null;
+  /** Transit: the station it docks at the end (order.dock), if it docks. */
+  dockAt?: { name: string; lat: number; lon: number };
+  /** Paced: ms before point i (transit: by the step's length). */
+  pointMsAt?: (i: number) => number;
 }
 
 /** A stop of the plan: ms of work (paced only), until a time, somewhere else. */
@@ -974,8 +1020,15 @@ const REFILL_POINTS = 270;
 const RENTAL_LEGS = 4;
 
 /** The robot's path and stops by the order's mission (coverage without one). */
-function planMission(order: Order, workWidthM: number, pointMs: number): Plan | null {
+function planMission(
+  order: Order,
+  workWidthM: number,
+  pointMs: number,
+  transit: { travelKmh: number } | null = null,
+): Plan | null {
   const mission: Mission | null = order.mission === undefined ? null : parseMission(order.mission);
+  if (mission?.type === "transit")
+    return transit ? planTransit(order, mission, pointMs, transit) : null;
   const base = planPath(order, workWidthM);
   if (!base) return null;
   if (!mission || (mission.type === "coverage" && !mission.spray)) return base;
@@ -1205,4 +1258,57 @@ function headingDeg(from: Point, lat: number, lon: number): number {
   const dn = lat - from[1];
   const de = (lon - from[2]) * Math.cos((lat * Math.PI) / 180);
   return ((Math.atan2(de, dn) * 180) / Math.PI + 360) % 360;
+}
+
+// A transit order (station network): the site route named by the mission,
+// point by point (the server sends them ≤ 5 m apart); paced at travelKmh
+// scaled like the work (pointMs per 0.5 m at the work pace of ~1.6 km/h).
+// Ends docked at order.dock's station when params.dock.
+function planTransit(
+  order: Order,
+  mission: Extract<Mission, { type: "transit" }>,
+  pointMs: number,
+  transit: { travelKmh: number },
+): Plan | null {
+  const features = order.site?.features ?? [];
+  const route = features.find(
+    (f) => f.properties?.kind === "route" && f.properties?.name === mission.route,
+  );
+  if (!route || route.geometry.type !== "LineString") return null;
+  const coords = route.geometry.coordinates as number[][];
+  if (coords.length < 2) return null;
+  const [lon0, lat0] = coords[0];
+  const kx = M_PER_DEG * Math.cos((lat0 * Math.PI) / 180);
+  const points: [number, number, boolean][] = coords.map(([lon, lat]) => [
+    (lon - lon0) * kx,
+    (lat - lat0) * M_PER_DEG,
+    false,
+  ]);
+  const dock = (order as { dock?: { station?: unknown } }).dock;
+  const station =
+    mission.dock && typeof dock?.station === "string"
+      ? features.find(
+          (f) =>
+            f.properties?.kind === "station" &&
+            f.properties?.name === dock.station &&
+            f.geometry.type === "Point",
+        )
+      : undefined;
+  const at = station?.geometry.coordinates as number[] | undefined;
+  // The work pace: 0.5 m per pointMs; transit is travelKmh / 1.6 times faster.
+  const speedup = Math.max(0.1, transit.travelKmh / 1.6);
+  return {
+    type: "transit",
+    points,
+    toLatLon: (x, y) => [lat0 + y / M_PER_DEG, lon0 + x / kx],
+    pointMsAt: (i) =>
+      i === 0
+        ? 0
+        : (pointMs * Math.hypot(points[i][0] - points[i - 1][0], points[i][1] - points[i - 1][1])) /
+          POINT_STEP_M /
+          speedup,
+    ...(station && at
+      ? { dockAt: { name: station.properties.name as string, lat: at[1], lon: at[0] } }
+      : {}),
+  };
 }

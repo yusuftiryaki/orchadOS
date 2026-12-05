@@ -83,7 +83,7 @@ describe("relocations", () => {
       names.stations,
     );
     expect(text).toBe(
-      "Kuzey istasyonunda 14 saatlik iş karşılanmıyor; MARABA-3 robotunun önümüzdeki 7 günlük doluluğu %10; yol 4,2 km, 1 şarj durağı. Tahminen 2 günlük iş.",
+      "Kuzey: 14 saatlik iş karşılanmıyor; MARABA-3 robotunun önümüzdeki 7 günlük doluluğu %10; yol 4,2 km, 1 şarj durağı. Tahminen 2 günlük iş.",
     );
     expect(
       relocationReasonText(

@@ -40,7 +40,15 @@ export const opsRobotsText = {
     home_station_relocation:
       'İstasyon ağı açık: ev hemen değişmedi, araçla taşıma kaydı açıldı. Robot yeni istasyona getirilince Filo planı ekranında "Araçla taşındı" deyin.',
     attachment_saved: "Robotun aparatı güncellendi; planlayıcı planı yeniden yapar.",
+    current_station_saved: "Robot istasyonda olarak işaretlendi; planlayıcı onu yeniden planlar.",
   } as Record<string, string>,
+  // Station network: a robot that stalled on a transit leg.
+  transitFailed: {
+    badge: "Yolda kaldı",
+    label: (name: string) => `${name} hangi istasyona getirildi?`,
+    submit: "İstasyonda",
+    hint: "Robot bir istasyona yanaşıp bildirene ya da siz işaretleyene kadar planlanmaz.",
+  },
   // Multi-service fleet: the attachment mounted on a robot (ops mounts and
   // removes it by hand).
   attachment: {

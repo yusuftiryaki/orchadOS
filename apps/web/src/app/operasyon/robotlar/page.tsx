@@ -30,6 +30,7 @@ import { createClient } from "@/lib/supabase/server";
 import {
   setRobotActiveAction,
   setRobotAttachmentAction,
+  setRobotCurrentStationAction,
   setRobotHomeStationAction,
 } from "./actions";
 
@@ -130,6 +131,31 @@ export default async function Page({
                         </Button>
                       </div>
                     </ActionForm>
+                    {r.transitFailed && (
+                      <ActionForm action={setRobotCurrentStationAction} inline>
+                        <input type="hidden" name="robot_id" value={r.id} />
+                        <Badge tone="danger">{R.transitFailed.badge}</Badge>
+                        <div className={ops.cellForm} title={R.transitFailed.hint}>
+                          <Select
+                            id={`current-station-${r.id}`}
+                            name="station_id"
+                            aria-label={R.transitFailed.label(r.name)}
+                            defaultValue={r.homeStationId ?? ""}
+                          >
+                            {stations
+                              .filter((s) => s.orgId === r.orgId && s.active)
+                              .map((s) => (
+                                <option key={s.id} value={s.id}>
+                                  {s.name}
+                                </option>
+                              ))}
+                          </Select>
+                          <Button type="submit" size="sm" variant="secondary">
+                            {R.transitFailed.submit}
+                          </Button>
+                        </div>
+                      </ActionForm>
+                    )}
                   </td>
                   <td data-testid="robot-attachment">
                     <AttachmentCell

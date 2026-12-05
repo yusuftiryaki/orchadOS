@@ -24,6 +24,9 @@ export interface RobotRow {
   missionId: string | null;
   // Fleet planner: the station the robot lives at.
   homeStationId: string | null;
+  // Station network: its last transit leg failed and it has not docked since
+  // (off the plan until it docks or ops marks it at a station).
+  transitFailed: boolean;
 }
 
 // No state for this long means the robot is not connected.
@@ -38,7 +41,7 @@ export async function listRobots(supabase: Client): Promise<RobotRow[]> {
   const [robots, states, models] = await Promise.all([
     supabase
       .from("robot")
-      .select("id, org_id, name, active, robot_model_id, home_station_id")
+      .select("id, org_id, name, active, robot_model_id, home_station_id, transit_failed_at")
       .order("name"),
     supabase.from("robot_state").select("robot_id, mission_id, mission_state, received_at"),
     supabase.from("robot_model").select("id, name"),
@@ -61,6 +64,7 @@ export async function listRobots(supabase: Client): Promise<RobotRow[]> {
       missionState: (s?.mission_state as MissionState | undefined) ?? null,
       missionId: s?.mission_id ?? null,
       homeStationId: r.home_station_id,
+      transitFailed: r.transit_failed_at !== null,
     };
   });
 }
