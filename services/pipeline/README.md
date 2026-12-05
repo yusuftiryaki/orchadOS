@@ -464,6 +464,34 @@ uv run orchados-pipeline terrain update --target local
 
 `update`, `private.terrain_targets()`'taki parselleri (en yeni sınırı için satırı olmayanlar) hesaplar ve kaydeder; bir parselin hatası (`error: parcel <sıra>: ...`, kimlik ve koordinat yazılmaz) ötekileri durdurmaz, hata sayısı çıkış kodunu belirler. `--target remote`: `TERRAIN_DB_URL`, yoksa `SATELLITE_DB_URL` (oturum havuzu, 5432) ve `PGPASSWORD`. Günlük çalışma `satellite-data` iş akışında, uydu adımından sonradır.
 
+## Simülasyon sahneleri
+
+Bir tarama oturumundan Gazebo (Harmonic, SDF 1.10) ve OpenUSD bahçe sahnesi (`sim-scene-v1`). Kavram ve kararlar: [docs/simulasyon-sahneleri.md](../../docs/simulasyon-sahneleri.md); klasör ve ad sözleşmesi: [docs/arayuzler.md](../../docs/arayuzler.md) "Simülasyon sahneleri". USD için `uv sync --extra sim` (usd-core).
+
+```bash
+uv run orchados-pipeline sim demo-session /tmp/demo-a [--visit A-SCN26] [--workers 4]   # demo parseli A'nın sentetik taraması
+uv run orchados-pipeline sim export /tmp/demo-a --out /tmp/sahne-a [--format sdf,usd] [--state wet] \
+    [--surface otlu] [--cell 0.5] [--roughness-cell 0.1] [--materials materials.json] \
+    [--parcel parsel.geojson] [--skeleton skeleton.json] [--georef] [--time 2026-07-14T09:00:00Z] [--derived]
+GZ_SIM_RESOURCE_PATH=/tmp/sahne-a/gazebo/models gz sim /tmp/sahne-a/gazebo/world.sdf
+```
+
+| Katman | Nasıl üretilir |
+| --- | --- |
+| Zemin | Hücre başına en alçak nokta (`--cell`, vars. 0,5 m). Çevresinin medyanından 0,3 m yüksek hücreler (taç, gövde) ve bulutun zemini görmediği hücreler görülmemiş sayılır, en yakın görülen hücrenin yüksekliğini alır; bir kez 3 x 3 ortalama. Ağ kesintisizdir. `--roughness-cell` malzemenin `roughness_rms_m` değeriyle tohumlu pürüz ekler |
+| Gövde | `lidar trunk-check`'in gövde araması; envanter ağacına 1,5 m içinde eşleşen adayın çemberi (konum ve yarıçap). Bulamazsa envanter konumu, 0,08 m yarıçap, `source = default` |
+| Taç | Ağacın gövde üstündeki noktalarının dışbükey kabuğu (en az 50 nokta, yoksa taç yok); kış iskeleti verilirse 2. sıraya kadar, 2 cm'den kalın dallar silindir olarak (`kind = branches`). Taç ağları ağaç yereldir (gövde tabanı başlangıç) |
+| Etiketler | Parsel GeoJSON'u (lon, lat; `properties.role`: `boundary`, `no_go`, `entry`); verilmezse `<oturum>/parcel.geojson`. Sıra yönü ağaçlardan |
+| Güneş | `--time`, yoksa bulutun başlangıç zamanı, yoksa tarama günü 09.00 UTC, yoksa 2026-06-15 09.00 UTC; NOAA güneş konumu |
+| Malzeme | `--materials` (vars. `materials-v0`, tahmin). Gazebo yalnız sürtünmeyi (`mu`, `mu2`) uygular |
+
+- **Zemin alanı:** sınır verilmişse sınırın kutusu + 5 m, yoksa bulutun kutusu.
+- **Sürüm:** `scene_id` girdilerin (bulut, ağaçlar, parsel, iskelet, malzeme) ve parametrelerin hash'idir. Aynı klasöre aynı sahne yeniden yazılabilir; başka bir sahne reddedilir (yeni klasör).
+- **Coğrafi konum:** yalnız `--georef` ile `scene.json`'a yazılır.
+- **USD:** Isaac Sim'de henüz açılıp denenmedi. Ağaç prim adı `tree_<kimlik>` (USD'nin kabul etmediği karakterler `_`), asıl kimlik `orchados:treeId`.
+
+Demo parseli A (test profili, 4 çekirdek): `demo-session` ~17 s; `export --format sdf,usd` ~4,5 s; 70 ağaç (69 gövde buluttan, 1 varsayılan: veri kümesinde `absent` ağaç), 245 x 211 hücre; sahne 25 MB (Gazebo 16 MB, USD 8 MB).
+
 ## Hava verisi
 
 Etkin parsellerin grid hücreleri için günlük hava verisi (İP19). Sözleşme: [docs/veri-modeli.md](../../docs/veri-modeli.md) "Hava verisi (İP19)"; eşikler [docs/metodoloji.md](../../docs/metodoloji.md) 9.1 (`weather-v1`). Hat saatlik UTC veriyi çeker, yerel güne (Europe/Istanbul, UTC+3) toplar ve `private.record_weather(p_payload jsonb)` yükünü (`cells[]`, `daily[]`, `normals[]`) yazar. Son iki yılın saatleri ayrıca `hourly[]` blokları olarak `private.record_weather_hourly` ile yazılır (İP24, geçmişi canlandırma; [docs/gecmisi-canlandirma.md](../../docs/gecmisi-canlandirma.md)): `weather update` getirdiği günlerin saatlerini, `weather backfill-hourly` ilk doldurmayı.

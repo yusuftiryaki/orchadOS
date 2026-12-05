@@ -12,7 +12,7 @@ pxr = pytest.importorskip("pxr")
 def test_usd_stage(tmp_path):
     from pxr import Usd, UsdGeom, UsdPhysics, UsdShade
 
-    from orchados_pipeline.sim.usd import PHYSICS_PURPOSE, write_usd
+    from orchados_pipeline.sim.usd import PHYSICS_PURPOSE, prim_name, write_usd
 
     scene, ground, crowns = make_tiny_scene()
     mats = default_materials()
@@ -45,13 +45,13 @@ def test_usd_stage(tmp_path):
     )
 
     for t in scene.trees:
-        tree = stage.GetPrimAtPath(f"/World/Trees/tree_{t.tree_id}")
+        tree = stage.GetPrimAtPath(f"/World/Trees/{prim_name(t.tree_id)}")
         assert tree.IsValid()
         assert tree.GetAttribute("orchados:treeId").Get() == t.tree_id
-        trunk = stage.GetPrimAtPath(f"/World/Trees/tree_{t.tree_id}/trunk")
+        trunk = stage.GetPrimAtPath(f"/World/Trees/{prim_name(t.tree_id)}/trunk")
         assert trunk.IsA(UsdGeom.Cylinder) and trunk.HasAPI(UsdPhysics.CollisionAPI)
         assert UsdGeom.Cylinder(trunk).GetRadiusAttr().Get() == pytest.approx(t.trunk.radius_m)
-        crown = stage.GetPrimAtPath(f"/World/Trees/tree_{t.tree_id}/crown")
+        crown = stage.GetPrimAtPath(f"/World/Trees/{prim_name(t.tree_id)}/crown")
         if t.crown is None:
             assert not crown.IsValid()
         else:
@@ -61,3 +61,10 @@ def test_usd_stage(tmp_path):
             assert crown.GetAttribute("semantic:Semantics:params:semanticType").Get() == "class"
         xf = UsdGeom.Xformable(tree).ComputeLocalToWorldTransform(Usd.TimeCode.Default())
         assert tuple(xf.ExtractTranslation()) == pytest.approx((t.x, t.y, t.z))
+
+
+def test_prim_name_sanitizes_ids():
+    from orchados_pipeline.sim.usd import prim_name
+
+    assert prim_name("t-r1-p2") == "tree_t_r1_p2"
+    assert prim_name("t1") == "tree_t1"

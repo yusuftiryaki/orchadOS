@@ -7,7 +7,7 @@ material per surface class and state, bound to the ground for the scene's state.
 Rolling resistance, roughness and sinkage are custom ``orchados:`` attributes on
 the material: no USD physics engine applies them. Semantic labels follow Isaac's
 ``SemanticsAPI:Semantics`` convention (``semanticType`` "class", ``semanticData``
-``ground`` / ``trunk`` / ``crown``).
+``ground`` / ``trunk`` / ``crown``). Tree prims are ``/World/Trees/<prim_name(id)>``.
 """
 
 from __future__ import annotations
@@ -22,6 +22,14 @@ from .sdf import CROWN_COLOR, GROUND_COLOR, TRUNK_COLOR
 
 SEMANTICS_SCHEMA = "SemanticsAPI:Semantics"
 PHYSICS_PURPOSE = "physics"  # material binding purpose read by UsdPhysics
+
+
+def prim_name(tree_id: str) -> str:
+    """USD prim name of a tree: ``tree_<id>`` with characters USD does not allow in a
+    name (e.g. ``-``) replaced by ``_``; the real id is ``orchados:treeId``."""
+    from pxr import Tf
+
+    return Tf.MakeValidIdentifier(f"tree_{tree_id}")
 
 
 def _label(prim, data: str) -> None:
@@ -116,7 +124,7 @@ def write_usd(
 
     UsdGeom.Scope.Define(stage, "/World/Trees")
     for t in scene.trees:
-        base = f"/World/Trees/tree_{t.tree_id}"
+        base = f"/World/Trees/{prim_name(t.tree_id)}"
         x = UsdGeom.Xform.Define(stage, base)
         x.AddTranslateOp().Set(Gf.Vec3d(t.x, t.y, t.z))
         tp = x.GetPrim()
