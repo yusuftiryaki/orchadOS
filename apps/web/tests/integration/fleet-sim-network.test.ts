@@ -83,6 +83,19 @@ async function planOnce(lines: string[]) {
 
 const pause = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
+// The hosted project's pg_cron fleet-legs (every minute, today's legs by the
+// wall clock): here on the planning clock, for the day it is.
+async function tick(day: string) {
+  await psql(
+    DB_URL,
+    `select count(private.fleet_next_leg(rb.id, '${day}', '${new Date(clock).toISOString()}'::timestamptz, null))
+     from public.robot rb
+     where rb.org_id = '${NET_ORG_ID}' and rb.active and rb.transit_failed_at is null
+       and exists (select 1 from public.plan_leg l where l.robot_id = rb.id and l.day = '${day}'
+                   and l.status = 'committed' and l.kind = 'transit');`,
+  );
+}
+
 async function otherOrgs() {
   return psql(
     DB_URL,
@@ -152,7 +165,6 @@ describe("fleet-sim --network", () => {
     const lines: string[] = [];
     clock = local(today, "20:00");
     let proposed = 0;
-
     const result = await runNetworkSim({
       dbUrl: DB_URL,
       url: env.url,
@@ -192,6 +204,7 @@ describe("fleet-sim --network", () => {
             clock = local(day, hhmm(m));
             // The robots catch up with the clock, then the planner runs.
             await pause(250);
+            await tick(day);
             await plan(lines);
           }
           clock = local(day, "20:00");
@@ -199,11 +212,26 @@ describe("fleet-sim --network", () => {
           await recordRun(CELL, { now: new Date(clock).toISOString(), values: FAIR });
           await plan(lines);
           await approvals();
+          // The evening: the legs still go until midnight (fleet-legs).
+          for (const h of ["20:30", "21:00", "22:00", "23:00", "23:50"]) {
+            clock = local(day, h);
+            await pause(250);
+            await tick(day);
+          }
         }
       },
     });
     const log = lines.join("\n");
     const report = result.report;
+    // Legs left waiting 30 minutes past their start (a full station, or a
+    // battery the robot could not charge where it was) are warned to ops;
+    // reported here (a job that runs hours past its plan still causes them,
+    // see the PR).
+    const waiting = await psql(
+      DB_URL,
+      `select count(*) from public.plan_warning
+       where org_id = '${NET_ORG_ID}' and code = 'dispatch_failed' and detail ->> 'detail' = 'leg_waiting';`,
+    );
     const text = formatNetworkReport(
       "fleet-sim run --network (four simulated days)",
       report,
@@ -211,6 +239,7 @@ describe("fleet-sim --network", () => {
       [
         "stations by the robots' own dockings (most at once / slots): " +
           result.docked.map((d) => `${d.name} ${d.peak}/${d.slots}`).join(", "),
+        `legs left waiting 30 minutes past their start (leg_waiting): ${waiting.trim()}`,
       ],
     );
     if (process.env.FLEET_SIM_REPORT) {
@@ -222,7 +251,12 @@ describe("fleet-sim --network", () => {
     }
 
     expect(report.relocations.length, log).toBeGreaterThan(0);
-    void proposed;
+    // The planner never failed a run.
+    expect(
+      lines.filter((l) => l.startsWith("plan ")),
+      log,
+    ).toEqual([]);
+    expect(proposed, log).toBeGreaterThan(0);
     expect(result.approved.length, log).toBeGreaterThan(0);
     expect(
       result.tally.every((t) => t.errors === 0),

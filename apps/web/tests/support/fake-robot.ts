@@ -1076,7 +1076,7 @@ export class FakeRobot {
     this.settleCharge();
     if (this.batteryMin > 0 && this.batteryMin - minutes <= 0)
       this.fail(
-        `battery empty (${this.lastType ?? "?"} order ${this.currentOrder?.slice(0, 8) ?? "-"})`,
+        `battery empty (${this.lastType ?? "?"} order ${this.currentOrder?.slice(0, 8) ?? "-"}, ${this.phase}: ${this.batteryMin.toFixed(1)} of ${minutes.toFixed(1)} min)`,
       );
     this.batteryMin = Math.max(0, this.batteryMin - minutes);
   }
