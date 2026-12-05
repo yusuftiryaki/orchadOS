@@ -320,13 +320,31 @@ describe("robot protocol v1: station network (transit, order.dock, state.dock)",
     expect(
       parseRobotOrder({ ...transit, dock: { station: "ST-5b000002", route: "E-nope" } }),
     ).toBeNull();
-    // A bad max_offset_m is not a transit.
+    // max_offset_m within the robot's 0.5-50 m, dock a boolean (else the robot
+    // would refuse to start: the order is invalid here).
+    const params = (p: Record<string, unknown>) => ({
+      ...transit,
+      dock: undefined,
+      mission: { type: "transit", route: "E-7c000001", params: p },
+    });
+    for (const bad of [
+      { max_offset_m: 0 },
+      { max_offset_m: 0.3 },
+      { max_offset_m: 60 },
+      { max_offset_m: "3" },
+      { dock: "yes" },
+      { dock: 1 },
+    ])
+      expect(parseRobotOrder(params(bad)), JSON.stringify(bad)).toBeNull();
+    for (const good of [{ max_offset_m: 0.5 }, { max_offset_m: 50 }, { dock: false }])
+      expect(parseRobotOrder(params(good)), JSON.stringify(good)).not.toBeNull();
+    // A null area is no area (the robot agrees).
     expect(
       parseRobotOrder({
         ...transit,
-        mission: { type: "transit", route: "E-7c000001", params: { max_offset_m: 0 } },
-      }),
-    ).toBeNull();
+        mission: { ...(transit.mission as object), area: null },
+      })?.mission,
+    ).toMatchObject({ type: "transit", area: null });
     // The old invalid order vectors stay invalid.
     expect(parseRobotOrder(raw("order.wrong_schema.json", "invalid"))).toBeNull();
     expect(parseRobotOrder(raw("order.unknown_mission_type.json", "invalid"))).toBeNull();

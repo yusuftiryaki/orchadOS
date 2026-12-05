@@ -225,6 +225,9 @@ export type Mission =
 
 /** The robot's default allowed cross-track offset on a route (NEO-6M). */
 export const TRANSIT_DEFAULT_MAX_OFFSET_M = 3.0;
+/** The bounds maraba accepts for params.max_offset_m (mission.py); outside
+ * them the robot would refuse to start, so the order is invalid here. */
+export const TRANSIT_MAX_OFFSET_M = { min: 0.5, max: 50 } as const;
 
 const isPoint = (x: unknown): x is { lat: number; lon: number } =>
   isObj(x) && isNum(x.lat) && isNum(x.lon);
@@ -233,10 +236,20 @@ export function parseMission(x: unknown): Mission | null {
   if (!isObj(x) || !oneOf(MISSION_TYPES, x.type)) return null;
   if (x.type === "transit") {
     if (!isStr(x.route) || x.route.length === 0) return null;
-    if (x.area !== undefined && !(isStr(x.area) && x.area.length > 0)) return null;
+    // `area`: a name, or absent / null (no area) — the robot's rule too.
+    if (x.area !== undefined && x.area !== null && !(isStr(x.area) && x.area.length > 0))
+      return null;
     const p = isObj(x.params) ? x.params : {};
     if (p.dock !== undefined && typeof p.dock !== "boolean") return null;
-    if (p.max_offset_m !== undefined && !(isNum(p.max_offset_m) && p.max_offset_m > 0)) return null;
+    if (
+      p.max_offset_m !== undefined &&
+      !(
+        isNum(p.max_offset_m) &&
+        p.max_offset_m >= TRANSIT_MAX_OFFSET_M.min &&
+        p.max_offset_m <= TRANSIT_MAX_OFFSET_M.max
+      )
+    )
+      return null;
     return {
       type: "transit",
       route: x.route,
