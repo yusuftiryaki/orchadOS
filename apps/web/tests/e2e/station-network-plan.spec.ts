@@ -1,6 +1,11 @@
 import { createClient } from "@supabase/supabase-js";
 import { expect, test } from "@playwright/test";
+import { execFileSync } from "node:child_process";
+import { loadNetwork, psql } from "../../scripts/fleet-sim/sim";
+import { NET_ORG_ID } from "../../src/lib/fleet-sim/config";
 import type { Database } from "../../src/lib/database.types";
+import { todayIn } from "../../src/lib/operations/visits";
+import { FAIR, recordDryPast, recordRun } from "../forecast-fixture";
 import { resolveSupabaseEnv } from "../local-supabase";
 import { login } from "./map-helpers";
 
@@ -9,8 +14,19 @@ import { login } from "./map-helpers";
 // reason as a sentence; ops approves it ("Onayla") and the row becomes
 // approved. The integration test's synthetic org "Ağ sim"
 // (supabase/testing/network.sql) with ops added, removed before and after.
+// Then the same with a proposal the planner wrote itself: the fleet sim's
+// network org (`fleet-sim load --network`, scripts/fleet-sim/network.sql) and
+// tonight's plan with the planner's own code.
 
 const PASSWORD = "orchados-dev";
+// The planner's own code once, on a planning clock (tests/support/
+// plan-once.ts with tsx: Playwright cannot load the Edge Function's modules).
+function planOnce(orgId: string, at: Date) {
+  execFileSync("pnpm", ["exec", "tsx", "tests/support/plan-once.ts", orgId, at.toISOString()], {
+    env: { ...process.env, SUPABASE_URL: env.url, SUPABASE_SERVICE_ROLE_KEY: env.serviceRoleKey },
+    stdio: ["ignore", "pipe", "pipe"],
+  });
+}
 const ORG = "fd000000-0000-4000-8000-000000000001";
 const OPS_USER = "a0000000-0000-4000-8000-000000000005";
 const RELOCATION = "e2e00000-0000-4000-8000-0000000000ad";
@@ -112,4 +128,71 @@ test("ops approves the planner's relocation proposal on the plan screen", async 
     .eq("id", RELOCATION)
     .single();
   expect(data).toEqual({ status: "approved", decided_by: OPS_USER });
+});
+
+test.describe("the fleet sim's network org", () => {
+  const DB_URL =
+    process.env.FLEET_SIM_DB_URL ?? "postgresql://postgres:postgres@127.0.0.1:54322/postgres";
+  const CELL = { lat: 37.3, lon: 37.6 };
+  const purgeNet = async () => {
+    const { error } = await testing.rpc("purge_fleet_sim_network");
+    if (error) throw error;
+  };
+
+  test.beforeAll(async () => {
+    await purgeNet();
+    await loadNetwork(DB_URL);
+    // The robots are online and report state.transit (the planner plans
+    // them on the network), docked at home.
+    await psql(
+      DB_URL,
+      `insert into public.robot_state (robot_id, org_id, seq, mission_state, state, reported_at)
+       select rb.id, rb.org_id, 1, 'idle', jsonb_build_object('schema', 'orchados.robot/1', 'robot_id', rb.id,
+         'ts', now(), 'order_id', null, 'seq', 1, 'mission_state', 'idle', 'transit', true,
+         'dock', private.station_dock_name(rb.home_station_id),
+         'battery', jsonb_build_object('soc', 1, 'supervisor', 'DOCKED_IDLE')), now()
+       from public.robot rb where rb.org_id = '${NET_ORG_ID}';`,
+    );
+    const today = todayIn(new Date());
+    const night = new Date(`${today}T20:00:00+03:00`);
+    await recordDryPast(CELL, new Date(`${today}T19:00:00+03:00`).toISOString());
+    await recordRun(CELL, { now: night.toISOString(), values: FAIR });
+    planOnce(NET_ORG_ID, night);
+    check(
+      await admin.from("membership").insert({ org_id: NET_ORG_ID, user_id: OPS_USER, role: "ops" }),
+      "membership",
+    );
+  });
+
+  test.afterAll(purgeNet);
+
+  test("ops approves a relocation the planner proposed on the plan screen", async ({ page }) => {
+    const { data: proposals } = check(
+      await admin
+        .from("robot_relocation")
+        .select("id, robot_id, to_station_id")
+        .eq("org_id", NET_ORG_ID)
+        .eq("origin", "planner")
+        .eq("status", "proposed")
+        .order("proposed_at"),
+      "proposals",
+    );
+    expect(proposals!.length).toBeGreaterThan(0);
+    const first = proposals![0];
+    await login(page, "ops@example.com", `/operasyon/plan?org=${NET_ORG_ID}`);
+    const row = page
+      .getByTestId("plan-relocations")
+      .locator(`tr[data-relocation-id="${first.id}"]`);
+    await expect(row).toHaveAttribute("data-status", "proposed");
+    await expect(row).toContainText("Ağ robotu");
+    await expect(row).toContainText("saatlik iş karşılanmıyor");
+    await row.getByRole("button", { name: "Onayla" }).click();
+    await expect(page.getByText("Geçiş onaylandı.", { exact: false })).toBeVisible();
+    await expect(row).toHaveAttribute("data-status", "approved");
+    const { data } = check(
+      await admin.from("robot_relocation").select("status, decided_by").eq("id", first.id).single(),
+      "relocation",
+    );
+    expect(data).toEqual({ status: "approved", decided_by: OPS_USER });
+  });
 });
