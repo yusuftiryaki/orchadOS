@@ -10,7 +10,7 @@
 -- One transaction.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(74);
+select plan(108);
 
 select testing.reset_to_seed();
 
@@ -104,6 +104,23 @@ begin
   perform set_config('request.jwt.claims', '', true);
 end;
 $$;
+-- The robot refuses its open order.
+create function pg_temp.robot_rejects(p_reason text) returns void language plpgsql
+as $$
+declare
+  v uuid := (pg_temp.open_mission()).id;
+begin
+  perform pg_temp.as_user('a0000000-0000-4000-8000-000000000007');
+  perform public.robot_ack_order(pg_temp.msg(jsonb_build_object('order_id', v, 'accepted', false, 'reason', p_reason)));
+  perform set_config('request.jwt.claims', '', true);
+end;
+$$;
+create function pg_temp.leg_status(p_seq integer) returns text language sql stable
+as $$ select kind || ':' || status from public.plan_leg where robot_id = '92000000-0000-4000-8000-000000000001'
+  and day = (now() at time zone 'Europe/Istanbul')::date + 1 and seq = p_seq $$;
+create function pg_temp.max_seq() returns integer language sql stable
+as $$ select coalesce(max(seq), 0) from public.plan_leg where robot_id = '92000000-0000-4000-8000-000000000001'
+  and day = (now() at time zone 'Europe/Istanbul')::date + 1 $$;
 -- Largest step between consecutive points of a site's route (m).
 create function pg_temp.max_step(p_site jsonb) returns double precision language sql stable
 as $$ select max(extensions.st_distance(extensions.st_pointn(g, i)::extensions.geography,
@@ -271,8 +288,8 @@ select is((pg_temp.open_mission()).mission, jsonb_build_object('type', 'transit'
   'route', 'R-' || left((pg_temp.open_mission()).plan_leg_id::text, 8),
   'params', jsonb_build_object('dock', false, 'max_offset_m', 3.0)), 'transit_order: to an entry, no docking');
 select is(pg_temp.kinds((pg_temp.open_mission()).site),
-  'station:ST-' || left(pg_temp.id('H')::text, 8) || ',route:R-' || left((pg_temp.open_mission()).plan_leg_id::text, 8),
-  'transit_order: site has the start station and the route');
+  'route:R-' || left((pg_temp.open_mission()).plan_leg_id::text, 8) || ',station:ST-' || left(pg_temp.id('H')::text, 8),
+  'transit_order: site has the route first, then the start station');
 select ok(pg_temp.max_step((pg_temp.open_mission()).site) <= 5.0, 'transit_order: route points at most 5 m apart');
 select ok(not (private.robot_order_message(pg_temp.open_mission()) ? 'dock'), 'transit_order: no order.dock without docking');
 select is((select (r -> 'openMission') from jsonb_array_elements(pg_temp.claim('t2', pg_temp.at(1, '07:02')) -> 'input' -> 'robots') r
@@ -307,8 +324,9 @@ select is((pg_temp.open_mission()).kind || '/' || (pg_temp.open_of('r1')).status
   'work_order: the job goes out after its transit');
 select is((pg_temp.open_mission()).dock, jsonb_build_object('station', 'ST-' || left(pg_temp.id('H')::text, 8),
   'route', 'R-' || left((pg_temp.open_of('r1')).id::text, 8)), 'work_order: order.dock from reason.path');
-select ok(pg_temp.kinds((pg_temp.open_mission()).site) like '%station:ST-' || left(pg_temp.id('H')::text, 8)
-  || ',route:R-' || left((pg_temp.open_of('r1')).id::text, 8), 'work_order: the site has the dock station and its route');
+select ok(pg_temp.kinds((pg_temp.open_mission()).site) like 'route:R-' || left((pg_temp.open_of('r1')).id::text, 8)
+  || ',area:%,station:ST-' || left(pg_temp.id('H')::text, 8),
+  'work_order: the site starts with the dock route (the entry), the dock station last');
 select ok(private.robot_order_message(pg_temp.open_mission()) -> 'dock' = (pg_temp.open_mission()).dock,
   'work_order: the order message carries order.dock');
 select is((select status || '/' || (mission_id = (pg_temp.open_mission()).id) from public.plan_leg
@@ -460,21 +478,260 @@ select set_config('request.jwt.claims', '', true);
 -- ---------------------------------------------------------------------------
 
 insert into ids select 'a_manual', (pg_temp.open_of('r1')).id;
-select is(private.spray_job_station(pg_temp.id('a_manual')), pg_temp.id('H'), 'depot: no refill leg, no depot: home');
-update public.plan_assignment set reason = reason || jsonb_build_object('path', jsonb_build_object('depot_id', pg_temp.id('D')))
-where id = pg_temp.id('a_manual');
-select is(private.spray_job_station(pg_temp.id('a_manual')), pg_temp.id('D'), 'depot: reason.path.depot_id');
-insert into public.plan_leg (org_id, robot_id, day, seq, kind, assignment_id, station_id, from_node, to_node, start_at, end_at)
+select is(private.spray_job_station(pg_temp.id('a_manual'), pg_temp.d1() + 1), pg_temp.id('H'),
+  'depot: no depot, no refill leg: home');
+insert into public.plan_leg (org_id, robot_id, day, seq, kind, assignment_id, station_id, from_node, to_node, start_at, end_at, status)
 values ('b0000000-0000-4000-8000-000000000001', pg_temp.id('robot'), pg_temp.d1() + 1, 1, 'refill', pg_temp.id('a_manual'),
-  pg_temp.id('H'), pg_temp.id('nH'), pg_temp.id('nH'), pg_temp.at(2, '08:00'), pg_temp.at(2, '08:15'));
-select is(private.spray_job_station(pg_temp.id('a_manual')), pg_temp.id('H'), 'depot: the refill leg''s station first');
+  pg_temp.id('D'), pg_temp.id('nD'), pg_temp.id('nD'), pg_temp.at(2, '08:00'), pg_temp.at(2, '08:15'), 'committed'),
+  ('b0000000-0000-4000-8000-000000000001', pg_temp.id('robot'), pg_temp.d1() + 2, 1, 'refill', pg_temp.id('a_manual'),
+  pg_temp.id('H'), pg_temp.id('nH'), pg_temp.id('nH'), pg_temp.at(3, '08:00'), pg_temp.at(3, '08:15'), 'skipped');
+select is(private.spray_job_station(pg_temp.id('a_manual'), pg_temp.d1() + 1), pg_temp.id('D'),
+  'depot: without reason.path.depot_id, that day''s refill leg');
+select is(private.spray_job_station(pg_temp.id('a_manual'), pg_temp.d1() + 2), pg_temp.id('H'),
+  'depot: a skipped refill leg does not count (home)');
+update public.plan_assignment set reason = reason || jsonb_build_object('path', jsonb_build_object('depot_id', pg_temp.id('H')))
+where id = pg_temp.id('a_manual');
+select is(private.spray_job_station(pg_temp.id('a_manual'), pg_temp.d1() + 1), pg_temp.id('H'),
+  'depot: reason.path.depot_id first (the same depot as order.dock)');
 update public.fleet_planner_org set station_network_enabled = false where org_id = 'b0000000-0000-4000-8000-000000000001';
 update public.robot set home_station_id = pg_temp.id('D') where id = pg_temp.id('robot');
-select is(private.spray_job_station(pg_temp.id('a_manual')), pg_temp.id('D'), 'depot: switch off, the robot''s home');
+select is(private.spray_job_station(pg_temp.id('a_manual'), pg_temp.d1() + 1), pg_temp.id('D'),
+  'depot: switch off, the robot''s home');
 update public.robot set home_station_id = pg_temp.id('H') where id = pg_temp.id('robot');
 
 -- Switch off: manual dispatch has no position rule.
 select ok(not private.station_network_enabled('b0000000-0000-4000-8000-000000000001'), 'switch: off again');
+
+-- ---------------------------------------------------------------------------
+-- 8. Review fixes (PR #250): batteries and charging stops, refusals, the
+-- legs lock, kept ways, frozen legs, trips to jobs, vehicle moves, the site's
+-- first point, vehicle waits, one-way docking
+-- ---------------------------------------------------------------------------
+
+select pg_temp.robot_ends('done');
+update public.fleet_planner_org set station_network_enabled = true where org_id = 'b0000000-0000-4000-8000-000000000001';
+
+-- Site spread: measured from the first point; the route goes first.
+create temporary table spread on commit drop as
+select private.route_site_feature('R-x', extensions.st_setsrid(extensions.st_makeline(
+    extensions.st_makepoint(37.38, 37.06), extensions.st_makepoint(37.38 + 4400 / 88850.0, 37.06)), 4326)) as route,
+  jsonb_build_object('type', 'Feature', 'properties', jsonb_build_object('kind', 'area', 'name', 'P-x'),
+    'geometry', extensions.st_asgeojson(extensions.st_setsrid(
+      extensions.st_makeenvelope(37.38 - 300 / 88850.0, 37.0599, 37.38, 37.0601), 4326))::jsonb) as area;
+grant select on spread to authenticated, service_role;
+select is(pg_temp.error_of($$ select private.assert_site_spread(jsonb_build_object('type', 'FeatureCollection',
+  'features', jsonb_build_array(route, area))) from spread $$), null,
+  'site_spread: a 4.4 km route first and a parcel behind its entry fit');
+select is(pg_temp.error_of($$ select private.assert_site_spread(jsonb_build_object('type', 'FeatureCollection',
+  'features', jsonb_build_array(area, route))) from spread $$), '22023 invalid_input / site_spread',
+  'site_spread: the same geometry measured from the parcel''s corner does not');
+
+-- A carried robot is back on the plan.
+update public.robot set transit_failed_at = now() where id = pg_temp.id('robot');
+select pg_temp.as_user('a0000000-0000-4000-8000-000000000005');
+insert into ids select 'rel5', public.ops_propose_relocation(pg_temp.id('robot'), pg_temp.id('D'), 'vehicle');
+select public.ops_complete_vehicle_relocation(pg_temp.id('rel5'));
+select set_config('request.jwt.claims', '', true);
+select ok((select transit_failed_at is null and home_station_id = pg_temp.id('D') from public.robot
+  where id = pg_temp.id('robot')), 'vehicle: "Araçla taşındı" clears transit_failed and moves the home');
+update public.robot set home_station_id = pg_temp.id('H'), current_station_id = pg_temp.id('H') where id = pg_temp.id('robot');
+
+-- Docked and failed: the same report does not clear it, a new charging does.
+select pg_temp.robot_state(jsonb_build_object('transit', true, 'dock', 'ST-' || left(pg_temp.id('H')::text, 8),
+  'battery', jsonb_build_object('soc', 0.5, 'supervisor', 'DOCKED_IDLE')));
+update public.robot set transit_failed_at = now() where id = pg_temp.id('robot');
+select pg_temp.robot_state(jsonb_build_object('transit', true, 'dock', 'ST-' || left(pg_temp.id('H')::text, 8),
+  'battery', jsonb_build_object('soc', 0.5, 'supervisor', 'DOCKED_IDLE')));
+select ok((select transit_failed_at is not null from public.robot where id = pg_temp.id('robot')),
+  'dock_report: the same state.dock again does not put it back on the plan');
+select pg_temp.robot_state(jsonb_build_object('transit', true, 'dock', 'ST-' || left(pg_temp.id('H')::text, 8),
+  'battery', jsonb_build_object('soc', 0.5, 'supervisor', 'CHARGING')));
+select ok((select transit_failed_at is null from public.robot where id = pg_temp.id('robot')),
+  'dock_report: charging that starts after the failure does');
+
+-- The anchor carries the battery the robot reports (0.5 × 120 min).
+select is((select (r -> 'anchor' ->> 'batteryMin')::numeric from jsonb_array_elements(
+  pg_temp.claim('b1', pg_temp.at(1, '13:00')) -> 'input' -> 'robots') r where r ->> 'id' = pg_temp.id('robot')::text),
+  60::numeric, 'anchor: batteryMin from state.battery.soc');
+select pg_temp.apply('b1', '{}'::jsonb);
+
+-- A transit refused for charging waits (no failure, backed off).
+select pg_temp.claim('c1', pg_temp.at(1, '13:10'));
+select pg_temp.apply('c1', jsonb_build_object('legs', jsonb_build_array(
+  pg_temp.leg(1, 'transit', null, null, 'nH', 'nE', array['e1'], array[true], '13:10', '13:15'))));
+insert into ids select 'c1leg', (pg_temp.open_mission()).plan_leg_id;
+select is((pg_temp.open_mission()).kind, 'transit', 'refusal: a trip with no job goes from apply');
+select pg_temp.robot_rejects('charging');
+select is((select status || '/' || coalesce(mission_id::text, 'none') from public.plan_leg where id = pg_temp.id('c1leg')),
+  'committed/none', 'refusal: charging keeps the leg to send again');
+select ok((select transit_failed_at is null from public.robot where id = pg_temp.id('robot')),
+  'refusal: charging is not a failed walk');
+select is(private.fleet_next_leg(pg_temp.id('robot'), pg_temp.d1(), pg_temp.at(1, '13:11')), null,
+  'refusal: backed off, not sent again at once');
+-- transit_far is a failed walk.
+update public.robot_mission set finished_at = now() - interval '10 minutes' where plan_leg_id = pg_temp.id('c1leg');
+select ok(private.fleet_next_leg(pg_temp.id('robot'), pg_temp.d1(), pg_temp.at(1, '13:20')) is not null,
+  'refusal: sent again after the backoff');
+select pg_temp.robot_rejects('transit_far');
+select ok((select transit_failed_at is not null from public.robot where id = pg_temp.id('robot'))
+  and (select status from public.plan_leg where id = pg_temp.id('c1leg')) = 'failed',
+  'refusal: transit_far is a failed walk');
+select ok(private.robot_transit_held(pg_temp.id('robot')), 'held: three refused or failed transits in an hour');
+select pg_temp.as_user('a0000000-0000-4000-8000-000000000005');
+select public.ops_set_robot_current_station(pg_temp.id('robot'), pg_temp.id('H'));
+select set_config('request.jwt.claims', '', true);
+update public.robot_mission set finished_at = now() - interval '2 hours'
+where robot_id = pg_temp.id('robot') and kind = 'transit' and status in ('rejected', 'failed', 'aborted');
+
+-- A charging stop after a docking transit is held until its end and enough battery.
+select pg_temp.claim('s1', pg_temp.at(1, '14:00'));
+select pg_temp.apply('s1', jsonb_build_object('legs', jsonb_build_array(
+  pg_temp.leg(1, 'transit', null, 'D', 'nH', 'nD', array['e1', 'e2'], array[true, true], '14:00', '14:10'),
+  pg_temp.leg(2, 'charge', null, 'D', 'nD', 'nD', null, null, '14:10', '14:40'),
+  pg_temp.leg(3, 'transit', null, null, 'nD', 'nE', array['e2'], array[false], '14:40', '14:45'))));
+insert into ids select 's1leg', (pg_temp.open_mission()).plan_leg_id;
+select pg_temp.robot_ends('done');
+select is((select string_agg(kind || ':' || status, ',' order by seq) from public.plan_leg
+  where robot_id = pg_temp.id('robot') and day = pg_temp.d1() and seq > (select seq from public.plan_leg where id = pg_temp.id('s1leg'))),
+  'charge:dispatched,transit:committed', 'charging_stop: held after docking; the next leg waits');
+select is((select r -> 'anchor' -> 'batteryMin' from jsonb_array_elements(
+  pg_temp.claim('s2', pg_temp.at(1, '14:45')) -> 'input' -> 'robots') r where r ->> 'id' = pg_temp.id('robot')::text),
+  'null'::jsonb, 'charging_stop: the anchor is its end (no battery sent: full there)');
+select pg_temp.robot_state(jsonb_build_object('transit', true, 'dock', 'ST-' || left(pg_temp.id('D')::text, 8),
+  'battery', jsonb_build_object('soc', 0.1, 'supervisor', 'CHARGING')));
+select pg_temp.apply('s2', jsonb_build_object('legs', jsonb_build_array(
+  pg_temp.leg(1, 'transit', null, null, 'nD', 'nE', array['e2'], array[false], '14:40', '14:45'))));
+select is((pg_temp.open_mission()).id, null, 'charging_stop: not out with too little battery');
+select pg_temp.robot_state(jsonb_build_object('transit', true, 'dock', 'ST-' || left(pg_temp.id('D')::text, 8),
+  'battery', jsonb_build_object('soc', 0.95, 'supervisor', 'CHARGING')));
+select pg_temp.claim('s3', pg_temp.at(1, '14:50'));
+select pg_temp.apply('s3', jsonb_build_object('legs', jsonb_build_array(
+  pg_temp.leg(1, 'transit', null, null, 'nD', 'nE', array['e2'], array[false], '14:50', '14:55'))));
+select is((pg_temp.open_mission()).kind, 'transit', 'charging_stop: out once charged and due');
+select is((select status from public.plan_leg where robot_id = pg_temp.id('robot') and day = pg_temp.d1() and kind = 'charge'
+  and station_id = pg_temp.id('D') order by seq desc limit 1), 'done', 'charging_stop: done when the next leg goes');
+select pg_temp.robot_ends('done');
+
+-- A trip to a job never goes from the leg chain.
+insert into ids select 'a_done', id from public.plan_assignment where service_request_id = pg_temp.id('r1')
+  order by created_at desc limit 1;
+insert into public.plan_leg (org_id, robot_id, day, seq, kind, assignment_id, from_node, to_node, edge_ids, edge_dirs,
+  start_at, end_at, status)
+values ('b0000000-0000-4000-8000-000000000001', pg_temp.id('robot'), pg_temp.d1(), 200, 'transit', null,
+  pg_temp.id('nE'), pg_temp.id('nD'), array[pg_temp.id('e2')], array[true], pg_temp.at(1, '15:00'), pg_temp.at(1, '15:05'),
+  'committed'),
+  ('b0000000-0000-4000-8000-000000000001', pg_temp.id('robot'), pg_temp.d1(), 201, 'work', pg_temp.id('a_done'),
+  pg_temp.id('nD'), pg_temp.id('nD'), '{}', '{}', pg_temp.at(1, '15:05'), pg_temp.at(1, '16:00'), 'committed');
+select is(private.fleet_next_leg(pg_temp.id('robot'), pg_temp.d1(), pg_temp.at(1, '15:10')), null,
+  'trip_to_job: waits for the planner''s dispatch of the job');
+delete from public.plan_leg where robot_id = pg_temp.id('robot') and day = pg_temp.d1() and seq in (200, 201);
+
+-- A robot whose orders moved since the claim keeps its legs; the planner reruns.
+select pg_temp.claim('m1', pg_temp.at(1, '15:20'));
+update public.plan_run set started_at = now() - interval '1 minute' where id = (pg_temp.c('m1') ->> 'run_id')::uuid;
+insert into ids select 'legs_before', null;
+select is((pg_temp.apply('m1', jsonb_build_object('legs', jsonb_build_array(
+  pg_temp.leg(1, 'night', null, 'H', 'nH', 'nH', null, null, '19:00', '23:59')))) ->> 'rerun')::boolean, true,
+  'moved: the apply asks for a rerun');
+select is((select count(*)::int from public.plan_leg where run_id = (pg_temp.c('m1') ->> 'run_id')::uuid), 0,
+  'moved: no legs from the old anchor');
+
+-- A kept job's reason.path follows this run's.
+select pg_temp.claim('k1', pg_temp.at(1, '15:30'));
+select pg_temp.apply('k1', jsonb_build_object(
+  'assignments', jsonb_build_array(jsonb_build_object('requestId', pg_temp.id('r1'), 'keepId', null, 'replacesId', null,
+    'robotId', pg_temp.id('robot'), 'startDay', pg_temp.d1() + 1, 'dayCount', 1,
+    'slots', jsonb_build_array(jsonb_build_object('day', pg_temp.d1() + 1, 'start', pg_temp.iso(pg_temp.at(2, '08:00')),
+      'end', pg_temp.iso(pg_temp.at(2, '09:00')))), 'seq', 1, 'locked', false, 'status', 'proposed',
+    'reason', jsonb_build_object('rule', 'test', 'path', jsonb_build_object('dock_station_id', pg_temp.id('H'))))),
+  'consideredRequestIds', jsonb_build_array(pg_temp.id('r1'))));
+insert into ids select 'a_k', (pg_temp.open_of('r1')).id;
+select pg_temp.claim('k2', pg_temp.at(1, '15:40'));
+select pg_temp.apply('k2', jsonb_build_object(
+  'assignments', jsonb_build_array(jsonb_build_object('requestId', pg_temp.id('r1'), 'keepId', pg_temp.id('a_k'),
+    'reason', jsonb_build_object('rule', 'kept', 'path', jsonb_build_object('dock_station_id', pg_temp.id('D'),
+      'depot_id', pg_temp.id('D'))))),
+  'consideredRequestIds', jsonb_build_array(pg_temp.id('r1'))));
+select is((select reason #>> '{path,dock_station_id}' from public.plan_assignment where id = pg_temp.id('a_k')),
+  pg_temp.id('D')::text, 'kept: reason.path refreshed every run');
+
+-- A skipped order's work legs are planned again.
+insert into public.plan_leg (org_id, robot_id, day, seq, kind, assignment_id, from_node, to_node, start_at, end_at, status)
+values ('b0000000-0000-4000-8000-000000000001', pg_temp.id('robot'), pg_temp.d1() + 1, 1, 'work', pg_temp.id('a_k'),
+  pg_temp.id('nE'), pg_temp.id('nE'), pg_temp.at(2, '08:00'), pg_temp.at(2, '09:00'), 'skipped');
+select pg_temp.claim('f1', pg_temp.at(1, '15:50'));
+select pg_temp.apply('f1', jsonb_build_object(
+  'assignments', jsonb_build_array(jsonb_build_object('requestId', pg_temp.id('r1'), 'keepId', pg_temp.id('a_k'))),
+  'legs', jsonb_build_array(jsonb_build_object('robotId', pg_temp.id('robot'), 'day', pg_temp.d1() + 1, 'seq', 1,
+    'kind', 'work', 'requestId', pg_temp.id('r1'), 'relocationId', null, 'stationId', null,
+    'fromNode', pg_temp.id('nE'), 'toNode', pg_temp.id('nE'), 'edgeIds', '[]'::jsonb, 'edgeDirs', '[]'::jsonb,
+    'start', pg_temp.iso(pg_temp.at(2, '08:00')), 'end', pg_temp.iso(pg_temp.at(2, '09:00')), 'lengthM', 0))));
+select is((select count(*)::int from public.plan_leg where assignment_id = pg_temp.id('a_k') and status <> 'skipped'), 1,
+  'frozen: a skipped order is not frozen, its work leg is written again');
+-- Relocations: a failed one in the last day is warned; a vehicle move waits
+-- without expiring.
+select ok(exists (select 1 from public.plan_warning where run_id = (pg_temp.c('f1') ->> 'run_id')::uuid
+  and code = 'relocation_failed' and detail ->> 'why' = 'not_arrived'), 'relocation_failed: an in-progress one that never arrived');
+select pg_temp.as_user('a0000000-0000-4000-8000-000000000005');
+insert into ids select 'rel6', public.ops_propose_relocation(pg_temp.id('robot'), pg_temp.id('D'), 'vehicle');
+select public.ops_decide_relocation(pg_temp.id('rel6'), true);
+select set_config('request.jwt.claims', '', true);
+update public.robot_relocation set decided_at = now() - interval '8 days' where id = pg_temp.id('rel6');
+select private.expire_relocation_proposals();
+select is((select status from public.robot_relocation where id = pg_temp.id('rel6')), 'approved',
+  'vehicle_wait: a vehicle move does not expire');
+update public.robot_relocation set completed_at = now() - interval '3 days'
+where robot_id = pg_temp.id('robot') and status in ('failed', 'expired');
+select pg_temp.claim('v1', pg_temp.at(1, '16:10'));
+select pg_temp.apply('v1', '{}'::jsonb);
+select is((select detail ->> 'why' from public.plan_warning where run_id = (pg_temp.c('v1') ->> 'run_id')::uuid
+  and code = 'relocation_failed'), 'vehicle_waiting', 'vehicle_wait: warned after 7 days');
+select pg_temp.as_user('a0000000-0000-4000-8000-000000000005');
+select public.ops_cancel_relocation(pg_temp.id('rel6'));
+
+-- Docking over a one-way path: order.dock walks back only on bidirectional ones.
+insert into ids select 'e6', public.ops_save_transit_edge(null, 'b0000000-0000-4000-8000-000000000001',
+  pg_temp.id('nH'), pg_temp.id('nE'), pg_temp.line(37.38, 37.06, 37.3812, 37.0612, 37.3812, 37.0624), false);
+select public.ops_approve_transit_edge(pg_temp.id('e6'));
+insert into ids select 'e7', public.ops_save_transit_edge(null, 'b0000000-0000-4000-8000-000000000001',
+  pg_temp.id('nE'), pg_temp.id('nD'), pg_temp.line(37.3812, 37.0624, 37.3826, 37.0605, 37.384, 37.06), false);
+select public.ops_approve_transit_edge(pg_temp.id('e7'));
+select set_config('request.jwt.claims', '', true);
+select pg_temp.robot_state(jsonb_build_object('transit', true, 'dock', 'ST-' || left(pg_temp.id('H')::text, 8)));
+select pg_temp.claim('o1', pg_temp.at(1, '17:00'));
+select pg_temp.apply('o1', jsonb_build_object(
+  'assignments', jsonb_build_array(jsonb_build_object('requestId', pg_temp.id('r1'), 'keepId', pg_temp.id('a_k'))),
+  'legs', jsonb_build_array(
+    pg_temp.leg(1, 'transit', null, 'D', 'nH', 'nD', array['e6', 'e2'], array[true, true], '17:00', '17:10'))));
+select is((pg_temp.open_mission()).dock ->> 'route', 'R-' || left((pg_temp.open_mission()).plan_leg_id::text, 8) || '-dock',
+  'one_way: order.dock is the bidirectional tail of the route');
+select is((select count(*)::int from jsonb_array_elements((pg_temp.open_mission()).site -> 'features') f
+  where f -> 'properties' ->> 'name' = (pg_temp.open_mission()).dock ->> 'route'), 1, 'one_way: the tail is in the site');
+select pg_temp.robot_ends('done');
+select pg_temp.claim('o2', pg_temp.at(1, '17:30'));
+select pg_temp.apply('o2', jsonb_build_object(
+  'assignments', jsonb_build_array(jsonb_build_object('requestId', pg_temp.id('r1'), 'keepId', pg_temp.id('a_k'))),
+  'legs', jsonb_build_array(
+    pg_temp.leg(1, 'transit', null, 'D', 'nE', 'nD', array['e7'], array[true], '17:30', '17:40'))));
+select is((pg_temp.open_mission()).id, null, 'one_way: no bidirectional tail, no transit');
+select is((select detail ->> 'why' from public.plan_warning where run_id = (pg_temp.c('o2') ->> 'run_id')::uuid
+  and code = 'no_path'), 'no_dock', 'one_way: warned no_path / no_dock');
+
+-- The job goes only to a robot at its parcel.
+update public.plan_assignment set status = 'committed', committed_at = now(), start_day = pg_temp.d1(),
+  slots = jsonb_build_array(jsonb_build_object('day', pg_temp.d1(), 'start', pg_temp.iso(pg_temp.at(1, '18:00')),
+    'end', pg_temp.iso(pg_temp.at(1, '19:00'))))
+where id = pg_temp.id('a_k');
+select pg_temp.robot_state('{"transit": true, "position": {"lat": 37.06, "lon": 37.384, "fix": "rtk_fixed"}}');
+select pg_temp.claim('w1', pg_temp.at(1, '18:00'));
+select pg_temp.apply('w1', jsonb_build_object(
+  'assignments', jsonb_build_array(jsonb_build_object('requestId', pg_temp.id('r1'), 'keepId', pg_temp.id('a_k'))),
+  'dispatchRequestIds', jsonb_build_array(pg_temp.id('r1'))));
+select is((pg_temp.open_mission()).id, null, 'work_guard: no job to a robot away from the parcel');
+select is((select detail ->> 'detail' from public.plan_warning where run_id = (pg_temp.c('w1') ->> 'run_id')::uuid
+  and code = 'dispatch_failed'), 'not_at_parcel', 'work_guard: warned');
+select is((pg_temp.open_of('r1')).status::text, 'committed', 'work_guard: the job stays committed');
+
 
 select * from finish();
 rollback;

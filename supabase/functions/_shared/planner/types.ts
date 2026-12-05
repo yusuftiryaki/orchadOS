@@ -27,14 +27,15 @@
 //                          transit: boolean,      -- state.transit reported
 //                          transitFailed: boolean, -- last transit leg failed, not docked since
 //                          anchor: { nodeId, at, batteryMin?: number|null } | null,
-//                          relocation: { id, toStationId, fromStationId, mode: "self"|"vehicle",
+//                          relocation: { id, toStationId, fromStationId: uuid|null,
+//                                        mode: "self"|"vehicle",
 //                                        status: "proposed"|"approved"|"in_progress",
 //                                        plannedDay: day|null, proposedAt } | null }
 //   input.requests[i] += { entryNodeId: node id|null }   -- the parcel's entry node
 //   input.openRelocations = [RelocationRecord]   -- status proposed|approved|in_progress
 //   input.relocationHistory = [RelocationRecord] -- other statuses, decided or completed
 //                                                   in the last 7 days
-//   RelocationRecord = { id, robotId, fromStationId, toStationId, status, mode,
+//   RelocationRecord = { id, robotId, fromStationId: uuid|null, toStationId, status, mode,
 //                        proposedAt, decidedAt: ISO|null, completedAt: ISO|null }
 //
 // and planner-v3 adds to the output: `legs`, `relocationProposals`,
@@ -162,7 +163,8 @@ export type RelocationStatus =
 // one waits for ops (ops_complete_vehicle_relocation).
 export interface RobotRelocation {
   id: string;
-  fromStationId: string;
+  // Null: the robot had no home when it was recorded.
+  fromStationId: string | null;
   toStationId: string;
   mode: "self" | "vehicle";
   status: "proposed" | "approved" | "in_progress";
@@ -175,7 +177,8 @@ export interface RobotRelocation {
 export interface RelocationRecord {
   id: string;
   robotId: string;
-  fromStationId: string;
+  // Null: the robot had no home when it was recorded.
+  fromStationId: string | null;
   toStationId: string;
   status: RelocationStatus;
   mode: "self" | "vehicle";
@@ -466,7 +469,8 @@ export interface RelocationDay {
   relocationId: string;
   robotId: string;
   day: string;
-  fromStationId: string;
+  // Null: the robot had no home when it was recorded.
+  fromStationId: string | null;
   toStationId: string;
 }
 

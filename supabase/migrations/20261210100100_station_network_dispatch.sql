@@ -31,21 +31,27 @@
 --    point. A work order of a network robot carries order.dock {station,
 --    route} from reason.path (dock_station_id, dock_edge_ids/dirs:
 --    bidirectional paths only; route "R-<first 8 hex of the assignment>").
---    robot_mission.dock holds it; robot_order_message sends it. The next
---    leg goes out when the previous order is done (private.fleet_next_leg,
---    also every minute by pg_cron fleet-legs and after every planner run):
---    a chain continues at once (after a charging stop at its planned start);
---    the first transit of a trip to a job waits for the planner's dispatch
---    of that job. A failed, refused or aborted transit: its leg failed, the
---    robot's other legs of the day skipped, robot.transit_failed_at set
---    (transitFailed: off the plan, warning transit_failed) until it reports
---    state.dock at a station or ops marks it there
---    (ops_set_robot_current_station); an in-progress relocation on it fails.
+--    robot_mission.dock holds it; robot_order_message sends it. Sites start
+--    with the route (the planner measures 4.5 km from there). A trip to a
+--    job goes only with the planner's dispatch of that job, and the job only
+--    to a robot at its parcel; a trip to no job (home, a night station, a
+--    relocation) goes when the previous order is done
+--    (private.fleet_next_leg, also every minute by pg_cron fleet-legs and
+--    after every planner run), after a charging stop at its start and with
+--    the battery it needs. One writer of an org's legs at a time
+--    (private.fleet_legs_lock); a robot whose orders moved since the claim
+--    keeps its legs (rerun). A transit refused for charging or busy waits
+--    (backed off); a failed or aborted walk, or transit_far: its leg failed,
+--    the robot's other legs of the day skipped, robot.transit_failed_at set
+--    (transitFailed: off the plan, warning transit_failed) until it docks
+--    again, ops marks it at a station or carried it; an in-progress
+--    relocation on it fails.
 -- 4. Relocations: the first dispatched leg of an approved one makes it
 --    in_progress. The hourly job (private.expire_relocation_proposals) also
---    expires an approved relocation that has not started 7 days after its
---    approval, and fails one in progress for more than 2 days; the planner
---    warns relocation_failed for both.
+--    expires an approved self relocation that has not started 7 days after
+--    its approval (a vehicle move never expires: warned after 7 days), and
+--    fails one in progress for more than 2 days; the planner warns
+--    relocation_failed. Kept assignments get this run's reason.path.
 -- 5. ops_dispatch_robot_mission with the switch on: only when the robot's
 --    last state.position is inside the parcel's approved boundary or within
 --    15 m of one of its entry points (else not_at_parcel). ops_set_robot_home_station
@@ -164,7 +170,18 @@ security definer
 set search_path = ''
 as $$
   select jsonb_build_object('nodeId', l.to_node,
-    'at', private.robot_ts(case when l.status = 'dispatched' then greatest(l.end_at, p_now) else p_now end))
+    'at', private.robot_ts(case when l.status = 'dispatched' then greatest(l.end_at, p_now) else p_now end),
+    -- Where the robot is now (its last leg done): its battery as it reports
+    -- it (state.battery.soc × the model's work minutes). A charging stop or
+    -- an order still under way: the engine's own (full at a station at the
+    -- stop's end, half at a parcel entry).
+    'batteryMin', case when l.status = 'done' then (
+      select round(least(1, greatest(0, (rs.state #>> '{battery,soc}')::numeric)) * m.battery_work_min)
+      from public.robot_state rs
+      join public.robot rb on rb.id = rs.robot_id
+      join public.robot_model m on m.id = rb.robot_model_id
+      where rs.robot_id = p_robot_id and jsonb_typeof(rs.state #> '{battery,soc}') = 'number'
+        and m.battery_work_min is not null) end)
   from public.plan_leg l
   join public.transit_node n on n.id = l.to_node and n.active
   where l.robot_id = p_robot_id and l.day = p_day and l.status in ('dispatched', 'done')
@@ -177,9 +194,10 @@ $$;
 -- ---------------------------------------------------------------------------
 
 -- Writes a run's legs (types.ts PlannedLeg): today's and later planned and
--- committed legs are replaced; frozen legs (dispatched, done, failed,
--- skipped) stay and the run's legs of their order are not written again; a
--- past day's planned or committed legs become skipped. A leg's request maps
+-- committed legs are replaced; dispatched and done legs freeze and the run's
+-- legs of their order are not written again (a failed or skipped order is
+-- planned again); a past day's planned or committed legs become skipped. A
+-- robot whose orders moved since the claim keeps its legs (rerun). A leg's request maps
 -- to the request's open assignment on that robot (work and refill legs
 -- without one are dropped). Status: dispatched (the leg of an order already
 -- out today), committed (today, and tomorrow once committed), planned.
@@ -191,11 +209,31 @@ set search_path = ''
 as $$
 declare
   v_count integer;
+  v_moved uuid[];
 begin
+  -- A robot whose orders moved since the claim (a leg went out or ended
+  -- meanwhile: the minute job, the end of an order) was planned from an old
+  -- anchor: its legs stay as they are and the planner runs again.
+  v_moved := array(
+    select distinct m.robot_id from public.robot_mission m
+    where m.org_id = run.org_id and (m.dispatched_at > run.started_at or m.finished_at > run.started_at));
+  if cardinality(v_moved) > 0 then
+    update public.fleet_planner_org f set rerun_requested = true where f.org_id = run.org_id;
+  end if;
+  -- A charging stop of a past day is over; the rest of a past day was not done.
+  update public.plan_leg l set status = 'done'
+  where l.org_id = run.org_id and l.day < p_today and l.status = 'dispatched' and l.kind = 'charge';
   update public.plan_leg l set status = 'skipped'
   where l.org_id = run.org_id and l.day < p_today and l.status in ('planned', 'committed');
+  -- A leg a refused order was sent for (it went back to committed) is kept
+  -- as history (skipped); the rest are replaced.
+  update public.plan_leg l set status = 'skipped'
+  where l.org_id = run.org_id and l.day >= p_today and l.status in ('planned', 'committed')
+    and not (l.robot_id = any (v_moved))
+    and exists (select 1 from public.robot_mission m where m.plan_leg_id = l.id);
   delete from public.plan_leg l
-  where l.org_id = run.org_id and l.day >= p_today and l.status in ('planned', 'committed');
+  where l.org_id = run.org_id and l.day >= p_today and l.status in ('planned', 'committed')
+    and not (l.robot_id = any (v_moved));
   with leg as (
     select x, (x ->> 'robotId')::uuid as robot_id, (x ->> 'day')::date as day, x ->> 'kind' as kind,
       (x ->> 'seq')::integer as out_seq
@@ -212,16 +250,18 @@ begin
     left join public.plan_assignment a on a.service_request_id = (l.x ->> 'requestId')::uuid
       and a.org_id = run.org_id and a.robot_id = l.robot_id and a.status in ('proposed', 'committed', 'dispatched')
     where l.day >= p_today and l.kind in ('transit', 'work', 'charge', 'refill', 'night')
+      and not (l.robot_id = any (v_moved))
   ),
   kept as (
     select m.* from mapped m
     where not (m.kind in ('work', 'refill') and m.assignment_id is null)
       and not (m.kind in ('charge', 'refill', 'night') and m.station_id is null)
       and not (m.kind = 'transit' and jsonb_array_length(coalesce(m.x -> 'edgeIds', '[]'::jsonb)) = 0)
-      -- An order already out today keeps its frozen legs.
+      -- An order out (or done) today keeps its frozen legs; a failed or
+      -- skipped one is planned again.
       and not (m.assignment_id is not null and exists (
         select 1 from public.plan_leg f where f.robot_id = m.robot_id and f.day = m.day
-          and f.assignment_id = m.assignment_id and f.status in ('dispatched', 'done', 'failed', 'skipped')))
+          and f.assignment_id = m.assignment_id and f.status in ('dispatched', 'done')))
   )
   insert into public.plan_leg (org_id, run_id, robot_id, day, seq, kind, assignment_id, relocation_id, station_id,
     from_node, to_node, edge_ids, edge_dirs, start_at, end_at, status, mission_id)
@@ -271,12 +311,14 @@ begin
        or (x ->> 'fromStationId') is not distinct from (x ->> 'toStationId') then
       continue;
     end if;
+    -- A proposal ops made meanwhile wins (one open per robot).
     insert into public.robot_relocation (org_id, robot_id, from_station_id, to_station_id, origin, mode, reason)
     select run.org_id, rb.id, rb.home_station_id, (x ->> 'toStationId')::uuid, 'planner', 'self',
       case when jsonb_typeof(x -> 'reason') = 'object' and octet_length((x -> 'reason')::text) <= 4096
            then x -> 'reason' else '{}'::jsonb end
     from public.robot rb where rb.id = (x ->> 'robotId')::uuid
       and rb.home_station_id is distinct from (x ->> 'toStationId')::uuid
+    on conflict do nothing
     returning id into v_id;
     if v_id is null then
       continue;
@@ -319,11 +361,12 @@ end;
 $$;
 
 -- pg_cron, hourly (package A's job): proposals older than 2 days expire; an
--- approved relocation that has not started 7 days after its approval expires
--- (it must not hold the robot forever: no new proposal while it is open); one
--- in progress for more than 2 days fails (the robot never reported docking
--- at the target). Audited as system; the planner is poked and warns
--- relocation_failed.
+-- approved self relocation that has not started 7 days after its approval
+-- expires (it must not hold the robot forever: no new proposal while it is
+-- open); one in progress for more than 2 days fails (the robot never
+-- reported docking at the target). A vehicle move (ops carries the robot)
+-- never expires: the planner warns while it waits longer than 7 days.
+-- Audited as system; the planner is poked and warns relocation_failed.
 create or replace function private.expire_relocation_proposals()
 returns integer
 language plpgsql
@@ -348,7 +391,8 @@ begin
   end loop;
   for r in
     update public.robot_relocation x set status = 'expired', completed_at = now()
-    where x.status = 'approved' and x.started_at is null and x.decided_at < now() - interval '7 days'
+    where x.status = 'approved' and x.mode = 'self' and x.started_at is null
+      and x.decided_at < now() - interval '7 days'
     returning x.id, x.org_id, x.robot_id, x.to_station_id, x.planned_day
   loop
     perform private.audit(r.org_id, null, 'system', 'robot_relocation.expire', 'robot_relocation', r.id,
@@ -563,17 +607,22 @@ begin
     raise exception 'invalid_input' using errcode = '22023', detail = 'station_no_heading';
   end if;
   v_name := 'R-' || left(a.id::text, 8);
+  -- The route first: the site's first point is the parcel's entry, as the
+  -- planner measures its 4.5 km (the parcel lies around the entry).
   v_site := jsonb_set(p_site, '{features}',
-    (p_site -> 'features') || jsonb_build_array(v_station_f, private.route_site_feature(v_name, v_route.line)));
+    jsonb_build_array(private.route_site_feature(v_name, v_route.line)) || (p_site -> 'features')
+      || jsonb_build_array(v_station_f));
   perform private.assert_site_spread(v_site);
   return jsonb_build_object('site', v_site,
     'dock', jsonb_build_object('station', private.station_dock_name(v_station), 'route', v_name));
 end;
 $$;
 
--- A spraying job's fill depot (spec §5.7): with the switch on, the station of
--- its refill leg, else reason.path.depot_id; else (and off) the robot's home.
-create function private.spray_job_station(p_assignment_id uuid)
+-- A spraying job's fill depot (spec §5.7): with the switch on,
+-- reason.path.depot_id (refreshed every run; order.dock.station of the job
+-- is the same depot), else the station of its refill leg on p_day (not
+-- skipped or failed); else (and off) the robot's home.
+create function private.spray_job_station(p_assignment_id uuid, p_day date default null)
 returns uuid
 language sql
 stable
@@ -581,13 +630,14 @@ security definer
 set search_path = ''
 as $$
   select case when private.station_network_enabled(a.org_id) then coalesce(
-      (select l.station_id from public.plan_leg l
-       where l.assignment_id = a.id and l.kind = 'refill' and l.station_id is not null
-       order by l.day, l.seq limit 1),
       (select s.id from public.station s
        where s.id = case when a.reason #>> '{path,depot_id}' ~ '^[0-9a-f-]{36}$'
                          then (a.reason #>> '{path,depot_id}')::uuid end
          and s.org_id = a.org_id),
+      (select l.station_id from public.plan_leg l
+       where l.assignment_id = a.id and l.kind = 'refill' and l.station_id is not null
+         and l.status not in ('skipped', 'failed') and (p_day is null or l.day = p_day)
+       order by l.day, l.seq limit 1),
       rb.home_station_id)
     else rb.home_station_id end
   from public.plan_assignment a
@@ -604,7 +654,7 @@ security definer
 set search_path = ''
 as $$
   select coalesce((
-    select private.spray_job_station(a.id) from public.plan_assignment a
+    select private.spray_job_station(a.id, private.istanbul_today()) from public.plan_assignment a
     where a.service_request_id = p_request_id and a.robot_id = p_robot_id
       and a.status in ('proposed', 'committed', 'dispatched')
     limit 1), p_home);
@@ -615,11 +665,114 @@ $$;
 -- 5. Dispatching legs (spec §7.1)
 -- ---------------------------------------------------------------------------
 
+-- One writer of an org's legs at a time: the minute job, the end of an
+-- order and the planner's apply take this lock (transaction scoped).
+create function private.fleet_legs_lock(p_org_id uuid)
+returns void
+language sql
+volatile
+set search_path = ''
+as $$
+  select pg_advisory_xact_lock(hashtextextended('fleet_legs:' || p_org_id::text, 0));
+$$;
+
+-- Is the robot (its last state.position) inside the parcel's approved
+-- boundary or within 15 m of one of its entry points (spec §7.1)?
+create function private.robot_at_parcel(p_robot_id uuid, p_parcel_id uuid)
+returns boolean
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  with pos as (
+    select extensions.st_setsrid(extensions.st_makepoint((rs.state #>> '{position,lon}')::double precision,
+      (rs.state #>> '{position,lat}')::double precision), 4326) as pt
+    from public.robot_state rs
+    where rs.robot_id = p_robot_id and jsonb_typeof(rs.state #> '{position,lat}') = 'number'
+      and jsonb_typeof(rs.state #> '{position,lon}') = 'number'
+  )
+  select coalesce((
+    select exists (
+        select 1 from (
+          select b.geom from public.boundary b
+          where b.parcel_id = p_parcel_id and b.owner_approved_at is not null
+          order by b.version desc limit 1) b
+        where extensions.st_covers(b.geom, pos.pt))
+      or exists (
+        select 1 from public.zone z
+        where z.parcel_id = p_parcel_id and z.kind = 'entry_point'
+          and extensions.st_dwithin(z.geom::extensions.geography, pos.pt::extensions.geography, 15))
+    from pos), false);
+$$;
+
+-- No transit order to this robot now: one was refused for charging or being
+-- busy in the last 5 minutes (or before its ready_at), or three transit
+-- orders were refused or failed in the last hour (no tight resend loop).
+create function private.robot_transit_held(p_robot_id uuid)
+returns boolean
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select exists (
+      select 1 from public.robot_mission m
+      where m.robot_id = p_robot_id and m.kind = 'transit' and m.status = 'rejected'
+        and (m.finished_at > now() - interval '5 minutes' or m.ready_at > now()))
+    or (select count(*) from public.robot_mission m
+        where m.robot_id = p_robot_id and m.kind = 'transit' and m.status in ('rejected', 'failed', 'aborted')
+          and m.finished_at > now() - interval '1 hour') >= 3;
+$$;
+
+-- Is a transit leg due at p_now? After a charging stop (or a refill) since
+-- the previous order: at its planned start and with the battery the leg
+-- needs (its minutes plus the 15 % reserve, from state.battery.soc; unknown:
+-- the time only). As the day's first order: from 15 minutes before its start.
+-- Right after a done order: at once.
+create function private.fleet_leg_ready(p_leg public.plan_leg, p_now timestamptz)
+returns boolean
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+declare
+  v_prev smallint;
+  v_soc numeric;
+  v_work integer;
+begin
+  select max(x.seq) into v_prev from public.plan_leg x
+  where x.robot_id = p_leg.robot_id and x.day = p_leg.day and x.seq < p_leg.seq and x.kind in ('transit', 'work')
+    and x.status not in ('failed', 'skipped');
+  if exists (select 1 from public.plan_leg c where c.robot_id = p_leg.robot_id and c.day = p_leg.day
+             and c.seq < p_leg.seq and c.seq > coalesce(v_prev, 0) and c.kind in ('charge', 'refill')) then
+    if p_now < p_leg.start_at then
+      return false;
+    end if;
+    select case when jsonb_typeof(rs.state #> '{battery,soc}') = 'number' then (rs.state #>> '{battery,soc}')::numeric end,
+      m.battery_work_min
+    into v_soc, v_work
+    from public.robot rb
+    join public.robot_model m on m.id = rb.robot_model_id
+    left join public.robot_state rs on rs.robot_id = rb.id
+    where rb.id = p_leg.robot_id;
+    return v_soc is null or v_work is null
+      or v_soc >= least(1, extract(epoch from (p_leg.end_at - p_leg.start_at)) / 60 / v_work + 0.15);
+  end if;
+  if v_prev is null then
+    return p_now >= p_leg.start_at - interval '15 minutes';
+  end if;
+  return true;
+end;
+$$;
+
 -- A transit leg as a robot order (no caller authorization): the robot must be
--- active, free, report state.transit and not be off the plan after a failed
--- transit. The site: the parcel's area when the leg starts at its entry (the
--- robot finds the route's start inside it), the start station, the station
--- to dock at, the route. The leg becomes dispatched; earlier charging and
+-- active, free, report state.transit, not be off the plan after a failed
+-- transit and not held (robot_transit_held). The site: the route first, the
+-- parcel's area when the leg starts at its entry (the robot finds the
+-- route's start inside it), the start station, the station to dock at and
+-- the order.dock route (bidirectional). The leg becomes dispatched; earlier charging and
 -- night legs of its day are done, earlier unsent orders skipped; an approved
 -- relocation it walks for is in_progress from now.
 create function private.dispatch_transit_leg(p_leg_id uuid, p_actor uuid, p_actor_role text)
@@ -633,7 +786,9 @@ declare
   rb public.robot;
   rel public.robot_relocation;
   v_route record;
+  v_dock_route record;
   v_name text;
+  v_dock_name text;
   v_from public.transit_node;
   v_features jsonb := '[]'::jsonb;
   v_f jsonb;
@@ -643,6 +798,8 @@ declare
   v_mission jsonb;
   v_dock jsonb;
   v_id uuid;
+  v_k integer;
+  v_n integer;
 begin
   select * into l from public.plan_leg x where x.id = p_leg_id for update;
   if not found then
@@ -662,11 +819,17 @@ begin
   if not private.robot_reports_transit(rb.id) then
     raise exception 'invalid_status' using errcode = 'P0001', detail = 'robot_no_transit';
   end if;
+  if private.robot_transit_held(rb.id) then
+    raise exception 'invalid_input' using errcode = '22023', detail = 'robot_busy';
+  end if;
   select * into v_route from private.transit_route_line(l.org_id, l.edge_ids, l.edge_dirs, false);
   if v_route.first_node <> l.from_node or v_route.last_node <> l.to_node then
     raise exception 'invalid_input' using errcode = '22023', detail = 'route';
   end if;
   v_name := 'R-' || left(l.id::text, 8);
+  -- The route first: the site's first point is where the route starts, as
+  -- the planner measures its 4.5 km.
+  v_features := jsonb_build_array(private.route_site_feature(v_name, v_route.line));
   select * into v_from from public.transit_node n where n.id = l.from_node;
   -- From a parcel's entry: the parcel's area (approved boundary).
   if v_from.kind = 'parcel_entry' then
@@ -685,7 +848,10 @@ begin
       v_features := v_features || v_f;
     end if;
   end if;
-  -- Docking at the end: the station (it needs a heading).
+  -- Docking at the end: the station (it needs a heading) and the order.dock
+  -- route, walked back the same way: bidirectional paths only. The whole
+  -- route when it is; else its bidirectional tail into the station; none:
+  -- the leg cannot dock (no_dock).
   if l.station_id is not null then
     v_f := private.station_site_feature(l.station_id);
     if v_f is null or not exists (select 1 from public.transit_node n where n.id = l.to_node
@@ -693,9 +859,23 @@ begin
       raise exception 'invalid_input' using errcode = '22023', detail = 'station_no_heading';
     end if;
     v_features := v_features || v_f;
-    v_dock := jsonb_build_object('station', private.station_dock_name(l.station_id), 'route', v_name);
+    v_n := cardinality(l.edge_ids);
+    v_k := v_n;
+    while v_k >= 1 and exists (select 1 from public.transit_edge e where e.id = l.edge_ids[v_k] and e.bidirectional) loop
+      v_k := v_k - 1;
+    end loop;
+    if v_k = v_n then
+      raise exception 'invalid_input' using errcode = '22023', detail = 'no_dock';
+    elsif v_k = 0 then
+      v_dock_name := v_name;
+    else
+      select * into v_dock_route from private.transit_route_line(l.org_id, l.edge_ids[v_k + 1:v_n],
+        l.edge_dirs[v_k + 1:v_n], true);
+      v_dock_name := v_name || '-dock';
+      v_features := v_features || private.route_site_feature(v_dock_name, v_dock_route.line);
+    end if;
+    v_dock := jsonb_build_object('station', private.station_dock_name(l.station_id), 'route', v_dock_name);
   end if;
-  v_features := v_features || private.route_site_feature(v_name, v_route.line);
   v_site := jsonb_build_object('type', 'FeatureCollection', 'features', v_features);
   perform private.assert_site_spread(v_site);
   v_mission := jsonb_build_object('type', 'transit', 'route', v_name,
@@ -709,14 +889,15 @@ begin
     raise exception 'invalid_input' using errcode = '22023', detail = 'robot_busy';
   end;
   update public.plan_leg x set status = 'dispatched', mission_id = v_id where x.id = l.id;
-  -- The legs before it: a charging stop or a night is over, an order not
-  -- sent is skipped.
+  -- The legs before it: a charging stop (also one held since its docking)
+  -- or a night is over, an order not sent is skipped.
   update public.plan_leg x
   set status = case when x.kind in ('charge', 'night') or (x.kind = 'refill' and x.mission_id is null
                       and not exists (select 1 from public.plan_leg w where w.assignment_id = x.assignment_id
                                       and w.day = x.day and w.kind = 'work' and w.seq < x.seq))
                     then 'done' else 'skipped' end
-  where x.robot_id = l.robot_id and x.day = l.day and x.seq < l.seq and x.status in ('planned', 'committed');
+  where x.robot_id = l.robot_id and x.day = l.day and x.seq < l.seq
+    and (x.status in ('planned', 'committed') or (x.status = 'dispatched' and x.kind = 'charge'));
   if l.relocation_id is not null then
     select * into rel from public.robot_relocation x where x.id = l.relocation_id for update;
     if found and rel.status = 'approved' then
@@ -765,8 +946,10 @@ exception
     if p_run_id is not null and l.id is not null then
       insert into public.plan_warning (org_id, run_id, robot_id, code, detail)
       values (l.org_id, p_run_id, l.robot_id,
-        case when v_detail = 'robot_no_transit' then 'robot_no_transit' else 'dispatch_failed' end,
-        jsonb_build_object('error', sqlerrm, 'detail', nullif(v_detail, ''), 'plan_leg_id', l.id, 'kind', 'transit'));
+        case v_detail when 'robot_no_transit' then 'robot_no_transit' when 'no_dock' then 'no_path'
+          else 'dispatch_failed' end,
+        jsonb_build_object('error', sqlerrm, 'detail', nullif(v_detail, ''), 'plan_leg_id', l.id, 'kind', 'transit')
+          || case when v_detail = 'no_dock' then jsonb_build_object('why', 'no_dock') else '{}'::jsonb end);
     elsif l.id is not null then
       perform private.fleet_planner_poke(l.org_id, 'leg_failed');
     end if;
@@ -775,12 +958,12 @@ end;
 $$;
 
 -- The robot's next transit leg of the day, when it is due (§7.1): the robot
--- is free and on the plan, the previous order of the day is done, and
--- - it continues a chain (the previous order was a transit), or the trip
---   leads to no job (home, a night station, a relocation): at once, or at
---   its planned start after a charging stop or as the day's first order;
--- - the first transit of a trip to a job goes with the planner's dispatch of
---   that job (fleet_planner_apply), not here.
+-- is free, on the plan and not held, the previous order of the day is done,
+-- the trip leads to no job (home, a night station, a relocation) and the
+-- leg is ready (fleet_leg_ready: at once after an order, at its start after
+-- a charging stop with the battery it needs, from 15 minutes before its
+-- start as the day's first order). A trip to a job goes with the planner's
+-- dispatch of that job (fleet_planner_apply). Under the org's legs lock.
 -- Returns the mission sent, or null.
 create function private.fleet_next_leg(p_robot_id uuid, p_day date, p_now timestamptz, p_run_id uuid default null)
 returns uuid
@@ -792,14 +975,16 @@ declare
   rb public.robot;
   l public.plan_leg;
   p public.plan_leg;
-  v_charging boolean;
   v_to_job boolean;
 begin
   select * into rb from public.robot x where x.id = p_robot_id;
   if not found or not rb.active or rb.transit_failed_at is not null
-     or not private.station_network_enabled(rb.org_id)
-     or exists (select 1 from public.robot_mission m where m.robot_id = rb.id
-                and m.status in ('dispatched', 'accepted', 'running', 'paused')) then
+     or not private.station_network_enabled(rb.org_id) then
+    return null;
+  end if;
+  perform private.fleet_legs_lock(rb.org_id);
+  if exists (select 1 from public.robot_mission m where m.robot_id = rb.id
+             and m.status in ('dispatched', 'accepted', 'running', 'paused')) then
     return null;
   end if;
   -- The next order-carrying leg not sent yet.
@@ -818,22 +1003,16 @@ begin
   if found and p.status <> 'done' then
     return null;
   end if;
-  -- Does this trip end at a job (a work leg before the next night)?
+  -- A trip that ends at a job (a work leg before the next night) goes only
+  -- with the planner's dispatch of that job (its weather, spraying holds,
+  -- tank preparation and start), never here, not even mid-chain.
   select exists (
     select 1 from public.plan_leg w
     where w.robot_id = rb.id and w.day = p_day and w.seq > l.seq and w.kind = 'work'
       and not exists (select 1 from public.plan_leg n where n.robot_id = rb.id and n.day = p_day
                       and n.kind = 'night' and n.seq > l.seq and n.seq < w.seq)
   ) into v_to_job;
-  if v_to_job and (p.id is null or p.kind = 'work') then
-    return null;
-  end if;
-  select exists (
-    select 1 from public.plan_leg c
-    where c.robot_id = rb.id and c.day = p_day and c.seq < l.seq and c.seq > coalesce(p.seq, 0)
-      and c.kind in ('charge', 'refill')
-  ) into v_charging;
-  if (p.id is null or v_charging) and p_now < l.start_at then
+  if v_to_job or not private.fleet_leg_ready(l, p_now) or private.robot_transit_held(rb.id) then
     return null;
   end if;
   return private.fleet_send_transit(l.id, p_run_id);
@@ -905,11 +1084,13 @@ create trigger robot_mission_legs_dispatch after insert on public.robot_mission
 for each row when (new.kind = 'service') execute function private.fleet_legs_on_service_dispatch();
 
 -- An order ends (§7.1): its legs follow. Done: the night right after a
--- docking transit is done too, and the robot's next transit goes when due.
--- A transit that did not end done (failed: off_route, dock_failed; refused:
--- transit_far, unsupported_mission; aborted): the leg failed, the robot's
--- other legs of the day skipped, the robot off the plan until it docks
--- (transit_failed_at), an in-progress relocation on it failed.
+-- docking transit is done, a charging stop right after it is held, and the
+-- robot's next transit goes when due. A transit refused for charging, busy
+-- or undock_failed waits to be sent again. One refused for another reason
+-- (but transit_far) fails its leg only. A walk that failed (failed:
+-- off_route, dock_failed; refused: transit_far; aborted): the leg failed,
+-- the robot's other legs of the day skipped, the robot off the plan until it
+-- docks again (transit_failed_at), an in-progress relocation on it failed.
 create function private.fleet_legs_on_mission_end()
 returns trigger
 language plpgsql
@@ -919,24 +1100,29 @@ as $$
 declare
   l public.plan_leg;
   rel public.robot_relocation;
-  v_day date;
+  v_reason text := coalesce(new.reason, '');
 begin
   if not private.station_network_enabled(new.org_id) then
     return null;
   end if;
+  perform private.fleet_legs_lock(new.org_id);
   if new.status = 'done' then
     update public.plan_leg x set status = 'done' where x.mission_id = new.id and x.status = 'dispatched';
     select * into l from public.plan_leg x where x.mission_id = new.id order by x.day desc, x.seq desc limit 1;
     if not found then
       return null;
     end if;
-    -- Docked for the night at the end of the transit.
     if new.kind = 'transit' and l.station_id is not null then
-      update public.plan_leg x set status = 'done'
-      where x.robot_id = l.robot_id and x.day = l.day and x.seq > l.seq and x.kind = 'night'
+      -- Docked: the night right after it is done; a charging stop right
+      -- after it is under way (held, with this order, until the next leg
+      -- goes: fleet_leg_ready waits for its end and the battery).
+      update public.plan_leg x
+      set status = case when x.kind = 'night' then 'done' else 'dispatched' end,
+          mission_id = case when x.kind = 'charge' then new.id else x.mission_id end
+      where x.robot_id = l.robot_id and x.day = l.day and x.seq > l.seq and x.kind in ('night', 'charge')
         and x.station_id = l.station_id and x.status in ('planned', 'committed')
         and not exists (select 1 from public.plan_leg y where y.robot_id = l.robot_id and y.day = l.day
-                        and y.seq > l.seq and y.seq < x.seq and y.kind in ('transit', 'work'));
+                        and y.seq > l.seq and y.seq < x.seq and y.kind in ('transit', 'work', 'refill'));
     end if;
     perform private.fleet_next_leg(new.robot_id, l.day, private.fleet_planning_time(new.org_id, now()), null);
     return null;
@@ -944,14 +1130,39 @@ begin
   if new.status not in ('failed', 'rejected', 'aborted') then
     return null;
   end if;
-  update public.plan_leg x set status = 'failed' where x.mission_id = new.id and x.status = 'dispatched';
-  select * into l from public.plan_leg x where x.mission_id = new.id order by x.day desc, x.seq desc limit 1;
-  if new.kind <> 'transit' or l.id is null then
+  select * into l from public.plan_leg x where x.mission_id = new.id and x.status = 'dispatched'
+  order by x.day desc, x.seq desc limit 1;
+  if l.id is null then
     return null;
   end if;
-  v_day := l.day;
+  -- A transit refused without walking (charging, busy, could not undock):
+  -- the leg waits to be sent again (robot_transit_held backs off).
+  if new.kind = 'transit' and new.status = 'rejected'
+     and v_reason in ('charging', 'busy', 'robot_busy', 'undock_failed') then
+    update public.plan_leg x set status = 'committed', mission_id = null
+    where x.mission_id = new.id and x.status = 'dispatched';
+    -- A relocation that has not moved yet is not under way.
+    if l.relocation_id is not null and not exists (
+      select 1 from public.plan_leg y where y.relocation_id = l.relocation_id and y.status in ('dispatched', 'done')) then
+      update public.robot_relocation x set status = 'approved', started_at = null
+      where x.id = l.relocation_id and x.status = 'in_progress';
+    end if;
+    return null;
+  end if;
+  update public.plan_leg x set status = 'failed' where x.mission_id = new.id and x.status = 'dispatched';
+  if new.kind <> 'transit' then
+    return null;
+  end if;
+  -- Refused for another reason (an order the agent cannot take): the robot
+  -- did not move; the planner lays the day out again (held after three).
+  if new.status = 'rejected' and v_reason <> 'transit_far' then
+    return null;
+  end if;
+  -- The walk failed (off_route, dock_failed, aborted on the way, or the robot
+  -- is far from the route: transit_far): the rest of the day is skipped, the
+  -- robot is off the plan until it docks, a walking relocation failed.
   update public.plan_leg x set status = 'skipped'
-  where x.robot_id = new.robot_id and x.day = v_day and x.status in ('planned', 'committed');
+  where x.robot_id = new.robot_id and x.day = l.day and x.status in ('planned', 'committed');
   update public.robot x set transit_failed_at = now() where x.id = new.robot_id;
   perform private.audit(new.org_id, null, 'system', 'robot.transit_failed', 'robot', new.robot_id,
     jsonb_build_object('mission_id', new.id, 'plan_leg_id', l.id, 'status', new.status, 'reason', new.reason));
@@ -970,7 +1181,7 @@ create trigger robot_mission_legs_end after update of status on public.robot_mis
 for each row when (old.status is distinct from new.status) execute function private.fleet_legs_on_mission_end();
 
 -- state.dock at a station (package A's trigger) also puts a robot back on
--- the plan after a failed transit.
+-- the plan after a failed transit, when it docked after the failure.
 create or replace function private.robot_state_dock()
 returns trigger
 language plpgsql
@@ -996,9 +1207,20 @@ begin
   if v_count <> 1 then
     return null;
   end if;
+  -- Off the plan after a failed walk: back on only by a docking after it
+  -- (the dock changes, or charging starts there), never by the same report
+  -- of a robot that stayed docked.
   select x.transit_failed_at is not null into v_failed from public.robot x where x.id = new.robot_id;
-  update public.robot x set current_station_id = v_station, transit_failed_at = null
-  where x.id = new.robot_id and (x.current_station_id is distinct from v_station or x.transit_failed_at is not null);
+  v_failed := v_failed and (tg_op = 'INSERT'
+    or old.state ->> 'dock' is distinct from v_dock
+    or (coalesce(new.state #>> '{battery,supervisor}', '') = 'CHARGING'
+        and coalesce(old.state #>> '{battery,supervisor}', '') <> 'CHARGING')
+    or (new.mission_state = 'charging' and old.mission_state <> 'charging'));
+  update public.robot x set current_station_id = v_station
+  where x.id = new.robot_id and x.current_station_id is distinct from v_station;
+  if v_failed then
+    update public.robot x set transit_failed_at = null where x.id = new.robot_id;
+  end if;
   perform private.relocation_arrived(new.robot_id, v_station, null);
   if v_failed then
     perform private.fleet_planner_poke(new.org_id, 'robot_station');
@@ -1038,6 +1260,53 @@ begin
 end;
 $$;
 
+-- The robot was carried to the target station (package A's function): done
+-- now, the home and current station change, and a robot off the plan after
+-- a failed walk is back on it (a carried robot's charging starts without a
+-- docking sequence, so it never reports state.dock).
+create or replace function public.ops_complete_vehicle_relocation(p_id uuid)
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  r public.robot_relocation;
+begin
+  perform private.assert_not_demo();
+  select * into r from public.robot_relocation x where x.id = p_id for update;
+  if not found then
+    raise exception 'not_found' using errcode = 'P0002';
+  end if;
+  perform private.require_ops(r.org_id);
+  if r.status not in ('proposed', 'approved', 'in_progress', 'failed') then
+    raise exception 'invalid_status' using errcode = 'P0001', detail = r.status;
+  end if;
+  if r.status = 'proposed' and r.proposed_at < now() - interval '2 days' then
+    raise exception 'invalid_status' using errcode = 'P0001', detail = 'expired';
+  end if;
+  -- A failed relocation is not moved under another open one.
+  if r.status = 'failed' and exists (select 1 from public.robot_relocation x
+    where x.robot_id = r.robot_id and x.id <> r.id and x.status in ('proposed', 'approved', 'in_progress')) then
+    raise exception 'invalid_status' using errcode = 'P0001', detail = 'open_relocation';
+  end if;
+  if not exists (select 1 from public.station s where s.id = r.to_station_id and s.active) then
+    raise exception 'invalid_input' using errcode = '22023', detail = 'station';
+  end if;
+  update public.robot_relocation x
+  set status = 'done', mode = 'vehicle', completed_at = now(),
+      decided_by = coalesce(x.decided_by, (select auth.uid())), decided_at = coalesce(x.decided_at, now())
+  where x.id = r.id;
+  update public.robot x set home_station_id = r.to_station_id, current_station_id = r.to_station_id,
+    transit_failed_at = null
+  where x.id = r.robot_id;
+  perform private.audit(r.org_id, (select auth.uid()), 'ops', 'robot_relocation.done', 'robot_relocation', r.id,
+    jsonb_build_object('robot_id', r.robot_id, 'from_station_id', r.from_station_id,
+      'to_station_id', r.to_station_id, 'mode', 'vehicle', 'was', r.status));
+  perform private.fleet_planner_poke(r.org_id, 'relocation');
+end;
+$$;
+
 -- ---------------------------------------------------------------------------
 -- 6. Ops' manual dispatch and home change with the switch on
 -- ---------------------------------------------------------------------------
@@ -1059,34 +1328,14 @@ set search_path = ''
 as $$
 declare
   r public.service_request;
-  v_pos jsonb;
-  v_pt extensions.geometry;
 begin
   perform private.assert_not_demo();
   r := private.service_request_for_ops(p_request_id);
-  if private.station_network_enabled(r.org_id) then
-    select rs.state -> 'position' into v_pos from public.robot_state rs
-    join public.robot rb on rb.id = rs.robot_id and rb.org_id = r.org_id
-    where rs.robot_id = p_robot_id;
-    if jsonb_typeof(v_pos -> 'lat') = 'number' and jsonb_typeof(v_pos -> 'lon') = 'number' then
-      v_pt := extensions.st_setsrid(extensions.st_makepoint((v_pos ->> 'lon')::double precision,
-        (v_pos ->> 'lat')::double precision), 4326);
-    end if;
-    if v_pt is null or not (
-      exists (
-        select 1 from (
-          select b.geom from public.boundary b
-          where b.parcel_id = r.parcel_id and b.owner_approved_at is not null
-          order by b.version desc limit 1) b
-        where extensions.st_covers(b.geom, v_pt))
-      or exists (
-        select 1 from public.zone z
-        where z.parcel_id = r.parcel_id and z.kind = 'entry_point'
-          and extensions.st_dwithin(z.geom::extensions.geography, v_pt::extensions.geography, 15))
-    ) then
-      raise exception 'not_at_parcel' using errcode = 'P0001', detail = 'not_at_parcel',
-        hint = 'Planlayıcıya bırak ya da günü kilitle';
-    end if;
+  if private.station_network_enabled(r.org_id)
+     and not (exists (select 1 from public.robot rb where rb.id = p_robot_id and rb.org_id = r.org_id)
+              and private.robot_at_parcel(p_robot_id, r.parcel_id)) then
+    raise exception 'not_at_parcel' using errcode = 'P0001', detail = 'not_at_parcel',
+      hint = 'Planlayıcıya bırak ya da günü kilitle';
   end if;
   return private.robot_dispatch(r.id, p_robot_id, p_tree_radius_m, p_angle_deg, (select auth.uid()), 'ops');
 end;
@@ -1487,6 +1736,11 @@ begin
   v_today := (run.now_at at time zone 'Europe/Istanbul')::date;
   -- The planner's own writes: the triggers leave them alone.
   perform set_config('orchados.fleet_planner', 'on', true);
+  -- Station network: one writer of the org's legs at a time (the minute job
+  -- and the end of an order wait for this apply).
+  if private.station_network_enabled(run.org_id) then
+    perform private.fleet_legs_lock(run.org_id);
+  end if;
 
   -- A mix never spends the night in a tank (multi-service §5.4).
   for v_request in
@@ -1503,6 +1757,12 @@ begin
       if exists (select 1 from public.plan_assignment y where y.id = (x ->> 'keepId')::uuid
                  and y.status in ('proposed', 'committed', 'dispatched')) then
         v_kept := v_kept + 1;
+        -- planner-v3: a kept job's way follows the network (order.dock, its
+        -- depot): reason.path is this run's.
+        if jsonb_typeof(x -> 'reason') = 'object' and (x -> 'reason') ? 'path' then
+          update public.plan_assignment y set reason = y.reason || jsonb_build_object('path', x -> 'reason' -> 'path')
+          where y.id = (x ->> 'keepId')::uuid and y.reason -> 'path' is distinct from x -> 'reason' -> 'path';
+        end if;
       else
         v_conflicts := v_conflicts + 1;
       end if;
@@ -1627,9 +1887,12 @@ begin
     if not found then
       continue;
     end if;
-    -- Station network: a robot on a leg waits for it to end; one with the
-    -- job's transit legs still ahead walks the first of them (§7.1).
-    if v_net and exists (select 1 from public.plan_leg l where l.robot_id = a.robot_id and l.day = v_today) then
+    -- Station network, a robot on the network (state.transit): one on an
+    -- order waits for it to end; one with the job's transit legs still ahead
+    -- walks the first of them when it is ready (§7.1); the job itself goes
+    -- only to a robot at the parcel (inside, or within 15 m of its entry) or
+    -- whose last order today was the transit to its entry.
+    if v_net and private.robot_reports_transit(a.robot_id) then
       if exists (select 1 from public.robot_mission m2 where m2.robot_id = a.robot_id
                  and m2.status in ('dispatched', 'accepted', 'running', 'paused')) then
         continue;
@@ -1642,9 +1905,21 @@ begin
                                 and w.status in ('planned', 'committed')), 0)
       order by l.seq limit 1;
       if found then
-        if private.fleet_send_transit(v_leg.id, run.id) is not null then
+        if private.fleet_leg_ready(v_leg, run.now_at) and not private.robot_transit_held(a.robot_id)
+           and private.fleet_send_transit(v_leg.id, run.id) is not null then
           v_transits := v_transits + 1;
         end if;
+        continue;
+      end if;
+      if not private.robot_at_parcel(a.robot_id, a.parcel_id) and not exists (
+        select 1 from public.plan_leg l
+        join public.transit_node n on n.id = l.to_node and n.parcel_id = a.parcel_id
+        where l.robot_id = a.robot_id and l.day = v_today and l.kind = 'transit' and l.status = 'done'
+          and l.seq = (select max(z.seq) from public.plan_leg z where z.robot_id = a.robot_id and z.day = v_today
+                       and z.kind in ('transit', 'work') and z.status in ('dispatched', 'done'))) then
+        insert into public.plan_warning (org_id, run_id, service_request_id, robot_id, code, detail)
+        values (run.org_id, run.id, a.service_request_id, a.robot_id, 'dispatch_failed',
+          jsonb_build_object('detail', 'not_at_parcel'));
         continue;
       end if;
     end if;
@@ -1655,9 +1930,16 @@ begin
     exception
       when sqlstate '22023' or sqlstate 'P0001' or sqlstate 'P0002' then
         get stacked diagnostics v_detail = pg_exception_detail;
-        update public.plan_assignment y
-        set status = 'failed', ended_at = now(), end_reason = left('dispatch:' || coalesce(nullif(v_detail, ''), sqlerrm), 120)
-        where y.id = a.id;
+        -- Station network: the job's way no longer holds (a path changed, a
+        -- station lost its heading): the job stays, the next run lays a new
+        -- way (reason.path is refreshed every run).
+        if v_net and v_detail in ('dock_route', 'station_no_heading', 'site_spread') then
+          update public.fleet_planner_org f set rerun_requested = true where f.org_id = run.org_id;
+        else
+          update public.plan_assignment y
+          set status = 'failed', ended_at = now(), end_reason = left('dispatch:' || coalesce(nullif(v_detail, ''), sqlerrm), 120)
+          where y.id = a.id;
+        end if;
         insert into public.plan_warning (org_id, run_id, service_request_id, robot_id, code, detail)
         values (run.org_id, run.id, a.service_request_id, a.robot_id, 'dispatch_failed',
           jsonb_build_object('error', sqlerrm, 'detail', nullif(v_detail, '')));
@@ -1701,20 +1983,25 @@ begin
     where (w ->> 'requestId') is null or exists (
       select 1 from public.service_request y where y.id = (w ->> 'requestId')::uuid and y.org_id = run.org_id);
   end loop;
-  -- Station network: relocations that failed on the way (the robot is still
-  -- off the plan) or were approved and never started (expired after 7 days,
-  -- in the last day): ops looks at them.
+  -- Station network: relocations that failed in the last day (on the way, or
+  -- never reported docking at the target), still while the robot is off the
+  -- plan, approved self ones that never started (expired after 7 days, in the
+  -- last day) and vehicle moves waiting more than 7 days: ops looks at them.
   if v_net then
     insert into public.plan_warning (org_id, run_id, robot_id, code, detail)
     select run.org_id, run.id, x.robot_id, 'relocation_failed',
-      jsonb_build_object('relocation_id', x.id, 'why', case when x.status = 'failed' then 'transit_failed' else 'not_started' end,
-        'to_station_id', x.to_station_id)
+      jsonb_build_object('relocation_id', x.id, 'to_station_id', x.to_station_id,
+        'why', case when x.status = 'expired' then 'not_started'
+                    when x.status = 'approved' then 'vehicle_waiting'
+                    when rb.transit_failed_at is not null then 'transit_failed' else 'not_arrived' end)
     from public.robot_relocation x
     join public.robot rb on rb.id = x.robot_id
     where x.org_id = run.org_id
-      and ((x.status = 'failed' and rb.transit_failed_at is not null and x.completed_at >= rb.transit_failed_at - interval '1 minute')
+      and ((x.status = 'failed' and (x.completed_at > now() - interval '1 day'
+              or (rb.transit_failed_at is not null and x.completed_at >= rb.transit_failed_at - interval '1 minute')))
            or (x.status = 'expired' and x.started_at is null and x.decided_by is not null and x.completed_at is not null
-               and x.completed_at > run.now_at - interval '1 day'))
+               and x.completed_at > now() - interval '1 day')
+           or (x.status = 'approved' and x.mode = 'vehicle' and x.decided_at < now() - interval '7 days'))
       and not exists (select 1 from public.plan_warning q where q.run_id = run.id and q.code = 'relocation_failed'
                       and q.robot_id = x.robot_id);
   end if;
@@ -2053,7 +2340,7 @@ begin
   join public.parcel p on p.id = r.parcel_id
   join public.robot rb on rb.id = a.robot_id
   -- The job's fill depot (station network §5.7); off: the robot's home.
-  left join public.station st on st.id = private.spray_job_station(a.id)
+  left join public.station st on st.id = private.spray_job_station(a.id, v_day)
   left join public.prescription x on x.id = r.prescription_id
   left join lateral (
     select k.id from public.chemical_stock k
@@ -2122,7 +2409,7 @@ begin
     raise exception 'invalid_input' using errcode = '22023', detail = 'quantity';
   end if;
   -- The job's fill depot (station network §5.7); off: the robot's home.
-  v_station := private.spray_job_station(a.id);
+  v_station := private.spray_job_station(a.id, v_today);
   -- The receipt with the most left (a product may come in several).
   select k.id into v_stock from public.chemical_stock k
   where k.service_request_id = r.id and k.prescription_id = x.id and k.station_id = v_station
@@ -2178,8 +2465,12 @@ begin
     'private.route_site_feature(text, extensions.geometry)',
     'private.assert_site_spread(jsonb)',
     'private.robot_order_dock(public.service_request, public.robot, jsonb)',
-    'private.spray_job_station(uuid)',
+    'private.spray_job_station(uuid, date)',
     'private.spray_request_station(uuid, uuid, uuid)',
+    'private.fleet_legs_lock(uuid)',
+    'private.robot_at_parcel(uuid, uuid)',
+    'private.robot_transit_held(uuid)',
+    'private.fleet_leg_ready(public.plan_leg, timestamptz)',
     'private.dispatch_transit_leg(uuid, uuid, text)',
     'private.fleet_send_transit(uuid, uuid)',
     'private.fleet_next_leg(uuid, date, timestamptz, uuid)',

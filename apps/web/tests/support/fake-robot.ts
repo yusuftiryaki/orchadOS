@@ -127,6 +127,8 @@ export interface RunOptions {
    * pause command makes it an ops pause, waiting for resume). Default: never.
    */
   selfPause?: { afterPoints?: number; atFraction?: number; ms: number };
+  /** Refuse the order with this order_ack reason (e.g. "charging") instead of running it. */
+  refuse?: string;
 }
 
 type Point = [t: number, lat: number, lon: number, work: boolean];
@@ -318,12 +320,25 @@ export class FakeRobot {
 
   async runNextOrder(
     opts: RunOptions = {},
-  ): Promise<{ orderId: string; outcome: "done" | "aborted" }> {
+  ): Promise<{ orderId: string; outcome: "done" | "aborted" | "rejected" }> {
     const coverFraction = opts.coverFraction ?? 1;
     const timeoutMs = opts.timeoutMs ?? 30_000;
     this.stopAt = opts.stopAt ?? null;
     const order = await this.awaitOrder(timeoutMs);
     const orderId = order.order_id;
+    if (opts.refuse) {
+      await this.rpc("robot_ack_order", {
+        p_ack: this.msg({
+          order_id: orderId,
+          accepted: false,
+          reason: opts.refuse,
+          agent_version: AGENT_VERSION,
+        }),
+      });
+      this.currentOrder = null;
+      if (!this.stopped) this.phase = "idle";
+      return { orderId, outcome: "rejected" };
+    }
     try {
       const plan = planMission(order, this.opts.workWidthM, this.opts.pointMs, this.transit);
       if (!plan) {

@@ -8,8 +8,15 @@ import {
   parseRobotOrder,
   type RobotOrder,
 } from "@/lib/robots/protocol";
+import type { Database } from "@/lib/database.types";
 import type { Client } from "@/lib/supabase/types";
-import { planOrg } from "../../../../supabase/functions/_shared/planner/handler.ts";
+import { plan } from "../../../../supabase/functions/_shared/planner/engine.ts";
+import {
+  multiServiceInputs,
+  planOrg,
+  verdictsFrom,
+} from "../../../../supabase/functions/_shared/planner/handler.ts";
+import type { PlannerInput } from "../../../../supabase/functions/_shared/planner/types.ts";
 import { FAIR, recordDryPast, recordRun } from "../forecast-fixture";
 import { FakeRobot } from "../support/fake-robot";
 import { PASSWORD, serviceClient } from "./fixtures";
@@ -287,8 +294,42 @@ describe("station network: plan, legs, transit order, docking, next leg", () => 
     expect(order.mission.type === "transit" && order.mission.area).toBeTruthy();
     checkRoutes(order);
 
+    // A run claimed before the robot docks (review item 3): its legs come
+    // from an old anchor; the apply leaves them and asks for a rerun.
+    clock = local(D1, "08:30");
+    const claimed = await admin.rpc("fleet_planner_claim", {
+      p_org_id: sim.org_id,
+      p_trigger: "tick",
+      p_now: new Date(clock).toISOString(),
+    });
+    if (claimed.error) throw claimed.error;
+    const claim = claimed.data as unknown as {
+      run_id: string;
+      input: Omit<PlannerInput, "verdicts">;
+      forecast: Parameters<typeof verdictsFrom>[0];
+    };
+
     const { outcome: back } = await robot.runNextOrder({ timeoutMs: 10_000 });
     expect(back).toBe("done");
+
+    const output = plan({
+      ...claim.input,
+      verdicts: verdictsFrom(claim.forecast, claim.input.now),
+      ...multiServiceInputs(claim.input, claim.forecast),
+    });
+    const applied = await admin.rpc("fleet_planner_apply", {
+      p_run_id: claim.run_id,
+      p_result:
+        output as unknown as Database["public"]["Functions"]["fleet_planner_apply"]["Args"]["p_result"],
+    });
+    if (applied.error) throw applied.error;
+    expect((applied.data as { rerun: boolean }).rerun).toBe(true);
+    const { count } = await admin
+      .from("plan_leg")
+      .select("id", { count: "exact", head: true })
+      .eq("run_id", claim.run_id)
+      .eq("robot_id", sim.robot_id);
+    expect(count).toBe(0);
     expect(robot.dockedAt).toBe(order.dock!.station);
     const all = await legs();
     expect(all.at(-1)).toMatchObject({ kind: "night", status: "done" });
@@ -297,5 +338,73 @@ describe("station network: plan, legs, transit order, docking, next leg", () => 
       "robot",
     );
     expect(dockName(rb!.current_station_id!)).toBe(order.dock!.station);
+  }, 60_000);
+
+  it("a transit refused for charging waits: no failure, no resend loop", async () => {
+    // An approved relocation to the other station walks the next day.
+    const { data: rb } = check(
+      await admin.from("robot").select("home_station_id").eq("id", sim.robot_id).single(),
+      "robot",
+    );
+    const to =
+      rb!.home_station_id === sim.home_station_id ? sim.north_station_id : sim.home_station_id;
+    const { data: rel } = check(
+      await admin
+        .from("robot_relocation")
+        .insert({
+          org_id: sim.org_id,
+          robot_id: sim.robot_id,
+          from_station_id: rb!.home_station_id,
+          to_station_id: to,
+          origin: "ops",
+          mode: "self",
+          status: "approved",
+          decided_at: new Date().toISOString(),
+        })
+        .select("id")
+        .single(),
+      "relocation",
+    );
+    clock = local(D1, "20:00");
+    await recordRun(sim.cell, { now: new Date(clock).toISOString(), values: FAIR });
+    await robot.reportIdle();
+    await runPlanner();
+    const D2 = addDays(D1, 1);
+    const { data: r1 } = check(
+      await admin.from("robot_relocation").select("planned_day").eq("id", rel!.id).single(),
+      "relocation day",
+    );
+    expect(r1!.planned_day).toBe(D2);
+
+    clock = local(D2, "07:00");
+    await recordRun(sim.cell, { now: new Date(clock).toISOString(), values: FAIR });
+    await robot.reportIdle();
+    await runPlanner();
+    const m = await openMission();
+    expect(m?.kind).toBe("transit");
+    const { outcome } = await robot.runNextOrder({ timeoutMs: 10_000, refuse: "charging" });
+    expect(outcome).toBe("rejected");
+
+    const { data: leg } = check(
+      await admin.from("plan_leg").select("status, mission_id").eq("id", m!.plan_leg_id!).single(),
+      "leg",
+    );
+    expect(leg).toEqual({ status: "committed", mission_id: null });
+    const { data: after } = check(
+      await admin.from("robot").select("transit_failed_at").eq("id", sim.robot_id).single(),
+      "robot",
+    );
+    expect(after!.transit_failed_at).toBeNull();
+    const { data: r2 } = check(
+      await admin.from("robot_relocation").select("status").eq("id", rel!.id).single(),
+      "relocation",
+    );
+    expect(r2!.status).toBe("approved");
+    // The planner runs again at once: the robot is backed off, nothing goes.
+    clock = local(D2, "07:02");
+    await robot.reportIdle();
+    await runPlanner();
+    await runPlanner();
+    expect(await openMission()).toBeNull();
   }, 60_000);
 });
