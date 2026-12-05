@@ -54,6 +54,8 @@ export const RELOCATION_U_MIN = 480;
 export const RELOCATION_UTIL_MAX = 0.25;
 export const RELOCATION_WINDOW_DAYS = 7;
 export const RELOCATION_PROPOSAL_TTL_MIN = 2 * 1440;
+// A kept job's other dock station: at most this much further than its own.
+export const FROZEN_DOCK_SLACK_M = 250;
 
 export interface NetRobotCtx {
   robot: Robot;
@@ -1221,8 +1223,8 @@ class Sim {
   // station (`chosen`; order.dock is its way's); a dispatched one keeps its
   // order's; else (found by the fleet sim, package D: chosen again as the
   // nearest, it may have no place) its own dock station when it still has a
-  // place over [span), else the nearest that has one, else its own or the
-  // nearest.
+  // place over [span), else the nearest that has one and is not further
+  // (FROZEN_DOCK_SLACK_M), else its own or the nearest.
   private setFrozenWay(
     job: DayJob,
     lengthM: number,
@@ -1234,10 +1236,14 @@ class Sim {
     const docks = job.request.spray ? [] : this.np.docks(entry, this.ctx.spec);
     let pick = chosen ?? (job.dispatched ? (job.dock ?? null) : null);
     if (!pick && span && docks.length > 0) {
-      const ids = docks.map((d) => d.stationId);
-      const own = job.dock && ids.includes(job.dock) ? job.dock : null;
-      const order = own ? [own, ...ids.filter((x) => x !== own)] : ids;
-      pick = order.find((id) => this.isFree(id, span[0], span[1])) ?? null;
+      const ownDock = (job.dock ? docks.find((d) => d.stationId === job.dock) : undefined) ?? docks[0];
+      // Only as near as its own: the job's hours were laid out with its
+      // dock trips, and order.dock is the way back on a low battery (a
+      // station 2 km further took the robot hours past its slot and its
+      // battery out, found by the fleet sim, package D).
+      const near = docks.filter((d) => d.path.lengthM <= ownDock.path.lengthM + FROZEN_DOCK_SLACK_M);
+      const order = [ownDock, ...near.filter((d) => d !== ownDock)];
+      pick = order.find((d) => this.isFree(d.stationId, span[0], span[1]))?.stationId ?? null;
     }
     pick = pick ?? job.dock ?? null;
     const dock = job.request.spray

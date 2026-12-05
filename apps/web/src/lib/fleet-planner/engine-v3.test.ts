@@ -1915,11 +1915,98 @@ describe("planner-v3: review scenarios", () => {
       expect(assignment(old, "k")!.reason.path).toMatchObject({ dock_station_id: "B" });
     });
 
+    it("a kept job takes another free dock station only when it is not further (fleet sim)", () => {
+      // Today's kept job docked at B (0.2 km), where r3 now lives (its one
+      // place): C is free but 0.8 km further. The job's hours were laid out
+      // with B's dock trips, and order.dock is its way back on a low
+      // battery: it keeps B (over its places, warned), not C.
+      const k = {
+        ...kept("k", "r2", [span(TODAY, "09:00", "18:30")], "committed"),
+        dockStationId: "B",
+      };
+      const scene = network(k, day(1));
+      const withResident = {
+        ...scene,
+        robots: [...scene.robots, robot("r3", "B", { modelId: OTHER })],
+      };
+      const out = plan(withResident);
+      expect(assignment(out, "k")!.reason.path).toMatchObject({ dock_station_id: "B" });
+      expect(out.warnings).toContainEqual(
+        expect.objectContaining({
+          code: "capacity",
+          detail: expect.objectContaining({ why: "charge_slots_exceeded", station_id: "B" }),
+        }),
+      );
+      // A free station as near (D, 0.3 km: 0.1 km further) takes it.
+      const near = plan({
+        ...withResident,
+        stations: [...withResident.stations, station("D")],
+        network: {
+          nodes: [...withResident.network!.nodes, sNode("D")],
+          edges: [...withResident.network!.edges, edge("e-p-k", "n-D", 0.3)],
+        },
+      });
+      expect(assignment(near, "k")!.reason.path).toMatchObject({ dock_station_id: "D" });
+    });
+
     it("a kept single day (committed) holds it too", () => {
       const k = kept("k", "r2", [span(day(1), "07:00", "18:30")], "committed");
       const out = plan(network(k, day(1)));
       expect(assignment(out, "n")).toMatchObject({ robotId: "r1", startDay: day(1) });
       expect(assignment(out, "n")!.reason.path).toMatchObject({ dock_station_id: "C" });
     });
+  });
+});
+
+// Found by the fleet sim (package D): a job ops moved to a robot and day
+// (locked, no hours yet) that the day cannot take at all threw in the
+// output ("Cannot read properties of undefined"): every run of the org
+// failed from then on. The lock stays as it is, warned.
+describe("planner-v3: a locked job its day cannot take", () => {
+  it("keeps the lock without hours and warns capacity; the run goes on", () => {
+    const a = request("a", { status: "scheduled", scheduledDate: day(1) });
+    const b = request("b");
+    const out = plan(
+      input({
+        stations: [station("H")],
+        robots: [robot("r1", "H")],
+        requests: [a, b],
+        nodes: [sNode("H"), eNode("p-a"), eNode("p-b")],
+        // a's parcel only by one-way edges: no order.dock route back.
+        edges: [
+          edge("n-H", "e-p-a", 0.5, false),
+          edge("e-p-a", "n-H", 0.5, false),
+          edge("n-H", "e-p-b", 0.5),
+        ],
+        assignments: [
+          {
+            id: "as-a",
+            requestId: "a",
+            robotId: "r1",
+            startDay: day(1),
+            dayCount: 1,
+            slots: null,
+            seq: null,
+            status: "proposed",
+            locked: true,
+            missionId: null,
+          },
+        ],
+      }),
+    );
+    expect(assignment(out, "a")).toMatchObject({
+      keepId: "as-a",
+      robotId: "r1",
+      startDay: day(1),
+      locked: true,
+      slots: null,
+    });
+    expect(out.warnings).toContainEqual({
+      code: "capacity",
+      requestId: "a",
+      robotId: "r1",
+      detail: { locked: true, day: day(1), why: "no_path" },
+    });
+    expect(assignment(out, "b")).toMatchObject({ robotId: "r1" });
   });
 });

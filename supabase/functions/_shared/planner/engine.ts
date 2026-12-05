@@ -1519,6 +1519,21 @@ class Planner {
         this.layOut(ctx, day, rd.placed) ??
         this.layOut(ctx, day, rd.placed, Number.MAX_SAFE_INTEGER);
       if (layout) this.settle(ctx, day, layout);
+      // A kept job without hours (a lock ops added, no slots yet) that its
+      // day cannot take even over the day, e.g. its route finds no free
+      // charge slot: the lock stays as it is and the run goes on (it threw
+      // in the output before; found by the fleet sim, package D).
+      for (const p of [...rd.placed]) {
+        if (p.frozen || p.spans.length > 0) continue;
+        rd.placed.splice(rd.placed.indexOf(p), 1);
+        this.placed.delete(p.job.request.id);
+        if (p.from) this.heldLocks.push(p.from);
+        this.warn("capacity", p.job.request.id, ctx.robot.id, {
+          locked: p.locked,
+          day: dayString(day),
+          ...(this.lastWhy ? { why: this.lastWhy } : {}),
+        });
+      }
     }
     // A lock without a robot (ops gave the day): the best robot on that day.
     for (const { request, a } of withoutRobot) {
