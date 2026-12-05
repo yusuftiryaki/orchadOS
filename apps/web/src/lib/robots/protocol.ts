@@ -36,6 +36,12 @@ export interface RobotState {
   errors: string[];
   // Optional (camera, docs/arayuzler.md "Kamera"): what the robot can do now.
   camera?: CameraCaps;
+  // Optional (station network, docs/arayuzler.md "İstasyon ağı"): the station
+  // the robot is docked at (`ST-…`), null when it is not docked; left out by
+  // an agent that does not know it.
+  dock?: string | null;
+  // Optional: true when the agent runs `transit` missions and `order.dock`.
+  transit?: boolean;
 }
 
 export interface CameraCaps {
@@ -106,8 +112,13 @@ export function parseRobotState(x: unknown): RobotState | null {
   if (!isNum(x.skipped)) return null;
   if (!Array.isArray(x.errors) || !x.errors.every(isStr)) return null;
   const camera = parseCameraCaps(x.camera);
+  // state.dock and state.transit: additive, so a malformed one is left out
+  // rather than rejecting the state (the camera rule).
+  const dock = x.dock === null || (isStr(x.dock) && x.dock.length > 0) ? x.dock : undefined;
   return {
     ...(camera ? { camera } : {}),
+    ...(dock !== undefined ? { dock } : {}),
+    ...(x.transit === true ? { transit: true } : {}),
     ...env,
     order_id: x.order_id,
     seq: x.seq,
@@ -158,7 +169,9 @@ export function progressPercent(s: RobotState): number | null {
 // an order carries and the result an order_result carries for each. An agent
 // that does not know a type rejects the order with reason
 // `unsupported_mission`.
-export const MISSION_TYPES = ["coverage", "per_tree", "rental"] as const;
+// `transit` (station network, docs/arayuzler.md "İstasyon ağı"): follow an
+// approved route of the order's site, optionally docking at its end.
+export const MISSION_TYPES = ["coverage", "per_tree", "rental", "transit"] as const;
 export type MissionType = (typeof MISSION_TYPES)[number];
 
 export interface TreeTarget {
@@ -198,13 +211,54 @@ export type Mission =
       window_end: string;
       remote_control: boolean;
       warn_before_end_min: number;
+    }
+  | {
+      type: "transit";
+      route: string;
+      // The parcel the route starts from: inside it the robot drives freely
+      // to the route's start (otherwise it must be within 15 m of it).
+      area: string | null;
+      // Dock at order.dock's station at the end of the route.
+      dock: boolean;
+      max_offset_m: number;
     };
+
+/** The robot's default allowed cross-track offset on a route (NEO-6M). */
+export const TRANSIT_DEFAULT_MAX_OFFSET_M = 3.0;
+/** The bounds maraba accepts for params.max_offset_m (mission.py); outside
+ * them the robot would refuse to start, so the order is invalid here. */
+export const TRANSIT_MAX_OFFSET_M = { min: 0.5, max: 50 } as const;
 
 const isPoint = (x: unknown): x is { lat: number; lon: number } =>
   isObj(x) && isNum(x.lat) && isNum(x.lon);
 
 export function parseMission(x: unknown): Mission | null {
-  if (!isObj(x) || !oneOf(MISSION_TYPES, x.type) || !isStr(x.area)) return null;
+  if (!isObj(x) || !oneOf(MISSION_TYPES, x.type)) return null;
+  if (x.type === "transit") {
+    if (!isStr(x.route) || x.route.length === 0) return null;
+    // `area`: a name, or absent / null (no area) — the robot's rule too.
+    if (x.area !== undefined && x.area !== null && !(isStr(x.area) && x.area.length > 0))
+      return null;
+    const p = isObj(x.params) ? x.params : {};
+    if (p.dock !== undefined && typeof p.dock !== "boolean") return null;
+    if (
+      p.max_offset_m !== undefined &&
+      !(
+        isNum(p.max_offset_m) &&
+        p.max_offset_m >= TRANSIT_MAX_OFFSET_M.min &&
+        p.max_offset_m <= TRANSIT_MAX_OFFSET_M.max
+      )
+    )
+      return null;
+    return {
+      type: "transit",
+      route: x.route,
+      area: isStr(x.area) ? x.area : null,
+      dock: p.dock === true,
+      max_offset_m: isNum(p.max_offset_m) ? p.max_offset_m : TRANSIT_DEFAULT_MAX_OFFSET_M,
+    };
+  }
+  if (!isStr(x.area)) return null;
   if (x.type === "coverage") {
     const params = isObj(x.params) ? x.params : {};
     const s = params.spray;
@@ -277,6 +331,7 @@ export function parseMission(x: unknown): Mission | null {
 }
 
 export type OrderResultDetail =
+  | { type: "transit" }
   | { type: "coverage"; applied_mix_l?: number; refills?: number }
   | { type: "per_tree"; trees: { id: string; done: boolean; reason?: string }[] }
   | { type: "rental"; remote_min?: number; distance_m?: number; stops?: number };
@@ -286,6 +341,8 @@ const nonNegative = (x: unknown) => x === undefined || (isNum(x) && x >= 0);
 /** The `result` of an order_result for a mission type; null when invalid. */
 export function parseOrderResultDetail(type: MissionType, x: unknown): OrderResultDetail | null {
   if (!isObj(x)) return null;
+  // A transit carries no result of its own (its track and outcome say it all).
+  if (type === "transit") return { type };
   if (type === "per_tree") {
     if (!Array.isArray(x.trees)) return null;
     const trees: { id: string; done: boolean; reason?: string }[] = [];
@@ -310,6 +367,142 @@ export function parseOrderResultDetail(type: MissionType, x: unknown): OrderResu
     ...Object.fromEntries(keys.filter((k) => x[k] !== undefined).map((k) => [k, x[k]])),
   } as OrderResultDetail;
 }
+
+// --- orders and the station network (docs/arayuzler.md "İstasyon ağı") ------
+
+/** A station of the order's site: the docked robot's position and heading. */
+export interface SiteStation {
+  name: string;
+  lat: number;
+  lon: number;
+  heading_deg: number;
+}
+
+/** A route of the order's site (GeoJSON LineString, [lon, lat] points). */
+export interface SiteRoute {
+  name: string;
+  points: { lat: number; lon: number }[];
+}
+
+/** What the protocol checks of an order's site: the names missions and
+ * `order.dock` refer to. The robot validates the full geometry itself (maraba
+ * site file rules). */
+export interface OrderSite {
+  areas: string[];
+  stations: SiteStation[];
+  routes: SiteRoute[];
+}
+
+/** `order.dock`: where the robot charges during this order, and the route
+ * (from the parcel's entry) to it; both name features of the order's site. */
+export interface OrderDock {
+  station: string;
+  route: string;
+}
+
+export interface RobotOrder {
+  schema: string;
+  robot_id: string;
+  ts: string;
+  order_id: string;
+  order_update: number;
+  issued_at: string | null;
+  mission: Mission;
+  site: OrderSite;
+  dock: OrderDock | null;
+}
+
+const isLonLat = (c: unknown): c is [number, number] =>
+  Array.isArray(c) &&
+  (c.length === 2 || c.length === 3) &&
+  c.every(isNum) &&
+  Math.abs(c[1] as number) <= 90 &&
+  Math.abs(c[0] as number) <= 180;
+
+/** The names of the site's areas, stations and routes; null when a station or
+ * route is malformed or a name repeats within its kind. */
+export function parseOrderSite(x: unknown): OrderSite | null {
+  if (!isObj(x) || x.type !== "FeatureCollection" || !Array.isArray(x.features)) return null;
+  const site: OrderSite = { areas: [], stations: [], routes: [] };
+  for (const f of x.features) {
+    if (!isObj(f) || !isObj(f.properties) || !isObj(f.geometry)) return null;
+    const { kind, name } = f.properties;
+    if (!isStr(name) || name.length === 0) return null;
+    const g = f.geometry;
+    if (kind === "area") {
+      if (site.areas.includes(name)) return null;
+      site.areas.push(name);
+    } else if (kind === "station") {
+      const h = f.properties.heading_deg;
+      if (g.type !== "Point" || !isLonLat(g.coordinates) || !isNum(h) || h < 0 || h >= 360)
+        return null;
+      if (site.stations.some((st) => st.name === name)) return null;
+      site.stations.push({ name, lon: g.coordinates[0], lat: g.coordinates[1], heading_deg: h });
+    } else if (kind === "route") {
+      const c = g.coordinates;
+      if (g.type !== "LineString" || !Array.isArray(c) || c.length < 2 || !c.every(isLonLat))
+        return null;
+      if (site.routes.some((r) => r.name === name)) return null;
+      site.routes.push({ name, points: c.map(([lon, lat]) => ({ lat, lon })) });
+    }
+  }
+  return site;
+}
+
+/** An `order` (merkez → robot). Null when the envelope, the mission or the
+ * site is invalid, or when the mission or `order.dock` names an area, route or
+ * station the site does not have; a `transit` that docks needs `order.dock`. */
+export function parseRobotOrder(x: unknown): RobotOrder | null {
+  if (!isObj(x)) return null;
+  const env = parseEnvelope(x);
+  if (!env || !isStr(x.order_id) || !isInt(x.order_update) || x.order_update < 0) return null;
+  if (x.issued_at !== undefined && x.issued_at !== null && !isStr(x.issued_at)) return null;
+  const mission = parseMission(x.mission);
+  const site = parseOrderSite(x.site);
+  if (!mission || !site) return null;
+  let dock: OrderDock | null = null;
+  if (x.dock !== undefined && x.dock !== null) {
+    const d = x.dock;
+    if (!isObj(d) || !isStr(d.station) || !isStr(d.route)) return null;
+    if (!site.stations.some((st) => st.name === d.station)) return null;
+    if (!site.routes.some((r) => r.name === d.route)) return null;
+    dock = { station: d.station, route: d.route };
+  }
+  if (mission.type === "transit") {
+    if (!site.routes.some((r) => r.name === mission.route)) return null;
+    if (mission.area !== null && !site.areas.includes(mission.area)) return null;
+    if (mission.dock && dock === null) return null;
+  } else if (!site.areas.includes(mission.area)) {
+    return null;
+  }
+  return {
+    ...env,
+    order_id: x.order_id,
+    order_update: x.order_update,
+    issued_at: isStr(x.issued_at) ? x.issued_at : null,
+    mission,
+    site,
+    dock,
+  };
+}
+
+/** Haversine metres; for checks on server-drawn geometry, not navigation. */
+export function distanceM(a: { lat: number; lon: number }, b: { lat: number; lon: number }) {
+  const rad = Math.PI / 180;
+  const dLat = (b.lat - a.lat) * rad;
+  const dLon = (b.lon - a.lon) * rad;
+  const h =
+    Math.sin(dLat / 2) ** 2 +
+    Math.cos(a.lat * rad) * Math.cos(b.lat * rad) * Math.sin(dLon / 2) ** 2;
+  return 2 * 6371000 * Math.asin(Math.min(1, Math.sqrt(h)));
+}
+
+/** The server's rules for a route sent to the robot: points at most 5 m
+ * apart (docs/arayuzler.md "İstasyon ağı"). */
+export const ROUTE_MAX_STEP_M = 5;
+/** Every geometry of one order within this of its first point (the robot's
+ * 5 km site rule, with a margin). */
+export const ORDER_SITE_MAX_SPREAD_M = 4500;
 
 // --- camera (docs/arayuzler.md "Kamera") -------------------------------------
 

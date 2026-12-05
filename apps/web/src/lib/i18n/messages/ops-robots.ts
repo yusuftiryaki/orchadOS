@@ -236,6 +236,11 @@ export const opsRobotsText = {
       cancelled: "Görev, robot başlamadan iptal edildi.",
       local_abort: "Görev robotun kendi arayüzünden iptal edildi.",
       ops_closed: "Görev, robot yanıt vermediği için operasyon tarafından robotsuz kapatıldı.",
+      unsupported_mission: "Robotun yazılımı bu görev türünü bilmiyor.",
+      // Station network (docs/arayuzler.md "İstasyon ağı").
+      transit_far: "Robot yolun başına uzaktı ve parselin içinde değildi; yol görevini almadı.",
+      off_route: "Robot onaylı yoldan saptığı için durdu. Robotu yerinde kontrol edin.",
+      dock_failed: "Robot yolun sonunda istasyona yanaşamadı.",
     } as Record<string, string>,
     command: {
       not_current_order: "Komut robotun o anki görevine ait değildi; uygulanmadı.",

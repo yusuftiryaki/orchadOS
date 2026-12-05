@@ -10,7 +10,11 @@ import {
   parseVideoSignal,
   parseMission,
   parseOrderResultDetail,
+  parseRobotOrder,
   parseRobotState,
+  distanceM,
+  ORDER_SITE_MAX_SPREAD_M,
+  ROUTE_MAX_STEP_M,
   progressPercent,
   type RobotState,
 } from "./protocol";
@@ -229,5 +233,149 @@ describe("robot protocol v1: mission types (multi-service)", () => {
       const pano = vector("valid", "snapshot.pano360.json") as Record<string, unknown>;
       expect(parseSnapshot({ ...pano, bytes: 4 * 1024 * 1024 + 1 })).toBeNull();
     });
+  });
+});
+
+describe("robot protocol v1: station network (transit, order.dock, state.dock)", () => {
+  const raw = (name: string, kind: "valid" | "invalid" = "valid") =>
+    vector(kind, name) as Record<string, unknown>;
+
+  it("parses every valid order vector, old and new", () => {
+    const names = readdirSync(path.join(V1_DIR, "vectors/valid")).filter((n) =>
+      /^order(\..*)?\.json$/.test(n),
+    );
+    expect(names).toEqual(
+      expect.arrayContaining([
+        "order.json",
+        "order.transit.json",
+        "order.transit_no_dock.json",
+        "order.transit_from_area.json",
+        "order.coverage_dock.json",
+      ]),
+    );
+    for (const name of names) expect(parseRobotOrder(raw(name)), name).not.toBeNull();
+  });
+
+  it("reads the transit missions", () => {
+    expect(parseRobotOrder(raw("order.transit.json"))).toMatchObject({
+      mission: { type: "transit", route: "E-7c000001", area: null, dock: true, max_offset_m: 3 },
+      dock: { station: "ST-5b000002", route: "E-7c000001" },
+    });
+    expect(parseRobotOrder(raw("order.transit_no_dock.json"))).toMatchObject({
+      mission: { type: "transit", route: "E-7c000002", dock: false },
+      dock: null,
+    });
+    expect(parseRobotOrder(raw("order.transit_from_area.json"))).toMatchObject({
+      mission: { type: "transit", route: "E-7c000003", area: "H-2026-900001", dock: true },
+      dock: { station: "ST-5a000001" },
+    });
+  });
+
+  it("reads order.dock and the site's station and route on a work order", () => {
+    const order = parseRobotOrder(raw("order.coverage_dock.json"))!;
+    expect(order.mission).toMatchObject({ type: "coverage", area: "H-2026-900001" });
+    expect(order.dock).toEqual({ station: "ST-5a000001", route: "E-7c000003" });
+    expect(order.site.stations).toEqual([
+      { name: "ST-5a000001", lat: 37.059, lon: 37.374, heading_deg: 90 },
+    ]);
+    // An order without order.dock keeps today's behaviour (the robot's own dock).
+    expect(parseRobotOrder(raw("order.json"))!.dock).toBeNull();
+  });
+
+  it("keeps the server's route rules in the vectors (<= 5 m steps, < 4.5 km site)", () => {
+    for (const name of [
+      "order.transit.json",
+      "order.transit_no_dock.json",
+      "order.transit_from_area.json",
+      "order.coverage_dock.json",
+    ]) {
+      const order = parseRobotOrder(raw(name))!;
+      for (const route of order.site.routes) {
+        for (let i = 1; i < route.points.length; i++) {
+          expect(distanceM(route.points[i - 1], route.points[i]), name).toBeLessThanOrEqual(
+            ROUTE_MAX_STEP_M + 1e-6,
+          );
+        }
+        const first = route.points[0];
+        for (const p of route.points)
+          expect(distanceM(first, p)).toBeLessThan(ORDER_SITE_MAX_SPREAD_M);
+      }
+    }
+  });
+
+  it("rejects a mission or order.dock naming what the site lacks", () => {
+    expect(parseRobotOrder(raw("order.transit_unknown_route.json", "invalid"))).toBeNull();
+    expect(parseRobotOrder(raw("order.dock_unknown_station.json", "invalid"))).toBeNull();
+    const transit = raw("order.transit.json");
+    // A docking transit needs order.dock.
+    expect(parseRobotOrder({ ...transit, dock: undefined })).toBeNull();
+    // The area of a transit, when given, is one of the site's areas.
+    expect(
+      parseRobotOrder({
+        ...transit,
+        mission: { ...(transit.mission as object), area: "H-2026-999999" },
+      }),
+    ).toBeNull();
+    // order.dock's route must exist too.
+    expect(
+      parseRobotOrder({ ...transit, dock: { station: "ST-5b000002", route: "E-nope" } }),
+    ).toBeNull();
+    // max_offset_m within the robot's 0.5-50 m, dock a boolean (else the robot
+    // would refuse to start: the order is invalid here).
+    const params = (p: Record<string, unknown>) => ({
+      ...transit,
+      dock: undefined,
+      mission: { type: "transit", route: "E-7c000001", params: p },
+    });
+    for (const bad of [
+      { max_offset_m: 0 },
+      { max_offset_m: 0.3 },
+      { max_offset_m: 60 },
+      { max_offset_m: "3" },
+      { dock: "yes" },
+      { dock: 1 },
+    ])
+      expect(parseRobotOrder(params(bad)), JSON.stringify(bad)).toBeNull();
+    for (const good of [{ max_offset_m: 0.5 }, { max_offset_m: 50 }, { dock: false }])
+      expect(parseRobotOrder(params(good)), JSON.stringify(good)).not.toBeNull();
+    // A null area is no area (the robot agrees).
+    expect(
+      parseRobotOrder({
+        ...transit,
+        mission: { ...(transit.mission as object), area: null },
+      })?.mission,
+    ).toMatchObject({ type: "transit", area: null });
+    // The old invalid order vectors stay invalid.
+    expect(parseRobotOrder(raw("order.wrong_schema.json", "invalid"))).toBeNull();
+    expect(parseRobotOrder(raw("order.unknown_mission_type.json", "invalid"))).toBeNull();
+  });
+
+  it("reads state.dock and state.transit, and keeps states without them", () => {
+    const docked = parseRobotState(raw("state.docked_at.json"))!;
+    expect(docked.dock).toBe("ST-5b000002");
+    expect(docked.transit).toBe(true);
+    expect(docked.mission_state).toBe("idle");
+    const old = parseRobotState(raw("state.running.json"))!;
+    expect("dock" in old).toBe(false);
+    expect("transit" in old).toBe(false);
+    // Not docked: null is kept (the server keeps the last known station).
+    expect(parseRobotState({ ...raw("state.docked_at.json"), dock: null })!.dock).toBeNull();
+    // Malformed: left out, the state still parses.
+    const bad = parseRobotState({ ...raw("state.docked_at.json"), dock: 7, transit: "yes" });
+    expect(bad).not.toBeNull();
+    expect("dock" in bad!).toBe(false);
+    expect("transit" in bad!).toBe(false);
+  });
+
+  it("carries the transit codes", () => {
+    expect(raw("order_ack.transit_far.json")).toMatchObject({
+      accepted: false,
+      reason: "transit_far",
+    });
+    expect(raw("order_result.off_route.json")).toMatchObject({
+      outcome: "failed",
+      message: "off_route",
+    });
+    expect(parseOrderResultDetail("transit", {})).toEqual({ type: "transit" });
   });
 });
