@@ -1149,6 +1149,31 @@ Kanalı robot ile robotun org'unun ops ve saha ekibi dinler. Yayını yalnız et
 
 Kalıcı yol `robot_*` RPC'leridir (tasarım §5.4). Canlı yol en iyi gayrettir; her komut önce veritabanına yazılır, sonra yayınlanır.
 
+## Simülasyon sahneleri
+
+Kavram: [simulasyon-sahneleri.md](simulasyon-sahneleri.md). Modeller `services/pipeline/src/orchados_pipeline/sim/` altında (`scene.py`, `materials.py`, `run_log.py`); bu bölüm onların özeti, alan alan tanım koddadır.
+
+**Sahne klasörü** (`orchados-pipeline sim export`):
+
+```
+<sahne>/
+  scene.json                 orchados.sim_scene/1
+  materials.json             orchados.sim_materials/1 (sahnede kullanılan değerler)
+  gazebo/world.sdf           SDF 1.10, dünya adı "orchard"
+  gazebo/models/orchard_ground_dry/   zemin, kuru değerlerle (model.config, model.sdf, meshes/ground.obj)
+  gazebo/models/orchard_ground_wet/   aynı zemin, ıslak değerlerle
+  gazebo/models/orchard_trees/        tek statik model; ağaç başına bir link (gövde silindiri, taç kabuğu)
+  gazebo/models/probe_robot/          MARABA-I ölçülerinde basit diferansiyel robot (sınama için)
+  usd/scene.usda             OpenUSD; yalnız istenirse (--format usd)
+  validation.json            orchados.sim_validation/1; yalnız kalibre edilmiş sahnede
+```
+
+- **Çerçeve:** metre, x doğu, y kuzey, z yukarı; bulutun başlangıç noktasına göre. Coğrafi konum `scene.json`'da yalnız `--georef` ile bulunur.
+- **Gazebo adları sözleşmedir:** dünya `orchard`, zemin modelleri `orchard_ground_dry` ve `orchard_ground_wet` (`world.sdf` sahnenin durumundakini `model://` ile içerir; diğerine geçmek için yalnız URI değişir), ağaçlar `orchard_trees` (link adı `tree_<tree_id>`, gövde çarpışması `trunk`, taç çarpışması `crown`), robot `probe_robot` (hız komutu `/model/probe_robot/cmd_vel`, gerçek konum `/model/probe_robot/pose`), güneş ışığı `sun`. Modeller `GZ_SIM_RESOURCE_PATH=<sahne>/gazebo/models` ile bulunur.
+- **Malzeme:** zemin sınıfları `kirac_tasli`, `surulmus`, `otlu`, `yol`, `set_kenari`; her biri kuru ve ıslak için `mu`, `mu2`, `rolling_resistance`, `roughness_rms_m`, `sinkage_m`. `materials-v0` tahmindir; her değerin kaynağı `provenance`'ta (`default` ya da `field`). Gazebo yalnız sürtünmeyi uygular; yuvarlanma direnci ve batma `scene.json` ve USD'de bilgi olarak taşınır.
+
+**Koşu kaydı** (`orchados.sim_run/1`): bir sahnede ya da sahada bir robot koşusu. Sütunlu örnekler tek zaman tabanında (`t_s`, artan): `x`, `y`, isteğe bağlı `z`, `yaw_rad` (doğudan saat yönünün tersine), `v_ground_mps`, `v_wheel_mps`, `power_w`, `accel_z_mps2`, `tool_on`. Olaylar: `contact` (`with`: `trunk:<id>`, `crown:<id>`, `obstacle:<id>`), `jam` (`start`, `end`), `estop`, `link_lost`, `link_restored`, `stop`. Puanlama (`scenario score`) ve doğrulama (`field validate`) yalnız bu biçimi okur.
+
 ## Açık noktalar
 
 - Kamera jiroskop verisi (ince zaman eşleme) henüz sözleşmede yok.

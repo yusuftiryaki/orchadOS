@@ -187,14 +187,16 @@ Aşama 0 ve 1 dış müşteri olmadan da değerlidir: maraba'nın testleri gerç
 
 ## 13. Açık sorular
 
-1. **Talep.** Kaç üretici ve laboratuvar gerçek bahçe sahnesi için ödeme yapar? Aşama 3'ten önce birkaç görüşmeyle doğrulanmalı.
-2. **Önce hangi motor?** Öneri: Gazebo önce (açık kaynak, maraba zaten kullanıyor), Isaac Sim sonra. Isaac Sim'in görüntü kalitesi ve NuRec desteği bazı alıcılar için belirleyici olabilir.
-3. **Robot kaydı nerede tutulur?** Kitin Pi'ında mı (tek oturum, tek saat), robotun Pi'ında mı (sonra birleştirme)? Kit ile robotun bağlantısı robot planının K3 adımında kesinleşiyor ([arayuzler.md](arayuzler.md)).
-4. **Teker başına akım.** Hoverboard kartının yazılımından teker başına akım alınabilir mi? Alınırsa sol ve sağ tekerde farklı zemin ayrı ölçülür.
-5. **Splat kalitesi.** Panoramalar koridor yolundan çekiliyor; yoldan uzak bakışlarda görüntü bozulur. Robot kamerasının bakış açıları için yeterli mi, denenmeli.
-6. **Koordinatlar.** Sahne gerçek coğrafi konumla mı, kaydırılmış yerel çerçevede mi verilir?
-7. **Türetilmiş sahnenin değeri.** Alıcı türetilmiş sahneyi gerçek sahne kadar değerli bulur mu? Fiyatta ayrı mı tutulur?
-8. **Fiyat ve lisans.** Satın alma mı, abonelik mi; sahne kullanım hakları (alıcı türetip yeniden dağıtabilir mi)?
+Sorular 2–7 ilk uygulama için cevaplandı (5 Aralık 2026; sahip, cevapları ana ajana bıraktı). Uygulama planı: [superpowers/plans/2026-12-05-simulasyon-sahneleri.md](superpowers/plans/2026-12-05-simulasyon-sahneleri.md).
+
+1. **Talep.** Kaç üretici ve laboratuvar gerçek bahçe sahnesi için ödeme yapar? **Açık.** Aşama 3'ten önce birkaç görüşmeyle doğrulanmalı. Aşama 0–2 talepten bağımsız olarak maraba için değerli olduğu için yapılır.
+2. **Önce hangi motor?** **Cevap:** Gazebo (Harmonic, SDF 1.10) birincil hedef ve sınanan yol. USD dışa aktarımı aynı turda yazılır ama Isaac Sim'de açılıp denenmedi; NuRec (Gaussian splat) bu turda yok.
+3. **Robot kaydı nerede tutulur?** **Cevap:** Kitin kaydedicisinde. Robotun konuları kitin `ros2 bag record`'una eklenir (`[robot] topics`); tek oturum, tek saat (kitin GNSS'e bağlı saati). Konu adları ve mesaj türleri [arayuzler.md](arayuzler.md) "Robot kaydı"nda.
+4. **Teker başına akım.** **Cevap:** Bu turda yok. Sözleşme teker başına akımı isteğe bağlı alan olarak taşır (`JointState.effort`); maraba yazılımı verirse çıkarım kullanır, vermezse paket gücüyle çalışır.
+5. **Splat kalitesi.** **Cevap:** Bu turda denenmez (GPU ve eğitim ister). Sahne görüntüsü çokgen ağlarla verilir; splat Aşama 3'ün işi olarak kalır.
+6. **Koordinatlar.** **Cevap:** Sahne varsayılan olarak yerel çerçevede ve coğrafi konum olmadan verilir. Kendi kullanımımız için `--georef` başlangıç noktasını `scene.json`'a yazar.
+7. **Türetilmiş sahnenin değeri.** **Cevap:** Türetilmiş sahne ayrı tutulur: `scene.json`'da `source.kind = "derived"`, tohum ve dağılım sürümüyle; doğrulama karnesi taşımaz. Fiyattaki yeri 8. soruyla birlikte açık.
+8. **Fiyat ve lisans.** Satın alma mı, abonelik mi; sahne kullanım hakları (alıcı türetip yeniden dağıtabilir mi)? **Açık.**
 
 ## Kaynaklar
 
