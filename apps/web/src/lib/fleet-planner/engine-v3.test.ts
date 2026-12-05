@@ -7,6 +7,7 @@ import {
 } from "../../../../../supabase/functions/_shared/planner/network.ts";
 import type {
   Capability,
+  DayVerdict,
   ModelSpec,
   NetworkEdge,
   NetworkNode,
@@ -194,6 +195,17 @@ const brief = (legs: PlannedLeg[]) =>
     (l) => `${l.kind}${l.stationId ? `@${l.stationId}` : ""} ${local(l.start)}-${local(l.end)}`,
   );
 const codes = (out: PlannerOutput) => out.warnings.map((w) => w.code);
+// A robot's legs within a day never overlap in time.
+function expectNoOverlap(out: PlannerOutput) {
+  const by = new Map<string, PlannedLeg[]>();
+  for (const l of out.legs ?? []) {
+    const k = `${l.robotId}|${l.day}`;
+    by.set(k, [...(by.get(k) ?? []), l]);
+  }
+  for (const legs of by.values())
+    for (let i = 1; i < legs.length; i++)
+      expect(Date.parse(legs[i].start)).toBeGreaterThanOrEqual(Date.parse(legs[i - 1].end));
+}
 const assignment = (out: PlannerOutput, id: string) =>
   out.assignments.find((a) => a.requestId === id);
 
@@ -597,9 +609,12 @@ describe("planner-v3: the end of the day (§6.3.6, §6.4)", () => {
       ...base,
       requests: [...base.requests, q],
       verdicts: sunnyAll([...base.requests, q]),
+      // q's dock station is C (0.5 km): r2 holds C over its job, not B; C
+      // is too far for r1's night (19:02).
+      stations: [...base.stations, station("C")],
       network: {
-        nodes: [...base.network!.nodes, eNode("p-q")],
-        edges: [...base.network!.edges, edge("n-B", "e-p-q", 1)],
+        nodes: [...base.network!.nodes, eNode("p-q"), sNode("C")],
+        edges: [...base.network!.edges, edge("n-B", "e-p-q", 1), edge("e-p-q", "n-C", 0.5)],
       },
       assignments: [
         {
@@ -622,11 +637,12 @@ describe("planner-v3: the end of the day (§6.3.6, §6.4)", () => {
       robotId: "r1",
       detail: { day: day(1) },
     });
-    // Not shortened: over two days, the first night at home.
+    // Not shortened: over two days, the night at the next dock station with
+    // a place (C), not at B.
     const a = assignment(out, "a")!;
     expect(a).toMatchObject({ robotId: "r1", startDay: day(1), dayCount: 2 });
     const first = legsOf(out, "r1", day(1));
-    expect(first[first.length - 1]).toMatchObject({ kind: "night", stationId: "A" });
+    expect(first[first.length - 1]).toMatchObject({ kind: "night", stationId: "C" });
     for (const d of [day(1), day(2)]) expect(peakDocked(out, "B", d)).toBeLessThanOrEqual(1);
   });
 });
@@ -889,63 +905,96 @@ describe("planner-v3: robots off the network", () => {
   });
 });
 
-describe("planner-v3: relocation (§6.5)", () => {
-  // Group A (two robots) and group S (one robot, s1), in a short working day
-  // (07:00-09:00). S's parcels hang off a junction J 0.5 km from S and
-  // 4.5 km from A: A's robots reach them only by charging at S (100 + 75 +
-  // 12 minutes), after the day is over, while the walk A -> S (100 minutes)
-  // fits a relocation day. s1 cannot keep up: twelve 60-minute jobs due in
-  // two days.
-  function scene(over: {
-    jobs?: number;
-    deadline?: number;
-    busyA?: boolean;
-    open?: RelocationRecord[];
-    history?: RelocationRecord[];
-    noPath?: boolean;
-    now?: string;
-  }) {
-    const n = over.jobs ?? 12;
-    const reqs = Array.from({ length: n }, (_, i) =>
-      request(`s${String(i).padStart(2, "0")}`, { deadline: day(over.deadline ?? 2) }),
-    );
-    const aJobs = over.busyA
-      ? Array.from({ length: 12 }, (_, i) => request(`a${String(i).padStart(2, "0")}`))
-      : [];
-    const all = [...reqs, ...aJobs];
-    return input({
-      mode: "nightly",
-      now: over.now ?? NIGHT,
-      workEndHour: 9,
-      stations: [station("A", { chargeSlots: 3 }), station("S", { chargeSlots: 3 })],
-      robots: [robot("a1", "A"), robot("a2", "A"), robot("s1", "S")],
-      requests: all,
-      nodes: [sNode("A"), sNode("S"), jNode("J"), ...all.map((r) => eNode(r.parcelId))],
-      edges: [
-        ...(over.noPath ? [] : [edge("n-A", "J", 4.5)]),
-        edge("J", "n-S", 0.5),
-        ...reqs.map((r) => edge("J", r.entryNodeId!, 0.1)),
-        ...aJobs.map((r) => edge("n-A", r.entryNodeId!, 0.2)),
-      ],
-      openRelocations: over.open ?? [],
-      relocationHistory: over.history ?? [],
-    });
-  }
-  const record = (over: Partial<RelocationRecord>): RelocationRecord => ({
-    id: "rel-x",
-    robotId: "a1",
-    fromStationId: "A",
-    toStationId: "S",
-    status: "rejected",
-    mode: "self",
-    proposedAt: "2027-05-01T19:00:00Z",
-    decidedAt: "2027-05-02T08:00:00Z",
-    completedAt: null,
-    ...over,
-  });
+const record = (over: Partial<RelocationRecord>): RelocationRecord => ({
+  id: "rel-x",
+  robotId: "a1",
+  fromStationId: "A",
+  toStationId: "S",
+  status: "rejected",
+  mode: "self",
+  proposedAt: "2027-05-01T19:00:00Z",
+  decidedAt: "2027-05-02T08:00:00Z",
+  completedAt: null,
+  ...over,
+});
 
+// Group A (two robots) and group S (one robot, s1), in a short working day
+// (07:00-09:00). S's parcels hang off a junction J 0.5 km from S and
+// 4.5 km from A: A's robots reach them only by charging at S (100 + 75 +
+// 12 minutes), after the day is over, while the walk A -> S (100 minutes)
+// fits a relocation day. s1 cannot keep up: twelve 60-minute jobs due in
+// two days.
+function relocationScene(over: {
+  jobs?: number;
+  deadline?: number;
+  busyA?: boolean;
+  open?: RelocationRecord[];
+  history?: RelocationRecord[];
+  noPath?: boolean;
+  now?: string;
+  earliest?: number;
+  weather?: DayVerdict;
+  robots?: Robot[];
+  stations?: Station[];
+  // S's parcels on a spur K 0.5 km from J, with a station X where no robot
+  // lives 0.05 km from K (nearer to them than S).
+  nearX?: boolean;
+}) {
+  const n = over.jobs ?? 12;
+  const reqs = Array.from({ length: n }, (_, i) =>
+    request(`s${String(i).padStart(2, "0")}`, {
+      deadline: day(over.deadline ?? 2),
+      ...(over.earliest !== undefined ? { earliest: day(over.earliest) } : {}),
+    }),
+  );
+  const aJobs = over.busyA
+    ? Array.from({ length: 12 }, (_, i) => request(`a${String(i).padStart(2, "0")}`))
+    : [];
+  const all = [...reqs, ...aJobs];
+  const verdicts = over.weather
+    ? Object.fromEntries(
+        all.map((r) => [
+          r.parcelId,
+          Object.fromEntries(Array.from({ length: 15 }, (_, i) => [day(i), over.weather!])),
+        ]),
+      )
+    : undefined;
+  return input({
+    mode: "nightly",
+    now: over.now ?? NIGHT,
+    workEndHour: 9,
+    stations: over.stations ?? [
+      station("A", { chargeSlots: 3 }),
+      station("S", { chargeSlots: 3 }),
+      ...(over.nearX ? [station("X")] : []),
+    ],
+    robots: over.robots ?? [robot("a1", "A"), robot("a2", "A"), robot("s1", "S")],
+    requests: all,
+    ...(verdicts ? { verdicts } : {}),
+    nodes: [
+      sNode("A"),
+      sNode("S"),
+      jNode("J"),
+      ...(over.nearX ? [jNode("K"), sNode("X")] : []),
+      ...all.map((r) => eNode(r.parcelId)),
+    ],
+    edges: [
+      ...(over.noPath ? [] : [edge("n-A", "J", 4.5)]),
+      ...(over.nearX ? [edge("J", "K", 0.5), edge("K", "n-X", 0.05)] : []),
+      edge("J", "n-S", 0.5),
+      ...reqs.map((r) =>
+        over.nearX ? edge("K", r.entryNodeId!, 0.05) : edge("J", r.entryNodeId!, 0.1),
+      ),
+      ...aJobs.map((r) => edge("n-A", r.entryNodeId!, 0.2)),
+    ],
+    openRelocations: over.open ?? [],
+    relocationHistory: over.history ?? [],
+  });
+}
+
+describe("planner-v3: relocation (§6.5)", () => {
   it("proposes the emptiest robot of another group when unmet work reaches 480 minutes", () => {
-    const out = plan(scene({}));
+    const out = plan(relocationScene({}));
     // A's robots cannot reach S's parcels and work in a day: idle.
     expect(out.assignments.every((a) => a.robotId === "s1")).toBe(true);
     expect(out.relocationProposals).toHaveLength(1);
@@ -965,55 +1014,59 @@ describe("planner-v3: relocation (§6.5)", () => {
   it("proposes nothing below 480 minutes of unmet work, from 480 on", () => {
     const missed = (out: PlannerOutput) =>
       out.warnings.filter((w) => w.code === "deadline_missed" || w.code === "capacity").length;
-    const below = plan(scene({ jobs: 9 }));
+    const below = plan(relocationScene({ jobs: 9 }));
     expect(missed(below) * 60).toBeLessThan(480);
     expect(below.relocationProposals).toEqual([]);
-    const at480 = plan(scene({ jobs: 10 }));
+    const at480 = plan(relocationScene({ jobs: 10 }));
     expect(missed(at480) * 60).toBe(480);
     expect(at480.relocationProposals![0].reason.u_min_target).toBe(480);
   });
 
   it("proposes nothing when the other group's robots are 25% busy or more", () => {
-    const out = plan(scene({ busyA: true }));
+    const out = plan(relocationScene({ busyA: true }));
     expect(out.relocationProposals).toEqual([]);
   });
 
   it("proposes nothing without a way between the homes", () => {
-    const out = plan(scene({ noPath: true }));
+    const out = plan(relocationScene({ noPath: true }));
     expect(out.relocationProposals).toEqual([]);
   });
 
   it("only in the nightly run", () => {
-    const out = plan({ ...scene({}), mode: "event" });
+    const out = plan({ ...relocationScene({}), mode: "event" });
     expect(out.relocationProposals).toEqual([]);
   });
 
   it("skips robots with an open relocation, that moved in the last 7 days, or rejected for 7 days", () => {
-    const open = plan(scene({ open: [record({ status: "approved", robotId: "a1" })] }));
+    const open = plan(relocationScene({ open: [record({ status: "approved", robotId: "a1" })] }));
     expect(open.relocationProposals!.map((p) => p.robotId)).toEqual(["a2"]);
     const moved = plan(
-      scene({ history: [record({ status: "done", completedAt: "2027-05-06T10:00:00Z" })] }),
+      relocationScene({
+        history: [record({ status: "done", completedAt: "2027-05-06T10:00:00Z" })],
+      }),
     );
     expect(moved.relocationProposals!.map((p) => p.robotId)).toEqual(["a2"]);
-    const rejected = plan(scene({ history: [record({ decidedAt: "2027-05-05T08:00:00Z" })] }));
+    const rejected = plan(
+      relocationScene({ history: [record({ decidedAt: "2027-05-05T08:00:00Z" })] }),
+    );
     expect(rejected.relocationProposals!.map((p) => p.robotId)).toEqual(["a2"]);
     // Rejected eight days ago: proposed again.
-    const old = plan(scene({ history: [record({ decidedAt: "2027-05-02T08:00:00Z" })] }));
+    const old = plan(relocationScene({ history: [record({ decidedAt: "2027-05-02T08:00:00Z" })] }));
     expect(old.relocationProposals!.map((p) => p.robotId)).toEqual(["a1"]);
   });
 
   it("writes at most one proposal per group a night", () => {
-    const out = plan(scene({ jobs: 30, deadline: 3 }));
+    const out = plan(relocationScene({ jobs: 30, deadline: 3 }));
     expect(out.relocationProposals).toHaveLength(1);
   });
 
   it("expires proposals older than two days (they no longer hold the robot)", () => {
     const stale = record({ id: "rel-old", status: "proposed", proposedAt: "2027-05-08T18:00:00Z" });
     const fresh = record({ id: "rel-new", status: "proposed", proposedAt: "2027-05-09T20:00:00Z" });
-    const a = plan(scene({ open: [stale] }));
+    const a = plan(relocationScene({ open: [stale] }));
     expect(a.expireRelocationIds).toEqual(["rel-old"]);
     expect(a.relocationProposals!.map((p) => p.robotId)).toEqual(["a1"]);
-    const b = plan(scene({ open: [fresh] }));
+    const b = plan(relocationScene({ open: [fresh] }));
     expect(b.expireRelocationIds).toEqual([]);
     expect(b.relocationProposals!.map((p) => p.robotId)).toEqual(["a2"]);
   });
@@ -1046,7 +1099,11 @@ describe("planner-v3: relocation (§6.5)", () => {
     expect(walk.filter((l) => l.kind === "transit").every((l) => l.relocationId === "rel-1")).toBe(
       true,
     );
-    expect(walk[walk.length - 1]).toMatchObject({ kind: "night", stationId: "S" });
+    expect(walk[walk.length - 1]).toMatchObject({
+      kind: "night",
+      stationId: "S",
+      relocationId: "rel-1",
+    });
     // The job goes to the day after, from S.
     const a = assignment(out, "s")!;
     expect(a.startDay).toBe(day(2));
@@ -1151,5 +1208,401 @@ describe("planner-v3: relocation (§6.5)", () => {
       }),
     );
     expect(out.relocationDays!.map((d) => d.day)).toEqual([day(2)]);
+  });
+});
+
+// Scenarios from the independent review of package B1 (PR #244).
+describe("planner-v3: review scenarios", () => {
+  const span = (d: string, from: string, to: string) => ({
+    day: d,
+    start: at(d, from),
+    end: at(d, to),
+  });
+  const kept = (
+    requestId: string,
+    robotId: string,
+    slots: { day: string; start: string; end: string }[],
+    status: "committed" | "dispatched",
+  ) => ({
+    id: `as-${requestId}`,
+    requestId,
+    robotId,
+    startDay: slots[0].day,
+    dayCount: slots.length,
+    slots,
+    seq: 1,
+    status,
+    locked: false,
+    missionId: status === "dispatched" ? `m-${requestId}` : null,
+  });
+  const running = (requestId: string) => ({
+    missionId: `m-${requestId}`,
+    requestId,
+    status: "running" as const,
+    pausedBy: null,
+  });
+
+  it("1. a dispatched job over days follows its slots: works to the end, sleeps at its dock, resumes there", () => {
+    const out = plan(
+      input({
+        stations: [station("H1"), station("S")],
+        robots: [
+          robot("r1", "H1", {
+            openMission: running("a"),
+            anchor: { nodeId: "e-p-a", at: at(TODAY, "08:00") },
+          }),
+        ],
+        requests: [request("a", { status: "scheduled", scheduledDate: TODAY, earliest: TODAY })],
+        nodes: [sNode("H1"), sNode("S"), eNode("p-a")],
+        edges: [edge("n-H1", "e-p-a", 2.2), edge("e-p-a", "n-S", 0.2)],
+        assignments: [
+          kept(
+            "a",
+            "r1",
+            [span(TODAY, "07:00", "18:30"), span(day(1), "07:00", "12:00")],
+            "dispatched",
+          ),
+        ],
+      }),
+    );
+    expectNoOverlap(out);
+    const today = legsOf(out, "r1", TODAY);
+    expect(brief(today)).toEqual(["work 08:00-18:30", "night@S 18:30-07:00"]);
+    // The evening return is the order's own (order.dock): request and route.
+    expect(today[1]).toMatchObject({ requestId: "a", fromNode: "e-p-a", toNode: "n-S" });
+    const next = legsOf(out, "r1", day(1));
+    expect(next[0]).toMatchObject({ kind: "work", requestId: "a", fromNode: "n-S" });
+    expect(local(next[0].start)).toBe("07:00");
+    const work = next.filter((l) => l.kind === "work");
+    expect(local(work[work.length - 1].end)).toBe("12:00");
+    expect(next[next.length - 1]).toMatchObject({ kind: "night", stationId: "H1" });
+    expect(assignment(out, "a")!.reason.path).toMatchObject({
+      dock_station_id: "S",
+      night_station_id: "H1",
+    });
+  });
+
+  it("2a. a kept job over days does not sleep at a full station", () => {
+    // r2 lives at S (one place); the job's nearest dock station is S.
+    const out = plan(
+      input({
+        stations: [station("H"), station("S", { chargeSlots: 1 })],
+        robots: [robot("r1", "H"), robot("r2", "S", { modelId: OTHER })],
+        requests: [request("a", { status: "scheduled", scheduledDate: day(1) })],
+        nodes: [sNode("H"), sNode("S"), eNode("p-a")],
+        edges: [edge("n-H", "e-p-a", 1), edge("e-p-a", "n-S", 0.2)],
+        assignments: [
+          kept(
+            "a",
+            "r1",
+            [span(day(1), "07:00", "18:00"), span(day(2), "07:00", "10:00")],
+            "committed",
+          ),
+        ],
+      }),
+    );
+    const first = legsOf(out, "r1", day(1));
+    expect(first[first.length - 1]).toMatchObject({ kind: "night", stationId: "H" });
+    expect(codes(out)).not.toContain("capacity");
+  });
+
+  it("2a. with no station free for its nights it warns no_berth and sleeps at home", () => {
+    const out = plan(
+      input({
+        stations: [station("H"), station("S", { chargeSlots: 1 })],
+        robots: [robot("r1", "H"), robot("r2", "S", { modelId: OTHER })],
+        requests: [request("a", { status: "scheduled", scheduledDate: day(1) })],
+        nodes: [sNode("H"), sNode("S"), eNode("p-a"), jNode("j")],
+        // Home is beyond one order (5 km): S is the only dock station.
+        edges: [edge("n-H", "j", 2.5), edge("j", "e-p-a", 2.5), edge("e-p-a", "n-S", 0.2)],
+        assignments: [
+          kept(
+            "a",
+            "r1",
+            [span(day(1), "07:00", "18:00"), span(day(2), "07:00", "10:00")],
+            "committed",
+          ),
+        ],
+      }),
+    );
+    expect(out.warnings).toContainEqual(
+      expect.objectContaining({ code: "no_berth", requestId: "a", robotId: "r1" }),
+    );
+    const first = legsOf(out, "r1", day(1));
+    expect(first[first.length - 1]).toMatchObject({ kind: "night", stationId: "H" });
+    expect(peakDocked(out, "S", day(1))).toBeLessThanOrEqual(1);
+    expect(codes(out)).not.toContain("capacity");
+  });
+
+  it("2b. a relocation day does not charge at a full station: no day, warned", () => {
+    const small = { ...SPEC, batteryWorkMin: 60 };
+    const rel = {
+      id: "rel-1",
+      fromStationId: "A",
+      toStationId: "T",
+      mode: "self" as const,
+      status: "approved" as const,
+      plannedDay: null,
+      proposedAt: "2027-05-09T20:00:00Z",
+    };
+    const scene = (mSlots: number) =>
+      input({
+        stations: [station("A"), station("M", { chargeSlots: mSlots }), station("T")],
+        robots: [
+          robot("a1", "A", { spec: small, relocation: rel }),
+          robot("m1", "M", { modelId: OTHER }),
+        ],
+        nodes: [sNode("A"), sNode("M"), sNode("T")],
+        edges: [edge("n-A", "n-M", 1.8), edge("n-M", "n-T", 1.8)],
+      });
+    const full = plan(scene(1));
+    expect(full.relocationDays).toEqual([]);
+    expect(full.warnings).toContainEqual(
+      expect.objectContaining({
+        code: "capacity",
+        robotId: "a1",
+        detail: { why: "no_relocation_day", relocation_id: "rel-1" },
+      }),
+    );
+    expect(full.legs!.filter((l) => l.stationId === "M" && l.robotId === "a1")).toEqual([]);
+    const room = plan(scene(2));
+    expect(room.relocationDays!.map((d) => d.day)).toEqual([day(1)]);
+    expect(brief(legsOf(room, "a1", day(1)))).toContain("charge@M 07:36-08:30");
+  });
+
+  it("2b. a relocation day that does not fit the working hours gets no day", () => {
+    const small = { ...SPEC, batteryWorkMin: 60 };
+    const out = plan(
+      input({
+        workEndHour: 9,
+        stations: [station("A"), station("M"), station("T")],
+        robots: [
+          robot("a1", "A", {
+            spec: small,
+            relocation: {
+              id: "rel-1",
+              fromStationId: "A",
+              toStationId: "T",
+              mode: "self",
+              status: "approved",
+              plannedDay: null,
+              proposedAt: "2027-05-09T20:00:00Z",
+            },
+          }),
+        ],
+        nodes: [sNode("A"), sNode("M"), sNode("T")],
+        // 36 + 54 (charge) + 36 minutes: past 09:00.
+        edges: [edge("n-A", "n-M", 1.8), edge("n-M", "n-T", 1.8)],
+      }),
+    );
+    expect(out.relocationDays).toEqual([]);
+    expect(codes(out)).toContain("capacity");
+  });
+
+  it("2c. a default day walking home does not charge at a full station", () => {
+    // r1 starts today at B (it slept there) and must charge at M (one
+    // place, m1 lives there) to get home: it stays at B, warned none.
+    const small = { ...SPEC, batteryWorkMin: 60 };
+    const out = plan(
+      input({
+        stations: [station("H"), station("M", { chargeSlots: 1 }), station("B")],
+        robots: [
+          robot("r1", "H", { spec: small, currentStationId: "B" }),
+          robot("m1", "M", { modelId: OTHER }),
+        ],
+        nodes: [sNode("H"), sNode("M"), sNode("B")],
+        edges: [edge("n-B", "n-M", 1.8), edge("n-M", "n-H", 1.8)],
+      }),
+    );
+    expect(out.legs!.filter((l) => l.stationId === "M")).toEqual([]);
+    expect(codes(out)).not.toContain("capacity");
+  });
+
+  it("3. a job does not make a fixed rental late: the window rule uses the battery-aware way home", () => {
+    const CARRIER = "att-carrier";
+    const rent = request("r", {
+      workMode: "hourly_rental",
+      capabilities: [cap({ attachmentModelId: CARRIER })],
+      rental: { start: at(day(1), "10:00"), end: at(day(1), "11:00") },
+      earliest: day(1),
+      deadline: day(1),
+    });
+    const job = request("m", {
+      capabilities: [cap({ attachmentModelId: CARRIER })],
+      deadline: day(1),
+    });
+    const out = plan(
+      input({
+        stations: [station("A"), station("D")],
+        robots: [robot("r1", "A", { attachmentModelId: CARRIER })],
+        requests: [rent, job],
+        nodes: [sNode("A"), sNode("D"), eNode("p-r"), eNode("p-m")],
+        edges: [edge("n-A", "e-p-r", 1), edge("n-A", "e-p-m", 1.5), edge("e-p-m", "n-D", 0.2)],
+      }),
+    );
+    expectNoOverlap(out);
+    const r = assignment(out, "r")!;
+    const legs = legsOf(out, "r1", day(1));
+    const way = legs.find((l) => l.kind === "transit" && l.toNode === "e-p-r")!;
+    // The slot is the legs: out at 09:20, at the parcel 09:40.
+    expect(local(r.slots![0].start)).toBe("09:20");
+    expect(way.start).toBe(r.slots![0].start);
+    const work = legs.find((l) => l.kind === "work" && l.requestId === "r")!;
+    expect(local(work.start)).toBe("09:40");
+    // The job (it would need a charge at D to get home) goes after it.
+    expect(Date.parse(assignment(out, "m")!.slots![0].start)).toBeGreaterThanOrEqual(
+      Date.parse(r.slots![0].end),
+    );
+  });
+
+  it("4. unmet work counts only what more robots would do: not past the horizon, not the weather", () => {
+    const past = plan(relocationScene({ jobs: 10, earliest: 20 }));
+    expect(past.relocationProposals).toEqual([]);
+    const rain = plan(relocationScene({ jobs: 10, weather: "unsuitable" }));
+    expect(rain.relocationProposals).toEqual([]);
+    // The same jobs without either: proposed.
+    expect(plan(relocationScene({ jobs: 10 })).relocationProposals).toHaveLength(1);
+  });
+
+  it("4. a parcel nearer to a station where no robot lives does not count for S", () => {
+    const o = plan(relocationScene({ jobs: 12, nearX: true }));
+    // A's robots still cannot work there; S's parcels are nearer to X.
+    expect(o.assignments.every((a) => a.robotId === "s1")).toBe(true);
+    expect(o.relocationProposals).toEqual([]);
+  });
+
+  it("5. a proposal being expired this run no longer holds the robot", () => {
+    const stale = {
+      id: "rel-old",
+      fromStationId: "A",
+      toStationId: "S",
+      mode: "self" as const,
+      status: "proposed" as const,
+      plannedDay: null,
+      proposedAt: "2027-05-08T18:00:00Z",
+    };
+    const out = plan(
+      relocationScene({
+        robots: [robot("a1", "A", { relocation: stale }), robot("a2", "A"), robot("s1", "S")],
+        open: [
+          {
+            ...stale,
+            robotId: "a1",
+            decidedAt: null,
+            completedAt: null,
+          },
+        ],
+      }),
+    );
+    expect(out.expireRelocationIds).toEqual(["rel-old"]);
+    expect(out.relocationProposals!.map((p) => p.robotId)).toEqual(["a1"]);
+  });
+
+  it("6. the dock station keeps its place over the whole job", () => {
+    // ra's job at a has S (one place) as its dock; rb's way to b must charge
+    // at S: never inside a's work.
+    const out = plan(
+      input({
+        stations: [station("A", { chargeSlots: 3 }), station("S", { chargeSlots: 1 })],
+        robots: [robot("ra", "A"), robot("rb", "A")],
+        requests: [request("a"), request("b")],
+        nodes: [sNode("A"), sNode("S"), eNode("p-a"), eNode("p-b")],
+        edges: [edge("n-A", "e-p-a", 1), edge("e-p-a", "n-S", 0.2), edge("n-S", "e-p-b", 2)],
+      }),
+    );
+    const a = assignment(out, "a")!;
+    expect(a.reason.path).toMatchObject({ dock_station_id: "S" });
+    const work = (out.legs ?? []).filter((l) => l.requestId === "a" && l.kind === "work");
+    const from = Math.min(...work.map((l) => Date.parse(l.start)));
+    const to = Math.max(...work.map((l) => Date.parse(l.end)));
+    const others = (out.legs ?? []).filter(
+      (l) =>
+        l.robotId !== a.robotId &&
+        l.stationId === "S" &&
+        (l.kind === "charge" || l.kind === "night") &&
+        l.day === a.startDay,
+    );
+    for (const l of others)
+      expect(Date.parse(l.end) <= from || Date.parse(l.start) >= to).toBe(true);
+  });
+
+  it("7. a job dispatched by hand today without an anchor: the robot is at the parcel", () => {
+    const out = plan(
+      input({
+        stations: [station("A")],
+        robots: [robot("r1", "A", { openMission: running("a") })],
+        requests: [request("a", { status: "scheduled", scheduledDate: TODAY, earliest: TODAY })],
+        nodes: [sNode("A"), eNode("p-a")],
+        edges: [edge("n-A", "e-p-a", 1)],
+        assignments: [kept("a", "r1", [span(TODAY, "07:00", "10:00")], "dispatched")],
+      }),
+    );
+    expect(brief(legsOf(out, "r1", TODAY))).toEqual([
+      "work 08:00-10:00",
+      "transit@A 10:00-10:20",
+      "night@A 10:20-07:00",
+    ]);
+  });
+
+  it("8. a current station the network does not dock at is warned", () => {
+    const out = plan(
+      input({
+        stations: [station("A"), station("B", { hasHeading: false })],
+        robots: [robot("r1", "A", { currentStationId: "B" })],
+        nodes: [sNode("A"), sNode("B")],
+        edges: [edge("n-A", "n-B", 1)],
+      }),
+    );
+    expect(out.warnings).toContainEqual({
+      code: "station_no_heading",
+      requestId: null,
+      robotId: "r1",
+      detail: { station_id: "B", current: true },
+    });
+  });
+
+  it("8. the target's places count every robot living there, home-centred ones too", () => {
+    const out = plan(
+      relocationScene({
+        stations: [station("A", { chargeSlots: 3 }), station("S", { chargeSlots: 2 })],
+        robots: [
+          robot("a1", "A"),
+          robot("a2", "A"),
+          robot("s1", "S"),
+          robot("s2", "S", { transit: false, modelId: OTHER }),
+        ],
+      }),
+    );
+    expect(out.relocationProposals).toEqual([]);
+  });
+
+  it("8. home_overbooked counts a robot at the station it is relocating to", () => {
+    const out = plan(
+      input({
+        stations: [station("A"), station("T", { chargeSlots: 1 })],
+        robots: [
+          robot("a1", "A", {
+            relocation: {
+              id: "rel-1",
+              fromStationId: "A",
+              toStationId: "T",
+              mode: "self",
+              status: "in_progress",
+              plannedDay: TODAY,
+              proposedAt: "2027-05-08T20:00:00Z",
+            },
+          }),
+          robot("t1", "T", { modelId: OTHER }),
+        ],
+        nodes: [sNode("A"), sNode("T")],
+        edges: [edge("n-A", "n-T", 1)],
+      }),
+    );
+    expect(out.warnings).toContainEqual(
+      expect.objectContaining({
+        code: "capacity",
+        detail: { why: "home_overbooked", station_id: "T", robots: 2, charge_slots: 1 },
+      }),
+    );
   });
 });

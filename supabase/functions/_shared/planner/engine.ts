@@ -264,7 +264,6 @@ class Planner {
       if (ready !== null && ready > this.nowMin) this.readyAt.set(robot.id, ready);
       if (this.v3) this.joinNetwork({ robot, station, spec: robot.spec });
     }
-    if (this.v3) this.homeOverbooked();
   }
 
   // --- planner-v3 -----------------------------------------------------------
@@ -316,6 +315,17 @@ class Planner {
       this.warn("no_path", null, robot.id, { why: "home_not_in_network", station_id: station.id });
       return;
     }
+    // Docked where the network does not dock: today starts from home.
+    const cur = robot.currentStationId;
+    if (cur && cur !== station.id && !v3.nodeOf(cur)) {
+      if (v3.stations.get(cur)?.hasHeading === false)
+        this.warn("station_no_heading", null, robot.id, { station_id: cur, current: true });
+      else
+        this.warn("no_path", null, robot.id, {
+          why: "current_station_not_in_network",
+          station_id: cur,
+        });
+    }
     v3.addRobot(ctx);
   }
 
@@ -323,12 +333,32 @@ class Planner {
     return this.v3 && this.v3.robots.has(ctx.robot.id) ? this.v3 : null;
   }
 
-  // More robots live at a station than it has places (design §6.4).
+  // Robots living at each station: now, or after their planned relocation.
+  private homeCounts(after: boolean): Map<string, number> {
+    const count = new Map<string, number>();
+    for (const ctx of this.robots.values()) {
+      const moved = after ? this.v3?.relocations.get(ctx.robot.id) : undefined;
+      const home = moved ? moved.relocation.toStationId : ctx.station.id;
+      count.set(home, (count.get(home) ?? 0) + 1);
+    }
+    return count;
+  }
+
+  // The larger of the two counts per station.
+  private homesMost(): Map<string, number> {
+    const now = this.homeCounts(false);
+    const later = this.homeCounts(true);
+    const out = new Map<string, number>();
+    for (const id of new Set([...now.keys(), ...later.keys()]))
+      out.set(id, Math.max(now.get(id) ?? 0, later.get(id) ?? 0));
+    return out;
+  }
+
+  // More robots live (or will live, after a relocation) at a station than it
+  // has places (design §6.4).
   private homeOverbooked() {
     const v3 = this.v3 as NetworkPlanning;
-    const count = new Map<string, number>();
-    for (const ctx of this.robots.values())
-      count.set(ctx.station.id, (count.get(ctx.station.id) ?? 0) + 1);
+    const count = this.homesMost();
     for (const [id, n] of [...count.entries()].sort((a, b) => a[0].localeCompare(b[0]))) {
       const st = v3.stations.get(id);
       if (st && n > st.chargeSlots)
@@ -446,12 +476,24 @@ class Planner {
       const kept = rel.plannedDay ? parseDay(rel.plannedDay) : null;
       if (kept !== null && kept > this.today && kept <= this.lastDay) days.push(kept);
       for (let d = this.today + 1; d <= this.lastDay; d++) if (d !== kept) days.push(d);
-      const day = days.find((d) => !this.hasWork(id, d) && !this.robotDown(ctx, d));
+      // The first free day it can walk: charging stops with a place, there
+      // within working hours, a place for the night at the target.
+      let day: number | undefined;
+      for (const d of days) {
+        if (this.hasWork(id, d) || this.robotDown(ctx, d)) continue;
+        v3.relocations.set(id, { relocation: rel, day: d });
+        v3.forget(id);
+        if (!v3.plan(id, d).issues.some((x) => x.code === "relocation_failed")) {
+          day = d;
+          break;
+        }
+        v3.relocations.delete(id);
+        v3.forget(id);
+      }
       if (day === undefined) {
         this.warn("capacity", null, id, { why: "no_relocation_day", relocation_id: rel.id });
         continue;
       }
-      v3.relocations.set(id, { relocation: rel, day });
       this.robotDay(id, day).blocked = true;
       this.relocationDays.push({
         relocationId: rel.id,
@@ -476,6 +518,7 @@ class Planner {
         const p = rd.exclusive;
         if (!seen.has(p) && !v3.hasExplicit(robotId, day)) {
           seen.add(p);
+          // Its issues (no_berth) are reported with the final plan.
           v3.frozenMulti(ctx, this.dayJob(ctx, p, null), p.spans);
         }
         continue;
@@ -515,32 +558,26 @@ class Planner {
       groups.set(r.station.id, list);
     }
     const homes = [...groups.keys()].sort();
-    // Requests that are not met: unplaced, or late, over capacity, no way.
-    const warned = new Set(
-      this.warnings
-        .filter((w) => w.requestId && ["deadline_missed", "capacity", "no_path"].includes(w.code))
-        .map((w) => w.requestId as string),
-    );
     const unmet = new Map<string, { request: Request; minutes: number }[]>();
     for (const request of [...input.requests].sort(compareRequests)) {
-      if (this.skipped.has(request.id)) continue;
-      if (this.placed.has(request.id) && !warned.has(request.id)) continue;
       const entry = request.entryNodeId;
       if (!entry || !v3.net.nodes.has(entry)) continue;
-      // The home station nearest over the network.
-      let best: { home: string; m: number } | null = null;
-      for (const h of homes) {
-        const node = v3.nodeOf(h);
-        const m = node ? v3.net.lengthM(entry, node) : null;
-        if (m !== null && (best === null || m < best.m)) best = { home: h, m };
+      // The station nearest over the network; only a group's home counts.
+      let best: { station: string; m: number } | null = null;
+      for (const [sid, node] of [...v3.net.stationNode.entries()].sort((a, b) =>
+        a[0].localeCompare(b[0]),
+      )) {
+        const m = v3.net.lengthM(entry, node);
+        if (m !== null && (best === null || m < best.m)) best = { station: sid, m };
       }
-      if (!best) continue;
+      if (!best || !groups.has(best.station)) continue;
       const able = robots.filter((c) => this.ableAnywhere(c, request));
       if (able.length === 0) continue;
+      if (!this.unmetForRobots(request, best.station, able)) continue;
       const minutes = Math.min(...able.map((c) => this.job(c, request).workMin));
-      const list = unmet.get(best.home) ?? [];
+      const list = unmet.get(best.station) ?? [];
       list.push({ request, minutes });
-      unmet.set(best.home, list);
+      unmet.set(best.station, list);
     }
     const u = (home: string) => (unmet.get(home) ?? []).reduce((s, x) => s + x.minutes, 0);
     const util = new Map(robots.map((c) => [c.robot.id, this.utilization(c.robot.id)]));
@@ -558,8 +595,10 @@ class Planner {
     for (const target of targets) {
       const items = unmet.get(target) ?? [];
       const station = v3.stations.get(target);
-      // The target keeps a place for the newcomer's nights.
-      if (!station || (groups.get(target)?.length ?? 0) + 1 > station.chargeSlots) continue;
+      // The target keeps a place for the newcomer's nights (every robot that
+      // lives there, after the relocations already planned).
+      const living = this.homeCounts(true).get(target) ?? 0;
+      if (!station || living + 1 > station.chargeSlots) continue;
       const donors = robots
         .filter(
           (c) =>
@@ -567,7 +606,7 @@ class Planner {
             !used.has(c.robot.id) &&
             u(c.station.id) < RELOCATION_U_MIN &&
             (util.get(c.robot.id) ?? 1) < RELOCATION_UTIL_MAX &&
-            !c.robot.relocation &&
+            (!c.robot.relocation || expired.has(c.robot.relocation.id)) &&
             relocationAllowed(c.robot.id, target, limits, expired) &&
             items.some((x) => this.ableAnywhere(c, x.request)),
         )
@@ -607,6 +646,29 @@ class Planner {
       }
     }
     return out;
+  }
+
+  // A request more robots living at `station` would meet (design §6.5, U):
+  // unplaced for capacity, or placed after its last day, with a day in the
+  // horizon the weather allows; no way to it counts only when the station
+  // reaches it. Not: weather, the horizon, product, depot, price, phi.
+  private unmetForRobots(request: Request, station: string, able: RobotCtx[]): boolean {
+    if (this.skipped.has(request.id)) return false;
+    const v3 = this.v3 as NetworkPlanning;
+    const mine = this.warnings.filter((w) => w.requestId === request.id);
+    const has = (code: Warning["code"]) =>
+      mine.some((w) => w.code === code && w.detail.locked !== true);
+    const placed = this.placed.has(request.id);
+    let to = this.lastDay;
+    if (placed) {
+      if (!has("deadline_missed")) return false;
+      to = Math.min(to, parseDay(request.deadline));
+    } else if (has("no_path")) {
+      if (!able.some((c) => v3.reach(c, request, station) === null)) return false;
+    } else if (!has("capacity")) return false;
+    const from = Math.max(parseDay(request.earliest), this.firstFreeDay);
+    for (let d = from; d <= to; d++) if (this.verdict(request, d) !== "unsuitable") return true;
+    return false;
   }
 
   // The robot could do the request from some station (model, attachment,
@@ -1288,7 +1350,10 @@ class Planner {
     }
 
     this.layKept(kept);
-    if (this.v3) this.planRelocations();
+    if (this.v3) {
+      this.planRelocations();
+      this.homeOverbooked();
+    }
     this.placeRentals(requests, open);
 
     // Rules 2-5: free requests by last day.
@@ -1705,7 +1770,10 @@ class Planner {
       });
     }
 
-    if (this.v3) this.addPaths(assignments);
+    if (this.v3) {
+      this.v3Final();
+      this.addPaths(assignments);
+    }
     const commitRequestIds = this.commits(assignments, byId);
     const today = this.todayActions(assignments, byId);
 
@@ -1735,6 +1803,25 @@ class Planner {
       },
       ...(v3Out ?? {}),
     };
+  }
+
+  // The final plan: default days again against the final explicit days,
+  // their issues as warnings, and a last check that no station is ever over
+  // its places.
+  private v3Final() {
+    const v3 = this.v3 as NetworkPlanning;
+    v3.resetDefaults();
+    for (const id of [...v3.robots.keys()].sort())
+      for (let day = this.today; day <= this.lastDay; day++)
+        for (const issue of v3.plan(id, day).issues)
+          this.warn(issue.code, issue.requestId, id, issue.detail);
+    for (const [stationId, day, peak] of v3.overbooked(this.homesMost()))
+      this.warn("capacity", null, null, {
+        why: "charge_slots_exceeded",
+        station_id: stationId,
+        day: dayString(day),
+        docked: peak,
+      });
   }
 
   // reason.path of network robots' assignments (from the final plans).

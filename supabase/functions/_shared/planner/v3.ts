@@ -100,6 +100,13 @@ export interface JobWay {
   dockId: string | null;
 }
 
+// Something a robot day could not do as planned (reported as a warning).
+export interface Issue {
+  code: "no_berth" | "relocation_failed";
+  requestId: string | null;
+  detail: Record<string, unknown>;
+}
+
 export interface DayPlan {
   robotId: string;
   day: number;
@@ -110,6 +117,7 @@ export interface DayPlan {
   ways: Map<string, JobWay>;
   // Explicit: from a layout (else the default day: stay, or go home).
   explicit: boolean;
+  issues: Issue[];
 }
 
 export interface DayJob {
@@ -165,6 +173,9 @@ export class NetworkPlanning {
   readonly relocations = new Map<string, RelocationPlan>();
   private readonly explicit = new Map<string, DayPlan>();
   private readonly defaults = new Map<string, DayPlan>();
+  // Default days being computed: left out of the place count meanwhile (a
+  // default day checks the others' places, and theirs may check its).
+  private readonly computing = new Set<string>();
   private readonly dockCache = new Map<
     string,
     { stationId: string; path: Path; minutes: number }[]
@@ -211,10 +222,26 @@ export class NetworkPlanning {
     if (e) return e;
     let d = this.defaults.get(k);
     if (!d) {
-      d = this.defaultDay(robotId, day);
+      this.computing.add(k);
+      try {
+        d = this.defaultDay(robotId, day);
+      } finally {
+        this.computing.delete(k);
+      }
       this.defaults.set(k, d);
     }
     return d;
+  }
+
+  // A robot's default days are computed again (its relocation changed).
+  forget(robotId: string) {
+    for (const k of [...this.defaults.keys()])
+      if (k.startsWith(`${robotId}|`)) this.defaults.delete(k);
+  }
+
+  // Default days are computed again (against the final explicit days).
+  resetDefaults() {
+    this.defaults.clear();
   }
 
   hasExplicit(robotId: string, day: number): boolean {
@@ -267,7 +294,7 @@ export class NetworkPlanning {
   private presenceAt(stationId: string, day: number, robotId: string): Presence[] {
     const out: Presence[] = [];
     for (const id of [...this.robots.keys()].sort()) {
-      if (id === robotId) continue;
+      if (id === robotId || this.computing.has(this.key(id, day))) continue;
       for (const p of this.plan(id, day).presence) if (p.stationId === stationId) out.push(p);
     }
     for (const p of this.host.homeCentredPresence(stationId, day))
@@ -282,21 +309,25 @@ export class NetworkPlanning {
     const station = this.stations.get(stationId);
     if (!station) return false;
     if (end <= start) end = start + 1;
-    const events: [number, number][] = [];
+    const found: Presence[] = [];
     for (let day = dayOfMin(start); day <= dayOfMin(end - 1); day++)
-      for (const p of this.presenceAt(stationId, day, robotId)) {
-        const s = Math.max(p.start, start);
-        const e = Math.min(p.end, end);
-        if (e > s) events.push([s, 1], [e, -1]);
+      found.push(...this.presenceAt(stationId, day, robotId));
+    return peakOf(found, start, end) + 1 <= station.chargeSlots;
+  }
+
+  // Stations whose docked robots exceed their places at some instant of a
+  // day (a check of the final plan): [station, day, peak].
+  overbooked(homes: Map<string, number>): [string, number, number][] {
+    const out: [string, number, number][] = [];
+    for (const [sid, st] of [...this.stations.entries()].sort((a, b) => a[0].localeCompare(b[0]))) {
+      // More robots live there than it has places: warned as home_overbooked.
+      if ((homes.get(sid) ?? 0) > st.chargeSlots) continue;
+      for (let day = this.host.today; day <= this.host.lastDay; day++) {
+        const peak = peakOf(this.presenceAt(sid, day, ""), dayStartMin(day), dayStartMin(day + 1));
+        if (peak > st.chargeSlots) out.push([sid, day, peak]);
       }
-    events.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
-    let n = 0;
-    let most = 0;
-    for (const [, d] of events) {
-      n += d;
-      most = Math.max(most, n);
     }
-    return most + 1 <= station.chargeSlots;
+    return out;
   }
 
   // --- docks and depots -----------------------------------------------------
@@ -382,24 +413,37 @@ export class NetworkPlanning {
   }
 
   // The day without work: stay, or walk home (or walk a relocation).
+  // Its charging stops and a night away from home are checked like any
+  // other; what cannot be done is an issue (warned).
   private defaultDay(robotId: string, day: number): DayPlan {
     const ctx = this.robots.get(robotId) as NetRobotCtx;
     const st = this.start(robotId, day);
-    const sim = this.sim(ctx, day, st, false);
+    const sim = this.sim(ctx, day, st);
     const reloc = this.relocations.get(robotId);
     const home = this.home(robotId, day);
+    const here = sim.stationHere();
+    const snap = sim.save();
     if (reloc && reloc.day === day) {
+      // Within working hours, with a place for the night at the target.
       const target = reloc.relocation.toStationId;
-      if (sim.goStation(target, reloc.relocation.id) === null) sim.night(target);
-      else sim.night(sim.stationHere() ?? home);
-    } else {
-      const here = sim.stationHere();
-      if (here !== home) {
-        if (sim.goStation(home, null) === null) sim.night(home);
-        else if (here) sim.night(here);
-        else sim.nightNearest(null);
+      const id = reloc.relocation.id;
+      const go = sim.goStation(target, id);
+      if (!go && sim.t <= this.host.dayEnd(day) && !sim.berth(target)) sim.night(target, id);
+      else {
+        sim.restore(snap);
+        sim.issue("relocation_failed", null, {
+          relocation_id: id,
+          why: go ? go.why : sim.t > this.host.dayEnd(day) ? "too_long" : "no_berth",
+        });
+        sim.stayOrNearest(here);
+      }
+    } else if (here !== home) {
+      const go = sim.goStation(home, null);
+      if (go) {
+        sim.restore(snap);
+        sim.stayOrNearest(here);
       } else sim.night(home);
-    }
+    } else sim.night(home);
     return sim.done(false);
   }
 
@@ -419,8 +463,12 @@ export class NetworkPlanning {
       .sort((a, b) => (a.frozen as Span).start - (b.frozen as Span).start);
     for (const j of frozen) {
       const span = j.frozen as Span;
-      // The dispatched chain ends at the anchor: nothing to lay out.
-      if (j.dispatched) continue;
+      if (j.dispatched) {
+        // The dispatched chain ends at the anchor: nothing to lay out.
+        // Without one (dispatched by hand), the robot is at the parcel.
+        if (day === this.host.today && !ctx.robot.anchor) sim.atJob(j, span);
+        continue;
+      }
       sim.frozenJob(j, span);
     }
     const free = jobs
@@ -439,28 +487,28 @@ export class NetworkPlanning {
         const next = pending[0];
         const snap = sim.save();
         const r = sim.job(j, limit);
-        if (isFail(r)) {
-          sim.restore(snap);
-          if (next && next.span.start >= sim.t) {
-            // After the window, maybe (planner-v2 ruling).
-            sim.window(next);
-            pending.shift();
-            continue;
-          }
-          return r;
+        // Back home (with the battery, charging on the way) before the next
+        // window, or the job goes after it.
+        const ok = !isFail(r) && (!next || sim.homeBy(next.span.start));
+        if (ok) {
+          spans.set(j.request.id, r as Span);
+          break;
         }
-        // Back home before the next window.
-        if (next && r.end + sim.homeMinFrom(j.request.entryNodeId as string) > next.span.start) {
-          sim.restore(snap);
-          sim.window(next);
+        sim.restore(snap);
+        if (next && next.span.start >= sim.t) {
+          // After the window, maybe (planner-v2 ruling).
+          const w = sim.window(next);
+          if (w) return w;
           pending.shift();
           continue;
         }
-        spans.set(j.request.id, r);
-        break;
+        return isFail(r) ? r : { why: "capacity" };
       }
     }
-    for (const w of pending) sim.window(w);
+    for (const w of pending) {
+      const f = sim.window(w);
+      if (f) return f;
+    }
     const required = this.requiredNight(ctx.robot.id, day);
     const end = sim.endOfDay(limit, required);
     if (isFail(end)) return end;
@@ -514,16 +562,18 @@ export class NetworkPlanning {
         const st = this.start(ctx.robot.id, day);
         const sim = this.sim(ctx, day, st);
         const limit = this.host.dayEnd(day);
-        const r = sim.work(job, remaining, limit, dock, true);
+        // After the first night the robot resumes from the dock station on
+        // the same order (its order.dock route back to the entry).
+        const r = sim.work(job, remaining, limit, dock, true, day > first);
         if (isFail(r) || r.mowed <= 0) return isFail(r) ? r : { why: "capacity" };
         remaining -= r.mowed;
         spans.push({ day, start: r.start, end: r.end });
+        // The dock station keeps a place over the day's work (design §6.3.4).
+        const held = sim.hold(dock, r.workStart, r.end);
+        if (held) return held;
         if (remaining > 0) {
-          const back = sim.goStation(dock, null);
-          if (back) return back;
-          const n = sim.berth(dock);
+          const n = sim.nightInOrder(job, dock);
           if (n) return n;
-          sim.night(dock);
         } else {
           const end = sim.endOfDay(limit, this.requiredNight(ctx.robot.id, day));
           if (isFail(end)) return end;
@@ -539,24 +589,91 @@ export class NetworkPlanning {
     }
   }
 
-  // A kept job over days (its spans are not laid out again): its legs.
-  frozenMulti(ctx: NetRobotCtx, job: DayJob, spans: Span[]) {
+  // A kept job over days (its spans are not laid out again): its legs, from
+  // its slots. One night station for every night but the last: the nearest
+  // dock station with a place on all of them; none: the nearest, with
+  // no_berth. Dispatched: today the robot is at the parcel (or at the
+  // station of its anchor); the evening return and the morning walk are in
+  // its order (order.dock).
+  frozenMulti(ctx: NetRobotCtx, job: DayJob, spans: Span[]): Issue[] {
     const entry = job.request.entryNodeId;
-    const dock = entry
-      ? job.request.spray
-        ? this.depot(job.request, ctx.spec)
-        : this.docks(entry, ctx.spec)[0]
-      : null;
-    spans.forEach((span, i) => {
-      if (span.day < this.host.today || span.day > this.host.lastDay) return;
-      const sim = this.sim(ctx, span.day, this.start(ctx.robot.id, span.day));
-      if (!job.dispatched) sim.frozenJob(job, span);
-      if (i < spans.length - 1 && dock) {
-        if (sim.goStation(dock.stationId, null) === null) sim.night(dock.stationId);
-        else sim.nightNearest(null);
-      } else if (isFail(sim.endOfDay(Number.MAX_SAFE_INTEGER, null))) sim.nightNearest(null);
-      this.setPlan(sim.done(true));
-    });
+    if (!entry || !this.net.nodes.has(entry)) return [];
+    const docks = job.request.spray
+      ? [this.depot(job.request, ctx.spec)].filter((d) => d !== null)
+      : this.docks(entry, ctx.spec);
+    const ahead = spans.filter((s) => s.day <= this.host.lastDay);
+    const candidates = (docks as { stationId: string }[]).map((d) => d.stationId);
+    for (const [i, dock] of candidates.entries()) {
+      const last = i === candidates.length - 1;
+      const plans = this.frozenDays(ctx, job, ahead, dock, !last);
+      if (plans) {
+        for (const p of plans) this.setPlan(p);
+        return plans.flatMap((p) => p.issues);
+      }
+    }
+    // No dock station at all: the job's days as work only.
+    const plans = this.frozenDays(ctx, job, ahead, null, false) ?? [];
+    for (const p of plans) this.setPlan(p);
+    return plans.flatMap((p) => p.issues);
+  }
+
+  // The days of a kept multi-day job with `dock` as its night station.
+  // strict: null when a night has no place (else the issue is kept).
+  private frozenDays(
+    ctx: NetRobotCtx,
+    job: DayJob,
+    spans: Span[],
+    dock: string | null,
+    strict: boolean,
+  ): DayPlan[] | null {
+    const entry = job.request.entryNodeId as string;
+    const plans: DayPlan[] = [];
+    const saved = new Map<number, DayPlan | undefined>();
+    try {
+      for (const [i, span] of spans.entries()) {
+        const lastDay = i === spans.length - 1;
+        if (span.day < this.host.today) continue;
+        const sim = this.sim(ctx, span.day, this.start(ctx.robot.id, span.day));
+        const first = i === 0;
+        if (job.dispatched && span.day === this.host.today) {
+          // Out on the order now: at the parcel, or at the night station
+          // its anchor (or the hour) says it slept at.
+          const a = ctx.robot.anchor;
+          const docked = a
+            ? this.net.nodeStation.has(a.nodeId)
+            : !first && this.host.nowMin < span.start;
+          if (docked) sim.resumeJob(job, span);
+          else sim.atJob(job, span);
+        } else if (first) sim.frozenJob(job, span);
+        else sim.resumeJob(job, span);
+        const home = this.home(ctx.robot.id, span.day);
+        if (!lastDay && dock) {
+          const n = sim.nightInOrder(job, dock);
+          if (n) {
+            if (strict) return null;
+            // Kept: any station with a place, else home (its place is held).
+            sim.issue("no_berth", job.request.id, { station_id: dock, kept: true });
+            if (sim.nightNearest(null)) sim.nightAnyway(home, job);
+          }
+        } else if (sim.endOfDay(Number.MAX_SAFE_INTEGER, null)) {
+          sim.issue("no_berth", job.request.id, { kept: true });
+          sim.nightAnyway(home, null);
+        }
+        const plan = sim.done(true);
+        saved.set(span.day, this.explicit.get(this.key(ctx.robot.id, span.day)));
+        this.setPlan(plan);
+        plans.push(plan);
+      }
+      return plans;
+    } finally {
+      for (const [d, p] of saved) {
+        const k = this.key(ctx.robot.id, d);
+        if (p) this.explicit.set(k, p);
+        else this.explicit.delete(k);
+      }
+      for (const k of [...this.defaults.keys()])
+        if (k.startsWith(`${ctx.robot.id}|`)) this.defaults.delete(k);
+    }
   }
 
   // The night station a day must keep: the next day of the robot is planned
@@ -636,6 +753,7 @@ interface SimState {
   sprayed: boolean;
   stayEnd: number | null;
   ways: [string, JobWay][];
+  issues: number;
 }
 
 // One robot day being laid out: where the robot is, the clock, its battery,
@@ -647,6 +765,7 @@ class Sim {
   legs: Leg[] = [];
   presence: Presence[] = [];
   ways = new Map<string, JobWay>();
+  issues: Issue[] = [];
   nightStation: string | null = null;
   // Sprayed already today (a later spraying fills its tank at the depot).
   sprayed = false;
@@ -689,6 +808,7 @@ class Sim {
       sprayed: this.sprayed,
       stayEnd: this.stayEnd,
       ways: [...this.ways.entries()],
+      issues: this.issues.length,
     };
   }
 
@@ -701,6 +821,20 @@ class Sim {
     this.sprayed = s.sprayed;
     this.stayEnd = s.stayEnd;
     this.ways = new Map(s.ways);
+    this.issues.length = s.issues;
+  }
+
+  issue(code: Issue["code"], requestId: string | null, detail: Record<string, unknown>) {
+    this.issues.push({ code, requestId, detail: { day: dayString(this.day), ...detail } });
+  }
+
+  // Keeps a place at the station over [start, end): the job's dock station
+  // over its work (design §6.3.4). Fail when it is taken.
+  hold(stationId: string, start: number, end: number): Fail | null {
+    if (end <= start) return null;
+    if (!this.isFree(stationId, start, end)) return { why: "no_dock_place" };
+    this.presence.push({ robotId: this.robotId, stationId, start, end, own: true });
+    return null;
   }
 
   stationHere(): string | null {
@@ -878,7 +1012,7 @@ class Sim {
     return this.isFree(stationId, this.t, morning) ? null : { why: "no_berth" };
   }
 
-  night(stationId: string) {
+  night(stationId: string, relocationId: string | null = null) {
     const own = this.ownHome(stationId);
     const midnight = dayStartMin(this.day + 1);
     this.nightStation = stationId;
@@ -887,7 +1021,7 @@ class Sim {
       this.legs.push({
         kind: "night",
         requestId: null,
-        relocationId: null,
+        relocationId,
         stationId,
         path: null,
         fromNode: this.node,
@@ -916,6 +1050,130 @@ class Sim {
       end: Math.max(at + 1, midnight),
       own,
     });
+  }
+
+  // A day that cannot walk where it should: it stays at the station it is
+  // at (it slept there: its place is held), else the nearest with a place.
+  stayOrNearest(here: string | null) {
+    if (here) {
+      this.night(here);
+      return;
+    }
+    if (this.nightNearest(null)) {
+      this.issue("no_berth", null, {});
+      this.nightAnyway(this.np.home(this.robotId, this.day), null);
+    }
+  }
+
+  // A night at home when no place was found elsewhere (warned as no_berth):
+  // the robot's own place is always held.
+  nightAnyway(stationId: string, job: DayJob | null) {
+    const node = this.np.nodeOf(stationId);
+    const path = node ? this.np.net.path(this.node, node) : null;
+    if (path) this.walk(path, travelMin(path.lengthM, this.motion), null, stationId);
+    if (node) this.node = node;
+    this.night(stationId);
+    if (job) {
+      const last = this.legs[this.legs.length - 1];
+      if (last.kind === "night") last.requestId = job.request.id;
+    }
+  }
+
+  // The evening of a job over days: the robot walks its order.dock route to
+  // the job's night station and sleeps there, inside the same order (the
+  // night leg carries the request and the route). Fail without a place.
+  nightInOrder(job: DayJob, dock: string): Fail | null {
+    const entry = job.request.entryNodeId as string;
+    const dockNode = this.np.nodeOf(dock);
+    const path = dockNode ? this.np.net.path(entry, dockNode, true) : null;
+    if (!dockNode || !path) return { why: "no_path" };
+    const minutes = travelMin(path.lengthM, this.motion);
+    const leaveAt = this.t;
+    this.t += minutes;
+    if (this.berth(dock)) {
+      this.t = leaveAt;
+      return { why: "no_berth" };
+    }
+    this.leave();
+    this.battery -= minutes * TRAVEL_DRAIN;
+    this.node = dockNode;
+    this.night(dock);
+    const night = this.legs[this.legs.length - 1];
+    Object.assign(night, {
+      requestId: job.request.id,
+      path,
+      fromNode: entry,
+      toNode: dockNode,
+      start: leaveAt,
+      lengthM: path.lengthM,
+    });
+    return null;
+  }
+
+  // A job over days resumed in the morning from its night station: the
+  // order.dock route back to the entry (inside the order), then work to the
+  // end of its kept slot.
+  resumeJob(job: DayJob, span: Span) {
+    const entry = job.request.entryNodeId as string;
+    this.t = Math.max(this.t, span.start);
+    const path = this.np.net.path(this.node, entry, true) ?? this.np.net.path(this.node, entry);
+    const from = this.node;
+    if (path && path.arcs.length > 0) {
+      const minutes = travelMin(path.lengthM, this.motion);
+      this.leave();
+      this.legs.push({
+        ...workLeg(job.request.id, entry, this.t, this.t + minutes),
+        path,
+        fromNode: from,
+        lengthM: path.lengthM,
+      });
+      this.t += minutes;
+    }
+    this.node = entry;
+    this.setFrozenWay(job, path?.lengthM ?? 0);
+    this.leave();
+    this.legs.push(workLeg(job.request.id, entry, Math.min(this.t, span.end), span.end));
+    this.t = Math.max(this.t, span.end);
+    this.battery = this.full / 2;
+  }
+
+  // A dispatched job without an anchor (or with the anchor at its parcel):
+  // the robot is at the parcel, working to the end of today's slot.
+  atJob(job: DayJob, span: Span) {
+    const entry = job.request.entryNodeId;
+    if (!entry || !this.np.net.nodes.has(entry)) return;
+    if (this.stayEnd === null)
+      this.stayEnd = Math.max(this.stayStart ?? span.start, Math.min(this.t, span.start));
+    const from = this.node;
+    this.node = entry;
+    const path = this.np.net.path(from, entry);
+    this.setFrozenWay(job, path?.lengthM ?? 0);
+    this.legs.push(workLeg(job.request.id, entry, Math.min(this.t, span.end), span.end));
+    this.t = Math.max(this.t, span.end);
+    this.battery = this.full / 2;
+  }
+
+  private setFrozenWay(job: DayJob, lengthM: number) {
+    if (this.ways.has(job.request.id)) return;
+    const entry = job.request.entryNodeId as string;
+    const dock = job.request.spray
+      ? this.np.depot(job.request, this.ctx.spec)
+      : (this.np.docks(entry, this.ctx.spec)[0] ?? null);
+    this.ways.set(job.request.id, {
+      km: lengthM / 1000,
+      chargeStops: 0,
+      depotId: job.request.spray ? (dock?.stationId ?? null) : null,
+      dockId: dock?.stationId ?? null,
+    });
+  }
+
+  // Can the robot be home (with its battery, charging on the way) by `at`?
+  homeBy(at: number): boolean {
+    const snap = this.save();
+    const go = this.goStation(this.np.home(this.robotId, this.day), null);
+    const ok = !go && this.t <= at;
+    this.restore(snap);
+    return ok;
   }
 
   // The nearest station with a free place for the night reached from here.
@@ -954,18 +1212,13 @@ class Sim {
     return this.nightNearest(limit);
   }
 
-  // Minutes from a parcel entry home (for the window rule).
-  homeMinFrom(entry: string): number {
-    const node = this.np.nodeOf(this.np.home(this.robotId, this.day));
-    return node ? this.np.minutesBetween(entry, node, this.ctx.spec) : Infinity;
-  }
-
-  // A fixed rental window: home before it, out and back on it (from and to
-  // home, the planner-v2 rental span), home after it with an empty battery.
-  window(w: Window) {
+  // Fail when the robot cannot be home by the start of the rental's way (the
+  // owner's window never moves).
+  window(w: Window): Fail | null {
     const home = this.np.home(this.robotId, this.day);
     const homeNode = this.np.nodeOf(home) as string;
-    if (this.node !== homeNode) this.goStation(home, null);
+    if (this.node !== homeNode && this.goStation(home, null)) return { why: "capacity" };
+    if (this.t > w.span.start) return { why: "capacity" };
     const entry = w.request.entryNodeId;
     const there = entry ? this.np.net.path(homeNode, entry) : null;
     const back = entry ? this.np.net.path(entry, homeNode) : null;
@@ -987,6 +1240,7 @@ class Sim {
     this.t = Math.max(this.t, w.span.end);
     this.node = homeNode;
     this.battery = 0;
+    return null;
   }
 
   // A kept span (not laid out again): out to the parcel, work to its end.
@@ -997,15 +1251,7 @@ class Sim {
     const path = this.np.net.path(this.node, entry);
     if (path) this.walk(path, travelMin(path.lengthM, this.motion), null, null);
     this.node = entry;
-    const dock = job.request.spray
-      ? this.np.depot(job.request, this.ctx.spec)
-      : (this.np.docks(entry, this.ctx.spec)[0] ?? null);
-    this.ways.set(job.request.id, {
-      km: (path?.lengthM ?? 0) / 1000,
-      chargeStops: 0,
-      depotId: job.request.spray ? (dock?.stationId ?? null) : null,
-      dockId: dock?.stationId ?? null,
-    });
+    this.setFrozenWay(job, path?.lengthM ?? 0);
     this.legs.push(workLeg(job.request.id, entry, Math.min(this.t, span.end), span.end));
     this.t = Math.max(this.t, span.end);
     this.battery = this.full / 2;
@@ -1022,12 +1268,12 @@ class Sim {
     let last: Fail = { why: "capacity" };
     for (const d of docks as { stationId: string }[]) {
       const snap = this.save();
-      const r = this.work(j, j.workMin, limit, d.stationId, false);
+      const r = this.work(j, j.workMin, limit, d.stationId, false, false);
       if (!isFail(r) && r.mowed >= j.workMin) {
-        // The dock station holds a place over the whole job.
-        if (j.request.spray || this.isFree(d.stationId, r.start, r.end))
-          return { day: this.day, start: r.start, end: r.end };
-        last = { why: "no_dock_place" };
+        // The dock station keeps a place over the whole job (design §6.3.4).
+        const held = this.hold(d.stationId, r.workStart, r.end);
+        if (!held) return { day: this.day, start: r.start, end: r.end };
+        last = held;
       } else if (isFail(r)) last = r;
       this.restore(snap);
     }
@@ -1043,7 +1289,8 @@ class Sim {
     limit: number,
     dock: string,
     multi: boolean,
-  ): { start: number; end: number; mowed: number } | Fail {
+    fromDock: boolean,
+  ): { start: number; end: number; mowed: number; workStart: number } | Fail {
     const req = j.request;
     const entry = req.entryNodeId as string;
     const dockNode = this.np.nodeOf(dock);
@@ -1058,8 +1305,22 @@ class Sim {
     let tankLeft = tankMin;
     // A robot that cannot work a minute between two dock visits.
     if (this.full - 2 * dockMin - this.reserve < 1) return { why: "no_path" };
+    // Resumed from its night station: the order.dock route back, in the order.
+    if (fromDock && this.node === dockNode) {
+      const minutes = travelMin(backPath.lengthM, this.motion);
+      this.leave();
+      this.legs.push({
+        ...workLeg(req.id, entry, this.t, this.t + minutes),
+        path: backPath,
+        fromNode: dockNode,
+        lengthM: backPath.lengthM,
+      });
+      this.t += minutes;
+      this.battery -= minutes * TRAVEL_DRAIN;
+      this.node = entry;
+    }
     // A spraying fills its tank at the depot unless the day starts there.
-    if (req.spray) {
+    if (req.spray && !fromDock) {
       const fresh =
         this.node === dockNode &&
         !this.sprayed &&
@@ -1167,7 +1428,7 @@ class Sim {
       depotId: req.spray ? dock : null,
       dockId: dock,
     });
-    return { start, end: this.t, mowed };
+    return { start, end: this.t, mowed, workStart: workStart ?? this.t };
   }
 
   done(explicit: boolean): DayPlan {
@@ -1189,8 +1450,44 @@ class Sim {
       presence: this.presence,
       ways: this.ways,
       explicit,
+      issues: this.issues,
     };
   }
+}
+
+// The most robots docked at once within [from, to), each robot counted once
+// at an instant (a hold and a charge inside it are one place).
+function peakOf(found: Presence[], from: number, to: number): number {
+  const byRobot = new Map<string, [number, number][]>();
+  for (const p of found) {
+    const s = Math.max(p.start, from);
+    const e = Math.min(p.end, to);
+    if (e <= s) continue;
+    const list = byRobot.get(p.robotId) ?? [];
+    list.push([s, e]);
+    byRobot.set(p.robotId, list);
+  }
+  const events: [number, number][] = [];
+  for (const list of byRobot.values()) {
+    list.sort((a, b) => a[0] - b[0]);
+    let [cs, ce] = list[0];
+    for (const [s, e] of list.slice(1)) {
+      if (s <= ce) ce = Math.max(ce, e);
+      else {
+        events.push([cs, 1], [ce, -1]);
+        [cs, ce] = [s, e];
+      }
+    }
+    events.push([cs, 1], [ce, -1]);
+  }
+  events.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+  let n = 0;
+  let most = 0;
+  for (const [, d] of events) {
+    n += d;
+    most = Math.max(most, n);
+  }
+  return most;
 }
 
 function workLeg(requestId: string, entry: string, start: number, end: number): Leg {

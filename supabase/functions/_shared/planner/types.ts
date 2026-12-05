@@ -418,7 +418,11 @@ export interface PlannedAssignment {
 // MAX_ORDER_M of its first point); work legs of one request are its single
 // work order (a charge or refill leg between them is the robot returning to
 // order.dock inside that order); charge and night legs at the end of a
-// transit are its docking.
+// transit are its docking. A job over days stays one order: its evening is a
+// night leg with the request and the order.dock route (fromNode entry,
+// toNode the night station), and the next morning starts with a work leg
+// with the route back (fromNode the night station, toNode entry). The dock
+// station keeps a place over the job's work (not a leg).
 export type LegKind = "transit" | "work" | "charge" | "refill" | "night";
 
 export interface PlannedLeg {
