@@ -2,7 +2,7 @@ import { writeFileSync } from "node:fs";
 import { createClient } from "@supabase/supabase-js";
 import { afterAll, beforeAll, describe, expect, inject, it } from "vitest";
 import { addDays, todayIn } from "@/lib/operations/visits";
-import { formatNetworkReport, NET_ORG_ID } from "@/lib/fleet-sim/config";
+import { formatNetworkReport, NET_OPS_ID, NET_ORG_ID } from "@/lib/fleet-sim/config";
 import { planOrg } from "../../../../supabase/functions/_shared/planner/handler.ts";
 import { loadNetwork, networkReport, psql, runNetworkSim } from "../../scripts/fleet-sim/sim.ts";
 import { FAIR, recordDryPast, recordRun } from "../forecast-fixture";
@@ -109,7 +109,7 @@ describe("fleet-sim --network", () => {
       org_id: NET_ORG_ID,
       stations: 5,
       depots: 1,
-      charge_slots: 11,
+      charge_slots: 13,
       junctions: 20,
       entries: 40,
       paths: 65,
@@ -151,6 +151,7 @@ describe("fleet-sim --network", () => {
     const lines: string[] = [];
     clock = local(today, "20:00");
     let proposed = 0;
+    let moved = "";
 
     const result = await runNetworkSim({
       dbUrl: DB_URL,
@@ -185,6 +186,32 @@ describe("fleet-sim --network", () => {
           ),
         );
         await approvals();
+        // A transit with a charging stop, for certain: ops moves a small
+        // job at the west end (the parcels by Kavşak 0250) to an eastern
+        // robot on D2, as on the plan screen. Its route from the east end
+        // (~5.8 km at 3 km/h) is longer than one battery: the D1 nightly
+        // lays it out with a charging stop, walked on D2.
+        moved = await psql(
+          DB_URL,
+          `begin;
+           select set_config('request.jwt.claims', '${JSON.stringify({
+             sub: NET_OPS_ID,
+             role: "authenticated",
+             aud: "authenticated",
+           })}', true);
+           set local role authenticated;
+           select public.ops_move_plan_assignment(a.id, '${D2}',
+             (select rb.id from public.robot rb join public.station s on s.id = rb.home_station_id
+              where rb.org_id = '${NET_ORG_ID}' and rb.active
+                and not exists (select 1 from public.robot_relocation x
+                                where x.robot_id = rb.id and x.status in ('proposed', 'approved', 'in_progress'))
+              order by s.name = 'Doğu' desc, s.name = 'Orta doğu' desc, rb.name limit 1)) is not null
+           from public.plan_assignment a join public.parcel p on p.id = a.parcel_id
+           where a.org_id = '${NET_ORG_ID}' and a.status in ('proposed', 'committed')
+             and a.start_day >= '${D2}' and p.name in ('Ağ batı 01', 'Ağ batı 15')
+           order by p.name limit 1;
+           commit;`,
+        );
         for (const day of [D1, D2, D3]) {
           await recordRun(CELL, { now: new Date(local(day, "07:00")).toISOString(), values: FAIR });
           for (let m = 7 * 60; m <= 19 * 60; m += 10) {
@@ -222,6 +249,7 @@ describe("fleet-sim --network", () => {
 
     expect(report.relocations.length, log).toBeGreaterThan(0);
     void proposed;
+    expect(moved, log).toContain("t");
     expect(result.approved.length, log).toBeGreaterThan(0);
     expect(
       result.tally.every((t) => t.errors === 0),

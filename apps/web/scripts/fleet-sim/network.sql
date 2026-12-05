@@ -6,7 +6,7 @@
 --   a strip of about 6 km running east along latitude 37.30 (synthetic, no
 --   real parcel; one 0.1° forecast cell, 37.3/37.6): five stations every
 --   1.5 km, west to east Batı, Orta batı, Depo (the depot: chemical storage
---   and a fill point), Orta doğu, Doğu (2, 2, 3, 2 and 2 charging places: a
+--   and a fill point), Orta doğu, Doğu (3, 3, 3, 2 and 2 charging places: a
 --   robot's place at home is its own all day, the others take visitors); a trunk path with a junction every
 --   250 m, approved, both ways, except a one-way pair (an eastbound and a
 --   westbound lane) between km 3.50 and 3.75 and the taught path (imported
@@ -53,7 +53,10 @@ declare
   -- Stations west to east (x metres from the strip's west end).
   v_station_names constant text[] := array['Batı', 'Orta batı', 'Depo', 'Orta doğu', 'Doğu'];
   v_station_x constant double precision[] := array[0, 1500, 3000, 4500, 6000];
-  v_station_slots constant integer[] := array[2, 2, 3, 2, 2];
+  -- Charge slots: the west stations have one left beside their two
+  -- residents (a robot's place at home is its own all day), so a long walk
+  -- from the east finds a charging stop and a dock there.
+  v_station_slots constant integer[] := array[3, 3, 3, 2, 2];
   -- Robot i's home (station number).
   v_homes constant integer[] := array[1, 1, 2, 2, 3, 3, 4, 5];
   -- Junctions with parcels: east (around Orta doğu and Doğu) and the rest.
@@ -141,7 +144,8 @@ begin
       case when k = 3 then extensions.st_setsrid(extensions.st_makepoint(v_lon0 + v_station_x[k] / v_kx,
         v_lat0 + 8 / v_ky), 4326) end)
     on conflict (id) do nothing;
-    update public.station set active = true where id = v_station and not active;
+    update public.station set active = true, charge_slots = v_station_slots[k]
+    where id = v_station and (not active or charge_slots <> v_station_slots[k]);
   end loop;
 
   for i in 1 .. 8 loop
