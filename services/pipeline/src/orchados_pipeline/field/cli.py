@@ -40,9 +40,13 @@ def add_parser(sub) -> None:
     v = fsub.add_parser("validate", help="validation card: field run vs simulated run")
     v.add_argument("--field", required=True, help="field run (orchados.sim_run/1)")
     v.add_argument("--sim", required=True, help="simulated run (orchados.sim_run/1)")
-    v.add_argument("--scene", help="scene folder or scene.json")
+    v.add_argument(
+        "--scene",
+        help="scene folder or scene.json: the card goes to <scene>/validation.json and "
+        "scene.json's validation field points at it",
+    )
     v.add_argument("--state", choices=STATES, required=True)
-    v.add_argument("--out", required=True, help="validation.json")
+    v.add_argument("--out", help="validation.json (required without --scene; else a copy)")
 
 
 def _fmt(v) -> str:
@@ -117,15 +121,26 @@ def run(args: argparse.Namespace) -> int:
     if cmd == "validate":
         from ..sim.run_log import read_run
         from ..sim.scene import read_scene
-        from .validate import validate
+        from .validate import attach_to_scene, validate
 
+        if not args.scene and not args.out:
+            print("field validate: give --scene, --out or both")
+            return 2
         scene = read_scene(Path(args.scene)) if args.scene else None
-        card = validate(read_run(Path(args.field)), read_run(Path(args.sim)), scene, args.state)
-        write_model(card, Path(args.out))
+        sim = read_run(Path(args.sim))
+        if scene is not None and sim.scene_id not in (None, scene.scene_id):
+            print(f"field validate: the sim run is from scene {sim.scene_id}, not {scene.scene_id}")
+            return 2
+        card = validate(read_run(Path(args.field)), sim, scene, args.state)
+        if args.scene:
+            print(f"validation card -> {attach_to_scene(card, Path(args.scene))}")
+        if args.out:
+            write_model(card, Path(args.out))
         for name, m in card.metrics.items():
             print(f"{name}: field {_fmt(m.field)}, sim {_fmt(m.sim)}, diff {_fmt(m.abs_diff)}")
         for n in card.notes:
             print(f"note: {n}")
-        print(f"-> {args.out}")
+        if args.out:
+            print(f"-> {args.out}")
         return 0
     raise SystemExit(f"unknown field command {cmd}")

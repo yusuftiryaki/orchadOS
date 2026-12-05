@@ -16,18 +16,21 @@ is 0 and they do not.
 
 from __future__ import annotations
 
+import hashlib
 import math
+from pathlib import Path
 from typing import Literal
 
 import numpy as np
 from pydantic import Field
 
-from ..models import Model
+from ..models import Model, write_model
 from ..sim.materials import SurfaceState
 from ..sim.run_log import SimRun
-from ..sim.scene import SceneManifest
+from ..sim.scene import SceneManifest, read_scene, write_scene
 from . import METHOD
 
+VALIDATION_FILE = "validation.json"
 RESAMPLE_M = 0.1
 _SEG_M = 0.25  # the reference polyline is cut into pieces at most this long
 _CELL_M = 0.5
@@ -202,3 +205,32 @@ def validate(
         metrics=metrics,
         notes=notes,
     )
+
+
+def attach_to_scene(card: ValidationCard, scene_dir: Path) -> Path:
+    """Write the card as ``<scene>/validation.json`` and point ``scene.json`` at it.
+
+    The rest of scene.json is kept and the scene_id does not change (the card is
+    about the scene, not one of its inputs). A card for another scene is refused.
+    An earlier, different card is kept as ``validation-<hash8>.json`` (outputs are
+    never deleted).
+    """
+    scene_dir = Path(scene_dir)
+    if scene_dir.name == "scene.json":
+        scene_dir = scene_dir.parent
+    scene = read_scene(scene_dir)
+    if card.scene_id is not None and card.scene_id != scene.scene_id:
+        raise ValueError(f"the validation card is for scene {card.scene_id}, not {scene.scene_id}")
+    out = scene_dir / VALIDATION_FILE
+    if out.exists():
+        old = out.read_bytes()
+        new = (card.model_dump_json(indent=2, by_alias=True) + "\n").encode()
+        if old != new:
+            digest = hashlib.sha256(old).hexdigest()[:8]
+            out.rename(scene_dir / f"validation-{digest}.json")
+    write_model(card, out)
+    if scene.validation != VALIDATION_FILE:
+        write_scene(
+            scene.model_copy(update={"validation": VALIDATION_FILE}), scene_dir / "scene.json"
+        )
+    return out

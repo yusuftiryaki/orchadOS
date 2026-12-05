@@ -179,3 +179,52 @@ def test_cli_chain(tmp_path, capsys):
     assert json.loads(card.read_text())["schema"] == "orchados.sim_validation/1"
     out = capsys.readouterr().out
     assert "surulmus" in out and "path_rms_m" in out
+
+
+def test_validate_writes_card_into_scene(field_run, tmp_path, capsys):
+    from orchados_pipeline.sim.run_log import write_run
+    from orchados_pipeline.sim.scene import read_scene, write_scene
+
+    scene_dir = tmp_path / "scene"
+    write_scene(_scene(), scene_dir / "scene.json")
+    before = json.loads((scene_dir / "scene.json").read_text())
+    run = to_sim_run(field_run, None)
+    field = write_run(run, tmp_path / "field_run.json")
+    sim = write_run(
+        run.model_copy(update={"run_id": "sim-1", "source": "gazebo", "scene_id": "scene-1"}),
+        tmp_path / "sim_run.json",
+    )
+    args = ["field", "validate", "--field", str(field), "--sim", str(sim), "--state", "dry"]
+    assert main([*args, "--scene", str(scene_dir)]) == 0
+    assert "validation card ->" in capsys.readouterr().out
+    card = ValidationCard.model_validate_json((scene_dir / "validation.json").read_text())
+    assert card.scene_id == "scene-1" and card.sim_run_id == "sim-1"
+    scene = read_scene(scene_dir)
+    assert scene.validation == "validation.json" and scene.scene_id == "scene-1"
+    after = json.loads((scene_dir / "scene.json").read_text())
+    assert {k: v for k, v in after.items() if k != "validation"} == {
+        k: v for k, v in before.items() if k != "validation"
+    }
+    # Same card again: nothing archived. A different card keeps the old one.
+    assert main([*args, "--scene", str(scene_dir / "scene.json")]) == 0
+    assert sorted(p.name for p in scene_dir.iterdir()) == ["scene.json", "validation.json"]
+    assert main([*args, "--scene", str(scene_dir), "--state", "wet"]) == 0
+    archived = sorted(scene_dir.glob("validation-*.json"))
+    assert len(archived) == 1 and json.loads(archived[0].read_text())["state"] == "dry"
+    assert json.loads((scene_dir / "validation.json").read_text())["state"] == "wet"
+
+
+def test_validate_refuses_run_from_another_scene(field_run, tmp_path, capsys):
+    from orchados_pipeline.sim.run_log import write_run
+    from orchados_pipeline.sim.scene import write_scene
+
+    write_scene(_scene(), tmp_path / "scene" / "scene.json")
+    run = to_sim_run(field_run, None)
+    field = write_run(run, tmp_path / "field_run.json")
+    sim = write_run(run.model_copy(update={"scene_id": "other"}), tmp_path / "sim_run.json")
+    args = ["field", "validate", "--field", str(field), "--sim", str(sim), "--state", "dry"]
+    assert main([*args, "--scene", str(tmp_path / "scene")]) == 2
+    assert not (tmp_path / "scene" / "validation.json").exists()
+    assert (
+        main(["field", "validate", "--field", str(field), "--sim", str(sim), "--state", "dry"]) == 2
+    )

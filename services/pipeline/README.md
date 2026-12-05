@@ -506,8 +506,10 @@ uv run orchados-pipeline field extract /tmp/saha/kosu --robot maraba-i \
     --out /tmp/saha/field_physics.json --run-out /tmp/saha/field_run.json
 uv run orchados-pipeline field calibrate /tmp/saha/field_physics.json --out /tmp/saha/materials.json
 uv run orchados-pipeline field validate --field /tmp/saha/field_run.json --sim sim_run.json \
-    [--scene <sahne>] --state dry --out validation.json
+    --scene <sahne> --state dry [--out validation.json]
 ```
+
+`--scene` ile karne `<sahne>/validation.json`'a yazılır ve `scene.json`'un `validation` alanı onu gösterir (`scene_id` değişmez; önceki farklı karne `validation-<hash8>.json` olarak kalır). `--scene` yoksa `--out` gerekir.
 
 - **Girdi:** oturum klasörü (`lidar/raw/bag*/` içinde robot konuları) ve kitin PPK yörüngesi (`<oturum>.processed/*/trajectory.json`, en yenisi; `--trajectory` ile seçilir). Yer hızı kitin F9P'sinden gelir, robotun GNSS'inden değil. Zeminler `--surfaces` (GeoJSON, lon/lat, `properties.surface`) ya da bütün koşu için tek sınıf `--surface`.
 - **Robot profili:** `--robot maraba-i` paketteki `field/robots/maraba-i.json` (kütle 15 kg, teker yarıçapı 0,0825 m, teker aralığı 0,5 m); verim (0,6) ve boşta güç (15 W) tahmindir, masada ölçülecek. Başka robot için profil dosyası verilir.
