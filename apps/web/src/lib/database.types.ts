@@ -2982,11 +2982,11 @@ export type Database = {
         };
         Relationships: [
           {
-            foreignKeyName: "plan_leg_assignment_id_fkey";
-            columns: ["assignment_id"];
+            foreignKeyName: "plan_leg_assignment_id_org_id_fkey";
+            columns: ["assignment_id", "org_id"];
             isOneToOne: false;
             referencedRelation: "plan_assignment";
-            referencedColumns: ["id"];
+            referencedColumns: ["id", "org_id"];
           },
           {
             foreignKeyName: "plan_leg_from_node_org_id_fkey";
@@ -3003,18 +3003,18 @@ export type Database = {
             referencedColumns: ["id", "org_id"];
           },
           {
-            foreignKeyName: "plan_leg_mission_id_fkey";
-            columns: ["mission_id"];
+            foreignKeyName: "plan_leg_mission_id_robot_id_org_id_fkey";
+            columns: ["mission_id", "robot_id", "org_id"];
             isOneToOne: false;
             referencedRelation: "robot_mission";
-            referencedColumns: ["id"];
+            referencedColumns: ["id", "robot_id", "org_id"];
           },
           {
-            foreignKeyName: "plan_leg_relocation_id_fkey";
-            columns: ["relocation_id"];
+            foreignKeyName: "plan_leg_relocation_id_org_id_fkey";
+            columns: ["relocation_id", "org_id"];
             isOneToOne: false;
             referencedRelation: "robot_relocation";
-            referencedColumns: ["id"];
+            referencedColumns: ["id", "org_id"];
           },
           {
             foreignKeyName: "plan_leg_robot_id_org_id_fkey";
@@ -4261,11 +4261,11 @@ export type Database = {
             referencedColumns: ["id"];
           },
           {
-            foreignKeyName: "robot_mission_plan_leg_id_fkey";
-            columns: ["plan_leg_id"];
+            foreignKeyName: "robot_mission_plan_leg_fk";
+            columns: ["plan_leg_id", "org_id"];
             isOneToOne: false;
             referencedRelation: "plan_leg";
-            referencedColumns: ["id"];
+            referencedColumns: ["id", "org_id"];
           },
           {
             foreignKeyName: "robot_mission_robot_id_org_id_fkey";

@@ -21,6 +21,8 @@ export type EditError =
   | "frozen"
   | "item_closed"
   | "item_not_open"
+  // Station network: an entry point that ends draft or approved paths.
+  | "node_in_use"
   | BoundaryProblem
   | "write_failed";
 
@@ -46,6 +48,7 @@ function dbError(error: { message: string; code?: string; details?: string | nul
     "forbidden",
     "item_closed",
     "item_not_open",
+    "node_in_use",
   ];
   if (known.includes(error.message as EditError)) {
     return fail(error.message as EditError, error.details ?? undefined);

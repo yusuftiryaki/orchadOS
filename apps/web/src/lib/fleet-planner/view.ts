@@ -437,7 +437,7 @@ export interface StationInput {
 export function parseHeading(input: string): number | null | undefined {
   const text = input.replace(/\s+/g, "").replace(",", ".");
   if (text === "") return null;
-  if (!/^\d{1,3}(\.\d{1,3})?$/.test(text)) return undefined;
+  if (!/^\d{1,3}(\.\d+)?$/.test(text)) return undefined;
   const v = Number(text);
   return v >= 0 && v < 360 ? v : undefined;
 }

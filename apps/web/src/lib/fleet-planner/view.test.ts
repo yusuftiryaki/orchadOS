@@ -451,6 +451,8 @@ describe("station form", () => {
     expect(parseHeading("")).toBeNull();
     expect(parseHeading(" 0 ")).toBe(0);
     expect(parseHeading("359,9")).toBe(359.9);
+    // Any decimals, as the database stores them (a value saved through the RPC).
+    expect(parseHeading("12,3456")).toBe(12.3456);
     expect(parseHeading("360")).toBeUndefined();
     expect(parseHeading("-5")).toBeUndefined();
     expect(parseHeading("kuzey")).toBeUndefined();

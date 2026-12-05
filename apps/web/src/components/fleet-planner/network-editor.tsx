@@ -274,7 +274,13 @@ export function NetworkEditor({
                 defaultChecked={editing?.bidirectional ?? true}
               />
               <Field label={T.edgeForm.note} optional>
-                <textarea id="network-edge-note" name="note" maxLength={500} rows={2} />
+                <textarea
+                  id="network-edge-note"
+                  name="note"
+                  maxLength={500}
+                  rows={2}
+                  defaultValue={editing?.note ?? ""}
+                />
               </Field>
               <div className={ops.actions}>
                 <Button type="submit" disabled={blocking.length > 0}>

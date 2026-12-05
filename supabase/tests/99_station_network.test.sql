@@ -9,7 +9,7 @@
 -- a0..05, robot user a0..07 (robot 92..01). One transaction.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(84);
+select plan(105);
 
 select testing.reset_to_seed();
 
@@ -397,6 +397,99 @@ select lives_ok($$ insert into public.plan_warning (org_id, run_id, code)
   cross join lateral (select x.id::uuid as id) r
   cross join unnest(array['no_path', 'no_depot', 'no_berth', 'station_no_heading', 'robot_no_transit',
     'relocation_proposed', 'relocation_failed', 'transit_failed']) c $$, 'warnings: the new codes');
+
+
+-- ---------------------------------------------------------------------------
+-- 10. Review fixes: moves against path ends, zone guard, one replacement
+--     draft, dock names, failed relocations, expiry audit, composite keys
+-- ---------------------------------------------------------------------------
+
+select pg_temp.as_user('a0000000-0000-4000-8000-000000000005');
+insert into ids select 'e4', public.ops_save_transit_edge(null, 'b0000000-0000-4000-8000-000000000001',
+  pg_temp.id('nst'), pg_temp.id('j'), pg_temp.line(37.38, 37.06, 37.38, 37.061), p_note => 'not bir');
+select public.ops_approve_transit_edge(pg_temp.id('e4'));
+-- 2 m north twice: the second move leaves the path's start 4 m away.
+select is(pg_temp.error_of(format($$ select public.ops_save_station(%L, 'b0000000-0000-4000-8000-000000000001', 'Kuzey',
+  37.060018, 37.38, 2) $$, pg_temp.id('st'))), null, 'move: within 3 m of the path end');
+select is(pg_temp.error_of(format($$ select public.ops_save_station(%L, 'b0000000-0000-4000-8000-000000000001', 'Kuzey',
+  37.060036, 37.38, 2) $$, pg_temp.id('st'))), 'P0001 node_in_use / moved',
+  'move: small moves do not add up past 3 m from the path end');
+
+-- The entry zone of a node with a draft path (e3 ends at ne).
+select throws_ok(format($$ update public.zone set geom = extensions.st_setsrid(extensions.st_makepoint(37.38, 37.06305), 4326)
+  where id = %L $$, pg_temp.id('z1')), 'P0001', 'node_in_use', 'zone_guard: an entry point does not move away from its paths');
+select lives_ok(format($$ update public.zone set geom = extensions.st_setsrid(extensions.st_makepoint(37.380011, 37.063), 4326)
+  where id = %L $$, pg_temp.id('z1')), 'zone_guard: a small move within 3 m of the path end');
+select throws_ok(format($$ update public.zone set kind = 'gate' where id = %L $$, pg_temp.id('z1')),
+  'P0001', 'node_in_use', 'zone_guard: stays an entry point while it has paths');
+select throws_ok(format($$ delete from public.zone where id = %L $$, pg_temp.id('z1')),
+  'P0001', 'node_in_use', 'zone_guard: not deleted while it has paths');
+select public.ops_retire_transit_edge(pg_temp.id('e3'));
+select lives_ok(format($$ delete from public.zone where id = %L $$, pg_temp.id('z1')),
+  'zone_guard: deleted once its paths are retired');
+select ok((select zone_id is null and not active from public.transit_node where id = pg_temp.id('ne'))
+  and (select status = 'retired' and to_node = pg_temp.id('ne') from public.transit_edge where id = pg_temp.id('e3')),
+  'zone_guard: the node is detached and inactive; the retired path stays');
+select is(pg_temp.error_of(format($$ select public.ops_save_transit_node(%L, 'b0000000-0000-4000-8000-000000000001',
+  'parcel_entry', p_active => true) $$, pg_temp.id('ne'))), '22023 invalid_input / zone',
+  'zone_guard: a detached entry node cannot be turned on');
+
+-- One open replacement draft per approved path; the note is carried.
+insert into ids select 'd1', public.ops_save_transit_edge(pg_temp.id('e4'), 'b0000000-0000-4000-8000-000000000001',
+  pg_temp.id('nst'), pg_temp.id('j'), pg_temp.line(37.38, 37.060036, 37.38001, 37.0605, 37.38, 37.061));
+select is((select note from public.transit_edge where id = pg_temp.id('d1')), 'not bir',
+  'replace: the note is carried into the replacement draft');
+select is(public.ops_save_transit_edge(pg_temp.id('e4'), 'b0000000-0000-4000-8000-000000000001',
+  pg_temp.id('nst'), pg_temp.id('j'), pg_temp.line(37.38, 37.060036, 37.38002, 37.0605, 37.38, 37.061)),
+  pg_temp.id('d1'), 'replace: editing the approved path again edits its open draft');
+select is((select count(*)::int from public.transit_edge where replaces_id = pg_temp.id('e4') and status = 'draft'), 1,
+  'replace: one open replacement draft');
+select throws_ok(format($$ insert into public.transit_edge (org_id, from_node, to_node, path, length_m, replaces_id)
+  select org_id, from_node, to_node, path, length_m, replaces_id from public.transit_edge where id = %L $$,
+  pg_temp.id('d1')), '23505', null, 'replace: the unique index holds');
+select public.ops_retire_transit_edge(pg_temp.id('e4'));
+select is(pg_temp.error_of(format('select public.ops_approve_transit_edge(%L)', pg_temp.id('d1'))),
+  'P0001 invalid_status / replaced_not_approved', 'replace: not approved once the replaced path is gone');
+
+-- Dock names: unique in the org; only active stations.
+select throws_ok(format($$ insert into public.station (id, org_id, name, location, charge_slots)
+  values (%L, 'b0000000-0000-4000-8000-000000000001', 'Çakışan', extensions.st_setsrid(extensions.st_makepoint(37.4, 37.1), 4326), 1) $$,
+  left(pg_temp.id('st')::text, 8) || '-0000-4000-8000-00000000abcd'), '23505', null,
+  'dock_name: two stations of an org never share ST-<8 hex>');
+select public.ops_save_station(pg_temp.id('depot'), 'b0000000-0000-4000-8000-000000000001', 'Depo',
+  37.0605, 37.379, 3, p_active => false);
+reset role;
+select set_config('request.jwt.claims', '', true);
+select pg_temp.robot_state(10, private.station_dock_name(pg_temp.id('depot')));
+select is((select current_station_id from public.robot where id = '92000000-0000-4000-8000-000000000001'),
+  pg_temp.id('st'), 'dock: an inactive station is not matched');
+select pg_temp.as_user('a0000000-0000-4000-8000-000000000005');
+select public.ops_save_station(pg_temp.id('depot'), 'b0000000-0000-4000-8000-000000000001', 'Depo',
+  37.0605, 37.379, 3, p_active => true);
+
+-- A failed relocation is not completed under another open one.
+insert into ids select 'rl6', public.ops_propose_relocation('92000000-0000-4000-8000-000000000001', pg_temp.id('depot'));
+update public.robot_relocation set status = 'failed' where id = pg_temp.id('rl6');
+insert into ids select 'rl7', public.ops_propose_relocation('92000000-0000-4000-8000-000000000001', pg_temp.id('depot'));
+select is(pg_temp.error_of(format('select public.ops_complete_vehicle_relocation(%L)', pg_temp.id('rl6'))),
+  'P0001 invalid_status / open_relocation', 'vehicle: a failed one not under another open relocation');
+
+-- Expiry: audited (system) and the planner is poked.
+update public.robot_relocation set proposed_at = now() - interval '3 days' where id = pg_temp.id('rl7');
+update public.fleet_planner_org set poke_reason = null where org_id = 'b0000000-0000-4000-8000-000000000001';
+select is(private.expire_relocation_proposals(), 1, 'expiry: expires the old proposal');
+select ok(exists (select 1 from public.audit_event where action = 'robot_relocation.expire'
+  and entity_id = pg_temp.id('rl7') and actor_role = 'system'), 'expiry: audited as system');
+select is((select poke_reason from public.fleet_planner_org where org_id = 'b0000000-0000-4000-8000-000000000001'),
+  'relocation', 'expiry: the planner is poked');
+
+-- plan_leg's references carry the org.
+select is((select count(*)::int from pg_constraint where conrelid = 'public.plan_leg'::regclass and contype = 'f'
+  and pg_get_constraintdef(oid) in (
+    'FOREIGN KEY (assignment_id, org_id) REFERENCES plan_assignment(id, org_id)',
+    'FOREIGN KEY (relocation_id, org_id) REFERENCES robot_relocation(id, org_id)',
+    'FOREIGN KEY (mission_id, robot_id, org_id) REFERENCES robot_mission(id, robot_id, org_id)')), 3,
+  'plan_leg: composite keys with the org');
 
 select * from finish();
 rollback;

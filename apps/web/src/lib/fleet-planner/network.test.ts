@@ -54,6 +54,11 @@ describe("selfIntersects", () => {
     expect(selfIntersects(loop)).toBe(true);
   });
 
+  it("finds a line that doubles back on itself (as st_issimple does)", () => {
+    expect(selfIntersects([A, J, [37.38, 37.0605]])).toBe(true);
+    expect(selfIntersects([A, [37.38, 37.0605], [37.38, 37.0602], J])).toBe(true);
+  });
+
   it("lets a bent line and repeated points through", () => {
     expect(selfIntersects([A, [37.3801, 37.0605], [37.3801, 37.0605], J])).toBe(false);
     expect(selfIntersects([A, J])).toBe(false);

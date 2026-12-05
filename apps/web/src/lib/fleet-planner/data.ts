@@ -371,7 +371,7 @@ export async function loadNetwork(supabase: Client, orgId: string): Promise<Netw
     supabase
       .from("transit_edge")
       .select(
-        "id, from_node, to_node, path, length_m, bidirectional, status, source, name, replaces_id",
+        "id, from_node, to_node, path, length_m, bidirectional, status, source, name, note, replaces_id",
       )
       .eq("org_id", orgId)
       .order("created_at"),
@@ -428,6 +428,7 @@ export async function loadNetwork(supabase: Client, orgId: string): Promise<Netw
       status: EDGE_STATUSES.includes(e.status as EdgeStatus) ? (e.status as EdgeStatus) : "retired",
       source: e.source === "taught" ? "taught" : "drawn",
       name: e.name,
+      note: e.note,
       replacesId: e.replaces_id,
     })),
     candidates,

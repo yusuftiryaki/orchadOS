@@ -11,8 +11,13 @@
 --    depots), dock_heading_deg. ops_save_station takes p_kind,
 --    p_dock_heading_deg and explicit clear flags (p_clear_fill_point,
 --    p_clear_dock_heading): a stored fill point can be cleared at last. A
---    station whose network node has a draft or approved path may not move
---    3 m or more (node_in_use).
+--    station's robot name ST-<first 8 hex> is unique in the org
+--    (station_dock_name_unique; ops_save_station picks such an id). A node
+--    (station, junction, entry zone) may only move while every draft or
+--    approved path at it keeps that end within 3 m (node_in_use).
+--    private.zone_transit_guard on public.zone: an entry zone with such paths
+--    is not moved away, retyped or deleted; without them a deleted zone
+--    detaches its node (zone_id null, inactive; retired paths keep it).
 -- 3. public.transit_node (station | parcel_entry | junction) and
 --    public.transit_edge (draft -> approved -> retired; drawn | taught). A
 --    station's node is made by a trigger and follows the station's active
@@ -20,7 +25,9 @@
 --    private.transit_node_geom). Path rules: at least 2 points, simple (does
 --    not cross itself), two different nodes, the ends < 3 m from the nodes
 --    (edge_endpoint_far), ≤ 2 500 m (edge_too_long). An approved path is
---    never changed: editing it opens a draft that retires it when approved.
+--    never changed: editing it opens (or edits the one open) draft that
+--    retires it when approved; approval refuses when the replaced path is no
+--    longer approved (invalid_status / replaced_not_approved).
 --    ops_save_transit_node, ops_save_transit_edge, ops_approve_transit_edge,
 --    ops_retire_transit_edge, ops_import_transit_route.
 -- 4. public.robot.current_station_id: written by a trigger on robot_state
@@ -33,8 +40,9 @@
 --    relocation in progress is done when the robot reports state.dock at the
 --    target station (or ops marks it there): home_station_id and
 --    current_station_id change, audited. Proposals expire after 2 days: the
---    hourly pg_cron job relocation-expiry (and ops_decide_relocation refuses
---    an older proposal with invalid_status / expired).
+--    hourly pg_cron job relocation-expiry (audited as system, pokes the
+--    planner; ops_decide_relocation refuses an older proposal with
+--    invalid_status / expired).
 -- 6. public.plan_leg (the planner's robot-day pieces; written by the planner
 --    in package B2) and robot_mission.plan_leg_id, kind (service | transit);
 --    a transit mission has no request, session, parcel or boundary.
@@ -132,6 +140,9 @@ comment on column public.station.location is
   'Where a docked robot stands (maraba''s station point).';
 -- Existing stations with storage or a fill point are depots.
 update public.station set kind = 'depot' where chemical_storage or fill_point is not null;
+-- The robot's name of a station, ST-<first 8 hex of its id>
+-- (private.station_dock_name), names one station of the org.
+create unique index station_dock_name_unique on public.station (org_id, left(id::text, 8));
 alter table public.station add constraint station_depot_only_check
   check (kind = 'depot' or (not chemical_storage and fill_point is null));
 
@@ -178,7 +189,10 @@ create table public.transit_node (
   foreign key (station_id, org_id) references public.station (id, org_id),
   foreign key (zone_id, parcel_id, org_id) references public.zone (id, parcel_id, org_id),
   check ((kind = 'station') = (station_id is not null)),
-  check ((kind = 'parcel_entry') = (zone_id is not null)),
+  -- An entry node whose zone was deleted keeps its row (path history),
+  -- inactive and without a zone (private.zone_transit_guard).
+  check (kind = 'parcel_entry' or zone_id is null),
+  check (kind <> 'parcel_entry' or zone_id is not null or not active),
   check ((kind = 'parcel_entry') = (parcel_id is not null)),
   check ((kind = 'junction') = (location is not null)),
   check (kind <> 'junction' or name is not null)
@@ -232,6 +246,7 @@ create index transit_edge_org_idx on public.transit_edge (org_id, status);
 create index transit_edge_from_idx on public.transit_edge (from_node);
 create index transit_edge_to_idx on public.transit_edge (to_node);
 create index transit_edge_replaces_idx on public.transit_edge (replaces_id);
+create unique index transit_edge_one_replacement on public.transit_edge (replaces_id) where status = 'draft';
 create index transit_edge_created_by_idx on public.transit_edge (created_by);
 create index transit_edge_approved_by_idx on public.transit_edge (approved_by);
 create index transit_edge_retired_by_idx on public.transit_edge (retired_by);
@@ -393,9 +408,11 @@ begin
 end;
 $$;
 
--- Whether a node's place may move from p_old to p_new: not 3 m or more while a
--- draft or approved path ends there.
-create function private.transit_node_move_check(p_node_id uuid, p_old extensions.geometry, p_new extensions.geometry)
+-- Whether a node's place may become p_new: every draft or approved path that
+-- starts or ends there keeps that end within 3 m of it (else node_in_use,
+-- detail p_detail). Compared with the paths' ends, not with the old place, so
+-- small moves cannot add up.
+create function private.transit_node_move_check(p_node_id uuid, p_new extensions.geometry, p_detail text default 'moved')
 returns void
 language plpgsql
 stable
@@ -403,16 +420,58 @@ security definer
 set search_path = ''
 as $$
 begin
-  if p_node_id is null or p_old is null then
+  if p_node_id is null then
     return;
   end if;
-  if extensions.st_distance(p_old::extensions.geography, p_new::extensions.geography) >= 3
-     and exists (select 1 from public.transit_edge e
-       where (e.from_node = p_node_id or e.to_node = p_node_id) and e.status in ('draft', 'approved')) then
-    raise exception 'node_in_use' using errcode = 'P0001', detail = 'moved';
+  if exists (
+    select 1 from public.transit_edge e
+    where e.status in ('draft', 'approved')
+      and ((e.from_node = p_node_id and (p_new is null or extensions.st_distance(
+              extensions.st_startpoint(e.path)::extensions.geography, p_new::extensions.geography) >= 3))
+        or (e.to_node = p_node_id and (p_new is null or extensions.st_distance(
+              extensions.st_endpoint(e.path)::extensions.geography, p_new::extensions.geography) >= 3)))
+  ) then
+    raise exception 'node_in_use' using errcode = 'P0001', detail = p_detail;
   end if;
 end;
 $$;
+
+-- An entry point zone that is a network node (zone rows are written by the
+-- office tool and the field app directly, under row level security):
+-- - update: while the node has draft or approved paths, the zone stays an
+--   entry_point point within 3 m of those paths' ends (node_in_use / zone);
+-- - delete: refused the same way with such paths; otherwise the node is
+--   detached (zone_id null, inactive) and stays as the history of retired
+--   paths.
+create function private.zone_transit_guard()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_node uuid;
+begin
+  select n.id into v_node from public.transit_node n where n.zone_id = old.id and n.kind = 'parcel_entry';
+  if v_node is null then
+    return case when tg_op = 'DELETE' then old else new end;
+  end if;
+  if tg_op = 'DELETE' then
+    perform private.transit_node_move_check(v_node, null, 'zone');
+    update public.transit_node n set zone_id = null, active = false where n.id = v_node;
+    return old;
+  end if;
+  if new.kind is distinct from old.kind
+     or extensions.st_asewkb(new.geom) is distinct from extensions.st_asewkb(old.geom) then
+    perform private.transit_node_move_check(v_node,
+      case when new.kind = 'entry_point' and extensions.st_geometrytype(new.geom) = 'ST_Point' then new.geom end,
+      'zone');
+  end if;
+  return new;
+end;
+$$;
+create trigger zone_transit_guard before update or delete on public.zone
+for each row execute function private.zone_transit_guard();
 
 -- ---------------------------------------------------------------------------
 -- 4. ops_save_station: kind, heading, clearing the fill point
@@ -497,14 +556,20 @@ begin
   v_location := extensions.st_setsrid(extensions.st_makepoint(p_lon, p_lat), 4326);
   if p_station_id is not null then
     perform private.transit_node_move_check(
-      (select n.id from public.transit_node n where n.station_id = s.id and n.kind = 'station'), s.location, v_location);
+      (select n.id from public.transit_node n where n.station_id = s.id and n.kind = 'station'), v_location);
   end if;
   if p_station_id is null then
-    insert into public.station (org_id, name, location, charge_slots, active, created_by, chemical_storage, fill_point,
-      kind, dock_heading_deg)
-    values (p_org_id, btrim(p_name), v_location, p_charge_slots, coalesce(p_active, true), (select auth.uid()),
-      v_storage, v_fill, v_kind, v_heading)
-    returning id into v_id;
+    -- The robot's name of a station (ST-<first 8 hex>) is unique in the org
+    -- (station_dock_name_unique): a new id until it is.
+    loop
+      v_id := gen_random_uuid();
+      exit when not exists (select 1 from public.station x
+        where x.org_id = p_org_id and left(x.id::text, 8) = left(v_id::text, 8));
+    end loop;
+    insert into public.station (id, org_id, name, location, charge_slots, active, created_by, chemical_storage,
+      fill_point, kind, dock_heading_deg)
+    values (v_id, p_org_id, btrim(p_name), v_location, p_charge_slots, coalesce(p_active, true), (select auth.uid()),
+      v_storage, v_fill, v_kind, v_heading);
   else
     update public.station x
     set name = btrim(p_name), location = v_location,
@@ -583,7 +648,7 @@ begin
       values (p_org_id, 'junction', v_point, btrim(p_name), coalesce(p_active, true), (select auth.uid()))
       returning id into v_id;
     else
-      perform private.transit_node_move_check(n.id, n.location, v_point);
+      perform private.transit_node_move_check(n.id, v_point);
       update public.transit_node x set location = v_point, name = btrim(p_name), active = coalesce(p_active, x.active)
       where x.id = n.id returning id into v_id;
     end if;
@@ -604,6 +669,10 @@ begin
         (select auth.uid()))
       returning id into v_id;
     else
+      -- A detached entry node (its zone was deleted) cannot be turned on.
+      if n.zone_id is null and coalesce(p_active, n.active) then
+        raise exception 'invalid_input' using errcode = '22023', detail = 'zone';
+      end if;
       update public.transit_node x set name = coalesce(nullif(btrim(p_name), ''), x.name),
         active = coalesce(p_active, x.active)
       where x.id = n.id returning id into v_id;
@@ -638,6 +707,7 @@ set search_path = ''
 as $$
 declare
   e public.transit_edge;
+  d public.transit_edge;
   v_path extensions.geometry;
   v_len real;
   v_id uuid;
@@ -651,6 +721,14 @@ begin
     end if;
     if e.status = 'retired' then
       raise exception 'invalid_status' using errcode = 'P0001', detail = 'retired';
+    end if;
+    -- At most one open replacement draft per approved path: editing the
+    -- approved path again edits that draft.
+    if e.status = 'approved' then
+      select * into d from public.transit_edge x where x.replaces_id = e.id and x.status = 'draft' for update;
+      if found then
+        e := d;
+      end if;
     end if;
   end if;
   if p_source is null or p_source not in ('drawn', 'taught') then
@@ -675,7 +753,7 @@ begin
     insert into public.transit_edge (org_id, from_node, to_node, path, length_m, bidirectional, source, name, note,
       replaces_id, created_by)
     values (p_org_id, p_from_node, p_to_node, v_path, v_len, coalesce(p_bidirectional, true), p_source,
-      nullif(btrim(p_name), ''), p_note, e.id, (select auth.uid()))
+      nullif(btrim(p_name), ''), coalesce(p_note, e.note), e.id, (select auth.uid()))
     returning id into v_id;
   end if;
   perform private.audit(p_org_id, (select auth.uid()), 'ops',
@@ -708,13 +786,19 @@ begin
   if e.status <> 'draft' then
     raise exception 'invalid_status' using errcode = 'P0001', detail = e.status;
   end if;
+  if e.replaces_id is not null then
+    perform 1 from public.transit_edge x where x.id = e.replaces_id and x.status = 'approved' for update;
+    if not found then
+      raise exception 'invalid_status' using errcode = 'P0001', detail = 'replaced_not_approved';
+    end if;
+  end if;
   v_len := private.transit_edge_check(e.org_id, e.from_node, e.to_node, e.path);
   update public.transit_edge x
   set status = 'approved', length_m = v_len, approved_by = (select auth.uid()), approved_at = now()
   where x.id = e.id;
   if e.replaces_id is not null then
     update public.transit_edge x set status = 'retired', retired_by = (select auth.uid()), retired_at = now()
-    where x.id = e.replaces_id and x.status = 'approved';
+    where x.id = e.replaces_id;
   end if;
   perform private.audit(e.org_id, (select auth.uid()), 'ops', 'transit_edge.approve', 'transit_edge', e.id,
     jsonb_strip_nulls(jsonb_build_object('length_m', round(v_len), 'replaces_id', e.replaces_id)));
@@ -906,7 +990,7 @@ begin
   end if;
   select min(s.id::text)::uuid, count(*) into v_station, v_count
   from public.station s
-  where s.org_id = new.org_id and private.station_dock_name(s.id) = v_dock;
+  where s.org_id = new.org_id and s.active and private.station_dock_name(s.id) = v_dock;
   if v_count <> 1 then
     return null;
   end if;
@@ -1061,6 +1145,11 @@ begin
   if r.status = 'proposed' and r.proposed_at < now() - interval '2 days' then
     raise exception 'invalid_status' using errcode = 'P0001', detail = 'expired';
   end if;
+  -- A failed relocation is not moved under another open one.
+  if r.status = 'failed' and exists (select 1 from public.robot_relocation x
+    where x.robot_id = r.robot_id and x.id <> r.id and x.status in ('proposed', 'approved', 'in_progress')) then
+    raise exception 'invalid_status' using errcode = 'P0001', detail = 'open_relocation';
+  end if;
   if not exists (select 1 from public.station s where s.id = r.to_station_id and s.active) then
     raise exception 'invalid_input' using errcode = '22023', detail = 'station';
   end if;
@@ -1115,11 +1204,25 @@ security definer
 set search_path = ''
 as $$
 declare
-  v_count integer;
+  r record;
+  v_count integer := 0;
+  v_org uuid;
 begin
-  update public.robot_relocation x set status = 'expired', decided_at = now()
-  where x.status = 'proposed' and x.proposed_at < now() - interval '2 days';
-  get diagnostics v_count = row_count;
+  for r in
+    update public.robot_relocation x set status = 'expired', decided_at = now()
+    where x.status = 'proposed' and x.proposed_at < now() - interval '2 days'
+    returning x.id, x.org_id, x.robot_id, x.to_station_id, x.origin
+  loop
+    perform private.audit(r.org_id, null, 'system', 'robot_relocation.expire', 'robot_relocation', r.id,
+      jsonb_build_object('robot_id', r.robot_id, 'to_station_id', r.to_station_id, 'origin', r.origin));
+    v_count := v_count + 1;
+  end loop;
+  for v_org in
+    select distinct x.org_id from public.robot_relocation x
+    where x.status = 'expired' and x.decided_at = now()
+  loop
+    perform private.fleet_planner_poke(v_org, 'relocation');
+  end loop;
   return v_count;
 end;
 $$;
@@ -1128,6 +1231,9 @@ select cron.schedule('relocation-expiry', '17 * * * *', 'select private.expire_r
 -- ---------------------------------------------------------------------------
 -- 7. Plan legs and transit missions
 -- ---------------------------------------------------------------------------
+
+-- plan_leg refers to an assignment with its org.
+alter table public.plan_assignment add constraint plan_assignment_id_org_key unique (id, org_id);
 
 create table public.plan_leg (
   id uuid primary key default gen_random_uuid(),
@@ -1138,8 +1244,8 @@ create table public.plan_leg (
   day date not null,
   seq smallint not null check (seq > 0),
   kind text not null check (kind in ('transit', 'work', 'charge', 'refill', 'night')),
-  assignment_id uuid references public.plan_assignment (id),
-  relocation_id uuid references public.robot_relocation (id),
+  assignment_id uuid,
+  relocation_id uuid,
   station_id uuid,
   from_node uuid,
   to_node uuid,
@@ -1150,10 +1256,13 @@ create table public.plan_leg (
   end_at timestamptz not null,
   status text not null default 'planned' check (status in
     ('planned', 'committed', 'dispatched', 'done', 'failed', 'skipped')),
-  mission_id uuid references public.robot_mission (id),
+  mission_id uuid,
   created_at timestamptz not null default now(),
   unique (id, org_id),
   foreign key (run_id, org_id) references public.plan_run (id, org_id),
+  foreign key (assignment_id, org_id) references public.plan_assignment (id, org_id),
+  foreign key (relocation_id, org_id) references public.robot_relocation (id, org_id),
+  foreign key (mission_id, robot_id, org_id) references public.robot_mission (id, robot_id, org_id),
   foreign key (robot_id, org_id) references public.robot (id, org_id),
   foreign key (station_id, org_id) references public.station (id, org_id),
   foreign key (from_node, org_id) references public.transit_node (id, org_id),
@@ -1181,7 +1290,9 @@ select private.attach_demo_guard('public.plan_leg');
 
 alter table public.robot_mission
   add column kind text not null default 'service' check (kind in ('service', 'transit')),
-  add column plan_leg_id uuid references public.plan_leg (id);
+  add column plan_leg_id uuid;
+alter table public.robot_mission add constraint robot_mission_plan_leg_fk
+  foreign key (plan_leg_id, org_id) references public.plan_leg (id, org_id);
 comment on column public.robot_mission.kind is
   'Station network: service (a request''s work) or transit (a path between nodes; no request, session, parcel or boundary needed).';
 comment on column public.robot_mission.plan_leg_id is 'Station network: the plan leg this mission carries out.';
@@ -1246,7 +1357,8 @@ begin
     'private.transit_node_point_of(uuid, uuid, text)',
     'private.transit_path_of(jsonb)',
     'private.transit_edge_check(uuid, uuid, uuid, extensions.geometry)',
-    'private.transit_node_move_check(uuid, extensions.geometry, extensions.geometry)',
+    'private.transit_node_move_check(uuid, extensions.geometry, text)',
+    'private.zone_transit_guard()',
     'private.station_dock_name(uuid)',
     'private.relocation_arrived(uuid, uuid, uuid)',
     'private.robot_state_dock()',

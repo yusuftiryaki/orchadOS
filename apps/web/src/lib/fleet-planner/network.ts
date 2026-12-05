@@ -44,10 +44,16 @@ export function metersPerPixel(lat: number, zoom: number): number {
 // touch). On a local plane: paths are at most 2.5 km.
 export function selfIntersects(coords: readonly LonLat[]): boolean {
   const pts = dedupe(coords);
-  if (pts.length < 4) return false;
+  if (pts.length < 3) return false;
   const k = Math.cos(rad(pts[0][1]));
   const xy = pts.map(([lon, lat]) => [lon * k, lat] as const);
   const n = xy.length - 1;
+  // Neighbouring segments overlap when the line doubles back on itself.
+  for (let i = 0; i + 2 <= n; i++) {
+    const [a, b, c] = [xy[i], xy[i + 1], xy[i + 2]];
+    const dot = (b[0] - a[0]) * (c[0] - b[0]) + (b[1] - a[1]) * (c[1] - b[1]);
+    if (orient(a, b, c) === 0 && dot < 0) return true;
+  }
   const closed = distanceM(pts[0], pts[n]) < 0.01;
   for (let i = 0; i < n; i++) {
     for (let j = i + 2; j < n; j++) {
@@ -128,6 +134,7 @@ export interface NetEdge {
   status: EdgeStatus;
   source: "drawn" | "taught";
   name: string | null;
+  note: string | null;
   replacesId: string | null;
 }
 
