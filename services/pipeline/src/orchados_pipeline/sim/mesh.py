@@ -38,13 +38,48 @@ def merge(meshes: list[TriMesh]) -> TriMesh:
     return TriMesh(np.vstack(verts), np.vstack(faces))
 
 
-def write_obj(mesh: TriMesh, path: Path, name: str | None = None) -> Path:
-    """Wavefront OBJ: ``o <name>``, vertices with 6 decimals, 1-based triangle faces."""
+def vertex_normals(mesh: TriMesh) -> np.ndarray:
+    """(N, 3) unit vertex normals: area-weighted mean of the adjacent face normals."""
+    acc = np.zeros_like(mesh.vertices)
+    fn = mesh.normals()
+    for k in range(3):
+        np.add.at(acc, mesh.faces[:, k], fn)
+    norm = np.linalg.norm(acc, axis=1, keepdims=True)
+    out = np.divide(acc, norm, out=np.zeros_like(acc), where=norm > 0)
+    out[norm[:, 0] == 0] = (0.0, 0.0, 1.0)
+    return out
+
+
+def write_obj(
+    mesh: TriMesh,
+    path: Path,
+    name: str | None = None,
+    color: tuple[float, float, float] | None = None,
+) -> Path:
+    """Wavefront OBJ: ``o <name>``, vertices with 6 decimals, vertex normals, 1-based
+    triangle faces (``f a//a b//b c//c``). Gazebo's DART/ODE collision needs the normals.
+    With ``color`` a ``<stem>.mtl`` next to it gives the diffuse colour."""
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
-    lines = ["# orchadOS sim scene mesh", f"o {name or path.stem}"]
+    name = name or path.stem
+    lines = ["# orchadOS sim scene mesh"]
+    if color is not None:
+        mtl = path.with_suffix(".mtl")
+        r, g, b = color
+        mtl.write_text(
+            f"newmtl {name}\nKa {r:.3f} {g:.3f} {b:.3f}\nKd {r:.3f} {g:.3f} {b:.3f}\n"
+            "Ks 0.050 0.050 0.050\nNs 10\nd 1\nillum 2\n",
+            encoding="ascii",
+        )
+        lines.append(f"mtllib {mtl.name}")
+    lines.append(f"o {name}")
     lines += [f"v {x:.6f} {y:.6f} {z:.6f}" for x, y, z in mesh.vertices.tolist()]
-    lines += [f"f {a + 1} {b + 1} {c + 1}" for a, b, c in mesh.faces.tolist()]
+    lines += [f"vn {x:.5f} {y:.5f} {z:.5f}" for x, y, z in vertex_normals(mesh).tolist()]
+    if color is not None:
+        lines.append(f"usemtl {name}")
+    lines += [
+        f"f {a + 1}//{a + 1} {b + 1}//{b + 1} {c + 1}//{c + 1}" for a, b, c in mesh.faces.tolist()
+    ]
     path.write_text("\n".join(lines) + "\n", encoding="ascii")
     return path
 

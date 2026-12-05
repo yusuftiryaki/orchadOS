@@ -29,6 +29,11 @@ from .mesh import TriMesh, convex_hull, cylinder, merge
 from .scene import Crown, Labels, SceneTree, Season, Trunk
 
 
+def crown_mesh_path(tree_id: str) -> str:
+    """Where the Gazebo export writes a crown mesh, relative to the scene folder."""
+    return f"gazebo/models/orchard_trees/meshes/tree_{tree_id}.obj"
+
+
 class TreeParams(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -212,7 +217,7 @@ def build_trees(
             mesh, diam, top = made
             crowns[pos.tree_id] = mesh
             crown = Crown(
-                mesh=f"crowns/tree_{pos.tree_id}.obj",
+                mesh=crown_mesh_path(pos.tree_id),
                 diameter_m=round(diam, 3),
                 height_m=round(top, 3),
                 kind="branches",
@@ -225,7 +230,7 @@ def build_trees(
                     crowns[pos.tree_id] = hull
                     ext = np.ptp(hull.vertices[:, :2], axis=0)
                     crown = Crown(
-                        mesh=f"crowns/tree_{pos.tree_id}.obj",
+                        mesh=crown_mesh_path(pos.tree_id),
                         diameter_m=round(float(ext.mean()), 3),
                         height_m=round(float(hull.vertices[:, 2].max()), 3),
                         kind="hull",

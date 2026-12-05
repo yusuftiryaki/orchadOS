@@ -44,6 +44,7 @@ addopts = "-ra"
 markers = [
     "rtklib: needs RTKLIB command line tools (convbin, rnx2rtkp)",
     "supabase: needs the local Supabase stack (pnpm db:start && pnpm db:reset); skipped otherwise",
+    "gazebo: needs Gazebo Harmonic (gz sim) on PATH; skipped otherwise",
 ]
 
 [tool.ruff]

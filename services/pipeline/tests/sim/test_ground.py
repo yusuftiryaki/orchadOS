@@ -4,7 +4,7 @@ import numpy as np
 
 from orchados_pipeline.lidar.synthetic import make_plot
 from orchados_pipeline.sim.ground import Heightmap, add_roughness, heightmap_from_cloud
-from orchados_pipeline.sim.mesh import TriMesh, convex_hull, grid_mesh, write_obj
+from orchados_pipeline.sim.mesh import TriMesh, convex_hull, grid_mesh, read_obj, write_obj
 
 SIZES = [["productive", "productive"], ["productive", "young"]]
 
@@ -54,9 +54,12 @@ def test_grid_mesh_and_obj(tmp_path):
     assert sum(1 for s in lines if s.startswith("v ")) == 12
     faces = [s for s in lines if s.startswith("f ")]
     assert len(faces) == 12
-    idx = np.array([[int(w) for w in s.split()[1:]] for s in faces])
+    idx = np.array([[int(w.split("/")[0]) for w in s.split()[1:]] for s in faces])
     assert idx.min() == 1 and idx.max() == 12
     assert "o ground" in lines
+    assert sum(1 for s in lines if s.startswith("vn ")) == 12
+    back = read_obj(path)
+    assert np.allclose(back.vertices, m.vertices) and np.array_equal(back.faces, m.faces)
 
 
 def test_convex_hull_box_and_degenerate():
