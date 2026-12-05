@@ -4,7 +4,7 @@
 
 Robot üreticileri ve araştırmacılar robotlarını önce simülasyonda sınar. Isaac Sim ve Gazebo gibi motorlar herkesin elinde. Bu motorlarda gerçek bir meyve bahçesi ise yok. Gerçek ağaç aralığı, taç, set, hendek ve taşlık zemin yerine elle çizilmiş düz bir zemin ve kopyala-yapıştır ağaçlar kullanılıyor. orchadOS her taramada bahçenin ağaç düzeyinde ikizini zaten çıkarıyor: santimetre konumlu gövdeler, LiDAR bulutu, panoramalar, arazi katmanı, saatlik hava. Bu doküman bu veriden Isaac Sim ve Gazebo'da çalışan **bahçe sahneleri ve görev senaryoları** üretip bağımsız bir ürün olarak satmayı anlatır. Sahnelerin fiziği de kendi robotumuz MARABA-I'nın sahada kaydettiği ölçümlerle kalibre edilir.
 
-Bu doküman bir konsepttir: iş paketi, şema ve kod yok. Robot filo platformuyla ([robot-filo-platformu.md](robot-filo-platformu.md)) ilişkisi §10'da.
+**Durum (5 Aralık 2026):** konsept; iş paketi ve veritabanı şeması yok. İlk uygulama yazıldı (`orchados-pipeline sim`, `field`, `scenario`; plan [superpowers/plans/2026-12-05-simulasyon-sahneleri.md](superpowers/plans/2026-12-05-simulasyon-sahneleri.md)): taramadan Gazebo ve USD sahnesi, senaryolar ve puanlama, MARABA-I robot kaydından zemin fiziği, kalibrasyon ve doğrulama karnesi. **Yalnız sentetik veriyle** denendi: demo parseli A'nın sentetik taraması, sentetik saha koşusu. Gazebo Harmonic'te sahne açıldı, robot sürüldü, saha koşusu yeniden oynatıldı. USD yazıldı ama Isaac Sim'de açılmadı. Gerçek saha kaydı yok, maraba robot konularını henüz yayımlamıyor. Kullanım §14'te. Robot filo platformuyla ([robot-filo-platformu.md](robot-filo-platformu.md)) ilişkisi §10'da.
 
 ## 1. Kararlar (sahip, 5 Aralık 2026)
 
@@ -197,6 +197,67 @@ Sorular 2–7 ilk uygulama için cevaplandı (5 Aralık 2026; sahip, cevapları 
 6. **Koordinatlar.** **Cevap:** Sahne varsayılan olarak yerel çerçevede ve coğrafi konum olmadan verilir. Kendi kullanımımız için `--georef` başlangıç noktasını `scene.json`'a yazar.
 7. **Türetilmiş sahnenin değeri.** **Cevap:** Türetilmiş sahne ayrı tutulur: `scene.json`'da `source.kind = "derived"`, tohum ve dağılım sürümüyle; doğrulama karnesi taşımaz. Fiyattaki yeri 8. soruyla birlikte açık.
 8. **Fiyat ve lisans.** Satın alma mı, abonelik mi; sahne kullanım hakları (alıcı türetip yeniden dağıtabilir mi)? **Açık.**
+
+## 14. Kullanım
+
+İlk uygulamanın komutları, çıktıları ve sınırları. Format ayrıntısı [arayuzler.md](arayuzler.md) "Simülasyon sahneleri" ve "Robot kaydı"nda, komut seçenekleri `services/pipeline/README.md`'de ("Simülasyon sahneleri", "Saha fiziği", "Senaryolar ve puanlama").
+
+### 14.1 Kurulum
+
+- **Hat:** `cd services/pipeline && uv sync --extra sim`. `sim` eki USD için `usd-core`'u kurar; onsuz yalnız Gazebo sahnesi yazılır.
+- **Gazebo Harmonic** (Ubuntu 24.04): OSRF'nin apt deposu (`packages.osrfoundation.org`), paketler `gz-harmonic`, `python3-gz-transport13`, `python3-gz-msgs10`. Python bağları sistemin Python 3.12'si için derlenir; hattın ortamı başka sürümdeyse `sim drive` Gazebo ile küçük bir `python3.12` köprü süreciyle konuşur.
+- **Gazebo olmadan** sahne, senaryo, puanlama, saha fiziği ve kalibrasyon çalışır; robot sürülemez, saha koşusu yeniden oynatılamaz. `gazebo` işaretli testler `gz` yoksa atlanır.
+
+### 14.2 Tek komutla
+
+`scripts/sim-demo.sh <boş klasör>` bütün zinciri sentetik veriyle çalıştırır, her çıktının yerini ve ölçülen sayıları yazar. `gz` yoksa sürüş, puanlama ve doğrulama adımlarını atladığını söyler (`SIM_DEMO_NO_GAZEBO=1` aynısını `gz` varken yapar). `SIM_DEMO_DRIVE_S` her koridor sürüşünün süresini sınırlar (varsayılan 300 sn).
+
+### 14.3 Adım adım
+
+| Sıra | Komut | Çıktı |
+| --- | --- | --- |
+| 1 | `sim demo-session demo` | Demo parseli A'nın sentetik taramasından oturum klasörü: `lidar/cloud.ply`, `cloud.json`, `trees.json`, `parcel.geojson` (sınır, giriş) |
+| 2 | `sim export demo --out sahne --format sdf,usd` | Sahne klasörü (`sim-scene-v1`): `scene.json`, `materials.json`, `gazebo/world.sdf` ve modeller, `usd/scene.usda` |
+| 3 | `scenario generate sahne --out senaryolar` | 200 senaryo (`scenarios/<id>.json`), her birinin Gazebo dünyası (`worlds/<id>/world.sdf`), `catalog.json` |
+| 4 | `sim drive sahne --out kosu.json [--world senaryolar/worlds/<id>/world.sdf]` | Gazebo'da `probe_robot`'un koridor sürüşü: `orchados.sim_run/1` (10 Hz konum, temaslar) |
+| 5 | `scenario score senaryolar/scenarios/<id>.json kosu.json --scene sahne --out puan.json` | Puan raporu (`scoring-v1`): kapsama, sınır ihlali, temas, enerji, bağlantı davranışı; çıkış kodu 0 geçti, 2 kaldı |
+| 6 | `scenario compare puan1.json puan2.json` | Koşu başına bir satırlık Markdown tablo |
+| 7 | `field synth saha --scan` | Sentetik MARABA-I koşusu: robot konularıyla MCAP, PPK yörüngesi, zemin bölgeleri, doğru cevap (`field_truth.json`); `--scan` ile parselin çıplak taraması (koşunun kendi çerçevesinde) |
+| 8 | `field extract saha --surfaces saha/surfaces.geojson --state dry --out field_physics.json --run-out field_run.json` | Zemin sınıfı başına kayma, yuvarlanma direnci, pürüz, enerji, takılma (`field-physics-v1`); koşu `orchados.sim_run/1` olarak |
+| 9 | `field calibrate field_physics.json --out materials.json` | Yeterli kesitle ölçülen değerler yeni malzeme sürümünde (`materials-<hash8>`, kaynak `field`); ötekiler varsayılan kalır |
+| 10 | `sim export saha --out saha-sahne --surface surulmus --materials materials.json` | Saha koşusunun sahnesi, kalibre malzemeyle |
+| 11 | `sim drive saha-sahne --out tekrar.json --replay field_run.json` | Saha koşusunun komutları Gazebo'da yeniden oynatılır |
+| 12 | `field validate --field field_run.json --sim tekrar.json --scene saha-sahne --state dry` | Doğrulama karnesi `saha-sahne/validation.json`; `scene.json`'un `validation` alanı onu gösterir |
+| 13 | `scenario derive turetilmis --seed 1` ve `sim export turetilmis --out t-sahne --derived` | Dağılımlardan türetilmiş bahçe ve sahnesi (`source.kind = "derived"`, karne taşımaz) |
+
+Komutların hepsi `uv run orchados-pipeline ...` ile çalışır. Çıktılar sürümlüdür: başka bir sahne aynı klasöre yazılmaz, önceki karne `validation-<hash8>.json` olarak kalır.
+
+### 14.4 Ne doğrulandı, ne doğrulanmadı
+
+Hepsi sentetik veriyle (5 Aralık 2026, 4 çekirdekli bulut makinesi):
+
+- **Sahne:** demo parseli A'da 70 ağacın 69'unun gövdesi buluttan bulundu (eksik olan veri kümesinin `absent` ağacı, varsayılan gövdeyle). Gövde konumu sentetik doğrusundan ortanca 1,4 mm, en çok 7,6 cm (96 sentetik ağaç). Taç altında zemin görmeyen yerlerde zemin ağı kesintisiz, doğru düzlemden en çok 0,15 m. Sahne 25 MB (Gazebo 16 MB, USD 8 MB).
+- **Gazebo:** dünya açılıyor, `probe_robot` koridorlarda sürülüyor (sentetik 2 x 3 sahnede orta çizgiden sapma RMS 2,1 cm), senaryo dünyası engellerle açılıyor, saha koşusu yeniden oynatılıyor, karne sahneye yazılıyor.
+- **Saha fiziği:** sentetik koşunun kayma, yuvarlanma direnci ve pürüzü doğru cevabın birkaç yüzdesi içinde çıkıyor. Koşu ölçümün varsaydığı fizikle üretildiği için bu, yöntemin tutarlılığını gösterir; sahadaki doğruluğu göstermez.
+- **Doğrulanmadı:** gerçek tarama sahnesi; gerçek saha kaydı (maraba konuları yayımlamıyor); sürtünme (`mu`) kalibrasyonu (en az 10 yüksek kaymalı kesit gerekir, sentetik koşudaki tek takılma yetmez); robot verimi ve boşta gücü (tahmin, masada ölçülecek); USD'nin Isaac Sim'de açılması; GNSS ve bağlantı koşullarının sürüşte uygulanması (senaryoda yazılı, `sim drive` uygulamaz).
+- **Yeniden oynatmanın sınırı:** `--replay` tekerin komut hızlarını açık döngüde gönderir. Sahada kayma vardır, simülasyonda yok denecek kadar azdır; iz dönüşlerde ayrılır. Karnedeki `path_rms_m` bu farkı gösterir, geçti ya da kaldı demez.
+
+### 14.5 Robot üreticisi sahneyi nasıl kullanır
+
+**Gazebo (sınandı):**
+1. Sahne klasörünü açar: `GZ_SIM_RESOURCE_PATH=<sahne>/gazebo/models gz sim <sahne>/gazebo/world.sdf`.
+2. `probe_robot` yerine kendi robotunu koyar: `world.sdf`'teki `probe_robot` `<include>`'unu kendi modeliyle değiştirir; başlangıç `scene.json`'daki `labels.entry` (yerel metre). Sıra yönü `labels.row_azimuth_deg`.
+3. Engelli ya da ıslak koşul için senaryonun dünyasını açar (`worlds/<id>/world.sdf`). Görev, süre sınırı ve konum ve bağlantı koşulları senaryo dosyasındadır; robotun düzeneği uygular.
+4. Koşusunu `orchados.sim_run/1` olarak yazar (en az zaman, x, y; enerji için güç) ve `scenario score` ile puanlar.
+
+Gazebo yalnız sürtünmeyi (`mu`, `mu2`) uygular. Yuvarlanma direnci, pürüz ve batma `materials.json` ve `scene.json`'da bilgi olarak durur; robot modeli kullanmak isterse oradan okur.
+
+**Isaac Sim (denenmedi):**
+1. `usd/scene.usda`'yı açar. Fizik sahnesi, zemin çarpışma ağı, gövde silindirleri ve taç kabukları, fizik malzemeleri ve anlamsal etiketler (`ground`, `trunk`, `crown`) dosyadadır; ağacın asıl kimliği `orchados:treeId`.
+2. Kendi robotunu sahneye ekler, başlangıcı `labels.entry`'ye koyar.
+3. Koşuyu aynı biçimde yazar ve puanlar.
+
+Bu yol Isaac Sim'de açılıp sınanmadı; fizik malzemesi bağlama ve etiket biçimi açılınca düzeltilebilir.
 
 ## Kaynaklar
 
