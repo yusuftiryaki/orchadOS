@@ -25,6 +25,7 @@ _SCHEMA = {
         "address",
     },
     "chrony": {"sock"},
+    "robot": {"topics"},
 }
 
 
@@ -72,6 +73,12 @@ def load(path: Path) -> Config:
         if not host or not port.isdigit():
             raise ValueError(f"{path}: [lidar] address must be ip:port")
         c.lidar.address = str(lidar["address"])
+    robot = data.get("robot", {})
+    if "topics" in robot:
+        topics = robot["topics"]
+        if not isinstance(topics, list) or not all(isinstance(t, str) and t for t in topics):
+            raise ValueError(f"{path}: [robot] topics must be a list of topic names")
+        c.lidar.robot_topics = list(topics)
     chrony = data.get("chrony", {})
     if "sock" in chrony:
         c.chrony_sock = Path(chrony["sock"])

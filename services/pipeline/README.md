@@ -495,6 +495,27 @@ uv run orchados-pipeline sim drive /tmp/sahne-a --out /tmp/kosu.json [--speed 0.
 
 Demo parseli A (test profili, 4 çekirdek): `demo-session` ~17 s; `export --format sdf,usd` ~4,5 s; 70 ağaç (69 gövde buluttan, 1 varsayılan: veri kümesinde `absent` ağaç), 245 x 211 hücre; sahne 25 MB (Gazebo 16 MB, USD 8 MB).
 
+## Saha fiziği
+
+MARABA-I'nın saha koşularından zemin sınıfı başına teker kayması, yuvarlanma direnci, pürüz ve takılma (`field-physics-v1`); sahnelerin malzemelerinin kalibrasyonu ve doğrulama karnesi. Kavram: [docs/simulasyon-sahneleri.md](../../docs/simulasyon-sahneleri.md) §6–§7; robot konuları ve dosyalar: [docs/arayuzler.md](../../docs/arayuzler.md) "Robot kaydı".
+
+```bash
+uv run orchados-pipeline field synth /tmp/saha/kosu            # sentetik koşu, doğru cevabıyla (field_truth.json)
+uv run orchados-pipeline field extract /tmp/saha/kosu --robot maraba-i \
+    --surfaces /tmp/saha/kosu/surfaces.geojson --state dry \
+    --out /tmp/saha/field_physics.json --run-out /tmp/saha/field_run.json
+uv run orchados-pipeline field calibrate /tmp/saha/field_physics.json --out /tmp/saha/materials.json
+uv run orchados-pipeline field validate --field /tmp/saha/field_run.json --sim sim_run.json \
+    [--scene <sahne>] --state dry --out validation.json
+```
+
+- **Girdi:** oturum klasörü (`lidar/raw/bag*/` içinde robot konuları) ve kitin PPK yörüngesi (`<oturum>.processed/*/trajectory.json`, en yenisi; `--trajectory` ile seçilir). Yer hızı kitin F9P'sinden gelir, robotun GNSS'inden değil. Zeminler `--surfaces` (GeoJSON, lon/lat, `properties.surface`) ya da bütün koşu için tek sınıf `--surface`.
+- **Robot profili:** `--robot maraba-i` paketteki `field/robots/maraba-i.json` (kütle 15 kg, teker yarıçapı 0,0825 m, teker aralığı 0,5 m); verim (0,6) ve boşta güç (15 W) tahmindir, masada ölçülecek. Başka robot için profil dosyası verilir.
+- **Kesitler:** koşu 10 Hz'e hizalanır ve 1 sn'lik kesitlere bölünür. Teker hızı eksikse (`missing_data`), PPK fix yoksa (`gnss`), yavaşsa (`slow`, < 0,2 m/sn), dönüyorsa (`turning`), hızlanıyorsa (`accelerating`) ya da bölge dışındaysa (`outside_zones`) kesit atlanır ve sayılır. Kayma 0,2'yi aşan kesitler yuvarlanma direncine girmez; teker patinajındaki çekiş oranı sürtünme tahminidir.
+- **Kalibrasyon:** yuvarlanma direnci ve pürüz en az 30 kesitle, sürtünme (`mu`, `mu2`) en az 10 yüksek kaymalı kesitle değişir; değişen her değer `field` kaynağını, kesit sayısını ve koşuları taşır. Sonuç yeni bir sürümdür (`materials-<hash8>`); eski dosya değişmez. Değerler bu teker ve bu yük için geçerlidir.
+- **Sentetik doğruluk** (40 × 30 m, iki bölge, varsayılan tohum): kayma p50 0,030 ve 0,100 (doğrusu 0,03 ve 0,10), yuvarlanma direnci 0,060 ve 0,150 (0,06 ve 0,15), pürüz 0,0195 ve 0,0398 m (0,02 ve 0,04), takılma bir kez, ~5 cm uzakta, 4,5 sn (doğrusu 5 sn). Sentetik koşu ölçümün varsaydığı fizikle üretildiği için bu sayılar yöntemin tutarlılığını gösterir, sahadaki doğruluğu değil.
+- **Bilinen sınırlar:** teker başına akım kullanılmıyor (paket gücü); eğim yörüngenin yüksekliğinden; sürtünme için sentetik koşudaki tek takılma yetmez (gerçek patinaj kayıtları gerekir); batma ölçülmüyor.
+
 ## Hava verisi
 
 Etkin parsellerin grid hücreleri için günlük hava verisi (İP19). Sözleşme: [docs/veri-modeli.md](../../docs/veri-modeli.md) "Hava verisi (İP19)"; eşikler [docs/metodoloji.md](../../docs/metodoloji.md) 9.1 (`weather-v1`). Hat saatlik UTC veriyi çeker, yerel güne (Europe/Istanbul, UTC+3) toplar ve `private.record_weather(p_payload jsonb)` yükünü (`cells[]`, `daily[]`, `normals[]`) yazar. Son iki yılın saatleri ayrıca `hourly[]` blokları olarak `private.record_weather_hourly` ile yazılır (İP24, geçmişi canlandırma; [docs/gecmisi-canlandirma.md](../../docs/gecmisi-canlandirma.md)): `weather update` getirdiği günlerin saatlerini, `weather backfill-hourly` ilk doldurmayı.

@@ -44,7 +44,7 @@ class FakeProcess:
 
 
 def test_bag_command_records_three_topics_as_mcap_segments(tmp_path):
-    cmd = BagRecorder(LidarConfig()).command(tmp_path)
+    cmd = BagRecorder(LidarConfig(robot_topics=[])).command(tmp_path)
     assert cmd[:5] == ["ros2", "bag", "record", "-s", "mcap"]
     assert cmd[cmd.index("-o") + 1] == str(tmp_path / "bag")
     assert "--max-bag-duration" in cmd and cmd[cmd.index("--max-bag-duration") + 1] == "180"

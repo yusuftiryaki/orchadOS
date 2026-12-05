@@ -295,6 +295,7 @@ LiDAR kayıt süreci (`ros2 bag`) oturum ortasında ölürse oturum kapanmaz: se
 | `precheck_overrides` | str[] | `gnss/session.json` ile aynı |
 | `lidar_mode` | str | `unknown`, `ok`, `wrong` |
 | `topics` | nesne | `points`, `imu`, `ubx`: MCAP'teki konu adları |
+| `robot_topics` | str[] | Aynı MCAP'e kaydedilen robot konuları (`[robot] topics`; "Robot kaydı" bölümü); boş liste: robot konusu yok. Bu alandan önceki kayıtlarda yoktur |
 | `segments` | `[{file, bytes}]` | `file` `lidar/raw/`'a göre (ör. `bag/bag_0.mcap`, yeniden başlatmadan sonra `bag.1/bag.1_0.mcap`); kayıt sırasıyla: önce klasör (`bag`, `bag.1`, `bag.2`, …), sonra parça numarası |
 | `points_total`, `imu_messages_total` | int | Oturum toplamı |
 | `gaps` | `[{start_gps_ns, end_gps_ns, start_mono_us, end_mono_us, duration_s}]` | LiDAR boşlukları; GPS zamanları saat kilitli değilse boş |
@@ -308,6 +309,26 @@ Kayıt servisi alıcının seri portunun tek sahibidir (gpsd yok); her NAV-PVT'n
 
 - **PPS teli yokken (Radiolink F9P'nin varsayılanı; sahip, 20 Kasım 2026):** chrony `GNSS`'i birincil kaynak alır. NAV-PVT, çözümün zamanından kitin Pi 4'ünde ~39 ms sonra varır (24 Kasım 2026, NTP'ye karşı: 34–48 ms; geliştirme bilgisayarında 55 ms); chrony bunu `offset 0.039` ile düşer (`CHRONY_USB_OFFSET_MS`). Kalan hata birkaç ms'dir. chrony'nin hata sınırı (|sistem ofseti| + kök gecikmesinin yarısı + kök dağılımı) ≤ 5 ms ise saat `usb`'dir. Gecikme `orchados-recorder gnss-check` ile, sistem saati NTP'deyken ölçülür. Tasarım: [2026-11-20-usb-saat-design.md](superpowers/specs/2026-11-20-usb-saat-design.md).
 - **PPS teli takılıysa:** tel Pi'ın GPIO18'ine bağlanır (`pps-gpio`); chrony PPS'i (`refid PPS`, `lock GNSS`, `prefer`) seçer, `GNSS` yalnız kenarların saniyesini verir. Saat `pps`'tir.
+
+## Robot kaydı
+
+Kit MARABA-I üstündeyken robotun kendi konuları kitin `ros2 bag record`'una eklenir (kaydedicinin `[robot] topics` ayarı; karar [simulasyon-sahneleri.md](simulasyon-sahneleri.md) §13, soru 3). Tek oturum, tek MCAP, tek saat: mesaj zamanı MCAP `log_time`'ıdır, yani kitin GNSS'e bağlı sistem saati (yukarıda "Saat"). İşleme hattı bu zamanı LiDAR'daki gibi GPS zamanına çevirir. Konular `lidar/raw/bag*/` altındaki MCAP'te, LiDAR konularının yanındadır; adları `recording.json`'un `robot_topics` alanında.
+
+| Konu | Tür | İçerik |
+| --- | --- | --- |
+| `/maraba/wheel_state` | `sensor_msgs/msg/JointState` | `name` = `["wheel_left","wheel_right"]`, `velocity` ölçülen rad/sn (hall), `effort` teker başına akım A ya da boş |
+| `/cmd_vel` | `geometry_msgs/msg/Twist` | Komut edilen `linear.x` m/sn, `angular.z` rad/sn |
+| `/battery_state` | `sensor_msgs/msg/BatteryState` | `voltage` V, `current` A (boşalırken eksi, ROS kuralı) |
+| `/imu/data_raw` | `sensor_msgs/msg/Imu` | MPU6050; gövde çerçevesi x ileri, z yukarı |
+| `/maraba/events` | `std_msgs/msg/String` | JSON `{"type": "jam"\|"estop"\|"stop"\|"link_lost"\|"link_restored", "state": "start"\|"end"\|null, "reason": ...}` |
+
+- **maraba bu adları yayınlamalıdır.** Bugün maraba'daki adlar ve türler bu tablodan farklı olabilir; uyarlama maraba reposunda bir takip işidir. Teker başına akım (`effort`) isteğe bağlıdır (§13, soru 4); boşsa güç yalnız paket düzeyinde ölçülür.
+- Robot konuları gelmezse kayıt yine LiDAR'la sürer; işleme hattı eksik konuyu eksik veri sayar (`field extract`, `skipped.missing_data`).
+- Robotun bilgisayarı ayrı bir makineyse DDS keşfi kitin `LOCALHOST` ayarıyla onu görmez; kurulum `services/kit-recorder/README.md` "Robot kaydı".
+
+**`field_physics.json`** (`orchados.field_physics/1`, `method: field-physics-v1`; `orchados-pipeline field extract`): bir saha koşusunun zemin fiziği. Koşu 10 Hz'e hizalanır, 1 sn'lik kesitlere bölünür; yer hızı kitin PPK yörüngesinden. Alanlar: `session_id`, `robot_model`, `state` (`dry`, `wet`), `origin` (yerel çerçevenin lat, lon, yükseklik; takılma konumları bu çerçevede), `params`, `segments_total`, `segments_used`, `skipped` (neden başına sayı: `missing_data`, `gnss`, `slow`, `turning`, `accelerating`, `outside_zones`), `classes` (zemin sınıfı başına `n`, `slip_p50`, `slip_p90`, `n_rolling`, `rolling_resistance_p50`, `rolling_resistance_iqr`, `n_roughness`, `roughness_rms_m_p50`, `energy_wh_per_m_p50`, `n_high_slip`, `traction_ratio_at_high_slip_p50` (kayma > 0,2), `pitch_bias_deg_p50`; ölçülemeyen değer boş), `jams` (`t_gps_ns`, `x`, `y`, `duration_s`, `source`: `event` ya da `detected`), `warnings`.
+
+**`validation.json`** (`orchados.sim_validation/1`, `orchados-pipeline field validate`): aynı görevin saha koşusu ile sanal koşusu arasındaki fark. Alanlar: `scene_id`, `session_id`, `field_run_id`, `sim_run_id`, `state`, `surface_classes`, `materials_version`, `metrics` (ad başına `field`, `sim`, `abs_diff`, `rel_diff`): `path_rms_m` (sanal izin, 0,1 m'de bir, saha izine RMS uzaklığı; saha değeri 0), `slip_p50`, `energy_wh_per_m` (iki koşuda da güç varsa), `jam_count`, `duration_s`; `notes`. Karne sahne klasörüne `validation.json` olarak konur ve `scene.json`'un `validation` alanı onu gösterir.
 
 ## Medya depolama
 

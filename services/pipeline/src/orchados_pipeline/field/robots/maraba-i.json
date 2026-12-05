@@ -1,0 +1,13 @@
+{
+  "schema": "orchados.robot_profile/1",
+  "robot_model": "maraba-i",
+  "mass_kg": 15.0,
+  "wheel_radius_m": 0.0825,
+  "wheel_separation_m": 0.5,
+  "drivetrain_efficiency": 0.6,
+  "idle_power_w": 15.0,
+  "notes": [
+    "Mass, wheel radius and wheel separation from maraba's hoverbot.sdf (two hoverboard hub motors, two casters).",
+    "drivetrain_efficiency and idle_power_w are guesses; measure them on the bench (wheels off the ground for idle power, a known pull for efficiency)."
+  ]
+}

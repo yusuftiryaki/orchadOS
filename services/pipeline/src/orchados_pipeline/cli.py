@@ -272,6 +272,10 @@ def main(argv: list[str] | None = None) -> int:
 
     add_sim_parser(sub)
 
+    from .field.cli import add_parser as add_field_parser
+
+    add_field_parser(sub)
+
     pp = sub.add_parser("params", help="print default parameters as JSON")
     pp.add_argument("--hash", action="store_true", help="print only the parameter hash")
 
@@ -307,6 +311,10 @@ def main(argv: list[str] | None = None) -> int:
             from .sim.cli import run as run_sim
 
             return run_sim(args)
+        if args.command == "field":
+            from .field.cli import run as run_field
+
+            return run_field(args)
         if args.command == "params":
             p = PipelineParams()
             print(p.params_hash() if args.hash else p.model_dump_json(indent=2))
