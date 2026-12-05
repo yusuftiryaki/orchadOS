@@ -516,6 +516,25 @@ uv run orchados-pipeline field validate --field /tmp/saha/field_run.json --sim s
 - **Sentetik doğruluk** (40 × 30 m, iki bölge, varsayılan tohum): kayma p50 0,030 ve 0,100 (doğrusu 0,03 ve 0,10), yuvarlanma direnci 0,060 ve 0,150 (0,06 ve 0,15), pürüz 0,0195 ve 0,0398 m (0,02 ve 0,04), takılma bir kez, ~5 cm uzakta, 4,5 sn (doğrusu 5 sn). Sentetik koşu ölçümün varsaydığı fizikle üretildiği için bu sayılar yöntemin tutarlılığını gösterir, sahadaki doğruluğu değil.
 - **Bilinen sınırlar:** teker başına akım kullanılmıyor (paket gücü); eğim yörüngenin yüksekliğinden; sürtünme için sentetik koşudaki tek takılma yetmez (gerçek patinaj kayıtları gerekir); batma ölçülmüyor.
 
+## Senaryolar ve puanlama
+
+Simülasyon sahneleri için görev senaryoları, koşu puanlaması ve türetilmiş bahçeler (`orchados_pipeline/scenario/`). Kavram: [docs/simulasyon-sahneleri.md](../../docs/simulasyon-sahneleri.md) §8–§9; biçimler [docs/arayuzler.md](../../docs/arayuzler.md) "Simülasyon sahneleri", "Senaryo". Gazebo gerekmez: dünya dosyaları yazılır, açılmaz.
+
+```bash
+uv run orchados-pipeline scenario generate <sahne> --out /tmp/senaryolar [--matrix matris.json]
+uv run orchados-pipeline scenario score /tmp/senaryolar/scenarios/<id>.json kosu.json --scene <sahne> --out puan.json
+uv run orchados-pipeline scenario compare puan-v1.json puan-v2.json --out karsilastirma.md
+uv run orchados-pipeline scenario derive /tmp/turetilmis --seed 7 [--distributions dagilim.json] [--winter]
+uv run orchados-pipeline scenario stats <oturum>... --out dagilim.json
+```
+
+- **`generate`:** Sahne × değişken × görev. Paketteki matris (`scenario/data/matrix-default.json`) sahne başına 200 senaryo verir: 2 zemin durumu (kuru, ıslak) × 2 saat (09.00, 17.00) × 5 engel kümesi × 2 konum durumu (RTK sabit, 300–480 s arası RTK kayıp) × 1 bağlantı deseni (120–150 s arası LTE kopması) × 5 görev (biçme 0,5 m, ilaçlama 2 m, ağaç başına iş, en uzak ağaca gitme, istasyona dönüş). Çıktı: `scenarios/<id>.json` (`orchados.sim_scenario/1`), `worlds/<id>/world.sdf` ve `catalog.json`. Dünyayı açarken modeller sahneden bulunur: `GZ_SIM_RESOURCE_PATH=<sahne>/gazebo/models`. Engeller tohumla yerleşir (aynı tohum, aynı senaryolar); gövdeye, istasyona ve birbirine yakın ya da görev alanı dışındaki yer reddedilir, yer bulunamazsa engel kümesinin adıyla hata verir. Taranmış sahnenin mevsimi değişmez; başka mevsim yalnız türetilmiş sahnede.
+- **`score`:** Bir koşu kaydını (`orchados.sim_run/1`, Gazebo ya da saha) senaryosuna göre `scoring-v1` ile puanlar: kapsama, sınır ve geçilmez bölge ihlali, çarpma, takılma, süre ve enerji, insan ve hayvana en yakın mesafe, bağlantı kopunca davranış, gidilen ağaçlar, istasyona varış. Eşikler `scenario/data/scoring-v1.json`'da. Çıkış kodu: 0 geçti, 2 kaldı. Konum robotun merkezidir; robotun ayak izi hesaba katılmaz.
+- **`derive`:** Dağılımdan prosedürel bir bahçe oturumu (`lidar/cloud.ply`, `trees.json`, `parcel.geojson`, `derived.json`, `derived_layout.json`); `sim export --derived` bunu sahneye çevirir. `distributions-v0` tahmindir, taramalardan ölçülmedi.
+- **`stats`:** Gerçek oturumlardan ağaç aralığı, sıra sayısı, sıradaki ağaç sayısı ve sıra yönü; `crown.json` varsa büyüklük sınıfı oranları. Eğim, set, hendek ve eksik ağaç temel dağılımdan kalır.
+
+1 ha'lık bir sahnede 200 senaryo ve dünyaları yaklaşık 1 s'de yazılır; 1 saatlik bir koşunun (10 Hz) puanı 0,5 m'lik aletle yaklaşık 1 s, 2 m'lik aletle yaklaşık 7 s sürer (4 çekirdek).
+
 ## Hava verisi
 
 Etkin parsellerin grid hücreleri için günlük hava verisi (İP19). Sözleşme: [docs/veri-modeli.md](../../docs/veri-modeli.md) "Hava verisi (İP19)"; eşikler [docs/metodoloji.md](../../docs/metodoloji.md) 9.1 (`weather-v1`). Hat saatlik UTC veriyi çeker, yerel güne (Europe/Istanbul, UTC+3) toplar ve `private.record_weather(p_payload jsonb)` yükünü (`cells[]`, `daily[]`, `normals[]`) yazar. Son iki yılın saatleri ayrıca `hourly[]` blokları olarak `private.record_weather_hourly` ile yazılır (İP24, geçmişi canlandırma; [docs/gecmisi-canlandirma.md](../../docs/gecmisi-canlandirma.md)): `weather update` getirdiği günlerin saatlerini, `weather backfill-hourly` ilk doldurmayı.
