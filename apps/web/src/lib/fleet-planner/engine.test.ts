@@ -483,6 +483,39 @@ describe("planner-v1: fixed assignments", () => {
     expect(out.dispatchRequestIds).toEqual(["a"]);
   });
 
+  it("keeps today's committed work of a robot silent overnight until the working day", () => {
+    const slots = [{ day: TODAY, start: "2027-05-10T07:00:00Z", end: "2027-05-10T08:00:00Z" }];
+    const at = (now: string) =>
+      plan(
+        input({
+          now,
+          mode: "event",
+          nightlyDone: false,
+          robots: [robot("r-1", { downToday: "offline" })],
+          requests: [request("a", { status: "scheduled", scheduledDate: TODAY, earliest: day(-10) })],
+          assignments: [
+            assignment({ requestId: "a", startDay: TODAY, status: "committed", slots, seq: 1 }),
+          ],
+          verdicts: sunny(["p-a"]),
+        }),
+      );
+    // 00:10 Istanbul: asleep at the dock, nothing moves and nobody is warned.
+    const night = at("2027-05-09T21:10:00Z");
+    expect(night.assignments[0]).toMatchObject({
+      robotId: "r-1",
+      startDay: TODAY,
+      status: "committed",
+    });
+    expect(night.warnings.filter((w) => w.code === "robot_offline")).toEqual([]);
+    expect(night.dispatchRequestIds).toEqual([]);
+    // 07:05 Istanbul: still silent, so it loses today.
+    const morning = at("2027-05-10T04:05:00Z");
+    expect(morning.assignments[0].startDay).not.toBe(TODAY);
+    expect(morning.warnings).toContainEqual(
+      expect.objectContaining({ code: "robot_offline", robotId: "r-1" }),
+    );
+  });
+
   it("postpones today's committed work when today turns unsuitable", () => {
     const slots = [{ day: TODAY, start: "2027-05-10T07:00:00Z", end: "2027-05-10T08:00:00Z" }];
     const out = plan(
