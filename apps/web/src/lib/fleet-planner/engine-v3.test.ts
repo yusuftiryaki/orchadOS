@@ -1949,6 +1949,57 @@ describe("planner-v3: review scenarios", () => {
       expect(assignment(near, "k")!.reason.path).toMatchObject({ dock_station_id: "D" });
     });
 
+    it("a lock ops put on a robot out on it that day does not take its place (fleet sim)", () => {
+      // Ops moved a small job x to r2 tomorrow, while r2 is out on k over
+      // today and tomorrow: x's lock stays as it is (warned), and k still
+      // holds B tomorrow, so n docks at C.
+      const k = kept(
+        "k",
+        "r2",
+        [span(TODAY, "07:00", "18:30"), span(day(1), "07:00", "18:00")],
+        "dispatched",
+      );
+      const scene = network(k, day(1), {
+        openMission: running("k"),
+        anchor: { nodeId: "e-p-k", at: at(TODAY, "07:15") },
+      });
+      const x = request("x", { status: "scheduled", scheduledDate: day(1) });
+      const out = plan({
+        ...scene,
+        requests: [...scene.requests, x],
+        network: {
+          nodes: [...scene.network!.nodes, eNode("p-x")],
+          edges: [...scene.network!.edges, edge("n-A", "e-p-x", 0.3)],
+        },
+        verdicts: sunnyAll([...scene.requests, x]),
+        assignments: [
+          ...scene.assignments,
+          {
+            id: "as-x",
+            requestId: "x",
+            robotId: "r2",
+            startDay: day(1),
+            dayCount: 1,
+            slots: null,
+            seq: null,
+            status: "proposed",
+            locked: true,
+            missionId: null,
+          },
+        ],
+      });
+      expect(assignment(out, "x")).toMatchObject({ keepId: "as-x", robotId: "r2", slots: null });
+      expect(out.warnings).toContainEqual({
+        code: "capacity",
+        requestId: "x",
+        robotId: "r2",
+        detail: { locked: true, day: day(1), why: "robot_busy" },
+      });
+      expect(assignment(out, "n")).toMatchObject({ robotId: "r1", startDay: day(1) });
+      expect(assignment(out, "n")!.reason.path).toMatchObject({ dock_station_id: "C" });
+      expect(peakDocked(out, "B", day(1))).toBeLessThanOrEqual(1);
+    });
+
     it("a kept single day (committed) holds it too", () => {
       const k = kept("k", "r2", [span(day(1), "07:00", "18:30")], "committed");
       const out = plan(network(k, day(1)));

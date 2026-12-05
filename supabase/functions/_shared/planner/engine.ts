@@ -1514,6 +1514,14 @@ class Planner {
     for (const key of [...touched.keys()].sort()) {
       const { ctx, day } = touched.get(key) as { ctx: RobotCtx; day: number };
       const rd = this.robotDay(ctx.robot.id, day);
+      // A job over days holds the robot that day (a lock ops put on a robot
+      // out on one): the lock stays as it is (laid out, the day's plan lost
+      // the job over days' dock place, found by the fleet sim, package D).
+      if (rd.exclusive) {
+        for (const p of rd.placed.filter((x) => !x.frozen))
+          this.holdLock(rd, p, ctx, day, "robot_busy");
+        continue;
+      }
       // Over the day (figures changed, or a lock ops added): kept all the same.
       const layout =
         this.layOut(ctx, day, rd.placed) ??
@@ -1523,17 +1531,8 @@ class Planner {
       // day cannot take even over the day, e.g. its route finds no free
       // charge slot: the lock stays as it is and the run goes on (it threw
       // in the output before; found by the fleet sim, package D).
-      for (const p of [...rd.placed]) {
-        if (p.frozen || p.spans.length > 0) continue;
-        rd.placed.splice(rd.placed.indexOf(p), 1);
-        this.placed.delete(p.job.request.id);
-        if (p.from) this.heldLocks.push(p.from);
-        this.warn("capacity", p.job.request.id, ctx.robot.id, {
-          locked: p.locked,
-          day: dayString(day),
-          ...(this.lastWhy ? { why: this.lastWhy } : {}),
-        });
-      }
+      for (const p of [...rd.placed])
+        if (!p.frozen && p.spans.length === 0) this.holdLock(rd, p, ctx, day, this.lastWhy);
     }
     // A lock without a robot (ops gave the day): the best robot on that day.
     for (const { request, a } of withoutRobot) {
@@ -1562,6 +1561,19 @@ class Planner {
         if (a.id) this.heldLocks.push(a);
       }
     }
+  }
+
+  // A kept job its day does not take: out of the day, its assignment held as
+  // it is (a lock stays), warned.
+  private holdLock(rd: RobotDay, p: Placed, ctx: RobotCtx, day: number, why: string | null) {
+    rd.placed.splice(rd.placed.indexOf(p), 1);
+    this.placed.delete(p.job.request.id);
+    if (p.from) this.heldLocks.push(p.from);
+    this.warn("capacity", p.job.request.id, ctx.robot.id, {
+      locked: p.locked,
+      day: dayString(day),
+      ...(why ? { why } : {}),
+    });
   }
 
   // Why no robot can do a request at all (null: some can).
