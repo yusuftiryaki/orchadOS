@@ -14,7 +14,15 @@ import { fleetMapText as F } from "@/lib/i18n/messages/fleet-map";
 import { opsRobotsText as R, robotCodeText } from "@/lib/i18n/messages/ops-robots";
 import { serviceHref } from "@/lib/operations/services";
 import { unreachedCommand } from "@/lib/robots/commands";
-import type { FleetCommand, FleetMission, FleetRobot } from "@/lib/robots/fleet";
+import type {
+  FleetCommand,
+  FleetMission,
+  FleetRelocation,
+  FleetRobot,
+  FleetStation,
+} from "@/lib/robots/fleet";
+import { routeLeftM } from "@/lib/robots/fleet-transit";
+import { stationDockName } from "@/lib/robots/fleet-view";
 import { batteryPercent } from "@/lib/robots/fleet-view";
 import { progressPercent, type RobotState } from "@/lib/robots/protocol";
 import { allowedCommands } from "../robot-live-card";
@@ -51,6 +59,8 @@ export function FleetRobotPanel({
   now,
   onClose,
   cameraSlot,
+  relocation = null,
+  stations = [],
 }: {
   robot: FleetRobot;
   state: RobotState | null;
@@ -63,7 +73,13 @@ export function FleetRobotPanel({
   now: number | null;
   onClose: () => void;
   cameraSlot?: (props: FleetCameraSlotProps) => ReactNode;
+  // Station network: the robot's approved or walking relocation, and the
+  // stations (names for the transit line).
+  relocation?: FleetRelocation | null;
+  stations?: readonly FleetStation[];
 }) {
+  const transit = transitLine(mission, state, stations);
+  const newHome = relocation ? stations.find((s) => s.id === relocation.toStationId) : undefined;
   const percent = state ? progressPercent(state) : null;
   const battery = batteryPercent(state);
   const allowed = mission ? allowedCommands(mission.status, state) : [];
@@ -93,6 +109,12 @@ export function FleetRobotPanel({
           </Badge>
         )}
         {live && !stale && <Badge tone="success">{F.live}</Badge>}
+        {relocation && (
+          <Badge tone="info" testId="fleet-relocation">
+            {F.relocation.status[relocation.status]}
+            {newHome ? ` · ${F.relocation.to(newHome.name)}` : ""}
+          </Badge>
+        )}
         {stale && <Badge tone="warning">{F.stale}</Badge>}
       </span>
       <Facts
@@ -112,6 +134,16 @@ export function FleetRobotPanel({
             F.panel.mission,
             mission ? (R.missionStatus[mission.status] ?? mission.status) : F.panel.noMission,
           ],
+          ...(transit
+            ? ([
+                [
+                  F.transit.label,
+                  <span key="transit" data-testid="fleet-transit">
+                    {transit}
+                  </span>,
+                ],
+              ] as [string, ReactNode][])
+            : []),
           [
             F.panel.progress,
             state && percent != null
@@ -180,4 +212,21 @@ export function FleetRobotPanel({
       )}
     </section>
   );
+}
+
+// A transit order's line: where to and how far along its route.
+function transitLine(
+  mission: FleetMission | null,
+  state: RobotState | null,
+  stations: readonly FleetStation[],
+): string | null {
+  if (!mission || mission.kind !== "transit") return null;
+  const pos = state?.position;
+  const left = mission.route && pos ? routeLeftM(mission.route, pos) : null;
+  const km = left == null ? null : formatNumber(left / 1000, 1);
+  const station = mission.dockStation
+    ? stations.find((s) => stationDockName(s.id) === mission.dockStation)
+    : undefined;
+  if (km == null) return F.transit.unknownLeft;
+  return station ? F.transit.toStation(station.name, km) : F.transit.toEntry(km);
 }

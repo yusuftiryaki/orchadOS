@@ -38,15 +38,25 @@ export function isCharging(state: RobotState | null): boolean {
   return state?.mission_state === "charging" || state?.battery?.supervisor === "CHARGING";
 }
 
-// Robots charging at each station: a robot counts at its home station.
+// The robot's name of a station (state.dock, site station): ST-<first 8 hex>.
+export function stationDockName(stationId: string): string {
+  return `ST-${stationId.slice(0, 8)}`;
+}
+
+// Robots docked at each station (station network, spec 2026-12-05 §9): a
+// robot counts where its state.dock says it is docked; an old agent that
+// never reports state.dock counts at its home station while charging.
 export function chargingByStation(
   stations: readonly FleetStation[],
   robots: readonly { robot: FleetRobot; state: RobotState | null }[],
 ): Map<string, number> {
   const out = new Map(stations.map((s) => [s.id, 0]));
+  const byDock = new Map(stations.map((s) => [stationDockName(s.id), s.id]));
   for (const { robot, state } of robots) {
-    const home = robot.homeStationId;
-    if (home && out.has(home) && isCharging(state)) out.set(home, out.get(home)! + 1);
+    let at: string | null | undefined;
+    if (state && state.dock !== undefined) at = state.dock ? byDock.get(state.dock) : null;
+    else at = isCharging(state) ? robot.homeStationId : null;
+    if (at && out.has(at)) out.set(at, out.get(at)! + 1);
   }
   return out;
 }

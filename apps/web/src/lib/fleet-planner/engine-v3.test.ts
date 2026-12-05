@@ -313,6 +313,9 @@ describe("planner-v3: ways and battery (§6.2)", () => {
       charge_stops: 0,
       dock_station_id: "A",
       night_station_id: "A",
+      // The order.dock route for the dispatcher (entry -> A, bidirectional).
+      dock_edge_ids: ["ed-006-n-A-e-p-a"],
+      dock_edge_dirs: [false],
     });
     expect(brief(legsOf(out, "r1", day(1)))).toEqual([
       "transit 07:00-07:20",
@@ -1140,6 +1143,35 @@ describe("planner-v3: relocation (§6.5)", () => {
         detail: { why: "relocation_unreachable", relocation_id: "rel-1" },
       },
     ]);
+  });
+
+  it("keeps an approved relocation on its day when that day has come (B2: it starts then)", () => {
+    const out = plan(
+      input({
+        stations: [station("A"), station("S")],
+        robots: [
+          robot("a1", "A", {
+            relocation: {
+              id: "rel-1",
+              fromStationId: null,
+              toStationId: "S",
+              mode: "self",
+              status: "approved",
+              plannedDay: TODAY,
+              proposedAt: "2027-05-08T20:00:00Z",
+            },
+          }),
+        ],
+        nodes: [sNode("A"), sNode("S")],
+        edges: [edge("n-A", "n-S", 1.5)],
+      }),
+    );
+    expect(out.relocationDays).toMatchObject([
+      { relocationId: "rel-1", day: TODAY, fromStationId: null },
+    ]);
+    const today = legsOf(out, "a1", TODAY);
+    expect(today[0]).toMatchObject({ kind: "transit", relocationId: "rel-1" });
+    expect(today[today.length - 1]).toMatchObject({ kind: "night", stationId: "S" });
   });
 
   it("walks a relocation in progress today from where the robot is, and lives at the target after", () => {

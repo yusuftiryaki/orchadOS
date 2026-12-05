@@ -81,6 +81,74 @@ export const fleetPlannerText = {
     // An assignment of an hourly rental (hasat yardımcısı): a fixed booking.
     rental: "Kiralama",
   },
+  // Station network (spec 2026-12-05-istasyon-agi-design.md §9): the day's
+  // leg strip in a robot × day cell.
+  legs: {
+    label: "Günün bacakları",
+    kind: {
+      transit: "Yol",
+      work: "İş",
+      charge: "Şarj",
+      refill: "Dolum",
+      night: "Gece",
+    } as Record<string, string>,
+    at: (name: string) => `· ${name}`,
+    night: (name: string) => `Gece: ${name}`,
+    status: {
+      planned: "planlandı",
+      committed: "kesinleşti",
+      dispatched: "robotta",
+      done: "bitti",
+      failed: "başarısız",
+      skipped: "atlandı",
+    } as Record<string, string>,
+    title: (kind: string, range: string, status: string) => `${kind}, ${range} (${status})`,
+    relocation: "geçiş",
+    unknownStation: "bilinmeyen istasyon",
+  },
+  // Relocation proposals and open relocations (§5.5, §6.5).
+  relocations: {
+    title: "Geçişler",
+    lead: "Planlayıcının iş yüküne göre önerdiği ev değişiklikleri ve açık geçişler. Öneri 2 gün içinde onaylanmazsa düşer; onaylanan geçiş 7 gün içinde başlamazsa düşer.",
+    none: "Açık geçiş ya da öneri yok.",
+    columns: {
+      robot: "Robot",
+      way: "Nereden → nereye",
+      why: "Gerekçe",
+      status: "Durum",
+      actions: "İşlem",
+    },
+    way: (from: string, to: string) => `${from} → ${to}`,
+    status: {
+      proposed: "Öneri",
+      approved: "Onaylandı",
+      in_progress: "Yolda",
+      failed: "Başarısız",
+    } as Record<string, string>,
+    mode: {
+      self: "kendi gider",
+      vehicle: "araçla taşınır",
+    } as Record<string, string>,
+    plannedDay: (day: string) => `geçiş günü: ${day}`,
+    noDay: "geçiş günü henüz yok",
+    // The planner's reason (§6.5) as a sentence.
+    reason: (
+      target: string,
+      hours: string,
+      robot: string,
+      pct: string,
+      km: string,
+      stops: string,
+    ) =>
+      `${target}: ${hours} saatlik iş karşılanmıyor; ${robot} robotunun önümüzdeki 7 günlük doluluğu %${pct}; yol ${km} km, ${stops}.`,
+    stops: (n: number) => (n === 0 ? "şarj durağı yok" : `${n} şarj durağı`),
+    estDays: (n: string) => `Tahminen ${n} günlük iş.`,
+    byOps: "Ops'un kaydı.",
+    approve: "Onayla",
+    reject: "Reddet",
+    vehicle: "Araçla taşındı",
+    vehicleHint: "Robot araçla yeni istasyona getirildiyse: ev hemen değişir.",
+  },
   status: {
     proposed: "Öneri",
     committed: "Kesinleşti",
@@ -163,6 +231,21 @@ export const fleetPlannerText = {
       charging: "robot şarjda",
       rejected: "robot bugün bir işi reddetti",
       failed: "robot bugün bir işi düşürdü",
+      // Station network (planner-v3 and its dispatch).
+      no_entry_node: "parselin girişi ağda değil",
+      unreachable: "ağda yol yok ya da batarya yetmiyor",
+      no_dock: "iki yönlü yolla dönülebilen istasyon yok",
+      no_dock_place: "dönüş istasyonunda yer yok",
+      home_not_in_network: "robotun evi ağda değil",
+      current_station_not_in_network: "robotun bulunduğu istasyon ağda değil",
+      relocation_unreachable: "yeni eve ağda yol yok",
+      no_relocation_day: "geçiş için uygun gün yok",
+      home_overbooked: "evde yaşayan robot sayısı şarj yerini aşıyor",
+      charge_slots_exceeded: "istasyonun şarj yeri aşılıyor",
+      not_started: "onaylanan geçiş 7 gün içinde başlamadı",
+      transit_failed: "robot yolda kaldı",
+      not_arrived: "robot 2 gün içinde yeni evine yanaşmadı",
+      vehicle_waiting: "araçla taşıma 7 gündür bekliyor",
     } as Record<string, string>,
     none: "Gerekçe kaydı yok.",
     unknownRobot: "bilinmeyen robot",
@@ -407,6 +490,10 @@ export const fleetPlannerText = {
     run_unavailable:
       "Planlayıcı bu ortamda çağrılamıyor; 10 dakikalık zamanlanmış çalıştırmayı bekleyin.",
     station_saved: "İstasyon kaydedildi.",
+    relocation_approved:
+      "Geçiş onaylandı. Planlayıcı robotun işsiz ilk gününü geçiş günü yapar; robot o gün yeni evine yürür.",
+    relocation_rejected: "Geçiş önerisi reddedildi; aynı öneri 7 gün tekrarlanmaz.",
+    relocation_moved: "Robot araçla taşındı olarak işaretlendi; evi değişti.",
   } as Record<string, string>,
 
   errors: {
@@ -418,6 +505,8 @@ export const fleetPlannerText = {
     priced: "Talebin tutarı zaten var.",
     planner_disabled: "Filo planlayıcısı bu işletmede kapalı.",
     planner_disabled_network: "İstasyon ağını planlamaya almak için önce filo planlayıcısını açın.",
+    relocation_expired: "Önerinin süresi doldu (2 gün). Planlayıcı gerekirse yeniden önerir.",
+    open_relocation: "Robotun açık bir geçişi var; önce onu tamamlayın ya da iptal edin.",
     node_in_use:
       "Bu istasyonun ya da kavşağın taslak veya onaylı yolu var; 3 metreden fazla taşınamaz. Önce yolları kaldırın ya da yeni konuma yeniden çizin.",
     withdrawal_period: "Cayma süresi bitmeden iş bu güne alınamaz.",

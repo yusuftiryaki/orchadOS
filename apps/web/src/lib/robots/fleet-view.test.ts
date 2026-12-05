@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vitest";
 import type { FleetRobot, FleetStation } from "./fleet";
-import { batteryBand, batteryPercent, chargingByStation, markerTone } from "./fleet-view";
+import {
+  batteryBand,
+  batteryPercent,
+  chargingByStation,
+  markerTone,
+  stationDockName,
+} from "./fleet-view";
 import type { RobotState } from "./protocol";
 
 const state = (over: Partial<RobotState>): RobotState => ({
@@ -62,5 +68,24 @@ describe("fleet view", () => {
       { robot: robot("r4", null), state: state({ mission_state: "charging" }) },
     ]);
     expect(Object.fromEntries(counts)).toEqual({ s1: 2, s2: 0 });
+  });
+
+  it("counts a robot reporting state.dock where it docked, not at home (station network)", () => {
+    const stations: FleetStation[] = [
+      { id: "5a000001-0000-4000-8000-000000000001", name: "Ev", lat: 0, lon: 0, chargeSlots: 1 },
+      { id: "5b000002-0000-4000-8000-000000000002", name: "Kuzey", lat: 0, lon: 0, chargeSlots: 2 },
+    ];
+    const [home, north] = stations.map((s) => s.id);
+    const counts = chargingByStation(stations, [
+      // Docked away from home, idle (not charging): counted at Kuzey.
+      { robot: robot("r1", home), state: state({ dock: "ST-5b000002" }) },
+      // Reports dock null while charging at home: it is not docked anywhere.
+      { robot: robot("r2", home), state: state({ dock: null, mission_state: "charging" }) },
+      // An unknown station name counts nowhere.
+      { robot: robot("r3", home), state: state({ dock: "ST-ffffffff" }) },
+    ]);
+    expect(counts.get(home)).toBe(0);
+    expect(counts.get(north)).toBe(1);
+    expect(stationDockName(north)).toBe("ST-5b000002");
   });
 });

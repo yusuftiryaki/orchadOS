@@ -129,3 +129,69 @@
   color: var(--color-muted);
   font-size: var(--text-xs);
 }
+
+/* Station network: the day's leg strip (transit grey, charge yellow, work
+   in the accent, refill blue, night named). Wraps inside its cell. */
+.legs {
+  list-style: none;
+  margin: 0 0 var(--space-2);
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px;
+}
+
+.leg {
+  padding: 1px var(--space-1);
+  border-radius: var(--radius);
+  border: 1px solid var(--color-border);
+  font-size: var(--text-xs);
+  line-height: 1.4;
+  white-space: nowrap;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.leg[data-kind="transit"] {
+  background: var(--color-neutral-soft);
+  color: var(--color-neutral);
+}
+
+.leg[data-kind="charge"] {
+  background: var(--color-warning-soft);
+  color: var(--color-warning);
+  border-color: var(--color-warning-border);
+}
+
+.leg[data-kind="work"] {
+  background: var(--color-success-soft);
+  color: var(--color-success);
+}
+
+.leg[data-kind="refill"] {
+  background: var(--color-info-soft);
+  color: var(--color-info);
+}
+
+.leg[data-kind="night"] {
+  background: var(--color-surface-2);
+  color: var(--color-text-2);
+}
+
+.leg[data-status="failed"],
+.leg[data-status="skipped"] {
+  text-decoration: line-through;
+  opacity: 0.7;
+}
+
+.leg[data-relocation="true"] {
+  border-style: dashed;
+  border-color: var(--color-border-strong);
+}
+
+.relocationActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+}

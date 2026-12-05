@@ -474,7 +474,9 @@ class Planner {
       }
       const days: number[] = [];
       const kept = rel.plannedDay ? parseDay(rel.plannedDay) : null;
-      if (kept !== null && kept > this.today && kept <= this.lastDay) days.push(kept);
+      // The day an earlier run chose holds when it has come (B2: the walk
+      // starts on it); a new day is never today.
+      if (kept !== null && kept >= this.today && kept <= this.lastDay) days.push(kept);
       for (let d = this.today + 1; d <= this.lastDay; d++) if (d !== kept) days.push(d);
       // The first free day it can walk: charging stops with a place, there
       // within working hours, a place for the night at the target.
