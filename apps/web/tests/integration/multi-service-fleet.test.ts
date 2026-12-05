@@ -70,7 +70,7 @@ async function requestOf(orderId: string): Promise<string> {
     await admin.from("robot_mission").select("service_request_id").eq("id", orderId).single(),
     "mission",
   );
-  return data!.service_request_id;
+  return data!.service_request_id!;
 }
 
 async function runPlanner(trigger: "tick" | "event" = "tick") {

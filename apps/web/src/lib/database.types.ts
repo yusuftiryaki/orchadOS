@@ -1231,6 +1231,7 @@ export type Database = {
           poke_reason: string | null;
           poked_at: string | null;
           rerun_requested: boolean;
+          station_network_enabled: boolean;
           updated_at: string;
           updated_by: string | null;
         };
@@ -1241,6 +1242,7 @@ export type Database = {
           poke_reason?: string | null;
           poked_at?: string | null;
           rerun_requested?: boolean;
+          station_network_enabled?: boolean;
           updated_at?: string;
           updated_by?: string | null;
         };
@@ -1250,6 +1252,7 @@ export type Database = {
           poke_reason?: string | null;
           poked_at?: string | null;
           rerun_requested?: boolean;
+          station_network_enabled?: boolean;
           updated_at?: string;
           updated_by?: string | null;
         };
@@ -2912,6 +2915,144 @@ export type Database = {
           },
         ];
       };
+      plan_leg: {
+        Row: {
+          assignment_id: string | null;
+          created_at: string;
+          day: string;
+          edge_dirs: boolean[];
+          edge_ids: string[];
+          end_at: string;
+          from_node: string | null;
+          id: string;
+          kind: string;
+          mission_id: string | null;
+          org_id: string;
+          relocation_id: string | null;
+          robot_id: string;
+          run_id: string | null;
+          seq: number;
+          start_at: string;
+          station_id: string | null;
+          status: string;
+          to_node: string | null;
+        };
+        ComputedFields: never;
+        Insert: {
+          assignment_id?: string | null;
+          created_at?: string;
+          day: string;
+          edge_dirs?: boolean[];
+          edge_ids?: string[];
+          end_at: string;
+          from_node?: string | null;
+          id?: string;
+          kind: string;
+          mission_id?: string | null;
+          org_id: string;
+          relocation_id?: string | null;
+          robot_id: string;
+          run_id?: string | null;
+          seq: number;
+          start_at: string;
+          station_id?: string | null;
+          status?: string;
+          to_node?: string | null;
+        };
+        Update: {
+          assignment_id?: string | null;
+          created_at?: string;
+          day?: string;
+          edge_dirs?: boolean[];
+          edge_ids?: string[];
+          end_at?: string;
+          from_node?: string | null;
+          id?: string;
+          kind?: string;
+          mission_id?: string | null;
+          org_id?: string;
+          relocation_id?: string | null;
+          robot_id?: string;
+          run_id?: string | null;
+          seq?: number;
+          start_at?: string;
+          station_id?: string | null;
+          status?: string;
+          to_node?: string | null;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "plan_leg_assignment_id_fkey";
+            columns: ["assignment_id"];
+            isOneToOne: false;
+            referencedRelation: "plan_assignment";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "plan_leg_from_node_org_id_fkey";
+            columns: ["from_node", "org_id"];
+            isOneToOne: false;
+            referencedRelation: "transit_node";
+            referencedColumns: ["id", "org_id"];
+          },
+          {
+            foreignKeyName: "plan_leg_from_node_org_id_fkey";
+            columns: ["from_node", "org_id"];
+            isOneToOne: false;
+            referencedRelation: "transit_node_point";
+            referencedColumns: ["id", "org_id"];
+          },
+          {
+            foreignKeyName: "plan_leg_mission_id_fkey";
+            columns: ["mission_id"];
+            isOneToOne: false;
+            referencedRelation: "robot_mission";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "plan_leg_relocation_id_fkey";
+            columns: ["relocation_id"];
+            isOneToOne: false;
+            referencedRelation: "robot_relocation";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "plan_leg_robot_id_org_id_fkey";
+            columns: ["robot_id", "org_id"];
+            isOneToOne: false;
+            referencedRelation: "robot";
+            referencedColumns: ["id", "org_id"];
+          },
+          {
+            foreignKeyName: "plan_leg_run_id_org_id_fkey";
+            columns: ["run_id", "org_id"];
+            isOneToOne: false;
+            referencedRelation: "plan_run";
+            referencedColumns: ["id", "org_id"];
+          },
+          {
+            foreignKeyName: "plan_leg_station_id_org_id_fkey";
+            columns: ["station_id", "org_id"];
+            isOneToOne: false;
+            referencedRelation: "station";
+            referencedColumns: ["id", "org_id"];
+          },
+          {
+            foreignKeyName: "plan_leg_to_node_org_id_fkey";
+            columns: ["to_node", "org_id"];
+            isOneToOne: false;
+            referencedRelation: "transit_node";
+            referencedColumns: ["id", "org_id"];
+          },
+          {
+            foreignKeyName: "plan_leg_to_node_org_id_fkey";
+            columns: ["to_node", "org_id"];
+            isOneToOne: false;
+            referencedRelation: "transit_node_point";
+            referencedColumns: ["id", "org_id"];
+          },
+        ];
+      };
       plan_run: {
         Row: {
           commit_day: string | null;
@@ -3871,6 +4012,7 @@ export type Database = {
           auth_user_id: string;
           created_at: string;
           created_by: string | null;
+          current_station_id: string | null;
           device_id: string;
           home_station_id: string | null;
           id: string;
@@ -3885,6 +4027,7 @@ export type Database = {
           auth_user_id: string;
           created_at?: string;
           created_by?: string | null;
+          current_station_id?: string | null;
           device_id: string;
           home_station_id?: string | null;
           id?: string;
@@ -3898,6 +4041,7 @@ export type Database = {
           auth_user_id?: string;
           created_at?: string;
           created_by?: string | null;
+          current_station_id?: string | null;
           device_id?: string;
           home_station_id?: string | null;
           id?: string;
@@ -3907,6 +4051,13 @@ export type Database = {
           updated_at?: string;
         };
         Relationships: [
+          {
+            foreignKeyName: "robot_current_station_fk";
+            columns: ["current_station_id", "org_id"];
+            isOneToOne: false;
+            referencedRelation: "station";
+            referencedColumns: ["id", "org_id"];
+          },
           {
             foreignKeyName: "robot_device_id_org_id_fkey";
             columns: ["device_id", "org_id"];
@@ -4030,22 +4181,24 @@ export type Database = {
       robot_mission: {
         Row: {
           accepted_at: string | null;
-          boundary_id: string;
+          boundary_id: string | null;
           dispatched_at: string;
           dispatched_by: string | null;
           finished_at: string | null;
           id: string;
+          kind: string;
           last_chunk_seq: number | null;
           mission: NonNullable<Json>;
           order_update: number;
           org_id: string;
-          parcel_id: string;
+          parcel_id: string | null;
+          plan_leg_id: string | null;
           ready_at: string | null;
           reason: string | null;
           result: Json | null;
           robot_id: string;
-          service_request_id: string;
-          session_id: string;
+          service_request_id: string | null;
+          session_id: string | null;
           site: NonNullable<Json>;
           status: Database["public"]["Enums"]["robot_mission_status"];
           work_width_m: number | null;
@@ -4053,44 +4206,48 @@ export type Database = {
         ComputedFields: never;
         Insert: {
           accepted_at?: string | null;
-          boundary_id: string;
+          boundary_id?: string | null;
           dispatched_at?: string;
           dispatched_by?: string | null;
           finished_at?: string | null;
           id?: string;
+          kind?: string;
           last_chunk_seq?: number | null;
           mission: NonNullable<Json>;
           order_update?: number;
           org_id: string;
-          parcel_id: string;
+          parcel_id?: string | null;
+          plan_leg_id?: string | null;
           ready_at?: string | null;
           reason?: string | null;
           result?: Json | null;
           robot_id: string;
-          service_request_id: string;
-          session_id: string;
+          service_request_id?: string | null;
+          session_id?: string | null;
           site: NonNullable<Json>;
           status?: Database["public"]["Enums"]["robot_mission_status"];
           work_width_m?: number | null;
         };
         Update: {
           accepted_at?: string | null;
-          boundary_id?: string;
+          boundary_id?: string | null;
           dispatched_at?: string;
           dispatched_by?: string | null;
           finished_at?: string | null;
           id?: string;
+          kind?: string;
           last_chunk_seq?: number | null;
           mission?: NonNullable<Json>;
           order_update?: number;
           org_id?: string;
-          parcel_id?: string;
+          parcel_id?: string | null;
+          plan_leg_id?: string | null;
           ready_at?: string | null;
           reason?: string | null;
           result?: Json | null;
           robot_id?: string;
-          service_request_id?: string;
-          session_id?: string;
+          service_request_id?: string | null;
+          session_id?: string | null;
           site?: NonNullable<Json>;
           status?: Database["public"]["Enums"]["robot_mission_status"];
           work_width_m?: number | null;
@@ -4101,6 +4258,13 @@ export type Database = {
             columns: ["boundary_id"];
             isOneToOne: false;
             referencedRelation: "boundary";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "robot_mission_plan_leg_id_fkey";
+            columns: ["plan_leg_id"];
+            isOneToOne: false;
+            referencedRelation: "plan_leg";
             referencedColumns: ["id"];
           },
           {
@@ -4340,6 +4504,96 @@ export type Database = {
             isOneToOne: false;
             referencedRelation: "org";
             referencedColumns: ["id"];
+          },
+        ];
+      };
+      robot_relocation: {
+        Row: {
+          completed_at: string | null;
+          decided_at: string | null;
+          decided_by: string | null;
+          from_station_id: string | null;
+          id: string;
+          mode: string;
+          note: string | null;
+          org_id: string;
+          origin: string;
+          planned_day: string | null;
+          proposed_at: string;
+          proposed_by: string | null;
+          reason: NonNullable<Json>;
+          robot_id: string;
+          started_at: string | null;
+          status: string;
+          to_station_id: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          completed_at?: string | null;
+          decided_at?: string | null;
+          decided_by?: string | null;
+          from_station_id?: string | null;
+          id?: string;
+          mode?: string;
+          note?: string | null;
+          org_id: string;
+          origin: string;
+          planned_day?: string | null;
+          proposed_at?: string;
+          proposed_by?: string | null;
+          reason?: NonNullable<Json>;
+          robot_id: string;
+          started_at?: string | null;
+          status?: string;
+          to_station_id: string;
+        };
+        Update: {
+          completed_at?: string | null;
+          decided_at?: string | null;
+          decided_by?: string | null;
+          from_station_id?: string | null;
+          id?: string;
+          mode?: string;
+          note?: string | null;
+          org_id?: string;
+          origin?: string;
+          planned_day?: string | null;
+          proposed_at?: string;
+          proposed_by?: string | null;
+          reason?: NonNullable<Json>;
+          robot_id?: string;
+          started_at?: string | null;
+          status?: string;
+          to_station_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "robot_relocation_from_station_id_org_id_fkey";
+            columns: ["from_station_id", "org_id"];
+            isOneToOne: false;
+            referencedRelation: "station";
+            referencedColumns: ["id", "org_id"];
+          },
+          {
+            foreignKeyName: "robot_relocation_org_id_fkey";
+            columns: ["org_id"];
+            isOneToOne: false;
+            referencedRelation: "org";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "robot_relocation_robot_id_org_id_fkey";
+            columns: ["robot_id", "org_id"];
+            isOneToOne: false;
+            referencedRelation: "robot";
+            referencedColumns: ["id", "org_id"];
+          },
+          {
+            foreignKeyName: "robot_relocation_to_station_id_org_id_fkey";
+            columns: ["to_station_id", "org_id"];
+            isOneToOne: false;
+            referencedRelation: "station";
+            referencedColumns: ["id", "org_id"];
           },
         ];
       };
@@ -5904,8 +6158,10 @@ export type Database = {
           chemical_storage: boolean;
           created_at: string;
           created_by: string | null;
+          dock_heading_deg: number | null;
           fill_point: unknown;
           id: string;
+          kind: string;
           location: unknown;
           name: string;
           org_id: string;
@@ -5918,8 +6174,10 @@ export type Database = {
           chemical_storage?: boolean;
           created_at?: string;
           created_by?: string | null;
+          dock_heading_deg?: number | null;
           fill_point?: unknown;
           id?: string;
+          kind?: string;
           location: unknown;
           name: string;
           org_id: string;
@@ -5931,8 +6189,10 @@ export type Database = {
           chemical_storage?: boolean;
           created_at?: string;
           created_by?: string | null;
+          dock_heading_deg?: number | null;
           fill_point?: unknown;
           id?: string;
+          kind?: string;
           location?: unknown;
           name?: string;
           org_id?: string;
@@ -6061,6 +6321,184 @@ export type Database = {
             isOneToOne: false;
             referencedRelation: "parcel";
             referencedColumns: ["id", "org_id"];
+          },
+        ];
+      };
+      transit_edge: {
+        Row: {
+          approved_at: string | null;
+          approved_by: string | null;
+          bidirectional: boolean;
+          created_at: string;
+          created_by: string | null;
+          from_node: string;
+          id: string;
+          length_m: number;
+          name: string | null;
+          note: string | null;
+          org_id: string;
+          path: unknown;
+          replaces_id: string | null;
+          retired_at: string | null;
+          retired_by: string | null;
+          source: string;
+          status: string;
+          to_node: string;
+          updated_at: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          approved_at?: string | null;
+          approved_by?: string | null;
+          bidirectional?: boolean;
+          created_at?: string;
+          created_by?: string | null;
+          from_node: string;
+          id?: string;
+          length_m: number;
+          name?: string | null;
+          note?: string | null;
+          org_id: string;
+          path: unknown;
+          replaces_id?: string | null;
+          retired_at?: string | null;
+          retired_by?: string | null;
+          source?: string;
+          status?: string;
+          to_node: string;
+          updated_at?: string;
+        };
+        Update: {
+          approved_at?: string | null;
+          approved_by?: string | null;
+          bidirectional?: boolean;
+          created_at?: string;
+          created_by?: string | null;
+          from_node?: string;
+          id?: string;
+          length_m?: number;
+          name?: string | null;
+          note?: string | null;
+          org_id?: string;
+          path?: unknown;
+          replaces_id?: string | null;
+          retired_at?: string | null;
+          retired_by?: string | null;
+          source?: string;
+          status?: string;
+          to_node?: string;
+          updated_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "transit_edge_from_node_org_id_fkey";
+            columns: ["from_node", "org_id"];
+            isOneToOne: false;
+            referencedRelation: "transit_node";
+            referencedColumns: ["id", "org_id"];
+          },
+          {
+            foreignKeyName: "transit_edge_from_node_org_id_fkey";
+            columns: ["from_node", "org_id"];
+            isOneToOne: false;
+            referencedRelation: "transit_node_point";
+            referencedColumns: ["id", "org_id"];
+          },
+          {
+            foreignKeyName: "transit_edge_org_id_fkey";
+            columns: ["org_id"];
+            isOneToOne: false;
+            referencedRelation: "org";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "transit_edge_replaces_id_fkey";
+            columns: ["replaces_id"];
+            isOneToOne: false;
+            referencedRelation: "transit_edge";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "transit_edge_to_node_org_id_fkey";
+            columns: ["to_node", "org_id"];
+            isOneToOne: false;
+            referencedRelation: "transit_node";
+            referencedColumns: ["id", "org_id"];
+          },
+          {
+            foreignKeyName: "transit_edge_to_node_org_id_fkey";
+            columns: ["to_node", "org_id"];
+            isOneToOne: false;
+            referencedRelation: "transit_node_point";
+            referencedColumns: ["id", "org_id"];
+          },
+        ];
+      };
+      transit_node: {
+        Row: {
+          active: boolean;
+          created_at: string;
+          created_by: string | null;
+          id: string;
+          kind: string;
+          location: unknown;
+          name: string | null;
+          org_id: string;
+          parcel_id: string | null;
+          station_id: string | null;
+          updated_at: string;
+          zone_id: string | null;
+        };
+        ComputedFields: never;
+        Insert: {
+          active?: boolean;
+          created_at?: string;
+          created_by?: string | null;
+          id?: string;
+          kind: string;
+          location?: unknown;
+          name?: string | null;
+          org_id: string;
+          parcel_id?: string | null;
+          station_id?: string | null;
+          updated_at?: string;
+          zone_id?: string | null;
+        };
+        Update: {
+          active?: boolean;
+          created_at?: string;
+          created_by?: string | null;
+          id?: string;
+          kind?: string;
+          location?: unknown;
+          name?: string | null;
+          org_id?: string;
+          parcel_id?: string | null;
+          station_id?: string | null;
+          updated_at?: string;
+          zone_id?: string | null;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "transit_node_org_id_fkey";
+            columns: ["org_id"];
+            isOneToOne: false;
+            referencedRelation: "org";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "transit_node_station_id_org_id_fkey";
+            columns: ["station_id", "org_id"];
+            isOneToOne: false;
+            referencedRelation: "station";
+            referencedColumns: ["id", "org_id"];
+          },
+          {
+            foreignKeyName: "transit_node_zone_id_parcel_id_org_id_fkey";
+            columns: ["zone_id", "parcel_id", "org_id"];
+            isOneToOne: false;
+            referencedRelation: "zone";
+            referencedColumns: ["id", "parcel_id", "org_id"];
           },
         ];
       };
@@ -6606,6 +7044,44 @@ export type Database = {
       };
     };
     Views: {
+      transit_node_point: {
+        Row: {
+          active: boolean | null;
+          id: string | null;
+          kind: string | null;
+          location: unknown;
+          name: string | null;
+          org_id: string | null;
+          parcel_id: string | null;
+          station_id: string | null;
+          station_kind: string | null;
+          zone_id: string | null;
+        };
+        ComputedFields: never;
+        Relationships: [
+          {
+            foreignKeyName: "transit_node_org_id_fkey";
+            columns: ["org_id"];
+            isOneToOne: false;
+            referencedRelation: "org";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "transit_node_station_id_org_id_fkey";
+            columns: ["station_id", "org_id"];
+            isOneToOne: false;
+            referencedRelation: "station";
+            referencedColumns: ["id", "org_id"];
+          },
+          {
+            foreignKeyName: "transit_node_zone_id_parcel_id_org_id_fkey";
+            columns: ["zone_id", "parcel_id", "org_id"];
+            isOneToOne: false;
+            referencedRelation: "zone";
+            referencedColumns: ["id", "parcel_id", "org_id"];
+          },
+        ];
+      };
       tree_latest_assessment: {
         Row: {
           approved_at: string | null;
@@ -7374,6 +7850,7 @@ export type Database = {
           verified_garden_count: number;
         }[];
       };
+      ops_approve_transit_edge: { Args: { p_edge_id: string }; Returns: undefined };
       ops_audit_events: {
         Args: {
           p_action_prefix?: string;
@@ -7491,6 +7968,7 @@ export type Database = {
       };
       ops_cancel_order: { Args: { p_note?: string; p_order_id: string }; Returns: undefined };
       ops_cancel_refund: { Args: { p_note?: string; p_refund_id: string }; Returns: undefined };
+      ops_cancel_relocation: { Args: { p_id: string; p_note?: string }; Returns: undefined };
       ops_cancel_service_request: { Args: { p_id: string; p_reason: string }; Returns: undefined };
       ops_close_boundary_dispute: {
         Args: { p_note?: string; p_parcel_id: string };
@@ -7515,6 +7993,7 @@ export type Database = {
         };
         Returns: undefined;
       };
+      ops_complete_vehicle_relocation: { Args: { p_id: string }; Returns: undefined };
       ops_contract_documents: {
         Args: { p_order_id: string };
         Returns: {
@@ -7667,6 +8146,10 @@ export type Database = {
           user_id: string;
         }[];
       };
+      ops_decide_relocation: {
+        Args: { p_approve: boolean; p_id: string; p_note?: string };
+        Returns: undefined;
+      };
       ops_delete_price_list_draft: { Args: { p_price_list_id: string }; Returns: undefined };
       ops_dispatch_robot_mission: {
         Args: {
@@ -7755,6 +8238,16 @@ export type Database = {
       };
       ops_hide_media: {
         Args: { p_id: string; p_note?: string; p_reason: string };
+        Returns: string;
+      };
+      ops_import_transit_route: {
+        Args: {
+          p_bidirectional?: boolean;
+          p_name?: string;
+          p_note?: string;
+          p_org_id: string;
+          p_route: Json;
+        };
         Returns: string;
       };
       ops_issue_addon_quote: {
@@ -8148,6 +8641,10 @@ export type Database = {
           visits: number;
         }[];
       };
+      ops_propose_relocation: {
+        Args: { p_mode?: string; p_note?: string; p_robot_id: string; p_to_station_id: string };
+        Returns: string;
+      };
       ops_publish_price_list: { Args: { p_price_list_id: string }; Returns: number };
       ops_receive_chemical: {
         Args: {
@@ -8312,6 +8809,7 @@ export type Database = {
         Args: { p_id: string; p_note?: string; p_refund_id?: string; p_resolution: string };
         Returns: undefined;
       };
+      ops_retire_transit_edge: { Args: { p_edge_id: string }; Returns: undefined };
       ops_retry_notification: { Args: { p_id: string }; Returns: undefined };
       ops_return_chemical: {
         Args: { p_note?: string; p_quantity: number; p_stock_id: string };
@@ -8392,13 +8890,44 @@ export type Database = {
           p_active?: boolean;
           p_charge_slots: number;
           p_chemical_storage?: boolean;
+          p_clear_dock_heading?: boolean;
+          p_clear_fill_point?: boolean;
+          p_dock_heading_deg?: number;
           p_fill_lat?: number;
           p_fill_lon?: number;
+          p_kind?: string;
           p_lat: number;
           p_lon: number;
           p_name: string;
           p_org_id: string;
           p_station_id: string;
+        };
+        Returns: string;
+      };
+      ops_save_transit_edge: {
+        Args: {
+          p_bidirectional?: boolean;
+          p_edge_id: string;
+          p_from_node: string;
+          p_name?: string;
+          p_note?: string;
+          p_org_id: string;
+          p_path: Json;
+          p_source?: string;
+          p_to_node: string;
+        };
+        Returns: string;
+      };
+      ops_save_transit_node: {
+        Args: {
+          p_active?: boolean;
+          p_kind: string;
+          p_lat?: number;
+          p_lon?: number;
+          p_name?: string;
+          p_node_id: string;
+          p_org_id: string;
+          p_zone_id?: string;
         };
         Returns: string;
       };
@@ -8526,12 +9055,20 @@ export type Database = {
         Args: { p_attachment_model_id: string; p_robot_id: string };
         Returns: undefined;
       };
+      ops_set_robot_current_station: {
+        Args: { p_robot_id: string; p_station_id: string };
+        Returns: undefined;
+      };
       ops_set_robot_home_station: {
         Args: { p_robot_id: string; p_station_id: string };
         Returns: undefined;
       };
       ops_set_service_quote: {
         Args: { p_id: string; p_quote_total_kurus: number };
+        Returns: undefined;
+      };
+      ops_set_station_network_enabled: {
+        Args: { p_enabled: boolean; p_org_id: string };
         Returns: undefined;
       };
       ops_spray_prep_list: {
@@ -9461,10 +9998,19 @@ export type Database = {
       org_role: "field_staff" | "expert" | "ops";
       parcel_role: "owner" | "viewer";
       parcel_status:
-        "registered" | "inventory_planned" | "inventory_done" | "active_monitoring" | "passive";
+        | "registered"
+        | "inventory_planned"
+        | "inventory_done"
+        | "active_monitoring"
+        | "passive";
       payment_provider: "iyzico" | "manual" | "fake";
       payment_status:
-        "initiated" | "pending_review" | "succeeded" | "failed" | "expired" | "voided";
+        | "initiated"
+        | "pending_review"
+        | "succeeded"
+        | "failed"
+        | "expired"
+        | "voided";
       performer_kind: "crew" | "robot";
       plan_assignment_status: "proposed" | "committed" | "dispatched" | "done" | "failed" | "moved";
       price_list_status: "draft" | "published";
@@ -9504,7 +10050,12 @@ export type Database = {
         | "tillage"
         | "manual_entry";
       session_status:
-        "planned" | "captured" | "processed" | "in_review" | "published" | "cancelled";
+        | "planned"
+        | "captured"
+        | "processed"
+        | "in_review"
+        | "published"
+        | "cancelled";
       slot_kind: "row" | "interstitial";
       stem_form: "single" | "multi" | "unknown";
       tree_sex: "female" | "male" | "unknown";
@@ -9568,7 +10119,8 @@ export type Tables<
 
 export type TablesInsert<
   DefaultSchemaTableNameOrOptions extends
-    keyof DefaultSchema["Tables"] | { schema: keyof DatabaseWithoutInternals },
+    | keyof DefaultSchema["Tables"]
+    | { schema: keyof DatabaseWithoutInternals },
   TableName extends (DefaultSchemaTableNameOrOptions extends {
     schema: keyof DatabaseWithoutInternals;
   }
@@ -9590,7 +10142,8 @@ export type TablesInsert<
 
 export type TablesUpdate<
   DefaultSchemaTableNameOrOptions extends
-    keyof DefaultSchema["Tables"] | { schema: keyof DatabaseWithoutInternals },
+    | keyof DefaultSchema["Tables"]
+    | { schema: keyof DatabaseWithoutInternals },
   TableName extends (DefaultSchemaTableNameOrOptions extends {
     schema: keyof DatabaseWithoutInternals;
   }
@@ -9612,7 +10165,8 @@ export type TablesUpdate<
 
 export type Enums<
   DefaultSchemaEnumNameOrOptions extends
-    keyof DefaultSchema["Enums"] | { schema: keyof DatabaseWithoutInternals },
+    | keyof DefaultSchema["Enums"]
+    | { schema: keyof DatabaseWithoutInternals },
   EnumName extends (DefaultSchemaEnumNameOrOptions extends {
     schema: keyof DatabaseWithoutInternals;
   }
@@ -9626,7 +10180,8 @@ export type Enums<
 
 export type CompositeTypes<
   PublicCompositeTypeNameOrOptions extends
-    keyof DefaultSchema["CompositeTypes"] | { schema: keyof DatabaseWithoutInternals },
+    | keyof DefaultSchema["CompositeTypes"]
+    | { schema: keyof DatabaseWithoutInternals },
   CompositeTypeName extends (PublicCompositeTypeNameOrOptions extends {
     schema: keyof DatabaseWithoutInternals;
   }
