@@ -15,6 +15,7 @@ dependencies = [
     "numpy>=1.26",
     "opencv-python-headless>=4.9",
     "pydantic>=2.6",
+    "scipy>=1.13",
     "xarray>=2024.6",
 ]
 
@@ -23,6 +24,8 @@ dependencies = [
 satellite = ["rasterio>=1.4"]
 # lidar advice: the pruning model (CPU wheel with its own OpenMP).
 advice = ["xgboost-cpu>=3"]
+# sim export --format usd: OpenUSD (pxr).
+sim = ["usd-core>=24.11"]
 
 [project.scripts]
 orchados-pipeline = "orchados_pipeline.cli:main"
@@ -43,6 +46,7 @@ addopts = "-ra"
 markers = [
     "rtklib: needs RTKLIB command line tools (convbin, rnx2rtkp)",
     "supabase: needs the local Supabase stack (pnpm db:start && pnpm db:reset); skipped otherwise",
+    "gazebo: needs Gazebo Harmonic (gz sim) on PATH; skipped otherwise",
 ]
 
 [tool.ruff]

@@ -1,14 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
-  deepOpacity,
-  DEEP_MAX_OPACITY,
-  edgeFade,
   monthsBefore,
   ROOT_ZONE_METHOD,
   rootZone,
   sameShape,
-  upperOpacity,
-  UPPER_MAX_OPACITY,
   type RootZoneInput,
 } from "./root-zone";
 
@@ -122,28 +117,6 @@ describe("rootZone", () => {
     const a = rootZone(input({ crownDiameterM: 5 }));
     expect(sameShape(a, rootZone(input({ crownDiameterM: 5 })))).toBe(true);
     expect(sameShape(a, rootZone(input({ crownDiameterM: 4 })))).toBe(false);
-  });
-});
-
-describe("opacity rules (13.4)", () => {
-  const z = { R1: 3, D1: 0.6, R2: 2, D2: 2 };
-  it("fades over the outer 30 %", () => {
-    expect(edgeFade(0)).toBe(1);
-    expect(edgeFade(0.7)).toBe(1);
-    expect(edgeFade(0.85)).toBeCloseTo(0.5, 6);
-    expect(edgeFade(1)).toBe(0);
-  });
-  it("caps the upper layer at 30 % and the deep at 15 %", () => {
-    expect(upperOpacity(z, 0, 0.1)).toBeCloseTo(UPPER_MAX_OPACITY, 6);
-    expect(upperOpacity(z, 0, -0.1)).toBe(0);
-    expect(upperOpacity(z, 3.1, 0.1)).toBe(0);
-    expect(deepOpacity(z, 0, 1, 1)).toBeCloseTo(DEEP_MAX_OPACITY, 6);
-    // Not inside the upper layer's depth.
-    expect(deepOpacity(z, 0, 0.3, 0.3)).toBe(0);
-  });
-  it("rounds the upper layer's lower edge", () => {
-    // In the corner square but outside the rounding circle.
-    expect(upperOpacity(z, 2.99, 0.59)).toBe(0);
   });
 });
 

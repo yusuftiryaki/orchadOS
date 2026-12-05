@@ -8,12 +8,14 @@ import { prefersReducedMotion } from "@/lib/map/motion";
 import { crownGuide } from "@/lib/portal/crown-guide";
 import {
   treeWorldHref,
+  visitCrownDiameter,
   visitRootZone,
   worldVisitFor,
   type SignedTreeClouds,
   type Tree3d,
 } from "@/lib/portal/tree-3d";
 import { sameShape, type RootZone } from "@/lib/world/root-zone";
+import { crownEdgeRadius } from "@/lib/world/root-zone-display";
 import { rootZoneDetail } from "@/lib/world/root-zone-text";
 import { sliceText } from "@/lib/world/slice-text";
 import { SLICE_STEP_M, type SliceKind } from "@/lib/world/tree-focus";
@@ -53,6 +55,11 @@ export default function TreeViewer({ data, treeCode, sign, worldBase }: TreeView
   // Fullscreen takes the whole viewer: the canvas and its controls.
   const viewerRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLDivElement>(null);
+  // The scene's words (13.12), placed by the scene over their 3D anchors.
+  const upperLabelRef = useRef<HTMLSpanElement>(null);
+  const deepLabelRef = useRef<HTMLSpanElement>(null);
+  const crownLabelRef = useRef<HTMLSpanElement>(null);
+  const deepLeaderRef = useRef<HTMLSpanElement>(null);
   const sceneRef = useRef<TreeViewerScene | null>(null);
   const [visitId, setVisitId] = useState(data.initialVisitId);
   const [status, setStatus] = useState<Status>("loading");
@@ -86,6 +93,7 @@ export default function TreeViewer({ data, treeCode, sign, worldBase }: TreeView
     () => (visit ? visitRootZone(visit, data.irrigation) : null),
     [visit, data.irrigation],
   );
+  const crownEdge = visit ? crownEdgeRadius(zone, visitCrownDiameter(visit)) !== null : false;
 
   // The scene lives as long as the viewer. A WebGL context that cannot be
   // made (blocked, lost, too many) leaves the viewer saying so, not a crash.
@@ -105,6 +113,14 @@ export default function TreeViewer({ data, treeCode, sign, worldBase }: TreeView
       return;
     }
     sceneRef.current = scene;
+    if (upperLabelRef.current && deepLabelRef.current && crownLabelRef.current) {
+      scene.setLabels({
+        upper: upperLabelRef.current,
+        deep: deepLabelRef.current,
+        crown: crownLabelRef.current,
+        deepLeader: deepLeaderRef.current ?? undefined,
+      });
+    }
     return () => {
       scene.dispose();
       sceneRef.current = null;
@@ -120,9 +136,10 @@ export default function TreeViewer({ data, treeCode, sign, worldBase }: TreeView
     setStatus("loading");
     scene.reset();
     const zoneNow = visitRootZone(visit, data.irrigation);
+    const crownNow = crownEdgeRadius(zoneNow, visitCrownDiameter(visit));
     const show = (block: Parameters<TreeViewerScene["setBlock"]>[0], voxel: number) => {
       if (abort.signal.aborted) return;
-      scene.setBlock(block, crownGuide(visit.crown), voxel, zoneNow);
+      scene.setBlock(block, crownGuide(visit.crown), voxel, zoneNow, crownNow);
       if (!spunRef.current) {
         spunRef.current = true;
         const spin = !prefersReducedMotion();
@@ -279,6 +296,21 @@ export default function TreeViewer({ data, treeCode, sign, worldBase }: TreeView
           onKeyDown={onKey}
           data-testid="tree-3d-canvas"
         />
+        {/* The scene's words over the cut faces (13.12): placed and shown by
+            the scene; the fixed label and the text under the viewer carry
+            them for screen readers. */}
+        <div className={styles.sceneLabels} aria-hidden="true">
+          <span ref={upperLabelRef} className={styles.sceneLabel} data-testid="tree-3d-roots-upper">
+            {rz.scene.upper}
+          </span>
+          <span ref={deepLabelRef} className={styles.sceneLabel} data-testid="tree-3d-roots-deep">
+            {rz.scene.deep}
+          </span>
+          <span ref={crownLabelRef} className={styles.sceneLabel} data-testid="tree-3d-roots-crown">
+            {rz.scene.crown}
+          </span>
+          <span ref={deepLeaderRef} className={styles.sceneLeader} />
+        </div>
         <p id={keysId} className="sr-only">
           {c.keys}
         </p>
@@ -413,9 +445,32 @@ export default function TreeViewer({ data, treeCode, sign, worldBase }: TreeView
           <output data-testid="tree-3d-slice-text">{sliceText(slice.kind, sliceValue)}</output>
         </label>
       )}
-      <p className={`muted ${styles.note}`} data-testid="tree-3d-measures">
-        {guide ? c.measures : c.noMeasures}
-      </p>
+      {/* The measurement lines hide while the soil block is on (13.12); the
+          legend explains the yellow dashes then. */}
+      {!soil && (
+        <p className={`muted ${styles.note}`} data-testid="tree-3d-measures">
+          {guide ? c.measures : c.noMeasures}
+        </p>
+      )}
+      {soil && zone?.kind === "zone" && (
+        <div className={styles.takeaway} data-testid="tree-3d-roots-takeaway">
+          <p>{rz.takeaway}</p>
+          <ul className={styles.legend}>
+            <li>
+              <span className={styles.swatchRoots} aria-hidden="true" />
+              {rz.legendZone}
+            </li>
+            {crownEdge && (
+              <li data-testid="tree-3d-roots-legend-crown">
+                <span className={styles.swatchCrown} aria-hidden="true" />
+                {zone.crownFromVisitDate
+                  ? rz.legendCrownFrom(formatDate(zone.crownFromVisitDate))
+                  : rz.legendCrown}
+              </li>
+            )}
+          </ul>
+        </div>
+      )}
       {soil && shapeChanged && (
         <p className={`muted ${styles.note}`} data-testid="tree-3d-roots-changed">
           {rz.shapeChanged}

@@ -295,6 +295,7 @@ LiDAR kayıt süreci (`ros2 bag`) oturum ortasında ölürse oturum kapanmaz: se
 | `precheck_overrides` | str[] | `gnss/session.json` ile aynı |
 | `lidar_mode` | str | `unknown`, `ok`, `wrong` |
 | `topics` | nesne | `points`, `imu`, `ubx`: MCAP'teki konu adları |
+| `robot_topics` | str[] | Aynı MCAP'e kaydedilen robot konuları (`[robot] topics`; "Robot kaydı" bölümü); boş liste: robot konusu yok. Bu alandan önceki kayıtlarda yoktur |
 | `segments` | `[{file, bytes}]` | `file` `lidar/raw/`'a göre (ör. `bag/bag_0.mcap`, yeniden başlatmadan sonra `bag.1/bag.1_0.mcap`); kayıt sırasıyla: önce klasör (`bag`, `bag.1`, `bag.2`, …), sonra parça numarası |
 | `points_total`, `imu_messages_total` | int | Oturum toplamı |
 | `gaps` | `[{start_gps_ns, end_gps_ns, start_mono_us, end_mono_us, duration_s}]` | LiDAR boşlukları; GPS zamanları saat kilitli değilse boş |
@@ -308,6 +309,28 @@ Kayıt servisi alıcının seri portunun tek sahibidir (gpsd yok); her NAV-PVT'n
 
 - **PPS teli yokken (Radiolink F9P'nin varsayılanı; sahip, 20 Kasım 2026):** chrony `GNSS`'i birincil kaynak alır. NAV-PVT, çözümün zamanından kitin Pi 4'ünde ~39 ms sonra varır (24 Kasım 2026, NTP'ye karşı: 34–48 ms; geliştirme bilgisayarında 55 ms); chrony bunu `offset 0.039` ile düşer (`CHRONY_USB_OFFSET_MS`). Kalan hata birkaç ms'dir. chrony'nin hata sınırı (|sistem ofseti| + kök gecikmesinin yarısı + kök dağılımı) ≤ 5 ms ise saat `usb`'dir. Gecikme `orchados-recorder gnss-check` ile, sistem saati NTP'deyken ölçülür. Tasarım: [2026-11-20-usb-saat-design.md](superpowers/specs/2026-11-20-usb-saat-design.md).
 - **PPS teli takılıysa:** tel Pi'ın GPIO18'ine bağlanır (`pps-gpio`); chrony PPS'i (`refid PPS`, `lock GNSS`, `prefer`) seçer, `GNSS` yalnız kenarların saniyesini verir. Saat `pps`'tir.
+
+## Robot kaydı
+
+Kit MARABA-I üstündeyken robotun kendi konuları kitin `ros2 bag record`'una eklenir (kaydedicinin `[robot] topics` ayarı; karar [simulasyon-sahneleri.md](simulasyon-sahneleri.md) §13, soru 3). Tek oturum, tek MCAP, tek saat: mesaj zamanı MCAP `log_time`'ıdır, yani kitin GNSS'e bağlı sistem saati (yukarıda "Saat"). İşleme hattı bu zamanı LiDAR'daki gibi GPS zamanına çevirir. Konular `lidar/raw/bag*/` altındaki MCAP'te, LiDAR konularının yanındadır; adları `recording.json`'un `robot_topics` alanında.
+
+| Konu | Tür | İçerik |
+| --- | --- | --- |
+| `/maraba/wheel_state` | `sensor_msgs/msg/JointState` | `name` = `["wheel_left","wheel_right"]`, `velocity` ölçülen rad/sn (hall), `effort` teker başına akım A ya da boş |
+| `/cmd_vel` | `geometry_msgs/msg/Twist` | Komut edilen `linear.x` m/sn, `angular.z` rad/sn |
+| `/battery_state` | `sensor_msgs/msg/BatteryState` | `voltage` V, `current` A (boşalırken eksi, ROS kuralı) |
+| `/imu/data_raw` | `sensor_msgs/msg/Imu` | MPU6050; gövde çerçevesi x ileri, z yukarı |
+| `/maraba/events` | `std_msgs/msg/String` | JSON `{"type": "jam"\|"estop"\|"stop"\|"link_lost"\|"link_restored", "state": "start"\|"end"\|null, "reason": ...}` |
+
+- **maraba bu adları yayınlamalıdır.** maraba'da salt dinleyen `orchados_topics` düğümü (`robot_kit`) yayınlar: [yusuftiryaki/maraba#65](https://github.com/yusuftiryaki/maraba/pull/65), ayrıntı maraba `docs/kit-soketi.md` "Robot kaydı". `/maraba/wheel_state` köprünün `/joint_states`'inden (rad/sn, ileri giderken ikisi de artı), `/battery_state` `battery_monitor`'un `/battery`'sinden (INA228 yoksa `current` NaN); `/cmd_vel` ve `/imu/data_raw` robotun kendi konuları. Teker başına akım (`effort`) isteğe bağlıdır (§13, soru 4); maraba boş bırakır, güç yalnız paket düzeyinde ölçülür. Hall hız ölçeği, akımın işareti ve IMU'nun montajı donanımda doğrulanmadı.
+- **IMU çerçevesi:** mesaj `imu_link`'tedir; gövde çerçevesi sözleşmesi, maraba URDF'ündeki `imu_joint` dönüşü sıfır olduğu sürece geçerlidir (bugün öyle). Montaj ölçülüp dönüş sıfırdan farklı çıkarsa `/imu/data_raw` çipin ekseninde kalır; o zaman maraba gövde çerçevesinde ayrı bir konu yayınlamalıdır.
+- **Olaylar:** her mesaj bir değişimdir. `jam`, `estop` ve `stop` `start` ile `end` çifti taşır (robot o durumda açılırsa ilk mesaj `start`; konu kalıcı değildir, kayıt başlamadan olan bir `start` MCAP'te yoktur ve okuyucu eşsiz `end`'i yok sayar); `link_lost` ve `link_restored` anlıktır, `state` `null`. Ek alanlara izin verilir (maraba `jam`'de `detail` yazar), okuyucu bilmediği alanı `data`'da tutar. maraba'da anlamları: `jam` jam_monitor'un kararı (`reason` `stall` ya da `turn`); `estop` ESP32'nin E-stop mandalı (`esp32_latch`, ~1 sn gecikmeyle); `stop` E-stop'suz güvenlik duruşu, bugün yalnız çarpma vetosu (`bumper`); `link_*` **Pi ile motor kartı (ESP32) arasındaki sürüş bağlantısı** (`esp32_feedback_timeout`, `esp32_watchdog`), senaryolardaki LTE kopması (`link_drops`) değil; robotun orchadOS bağlantısı bu konuda yayınlanmıyor.
+- Robot konuları gelmezse kayıt yine LiDAR'la sürer; işleme hattı eksik konuyu eksik veri sayar (`field extract`, `skipped.missing_data`).
+- Robotun bilgisayarı ayrı bir makineyse DDS keşfi kitin `LOCALHOST` ayarıyla onu görmez; kurulum `services/kit-recorder/README.md` "Robot kaydı".
+
+**`field_physics.json`** (`orchados.field_physics/1`, `method: field-physics-v1`; `orchados-pipeline field extract`): bir saha koşusunun zemin fiziği. Koşu 10 Hz'e hizalanır, 1 sn'lik kesitlere bölünür; yer hızı kitin PPK yörüngesinden. Alanlar: `session_id`, `robot_model`, `state` (`dry`, `wet`), `origin` (yerel çerçevenin lat, lon, yükseklik; takılma konumları bu çerçevede), `params`, `segments_total`, `segments_used`, `skipped` (neden başına sayı: `missing_data`, `gnss`, `slow`, `turning`, `accelerating`, `outside_zones`), `classes` (zemin sınıfı başına `n`, `slip_p50`, `slip_p90`, `n_rolling`, `rolling_resistance_p50`, `rolling_resistance_iqr`, `n_roughness`, `roughness_rms_m_p50`, `energy_wh_per_m_p50`, `n_high_slip`, `traction_ratio_at_high_slip_p50` (kayma > 0,2), `pitch_bias_deg_p50`; ölçülemeyen değer boş), `jams` (`t_gps_ns`, `x`, `y`, `duration_s`, `source`: `event` ya da `detected`), `warnings`.
+
+**`validation.json`** (`orchados.sim_validation/1`, `orchados-pipeline field validate`): aynı görevin saha koşusu ile sanal koşusu arasındaki fark. Alanlar: `scene_id`, `session_id`, `field_run_id`, `sim_run_id`, `state`, `surface_classes`, `materials_version`, `metrics` (ad başına `field`, `sim`, `abs_diff`, `rel_diff`): `path_rms_m` (sanal izin, 0,1 m'de bir, saha izine RMS uzaklığı; saha değeri 0), `slip_p50`, `energy_wh_per_m` (iki koşuda da güç varsa), `jam_count`, `duration_s`; `notes`. `field validate --scene <sahne>` karneyi sahne klasörüne `validation.json` olarak yazar ve `scene.json`'un `validation` alanını ona çevirir; `scene.json`'un geri kalanı ve `scene_id` değişmez. Başka sahnenin sanal koşusu reddedilir. Önceki, farklı bir karne silinmez, `validation-<hash8>.json` adıyla kalır.
 
 ## Medya depolama
 
@@ -1148,6 +1171,51 @@ Canlı yol Realtime'dır: robot başına bir özel kanal, `robot:<robot_id>`. Ol
 Kanalı robot ile robotun org'unun ops ve saha ekibi dinler. Yayını yalnız etkin robotun kendisi yapar ve yalnız `state` ile `video_signal` gönderir; `instant_action` ve `order_available` yalnız sunucudan gider (`private.robot_broadcast`, `realtime.send`). Personel kanala yayın yapamaz: komut her zaman `ops_robot_command` ile, önce komut satırı ve denetim kaydı yazılarak verilir. Realtime (2.143) yayın yetkisini kanala katılırken bir kez, olay adı taşımayan bir deneme satırıyla denetler; bu yüzden canlı yolda uygulanan sınır gönderenin robot olmasıdır, olay sınırı veritabanında olay adı taşıyan satırlara işler (`docs/veri-modeli.md` "Robot köprüsü"). Ops ekranı bir durumu ne zaman duyduğunu kendi tarayıcısının saatiyle tutar (mesajın `ts`'i robotun saatidir); 60 saniyedir durum gelmezse "Bağlantı yok" der.
 
 Kalıcı yol `robot_*` RPC'leridir (tasarım §5.4). Canlı yol en iyi gayrettir; her komut önce veritabanına yazılır, sonra yayınlanır.
+
+## Simülasyon sahneleri
+
+Kavram: [simulasyon-sahneleri.md](simulasyon-sahneleri.md). Modeller `services/pipeline/src/orchados_pipeline/sim/` altında (`scene.py`, `materials.py`, `run_log.py`); bu bölüm onların özeti, alan alan tanım koddadır.
+
+**Sahne klasörü** (`orchados-pipeline sim export`):
+
+```
+<sahne>/
+  scene.json                 orchados.sim_scene/1
+  materials.json             orchados.sim_materials/1 (sahnede kullanılan değerler)
+  gazebo/world.sdf           SDF 1.10, dünya adı "orchard"
+  gazebo/models/orchard_ground_dry/   zemin, kuru değerlerle (model.config, model.sdf, meshes/ground.obj)
+  gazebo/models/orchard_ground_wet/   aynı zemin, ıslak değerlerle
+  gazebo/models/orchard_trees/        tek statik model; ağaç başına bir link (gövde silindiri, taç kabuğu)
+  gazebo/models/probe_robot/          MARABA-I ölçülerinde basit diferansiyel robot (sınama için)
+  usd/scene.usda             OpenUSD; yalnız istenirse (--format usd)
+  validation.json            orchados.sim_validation/1; yalnız field validate --scene ile
+```
+
+- **Çerçeve:** metre, x doğu, y kuzey, z yukarı; bulutun başlangıç noktasına göre. Coğrafi konum `scene.json`'da yalnız `--georef` ile bulunur. Onsuz `sun.time_utc` en yakın tam saate, `sun.azimuth_deg` ve `sun.elevation_deg` tam dereceye yuvarlanır; kesin zaman ve açı birlikte yaklaşık enlem ve boylamı verir.
+- **Gazebo adları sözleşmedir:** dünya `orchard`, zemin modelleri `orchard_ground_dry` ve `orchard_ground_wet` (`world.sdf` sahnenin durumundakini `model://` ile içerir; diğerine geçmek için yalnız URI değişir), ağaçlar `orchard_trees` (link adı `tree_<tree_id>`, gövde çarpışması `trunk`, taç çarpışması `crown`), robot `probe_robot` (hız komutu `/model/probe_robot/cmd_vel`, gerçek konum `/model/probe_robot/pose`), güneş ışığı `sun`. Modeller `GZ_SIM_RESOURCE_PATH=<sahne>/gazebo/models` ile bulunur.
+- **Zemin durumu:** `scene.json`'da `ground.state` (`dry` ya da `wet`), `world.sdf`'in içerdiği zemin modelidir. İsteğe bağlıdır: bu alandan önce yazılmış sahnelerde yoktur, okuyan `<include>` URI'sinden çıkarır. İkisi uyuşmazsa senaryo dünyası yazılmaz.
+- **Malzeme:** zemin sınıfları `kirac_tasli`, `surulmus`, `otlu`, `yol`, `set_kenari`; her biri kuru ve ıslak için `mu`, `mu2`, `rolling_resistance`, `roughness_rms_m`, `sinkage_m`. `materials-v0` tahmindir; her değerin kaynağı `provenance`'ta (`default` ya da `field`). Gazebo yalnız sürtünmeyi uygular; yuvarlanma direnci ve batma `scene.json` ve USD'de bilgi olarak taşınır.
+
+**Koşu kaydı** (`orchados.sim_run/1`): bir sahnede ya da sahada bir robot koşusu. Sütunlu örnekler tek zaman tabanında (`t_s`, artan): `x`, `y`, isteğe bağlı `z`, `yaw_rad` (doğudan saat yönünün tersine), `v_ground_mps`, `v_wheel_mps`, `power_w`, `accel_z_mps2`, `tool_on`. Olaylar: `contact` (`with`: `trunk:<id>`, `crown:<id>`, `obstacle:<id>`), `jam` (`start`, `end`), `estop`, `link_lost`, `link_restored`, `stop`. Puanlama (`scenario score`) ve doğrulama (`field validate`) yalnız bu biçimi okur.
+
+**Senaryo** (`orchados.sim_scenario/1`, `orchados-pipeline scenario generate`): bir sahne, bir değişken ve bir görev. Modeller `services/pipeline/src/orchados_pipeline/scenario/` altında (`models.py`, `score.py`, `derive.py`).
+
+```
+<çıktı>/
+  catalog.json               orchados.sim_catalog/1: scene_id, sahne klasörü, {scenario_id, name, file, world} listesi
+  scenarios/<id>.json        orchados.sim_scenario/1
+  worlds/<id>/world.sdf      sahnenin world.sdf'i, senaryonun değişkeniyle
+```
+
+- **Kimlik:** `scenario_id` diğer bütün alanların özetinin ilk 16 onaltılık hanesi; dosya elle değiştirilirse okuma reddeder. `scene_id` sahneye bağlar; `scoring_version` (`scoring-v1`) puanlama kurallarını seçer.
+- **Mevsim:** taranmış sahnede (`scene_kind = "scan"`) sahnenin mevsimi; başka mevsim yalnız türetilmiş sahnede.
+- **Değişken (`variation`):** `surface_state` (`dry`, `wet`), `local_time` (`HH:MM`, Türkiye saati UTC+3), `date`, `obstacle_set` ve `obstacles` (`id`, `kind`: `rock`, `clod`, `hose`, `tool`, `person`, `animal`, `vehicle`; kutu merkezi `x`, `y`, `yaw_deg` doğudan saat yönünün tersine, `size_m` boy × en × yükseklik), `gnss` (`rtk_fixed`, `rtk_lost`, `canopy_degraded`) ve `gnss_window_s`, `link_drops` (koşu saniyesi olarak `[t0, t1]` listesi). Konum ve bağlantı koşulları dünyada değil, robotu süren düzenekte uygulanır.
+- **Görev (`task`):** `kind` (`area_coverage`, `per_tree`, `go_to_tree`, `return_to_station`), `name`, `polygon` (varsayılan sahnenin sınırı, yoksa kapsamı), `tree_ids`, `target_tree` (varsayılan istasyona en uzak ağaç), `station` (varsayılan `labels.entry`), `tool_width_m`, `time_limit_s`. Varsayılanlar üretimde sahneden doldurulur; senaryo dosyası tek başına yeter.
+- **Dünya değişkeni:** sahnenin zemin durumu `ground.state`'ten (yoksa `<include>`'dan) okunur, zemin `<include>`'u `model://orchard_ground_<state>`'e çevrilir, `sun` ışığının yönü tarih ve saatten yeniden hesaplanır (sahnede `georef` yoksa 37,07 K, 37,38 D), her engel `obstacle_<id>` adlı statik bir kutu modeli olarak zemine oturtulur. Çarpma olayında engel `obstacle:<id>` olarak görünür.
+
+**Puan raporu** (`orchados.sim_score/1`, `scenario score`): `scenario_id`, `run_id`, `scene_id`, `scoring_version`, `metrics` (`coverage_ratio`, `boundary_violations`, `max_overshoot_m`, `no_go_violations`, `contacts` önek başına, `jams`, `jams_self_recovered`, `duration_s`, `path_length_m`, `energy_wh`, `energy_wh_per_m`, `energy_wh_per_decare`, `min_clearance_person_m`, `min_clearance_animal_m`, `link_behaviour`: kopma başına `stopped`, `continued` ya da `not_reached`, `trees_visited`, `final_distance_to_station_m`), `passed`, `failures` ve kullanılan eşikler (`thresholds`). Girişten (`labels.entry`) 3 m içindeki örnekler sınır ihlali sayılmaz.
+
+**Türetilmiş oturum** (`scenario derive`): bir tarama oturumu gibi `lidar/cloud.ply`, `lidar/cloud.json` (`registration_method = "derived"`, `registration_version` dağılım sürümü), `trees.json`, `parcel.geojson` (sınır ve giriş), ayrıca `derived.json` (`{"seed", "distributions_version"}`; sahne dışa aktarımı `scene.json`'un `source`'una yazar) ve `derived_layout.json` (`orchados.derived_layout/1`: çekilen aralıklar, sıra yönü, set çizgileri, hendek). Dağılım dosyası `orchados.orchard_distributions/1`; `distributions-v0` tahmindir, `scenario stats` gerçek oturumlardan `distributions-<hash8>` üretir.
 
 ## Açık noktalar
 

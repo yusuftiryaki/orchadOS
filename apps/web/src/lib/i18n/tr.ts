@@ -1813,6 +1813,20 @@ export const tr = {
       noCrown: "Bu ağacın taç ölçüsü yok; kök bölgesi çizilmedi.",
       deadOrMissing: "Bu ziyarette ağaç kuru ya da yok olarak sınıflandı; kök bölgesi çizilmedi.",
       shapeChanged: "Şekil taç ölçüsüyle birlikte değişir; köklerin değiştiğini göstermez.",
+      // The one message, under the viewer while the drawing is on, and the
+      // legend (13.12); the words in the scene carry no numbers (13.4).
+      takeaway:
+        "Ağacı besleyen ince köklerin çoğu taç kenarının altında ve toprağın üst kısmındadır; gövde dibinde değil.",
+      legendZone: "Kök bölgesi (şematik, ölçülmedi)",
+      legendCrown: "Taç kenarı (ölçüldü)",
+      // The crown edge taken from another visit's crown (the 18-month
+      // fallback, 13.3), its day formatted like the label's suffix.
+      legendCrownFrom: (date: string) => `Taç kenarı (${date} taramasında ölçüldü)`,
+      scene: {
+        upper: "Emici kökler",
+        deep: "Seyrek derin kökler",
+        crown: "Taç kenarı",
+      },
       what: "Bu nedir?",
       explanation: [
         "Bu şekil bir çizimdir, ölçüm değildir. Fıstık ağaçlarında köklerin genelde nerede yoğunlaştığını gösterir; bu ağacın kökleri ölçülmedi. Şeklin büyüklüğü yalnız ağacın taç genişliğinden ve bahçenizin sulu ya da kıraç oluşundan çizildi. Gerçek kökler toprağın derinliğine, taşa, anaca ve sulamaya göre bundan çok farklı olabilir; daha derine de, daha sığa da gidebilir.",
