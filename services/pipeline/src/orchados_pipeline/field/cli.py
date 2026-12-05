@@ -19,6 +19,12 @@ def add_parser(sub) -> None:
     s.add_argument("--width", type=float, default=40.0, help="parcel along x, m")
     s.add_argument("--height", type=float, default=30.0, help="parcel along y, m")
     s.add_argument("--jam", default="30,15", help="x,y of the jam (local m), or 'none'")
+    s.add_argument(
+        "--scan",
+        action="store_true",
+        help="also a scan of the bare parcel (cloud, trees.json, parcel.geojson) in the "
+        "run's frame, so sim export can make the run's scene",
+    )
 
     e = fsub.add_parser("extract", help="slip, rolling resistance, roughness and jams")
     e.add_argument("session", help="session folder (lidar/raw/bag*/ with the robot topics)")
@@ -66,7 +72,7 @@ def run(args: argparse.Namespace) -> int:
             jx, jy = (float(v) for v in args.jam.split(","))
             jam = (jx, jy)
         p = SynthParams(seed=args.seed, width_m=args.width, height_m=args.height, jam_xy=jam)
-        dest = write_field_session(Path(args.dest), p, load_robot(args.robot))
+        dest = write_field_session(Path(args.dest), p, load_robot(args.robot), scan=args.scan)
         print(f"synthetic field session -> {dest}")
         return 0
     if cmd == "extract":

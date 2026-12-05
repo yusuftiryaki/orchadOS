@@ -501,6 +501,7 @@ MARABA-I'nın saha koşularından zemin sınıfı başına teker kayması, yuvar
 
 ```bash
 uv run orchados-pipeline field synth /tmp/saha/kosu            # sentetik koşu, doğru cevabıyla (field_truth.json)
+uv run orchados-pipeline field synth /tmp/saha/kosu --scan     # ayrıca çıplak parselin taraması: koşunun sahnesi için
 uv run orchados-pipeline field extract /tmp/saha/kosu --robot maraba-i \
     --surfaces /tmp/saha/kosu/surfaces.geojson --state dry \
     --out /tmp/saha/field_physics.json --run-out /tmp/saha/field_run.json

@@ -9,7 +9,11 @@ real kit session with the robot's topics (docs/arayuzler.md "Robot kaydı"):
   UNIX ns on the kit's clock;
 - ``<dest>.processed/synthetic-ppk/trajectory.json``: the kit's PPK trajectory;
 - ``<dest>/surfaces.geojson``: the zones in lon/lat (``properties.surface``);
-- ``<dest>/field_truth.json``: what the run was generated with.
+- ``<dest>/field_truth.json``: what the run was generated with;
+- with ``scan=True`` also a scan of the bare parcel, so ``sim export`` can make the
+  run's scene: ``lidar/cloud.ply`` + ``cloud.json`` (ground points only, origin = the
+  first trajectory point, i.e. the field run's own frame), an empty ``trees.json`` and
+  ``parcel.geojson`` (boundary, entry where the robot starts).
 
 Physics of the generator (docs/superpowers/plans/2026-12-05-simulasyon-sahneleri.md,
 Task P2):
@@ -278,8 +282,74 @@ def _windows_mask(t: np.ndarray, windows: list[tuple[float, float]]) -> np.ndarr
     return m
 
 
-def write_field_session(dest: Path, p: SynthParams, robot: RobotProfile) -> Path:
-    """Write the synthetic session at dest; returns dest."""
+SCAN_SPACING_M = 0.15
+SCAN_MARGIN_M = 2.0
+
+
+def _write_scan(dest: Path, p: SynthParams, frame: LocalFrame, traj: Trajectory) -> None:
+    """The bare parcel as a scan session in the field run's frame (see the module doc)."""
+    from ..lidar.cloud import write_session_cloud
+    from ..lidar.models import CloudMeta
+
+    p0 = traj.points[0]
+    sx, sy = frame.to_en(p0.lat, p0.lon)  # cloud origin in parcel coordinates
+    sx, sy = float(sx), float(sy)
+    m = SCAN_MARGIN_M
+    gx_, gy_ = np.meshgrid(
+        np.arange(-m, p.width_m + m + 1e-9, SCAN_SPACING_M),
+        np.arange(-m, p.height_m + m + 1e-9, SCAN_SPACING_M),
+    )
+    px, py = gx_.ravel(), gy_.ravel()
+    rng = np.random.default_rng(p.seed + 1)
+    pz = p.slope[0] * px + p.slope[1] * py + rng.normal(0, 0.01, px.size)
+    pts = np.column_stack([px - sx, py - sy, pz]).astype(np.float64)
+    meta = CloudMeta(
+        session_id=dest.name,
+        parcel_id=f"{dest.name}-parcel",
+        origin_lat=p0.lat,
+        origin_lon=p0.lon,
+        origin_height_m=p.origin[2],
+        gps_time_start_ns=traj.points[0].gps_time_ns,
+        gps_time_end_ns=traj.points[-1].gps_time_ns,
+        registration_method="synthetic",
+        registration_version="field-synth",
+        point_sigma_m=0.01,
+        sensor="synthetic",
+    )
+    write_session_cloud(dest, pts, meta)
+    (dest / "trees.json").write_text("[]\n", encoding="utf-8")
+    path = _Path(p)
+
+    def lonlat(x: float, y: float) -> list[float]:
+        lat, lon = frame.to_latlon(x, y)
+        return [round(float(lon), 10), round(float(lat), 10)]
+
+    ring = [
+        lonlat(x, y) for x, y in ((0, 0), (p.width_m, 0), (p.width_m, p.height_m), (0, p.height_m))
+    ]
+    parcel = {
+        "type": "FeatureCollection",
+        "features": [
+            {
+                "type": "Feature",
+                "properties": {"role": "boundary"},
+                "geometry": {"type": "Polygon", "coordinates": [ring + [ring[0]]]},
+            },
+            {
+                "type": "Feature",
+                "properties": {"role": "entry"},
+                "geometry": {"type": "Point", "coordinates": lonlat(path.x0, path.lanes[0])},
+            },
+        ],
+    }
+    (dest / "parcel.geojson").write_text(json.dumps(parcel, indent=2) + "\n", encoding="utf-8")
+
+
+def write_field_session(
+    dest: Path, p: SynthParams, robot: RobotProfile, scan: bool = False
+) -> Path:
+    """Write the synthetic session at dest; returns dest. ``scan``: also the bare
+    parcel as a scan session (cloud, empty trees.json, parcel.geojson)."""
     dest = Path(dest)
     rng = np.random.default_rng(p.seed)
     frame = LocalFrame(p.origin[0], p.origin[1])
@@ -526,4 +596,6 @@ def write_field_session(dest: Path, p: SynthParams, robot: RobotProfile) -> Path
         duration_s=float(t[-1]),
     )
     write_model(truth, dest / TRUTH_FILE)
+    if scan:
+        _write_scan(dest, p, frame, traj)
     return dest
