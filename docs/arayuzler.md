@@ -326,6 +326,10 @@ Kit MARABA-I üstündeyken robotun kendi konuları kitin `ros2 bag record`'una e
 - Robot konuları gelmezse kayıt yine LiDAR'la sürer; işleme hattı eksik konuyu eksik veri sayar (`field extract`, `skipped.missing_data`).
 - Robotun bilgisayarı ayrı bir makineyse DDS keşfi kitin `LOCALHOST` ayarıyla onu görmez; kurulum `services/kit-recorder/README.md` "Robot kaydı".
 
+**`field_physics.json`** (`orchados.field_physics/1`, `method: field-physics-v1`; `orchados-pipeline field extract`): bir saha koşusunun zemin fiziği. Koşu 10 Hz'e hizalanır, 1 sn'lik kesitlere bölünür; yer hızı kitin PPK yörüngesinden. Alanlar: `session_id`, `robot_model`, `state` (`dry`, `wet`), `origin` (yerel çerçevenin lat, lon, yükseklik; takılma konumları bu çerçevede), `params`, `segments_total`, `segments_used`, `skipped` (neden başına sayı: `missing_data`, `gnss`, `slow`, `turning`, `accelerating`, `outside_zones`), `classes` (zemin sınıfı başına `n`, `slip_p50`, `slip_p90`, `n_rolling`, `rolling_resistance_p50`, `rolling_resistance_iqr`, `n_roughness`, `roughness_rms_m_p50`, `energy_wh_per_m_p50`, `n_high_slip`, `traction_ratio_at_high_slip_p50` (kayma > 0,2), `pitch_bias_deg_p50`; ölçülemeyen değer boş), `jams` (`t_gps_ns`, `x`, `y`, `duration_s`, `source`: `event` ya da `detected`), `warnings`.
+
+**`validation.json`** (`orchados.sim_validation/1`, `orchados-pipeline field validate`): aynı görevin saha koşusu ile sanal koşusu arasındaki fark. Alanlar: `scene_id`, `session_id`, `field_run_id`, `sim_run_id`, `state`, `surface_classes`, `materials_version`, `metrics` (ad başına `field`, `sim`, `abs_diff`, `rel_diff`): `path_rms_m` (sanal izin, 0,1 m'de bir, saha izine RMS uzaklığı; saha değeri 0), `slip_p50`, `energy_wh_per_m` (iki koşuda da güç varsa), `jam_count`, `duration_s`; `notes`. Karne sahne klasörüne `validation.json` olarak konur ve `scene.json`'un `validation` alanı onu gösterir.
+
 ## Medya depolama
 
 Saha fotoğrafları ve işleme hattının ürünleri (panorama, ağaç kesiti vb.) Supabase Storage'daki **özel** `media` alanında tutulur. Ham video ve MCAP gibi büyük ham kayıtlar işleme istasyonunda kalır (`uri` `station://...`).
