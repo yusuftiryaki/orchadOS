@@ -21,9 +21,9 @@ import numpy as np
 
 from ..sim import GAZEBO_DIR, GROUND_MODEL, SUN_LIGHT, WORLD_FILE, WORLD_NAME
 from ..sim.scene import SceneManifest, read_scene
+from ..sim.sun import solar_position, sun_direction
 from .matrix import check_season
 from .models import Obstacle, Scenario
-from .solar import light_direction, solar_position
 
 LOCAL_TZ = timezone(timedelta(hours=3), "Europe/Istanbul")  # Türkiye: UTC+3 all year
 DEFAULT_LAT, DEFAULT_LON = 37.07, 37.38  # Gaziantep, when the scene has no georeference
@@ -149,7 +149,7 @@ def write_variant(scene_dir: Path, scenario: Scenario, out_dir: Path) -> Path:
         d = sun.find("direction")
         if d is None:
             d = _sub(sun, "direction")
-        d.text = _fmt(*light_direction(az, el))
+        d.text = _fmt(*sun_direction(az, el))
         if el <= 0:  # night: keep the light, switch it off
             for tag, text in (("intensity", "0"), ("cast_shadows", "false")):
                 e = sun.find(tag)

@@ -193,7 +193,7 @@ def test_write_scenarios_catalog(scene_dir, tmp_path):
 def test_solar_position_at_solstice_noon():
     from datetime import UTC, datetime
 
-    from orchados_pipeline.scenario.solar import solar_position
+    from orchados_pipeline.sim.sun import solar_position
 
     # Solar noon at 37.38 E on 2026-06-21 is about 09:32 UTC (12:00 - 4 min/deg x 37.38 deg,
     # equation of time about -1.8 min); the noon elevation is 90 - 37.07 + 23.44 = 76.37 deg.
