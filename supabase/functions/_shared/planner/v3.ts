@@ -98,6 +98,9 @@ export interface JobWay {
   chargeStops: number;
   depotId: string | null;
   dockId: string | null;
+  // The order.dock route from the parcel's entry to the dock station
+  // (bidirectional edges; B2's dispatcher sends it as the site route).
+  dockPath?: Path | null;
 }
 
 // Something a robot day could not do as planned (reported as a warning).
@@ -740,6 +743,11 @@ export class NetworkPlanning {
       night_station_id: this.plan(robotId, lastDay).night,
     };
     if (way.depotId) path.depot_id = way.depotId;
+    // B2: the order.dock route (entry -> dock station) for the dispatcher.
+    if (way.dockPath) {
+      path.dock_edge_ids = way.dockPath.arcs.map((a) => a.edgeId);
+      path.dock_edge_dirs = way.dockPath.arcs.map((a) => a.forward);
+    }
     return path;
   }
 }
@@ -1164,6 +1172,7 @@ class Sim {
       chargeStops: 0,
       depotId: job.request.spray ? (dock?.stationId ?? null) : null,
       dockId: dock?.stationId ?? null,
+      dockPath: dock?.path ?? null,
     });
   }
 
@@ -1427,6 +1436,7 @@ class Sim {
       chargeStops: stops,
       depotId: req.spray ? dock : null,
       dockId: dock,
+      dockPath,
     });
     return { start, end: this.t, mowed, workStart: workStart ?? this.t };
   }

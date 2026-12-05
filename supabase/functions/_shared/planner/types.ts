@@ -408,8 +408,10 @@ export interface PlannedAssignment {
   status: AssignmentStatus;
   // planner-v3 adds `path` for a network robot: { km (home or day start to
   // the entry), charge_stops, dock_station_id (order.dock), depot_id
-  // (spraying), night_station_id (after the job's last day) }, or null when
-  // the job's way is not known (a dispatched job without legs).
+  // (spraying), night_station_id (after the job's last day), dock_edge_ids and
+  // dock_edge_dirs (the order.dock route from the entry to dock_station_id,
+  // bidirectional edges, in order; the dispatcher's site route) }, or null
+  // when the job's way is not known (a dispatched job without legs).
   reason: Record<string, unknown>;
 }
 
