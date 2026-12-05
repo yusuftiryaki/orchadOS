@@ -206,7 +206,15 @@ Kitin saati alıcıdan gelir; PPS teli şart değildir (sahip, 20 Kasım 2026; [
 | `[lidar]` | `mode_command` | `[]` (denetlenmez) |
 | `[lidar]` | `standby` | `true`: kayıt yokken L2 bekler |
 | `[lidar]` | `address` | `192.168.1.62:6101` |
+| `[robot]` | `topics` | `/maraba/wheel_state`, `/cmd_vel`, `/battery_state`, `/imu/data_raw`, `/maraba/events`; `[]`: robot konusu kaydedilmez |
 | `[chrony]` | `sock` | `/run/chrony.gnss.sock` (chrony ayarıyla aynı olmalı) |
+
+### Robot kaydı
+
+Kit MARABA-I üstündeyken robotun konuları aynı `ros2 bag record`'a, LiDAR konularından sonra eklenir: tek oturum, tek saat (kitin GNSS'e bağlı saati). Konu adları ve mesaj türleri [docs/arayuzler.md](../../docs/arayuzler.md#robot-kaydı) "Robot kaydı"nda; adlar `recording.json`'un `robot_topics` alanına yazılır. Robot konuları yayınlamıyorsa `ros2 bag` onları bekler, kayıt yine LiDAR'la sürer.
+
+- **DDS keşfi:** Sürücü ile servis DDS'i yalnız bu makinede konuşur (`ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST`). Robotun bilgisayarı ayrı bir makineyse konular bu ayarla görünmez: `orchados-ros-exec`'in ortamında `ROS_AUTOMATIC_DISCOVERY_RANGE=SUBNET` (ya da `ROS_STATIC_PEERS=<robotun adresi>`) ve robotla aynı `ROS_DOMAIN_ID` gerekir. Bu ayar donanımda denenmedi.
+- Robot yokken (elle taşınan kit) liste boş bırakılabilir; boş değilse de kayıt bozulmaz, MCAP'te o konular olmaz.
 
 ## Servis
 
