@@ -492,7 +492,9 @@ describe("planner-v1: fixed assignments", () => {
           mode: "event",
           nightlyDone: false,
           robots: [robot("r-1", { downToday: "offline" })],
-          requests: [request("a", { status: "scheduled", scheduledDate: TODAY, earliest: day(-10) })],
+          requests: [
+            request("a", { status: "scheduled", scheduledDate: TODAY, earliest: day(-10) }),
+          ],
           assignments: [
             assignment({ requestId: "a", startDay: TODAY, status: "committed", slots, seq: 1 }),
           ],

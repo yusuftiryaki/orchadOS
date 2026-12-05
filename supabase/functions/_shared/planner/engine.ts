@@ -44,8 +44,21 @@
 // the refusal); ready only after working hours, it is off for the day. Any
 // other refusal or failure keeps it off for the day.
 
-import { chargeMinutes, haversineKm, travelMinutes, workMinutes } from "./geo.ts";
-import { dayOfMin, dayStartMin, dayString, isoOf, localMinute, parseDay, toMin } from "./time.ts";
+import {
+  chargeMinutes,
+  haversineKm,
+  travelMinutes,
+  workMinutes,
+} from "./geo.ts";
+import {
+  dayOfMin,
+  dayStartMin,
+  dayString,
+  isoOf,
+  localMinute,
+  parseDay,
+  toMin,
+} from "./time.ts";
 import {
   METHOD_VERSION,
   type Assignment,
@@ -202,9 +215,13 @@ class Planner {
     this.lastDay = this.today + input.horizonDays;
     this.firstFreeDay = this.today + (input.nightlyDone ? 2 : 1);
     const stations = new Map(input.stations.map((s) => [s.id, s]));
-    for (const robot of [...input.robots].sort((a, b) => a.id.localeCompare(b.id))) {
+    for (const robot of [...input.robots].sort((a, b) =>
+      a.id.localeCompare(b.id),
+    )) {
       if (!robot.active) continue;
-      const station = robot.stationId ? stations.get(robot.stationId) : undefined;
+      const station = robot.stationId
+        ? stations.get(robot.stationId)
+        : undefined;
       if (!station || !robot.spec) {
         this.warn("robot_no_station", null, robot.id, {
           station: station !== undefined,
@@ -214,7 +231,8 @@ class Planner {
       }
       this.robots.set(robot.id, { robot, station, spec: robot.spec });
       const ready = this.readyMinute(robot, robot.spec);
-      if (ready !== null && ready > this.nowMin) this.readyAt.set(robot.id, ready);
+      if (ready !== null && ready > this.nowMin)
+        this.readyAt.set(robot.id, ready);
     }
   }
 
@@ -255,7 +273,10 @@ class Planner {
 
   private verdict(request: Request, day: number): DayVerdict {
     const activity = request.activity ?? "mowing";
-    const table = activity === "mowing" ? this.input.verdicts : this.input.verdictsBy?.[activity];
+    const table =
+      activity === "mowing"
+        ? this.input.verdicts
+        : this.input.verdictsBy?.[activity];
     return table?.[request.parcelId]?.[dayString(day)] ?? null;
   }
 
@@ -313,7 +334,8 @@ class Planner {
     return request.capabilities?.find(
       (c) =>
         c.modelId === ctx.robot.modelId &&
-        (c.attachmentModelId === null || c.attachmentModelId === ctx.robot.attachmentModelId),
+        (c.attachmentModelId === null ||
+          c.attachmentModelId === ctx.robot.attachmentModelId),
     );
   }
 
@@ -323,10 +345,15 @@ class Planner {
     if (request.workMode === "hourly_rental" && request.rental)
       return Math.max(
         1,
-        Math.round((toMin(request.rental.end) - toMin(request.rental.start)) as number),
+        Math.round(
+          (toMin(request.rental.end) - toMin(request.rental.start)) as number,
+        ),
       );
     if (request.workMode === "per_tree")
-      return Math.max(1, Math.ceil(((request.trees ?? 0) / (cap?.treesPerH ?? 1)) * 60));
+      return Math.max(
+        1,
+        Math.ceil(((request.trees ?? 0) / (cap?.treesPerH ?? 1)) * 60),
+      );
     const rate = cap?.areaRateM2H ?? ctx.spec.mowRateM2H;
     let minutes = workMinutes(request.areaM2, {
       ...ctx.spec,
@@ -341,7 +368,10 @@ class Planner {
   private tanks(ctx: RobotCtx, request: Request): number {
     const spray = request.spray;
     if (!spray || !ctx.robot.tankL || ctx.robot.tankL <= 0) return 0;
-    return Math.max(1, Math.ceil(Math.round(spray.mixL * 10) / 10 / ctx.robot.tankL));
+    return Math.max(
+      1,
+      Math.ceil(Math.round(spray.mixL * 10) / 10 / ctx.robot.tankL),
+    );
   }
 
   // The robot's model can do the service (the attachment aside).
@@ -352,10 +382,15 @@ class Planner {
   }
 
   private capable(ctx: RobotCtx, request: Request): boolean {
-    if (!request.capabilities) return request.modelIds.includes(ctx.robot.modelId);
+    if (!request.capabilities)
+      return request.modelIds.includes(ctx.robot.modelId);
     const cap = this.capability(ctx, request);
     if (!cap) return false;
-    if (request.workMode === "per_tree" && !(cap.treesPerH && cap.treesPerH > 0)) return false;
+    if (
+      request.workMode === "per_tree" &&
+      !(cap.treesPerH && cap.treesPerH > 0)
+    )
+      return false;
     // Area work needs a rate: the pair's, else the model's mowing figure.
     if (
       (request.workMode ?? "area_coverage") === "area_coverage" &&
@@ -368,7 +403,8 @@ class Planner {
       const stocked = Object.entries(request.spray.stockByStation).filter(
         ([, qty]) => qty >= request.spray!.productNeeded,
       );
-      if (stocked.length > 0 && !stocked.some(([id]) => id === ctx.station.id)) return false;
+      if (stocked.length > 0 && !stocked.some(([id]) => id === ctx.station.id))
+        return false;
     }
     return true;
   }
@@ -379,7 +415,8 @@ class Planner {
     if (!request.spray) return false;
     const from = this.dayStart(day);
     const until =
-      this.dayEnd(day) + Math.max(request.spray.phiDays * 1440, request.spray.reiHours * 60);
+      this.dayEnd(day) +
+      Math.max(request.spray.phiDays * 1440, request.spray.reiHours * 60);
     return this.input.requests.some(
       (r) =>
         r.parcelId === request.parcelId &&
@@ -405,7 +442,12 @@ class Planner {
 
   private inRange(ctx: RobotCtx, request: Request): boolean {
     if (request.lat === null || request.lon === null) return false;
-    const km = haversineKm(ctx.station.lat, ctx.station.lon, request.lat, request.lon);
+    const km = haversineKm(
+      ctx.station.lat,
+      ctx.station.lon,
+      request.lat,
+      request.lon,
+    );
     return km <= ctx.spec.rangeKm;
   }
 
@@ -431,7 +473,13 @@ class Planner {
 
   // The earliest start at or after `from` when a charging place is free for
   // `need` minutes, counting the other robots' charges at the station.
-  private chargeStart(ctx: RobotCtx, day: number, from: number, need: number, own: Charge[]) {
+  private chargeStart(
+    ctx: RobotCtx,
+    day: number,
+    from: number,
+    need: number,
+    own: Charge[],
+  ) {
     const others = (this.charges.get(this.chargeKey(ctx.station.id, day)) ?? [])
       .filter((c) => c.robotId !== ctx.robot.id)
       .concat(own);
@@ -445,7 +493,9 @@ class Planner {
 
   private setCharges(ctx: RobotCtx, day: number, own: Charge[]) {
     const key = this.chargeKey(ctx.station.id, day);
-    const rest = (this.charges.get(key) ?? []).filter((c) => c.robotId !== ctx.robot.id);
+    const rest = (this.charges.get(key) ?? []).filter(
+      (c) => c.robotId !== ctx.robot.id,
+    );
     this.charges.set(key, rest.concat(own));
   }
 
@@ -504,7 +554,10 @@ class Planner {
     limit = this.dayEnd(day),
     extra: Placed | null = null,
   ): Layout | null {
-    const windows = [...this.robotDay(ctx.robot.id, day).reserved, ...(extra ? [extra] : [])]
+    const windows = [
+      ...this.robotDay(ctx.robot.id, day).reserved,
+      ...(extra ? [extra] : []),
+    ]
       .map((p) => p.spans.find((s) => s.day === day))
       .filter((s): s is Span => s !== undefined)
       .sort((a, b) => a.start - b.start);
@@ -512,10 +565,12 @@ class Planner {
       .filter((p) => !p.frozen)
       .sort(
         (a, b) =>
-          a.job.distanceKm - b.job.distanceKm || a.job.request.id.localeCompare(b.job.request.id),
+          a.job.distanceKm - b.job.distanceKm ||
+          a.job.request.id.localeCompare(b.job.request.id),
       );
     let cursor = this.dayStart(day);
-    if (day === this.today) cursor = this.notBefore(ctx.robot.id, day, Math.max(cursor, this.nowMin));
+    if (day === this.today)
+      cursor = this.notBefore(ctx.robot.id, day, Math.max(cursor, this.nowMin));
     for (const p of jobs) {
       if (!p.frozen) continue;
       const span = p.spans.find((s) => s.day === day);
@@ -529,9 +584,19 @@ class Planner {
         const before = { ...state };
         const charges = own.length;
         const start = state.cursor;
-        const mowed = this.mow(ctx, day, p.job, state, p.job.workMin, limit, own);
+        const mowed = this.mow(
+          ctx,
+          day,
+          p.job,
+          state,
+          p.job.workMin,
+          limit,
+          own,
+        );
         if (mowed < p.job.workMin || state.cursor > limit) return null;
-        const clash = windows.find((w) => w.start < state.cursor && w.end > start);
+        const clash = windows.find(
+          (w) => w.start < state.cursor && w.end > start,
+        );
         if (!clash) {
           spans.set(p, { day, start, end: state.cursor });
           break;
@@ -557,10 +622,19 @@ class Planner {
     let remaining = job.workMin;
     for (let day = first; day < first + MAX_JOB_DAYS && remaining > 0; day++) {
       let start = this.dayStart(day);
-      if (day === this.today) start = this.notBefore(ctx.robot.id, day, Math.max(start, this.nowMin));
+      if (day === this.today)
+        start = this.notBefore(ctx.robot.id, day, Math.max(start, this.nowMin));
       const state = { cursor: start, battery: ctx.spec.batteryWorkMin };
       const own: Charge[] = [];
-      const mowed = this.mow(ctx, day, job, state, remaining, this.dayEnd(day), own);
+      const mowed = this.mow(
+        ctx,
+        day,
+        job,
+        state,
+        remaining,
+        this.dayEnd(day),
+        own,
+      );
       if (mowed <= 0) return null;
       remaining -= mowed;
       spans.push({ day, start, end: state.cursor });
@@ -573,9 +647,14 @@ class Planner {
   private settle(ctx: RobotCtx, day: number, layout: Layout) {
     const rd = this.robotDay(ctx.robot.id, day);
     for (const [p, span] of layout.spans) p.spans = [span];
-    const startOf = (p: Placed) => p.spans.find((s) => s.day === day)?.start ?? 0;
+    const startOf = (p: Placed) =>
+      p.spans.find((s) => s.day === day)?.start ?? 0;
     [...rd.placed, ...rd.reserved]
-      .sort((a, b) => startOf(a) - startOf(b) || a.job.request.id.localeCompare(b.job.request.id))
+      .sort(
+        (a, b) =>
+          startOf(a) - startOf(b) ||
+          a.job.request.id.localeCompare(b.job.request.id),
+      )
       .forEach((p, i) => {
         if (p.spans[0]?.day === day) p.seq = i + 1;
       });
@@ -590,11 +669,14 @@ class Planner {
     day: number,
     probe: Placed,
     pass: Pass,
-  ): { spans: Span[]; layout: Layout | null; multiCharges: Charge[][] | null } | { why: string } {
+  ):
+    | { spans: Span[]; layout: Layout | null; multiCharges: Charge[][] | null }
+    | { why: string } {
     if (this.robotDown(ctx, day)) return { why: "robot_down" };
     const rd = this.robotDay(ctx.robot.id, day);
     if (rd.blocked || rd.exclusive) return { why: "robot_busy" };
-    if (!PASS_OK[pass](this.verdict(probe.job.request, day))) return { why: "weather" };
+    if (!PASS_OK[pass](this.verdict(probe.job.request, day)))
+      return { why: "weather" };
     if (this.phiBlocks(probe.job.request, day)) return { why: "phi_conflict" };
     const layout = this.layOut(ctx, day, [...rd.placed, probe]);
     if (layout)
@@ -605,16 +687,24 @@ class Planner {
       };
     // Longer than what is left of the day: consecutive empty days (decision 6).
     // A day with a rental window takes no job spread over days.
-    if (rd.placed.length > 0 || rd.reserved.length > 0) return { why: "capacity" };
+    if (rd.placed.length > 0 || rd.reserved.length > 0)
+      return { why: "capacity" };
     const multi = this.layOutMulti(ctx, day, probe.job);
     if (!multi) return { why: "capacity" };
     for (const s of multi.spans.slice(1)) {
       if (s.day > this.lastDay) return { why: "horizon" };
       const other = this.robotDay(ctx.robot.id, s.day);
-      if (other.blocked || other.exclusive || other.placed.length > 0 || other.reserved.length > 0)
+      if (
+        other.blocked ||
+        other.exclusive ||
+        other.placed.length > 0 ||
+        other.reserved.length > 0
+      )
         return { why: "robot_busy" };
-      if (!PASS_OK[pass](this.verdict(probe.job.request, s.day))) return { why: "weather" };
-      if (this.phiBlocks(probe.job.request, s.day)) return { why: "phi_conflict" };
+      if (!PASS_OK[pass](this.verdict(probe.job.request, s.day)))
+        return { why: "weather" };
+      if (this.phiBlocks(probe.job.request, s.day))
+        return { why: "phi_conflict" };
     }
     return { spans: multi.spans, layout: null, multiCharges: multi.charges };
   }
@@ -654,7 +744,9 @@ class Planner {
     request: Request,
     days: number[],
     passes: Pass[],
-  ): { placed: Placed; pass: Pass; day: number; rejected: unknown[] } | { rejected: unknown[] } {
+  ):
+    | { placed: Placed; pass: Pass; day: number; rejected: unknown[] }
+    | { rejected: unknown[] } {
     const deadline = parseDay(request.deadline);
     const robots = this.candidateRobots(request);
     const rejected: unknown[] = [];
@@ -681,7 +773,8 @@ class Planner {
             continue;
           }
           const end = r.spans[r.spans.length - 1].end;
-          if (!best || end < best.r.spans[best.r.spans.length - 1].end) best = { ctx, p, r };
+          if (!best || end < best.r.spans[best.r.spans.length - 1].end)
+            best = { ctx, p, r };
         }
         if (best) {
           this.take(best.ctx, best.p, best.r);
@@ -696,7 +789,13 @@ class Planner {
   private weatherOnly(request: Request, days: number[]): boolean {
     for (const day of days)
       for (const ctx of this.candidateRobots(request))
-        if (!("why" in this.tryRobot(ctx, day, this.newPlaced(ctx, request), "any"))) return true;
+        if (
+          !(
+            "why" in
+            this.tryRobot(ctx, day, this.newPlaced(ctx, request), "any")
+          )
+        )
+          return true;
     return false;
   }
 
@@ -738,7 +837,9 @@ class Planner {
   run(): PlannerOutput {
     const input = this.input;
     const open = new Map<string, Assignment>();
-    for (const a of [...input.assignments].sort((x, y) => x.id.localeCompare(y.id)))
+    for (const a of [...input.assignments].sort((x, y) =>
+      x.id.localeCompare(y.id),
+    ))
       open.set(a.requestId, a);
     const requests = [...input.requests].sort(compareRequests);
     const byId = new Map(requests.map((r) => [r.id, r]));
@@ -789,11 +890,16 @@ class Planner {
         const why = this.affected(a, request);
         if (a.locked && why !== "day_passed") {
           if (why !== null)
-            this.warn(why === "weather" ? "weather" : "capacity", request.id, a.robotId, {
-              locked: true,
-              why,
-              day: a.startDay,
-            });
+            this.warn(
+              why === "weather" ? "weather" : "capacity",
+              request.id,
+              a.robotId,
+              {
+                locked: true,
+                why,
+                day: a.startDay,
+              },
+            );
           kept.push({ request, a });
           continue;
         }
@@ -832,7 +938,9 @@ class Planner {
   }
 
   private robotExceptions(open: Map<string, Assignment>) {
-    for (const robot of [...this.input.robots].sort((a, b) => a.id.localeCompare(b.id))) {
+    for (const robot of [...this.input.robots].sort((a, b) =>
+      a.id.localeCompare(b.id),
+    )) {
       if (!robot.active) continue;
       const m = robot.openMission;
       if (m?.pausedBy === "robot")
@@ -854,13 +962,22 @@ class Planner {
   }
 
   // Dispatched assignments hold their robot on their days.
-  private keepDispatched(open: Map<string, Assignment>, byId: Map<string, Request>) {
+  private keepDispatched(
+    open: Map<string, Assignment>,
+    byId: Map<string, Request>,
+  ) {
     for (const a of open.values()) {
       if (a.status !== "dispatched") continue;
       const request = byId.get(a.requestId);
       const ctx = a.robotId ? this.robots.get(a.robotId) : undefined;
       this.skipped.add(a.requestId);
-      if (!request || !ctx || !a.slots || request.lat === null || request.lon === null) {
+      if (
+        !request ||
+        !ctx ||
+        !a.slots ||
+        request.lat === null ||
+        request.lon === null
+      ) {
         if (a.robotId) this.robotDay(a.robotId, this.today).blocked = true;
         continue;
       }
@@ -875,8 +992,11 @@ class Planner {
         reason: { rule: "kept", why: "dispatched" },
       });
       const ahead = p.spans.filter((s) => s.day >= this.today);
-      if (a.dayCount > 1) for (const s of ahead) this.robotDay(ctx.robot.id, s.day).exclusive = p;
-      else for (const s of ahead) this.robotDay(ctx.robot.id, s.day).placed.push(p);
+      if (a.dayCount > 1)
+        for (const s of ahead) this.robotDay(ctx.robot.id, s.day).exclusive = p;
+      else
+        for (const s of ahead)
+          this.robotDay(ctx.robot.id, s.day).placed.push(p);
       // A mission still open after its planned days keeps the robot today.
       if (!ahead.some((s) => s.day === this.today) && ahead.length === 0)
         this.robotDay(ctx.robot.id, this.today).blocked = true;
@@ -910,7 +1030,8 @@ class Planner {
         reason: { rule: "kept", why: a.locked ? "locked" : a.status },
       });
       if (a.dayCount > 1 && a.slots) {
-        for (const s of p.spans) this.robotDay(ctx.robot.id, s.day).exclusive = p;
+        for (const s of p.spans)
+          this.robotDay(ctx.robot.id, s.day).exclusive = p;
       } else {
         this.robotDay(ctx.robot.id, day).placed.push(p);
         if (!p.frozen) touched.set(`${ctx.robot.id}|${day}`, { ctx, day });
@@ -961,7 +1082,8 @@ class Planner {
     if (robots.some((c) => this.capable(c, request))) return null;
     const models = robots.filter((c) => this.modelCapable(c, request));
     if (models.length === 0) return "no_capable_robot";
-    if (!models.some((c) => this.capability(c, request))) return "no_attachment";
+    if (!models.some((c) => this.capability(c, request)))
+      return "no_attachment";
     return request.spray ? "no_product" : "no_capable_robot";
   }
 
@@ -988,12 +1110,15 @@ class Planner {
     const rd = this.robotDay(ctx.robot.id, day);
     if (rd.blocked || rd.exclusive) return { why: "robot_busy" };
     const span = p.spans[0];
-    if (!kept && day === this.today && span.start < this.nowMin) return { why: "too_late" };
+    if (!kept && day === this.today && span.start < this.nowMin)
+      return { why: "too_late" };
     // A charging robot cannot be on its way before it is ready.
-    if (this.notBefore(ctx.robot.id, day, span.start) > span.start) return { why: "robot_charging" };
+    if (this.notBefore(ctx.robot.id, day, span.start) > span.start)
+      return { why: "robot_charging" };
     for (const q of [...rd.reserved, ...rd.placed.filter((x) => x.frozen)]) {
       const other = q.spans.find((x) => x.day === day);
-      if (other && other.start < span.end && other.end > span.start) return { why: "robot_busy" };
+      if (other && other.start < span.end && other.end > span.start)
+        return { why: "robot_busy" };
     }
     const layout = this.layOut(ctx, day, rd.placed, this.dayEnd(day), p);
     return layout ? { layout } : { why: "capacity" };
@@ -1013,9 +1138,16 @@ class Planner {
         continue;
       }
       // A window that is over and never went out: ops closes it.
-      if (day < this.today || (day === this.today && this.nowMin >= toMin(request.rental.end))) {
+      if (
+        day < this.today ||
+        (day === this.today && this.nowMin >= toMin(request.rental.end))
+      ) {
         this.skipped.add(request.id);
-        if (a) this.warn("capacity", request.id, a.robotId, { rental: true, past: true });
+        if (a)
+          this.warn("capacity", request.id, a.robotId, {
+            rental: true,
+            past: true,
+          });
         continue;
       }
       if (!request.siteReady || request.lat === null || request.lon === null) {
@@ -1040,7 +1172,8 @@ class Planner {
         .filter((c) => this.capable(c, request) && this.inRange(c, request))
         .sort(
           (x, y) =>
-            Number(y.robot.id === a?.robotId) - Number(x.robot.id === a?.robotId) ||
+            Number(y.robot.id === a?.robotId) -
+              Number(x.robot.id === a?.robotId) ||
             x.robot.id.localeCompare(y.robot.id),
         );
       if (robots.length === 0) {
@@ -1099,8 +1232,15 @@ class Planner {
     }
   }
 
-  private placeFree(request: Request, from: Assignment | null, keepDay: number | null) {
-    if (request.workMode === "per_tree" && !(request.trees && request.trees > 0)) {
+  private placeFree(
+    request: Request,
+    from: Assignment | null,
+    keepDay: number | null,
+  ) {
+    if (
+      request.workMode === "per_tree" &&
+      !(request.trees && request.trees > 0)
+    ) {
       this.warn("no_trees", request.id, null);
       return;
     }
@@ -1109,7 +1249,9 @@ class Planner {
       this.warn(none, request.id, null);
       return;
     }
-    const capable = [...this.robots.values()].filter((c) => this.capable(c, request));
+    const capable = [...this.robots.values()].filter((c) =>
+      this.capable(c, request),
+    );
     if (!capable.some((c) => this.inRange(c, request))) {
       this.warn("out_of_range", request.id, null);
       return;
@@ -1136,7 +1278,12 @@ class Planner {
       });
   }
 
-  private reasonOf(request: Request, p: Placed, pass: Pass, rejected: unknown[]) {
+  private reasonOf(
+    request: Request,
+    p: Placed,
+    pass: Pass,
+    rejected: unknown[],
+  ) {
     return {
       rule: "earliest_feasible",
       pass,
@@ -1176,7 +1323,8 @@ class Planner {
         sameSlots(from.slots, slots);
       if (!same) changed++;
       for (const s of p.spans)
-        if (s.day >= this.today && s.day <= this.lastDay) busyMin += s.end - s.start;
+        if (s.day >= this.today && s.day <= this.lastDay)
+          busyMin += s.end - s.start;
       assignments.push({
         requestId: p.job.request.id,
         keepId: same ? (from as Assignment).id : null,
@@ -1213,7 +1361,10 @@ class Planner {
 
     const usable = this.robots.size;
     const capacity =
-      usable * (input.horizonDays + 1) * (input.workEndHour - input.workStartHour) * 60;
+      usable *
+      (input.horizonDays + 1) *
+      (input.workEndHour - input.workStartHour) *
+      60;
     const planned = new Set(assignments.map((a) => a.requestId));
     const unplaced = input.requests.filter(
       (r) => !planned.has(r.id) && !this.skipped.has(r.id),
@@ -1221,7 +1372,9 @@ class Planner {
     return {
       methodVersion: METHOD_VERSION,
       assignments,
-      consideredRequestIds: input.requests.map((r) => r.id).filter((id) => !this.skipped.has(id)),
+      consideredRequestIds: input.requests
+        .map((r) => r.id)
+        .filter((id) => !this.skipped.has(id)),
       commitRequestIds,
       ...today,
       warnings: this.warnings,
@@ -1229,10 +1382,13 @@ class Planner {
         requests: input.requests.length,
         placed: assignments.length,
         unplaced,
-        deadlineMissed: this.warnings.filter((w) => w.code === "deadline_missed").length,
+        deadlineMissed: this.warnings.filter(
+          (w) => w.code === "deadline_missed",
+        ).length,
         commits: commitRequestIds.length,
         changed,
-        utilization: capacity > 0 ? Math.round((busyMin / capacity) * 1000) / 1000 : 0,
+        utilization:
+          capacity > 0 ? Math.round((busyMin / capacity) * 1000) / 1000 : 0,
       },
     };
   }
@@ -1240,7 +1396,10 @@ class Planner {
   // Tomorrow's assignments are committed at night (or a lock ops put on
   // tomorrow after the nightly run). Never without a price or tomorrow's
   // weather verdict.
-  private commits(assignments: PlannedAssignment[], byId: Map<string, Request>): string[] {
+  private commits(
+    assignments: PlannedAssignment[],
+    byId: Map<string, Request>,
+  ): string[] {
     const tomorrow = dayString(this.today + 1);
     const out: string[] = [];
     for (const a of assignments) {
@@ -1285,11 +1444,16 @@ class Planner {
       return false;
     }
     // A locked or moved spraying is checked against the parcel's rentals too.
-    if (this.phiBlocks(request, parseDay(a.startDay)) || this.phiBlocks(request, parseDay(last))) {
+    if (
+      this.phiBlocks(request, parseDay(a.startDay)) ||
+      this.phiBlocks(request, parseDay(last))
+    ) {
       this.warn("phi_conflict", request.id, a.robotId, { day: a.startDay });
       return false;
     }
-    const station = a.robotId ? this.robots.get(a.robotId)?.station.id : undefined;
+    const station = a.robotId
+      ? this.robots.get(a.robotId)?.station.id
+      : undefined;
     const stock = station ? (spray.stockByStation[station] ?? 0) : 0;
     if (stock < spray.productNeeded) {
       this.warn("no_product", request.id, a.robotId, {
@@ -1306,21 +1470,32 @@ class Planner {
   // Today: the next committed job of a free robot goes out in working hours
   // and only on a suitable or risky day; a multi-day job is paused at the end
   // of its day and resumed in the morning (only the planner's own pause).
-  private todayActions(assignments: PlannedAssignment[], byId: Map<string, Request>) {
+  private todayActions(
+    assignments: PlannedAssignment[],
+    byId: Map<string, Request>,
+  ) {
     const input = this.input;
     const dispatchRequestIds: string[] = [];
     const pauseMissionIds: string[] = [];
     const resumeMissionIds: string[] = [];
     const local = localMinute(this.nowMin);
-    const working = local >= input.workStartHour * 60 && local < input.workEndHour * 60;
+    const working =
+      local >= input.workStartHour * 60 && local < input.workEndHour * 60;
     const todayStr = dayString(this.today);
-    for (const robot of [...input.robots].sort((a, b) => a.id.localeCompare(b.id))) {
+    for (const robot of [...input.robots].sort((a, b) =>
+      a.id.localeCompare(b.id),
+    )) {
       const mine = assignments
-        .filter((a) => a.robotId === robot.id && a.slots?.some((s) => s.day === todayStr))
+        .filter(
+          (a) =>
+            a.robotId === robot.id && a.slots?.some((s) => s.day === todayStr),
+        )
         .sort((a, b) => (a.seq ?? 0) - (b.seq ?? 0));
       const m = robot.openMission;
       if (m) {
-        const a = mine.find((x) => x.requestId === m.requestId && x.status === "dispatched");
+        const a = mine.find(
+          (x) => x.requestId === m.requestId && x.status === "dispatched",
+        );
         const slot = a?.slots?.find((s) => s.day === todayStr);
         if (!a || !slot || a.dayCount === 1) continue;
         const lastDay = a.slots?.[a.slots.length - 1]?.day === todayStr;
@@ -1339,7 +1514,8 @@ class Planner {
         ) {
           const request = byId.get(a.requestId);
           const v = request ? this.verdict(request, this.today) : null;
-          if (v === "suitable" || v === "risky") resumeMissionIds.push(m.missionId);
+          if (v === "suitable" || v === "risky")
+            resumeMissionIds.push(m.missionId);
           else if (v === null)
             this.warn("weather_unknown", a.requestId, robot.id, {
               day: todayStr,
@@ -1351,10 +1527,12 @@ class Planner {
       const ctx = this.robots.get(robot.id);
       if (!ctx || this.robotDown(ctx, this.today)) continue;
       // Charging: nothing goes out before it is ready.
-      if (this.notBefore(robot.id, this.today, this.nowMin) > this.nowMin) continue;
+      if (this.notBefore(robot.id, this.today, this.nowMin) > this.nowMin)
+        continue;
       const isRental = (x: PlannedAssignment) =>
         byId.get(x.requestId)?.workMode === "hourly_rental";
-      const slotOf = (x: PlannedAssignment) => x.slots?.find((s) => s.day === todayStr) as Slot;
+      const slotOf = (x: PlannedAssignment) =>
+        x.slots?.find((s) => s.day === todayStr) as Slot;
       // The start of the robot's next rental today (it must be free by then).
       const rentalAt = mine
         .filter((x) => x.status === "committed" && isRental(x))
@@ -1369,8 +1547,10 @@ class Planner {
           // Leaves when its way to the window begins (before 07:00 too).
           if (this.nowMin < toMin(slot.start)) break;
           // Never after the window is over.
-          if (request.rental && this.nowMin >= toMin(request.rental.end)) continue;
-          if (v === "suitable" || v === "risky") dispatchRequestIds.push(next.requestId);
+          if (request.rental && this.nowMin >= toMin(request.rental.end))
+            continue;
+          if (v === "suitable" || v === "risky")
+            dispatchRequestIds.push(next.requestId);
           else if (v === null)
             this.warn("weather_unknown", next.requestId, robot.id, {
               day: todayStr,
@@ -1381,7 +1561,11 @@ class Planner {
         if (!working) break;
         const length = toMin(slot.end) - toMin(slot.start);
         // A single-day job that can no longer end today waits for a new day.
-        if (next.dayCount === 1 && this.nowMin + length > this.dayEnd(this.today)) break;
+        if (
+          next.dayCount === 1 &&
+          this.nowMin + length > this.dayEnd(this.today)
+        )
+          break;
         // Nor one that would run into a rental.
         if (rentalAt !== undefined && this.nowMin + length > rentalAt) break;
         if (request.spray) {
@@ -1404,7 +1588,8 @@ class Planner {
             continue;
           }
         }
-        if (v === "suitable" || v === "risky") dispatchRequestIds.push(next.requestId);
+        if (v === "suitable" || v === "risky")
+          dispatchRequestIds.push(next.requestId);
         else if (v === null)
           this.warn("weather_unknown", next.requestId, robot.id, {
             day: todayStr,
