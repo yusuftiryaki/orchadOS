@@ -145,6 +145,12 @@
   pointer-events: none;
 }
 
+/* While a visit switch loads: out of sight, still in the live region (its
+   text unchanged, not read again). */
+.rootLabel[data-hidden] {
+  opacity: 0;
+}
+
 .rootLabel strong {
   display: block;
 }

@@ -13,7 +13,8 @@ import {
   type SignedTreeClouds,
   type Tree3d,
 } from "@/lib/portal/tree-3d";
-import { ROOT_ZONE_METHOD, sameShape, type RootZone } from "@/lib/world/root-zone";
+import { sameShape, type RootZone } from "@/lib/world/root-zone";
+import { rootZoneDetail } from "@/lib/world/root-zone-text";
 import { sliceText } from "@/lib/world/slice-text";
 import { SLICE_STEP_M, type SliceKind } from "@/lib/world/tree-focus";
 import { loadTreeCloud } from "@/lib/world/tree-viewer";
@@ -65,7 +66,8 @@ export default function TreeViewer({ data, treeCode, sign, worldBase }: TreeView
   // Soil block and root zone: off by default, kept across visit switches
   // (the viewer is keyed by tree, so another tree starts off again).
   const [soil, setSoil] = useState(false);
-  // A visit switch changed the shape while it was on (the note shows once).
+  // The last visit switch changed the drawn shape while the drawing was on;
+  // cleared by the next switch or by turning the drawing off.
   const [shapeChanged, setShapeChanged] = useState(false);
   const keysId = useId();
   const [canFullscreen] = useState(
@@ -84,7 +86,6 @@ export default function TreeViewer({ data, treeCode, sign, worldBase }: TreeView
     () => (visit ? visitRootZone(visit, data.irrigation) : null),
     [visit, data.irrigation],
   );
-  const shownZone = useRef<RootZone | null>(null);
 
   // The scene lives as long as the viewer. A WebGL context that cannot be
   // made (blocked, lost, too many) leaves the viewer saying so, not a crash.
@@ -156,17 +157,6 @@ export default function TreeViewer({ data, treeCode, sign, worldBase }: TreeView
     return () => abort.abort();
   }, [visit, data.parcelId, data.treeId, data.irrigation]);
 
-  // "Şekil taç ölçüsüyle birlikte değişir": once, after a visit switch
-  // changed the drawn shape while the drawing was on.
-  useEffect(() => {
-    const before = shownZone.current;
-    shownZone.current = zone;
-    if (soil && before?.kind === "zone" && zone?.kind === "zone" && !sameShape(before, zone)) {
-      // Comparing with the previous visit's shape, kept in a ref.
-      setShapeChanged(true);
-    }
-  }, [zone, soil]);
-
   // A switch keeps the slice kind and moves its value into the new range.
   useEffect(() => {
     if (!ranges || slice.kind === "none") return;
@@ -191,7 +181,22 @@ export default function TreeViewer({ data, treeCode, sign, worldBase }: TreeView
     const next = !soil;
     sceneRef.current?.setSoil(next, !prefersReducedMotion());
     setSoil(next);
+    if (!next) setShapeChanged(false);
   }, [soil]);
+
+  // "Şekil taç ölçüsüyle birlikte değişir": on the visit switch that changed
+  // the drawn shape while the drawing was on; any other switch clears it.
+  const chooseVisit = useCallback(
+    (id: string) => {
+      const next = data.visits.find((v) => v.id === id);
+      const nextZone = next ? visitRootZone(next, data.irrigation) : null;
+      setShapeChanged(
+        soil && zone?.kind === "zone" && nextZone?.kind === "zone" && !sameShape(zone, nextZone),
+      );
+      setVisitId(id);
+    },
+    [data.visits, data.irrigation, soil, zone],
+  );
 
   const chooseSlice = useCallback(
     (kind: SliceKind, value?: number) => {
@@ -286,21 +291,21 @@ export default function TreeViewer({ data, treeCode, sign, worldBase }: TreeView
             {note}
           </p>
         )}
-        {/* Read once when it appears (polite); fixed over the canvas. */}
+        {/* Read when it appears or its text changes (polite); fixed over the
+            canvas. The live region and the label stay mounted while a visit
+            switch loads (only hidden), so an unchanged label is not read
+            again. */}
         <div aria-live="polite">
-          {soil && shown && zone && (
-            <p className={styles.rootLabel} data-testid="tree-3d-roots-label">
+          {soil && zone && (
+            <p
+              className={styles.rootLabel}
+              data-hidden={shown ? undefined : "true"}
+              data-testid="tree-3d-roots-label"
+            >
               {zone.kind === "zone" ? (
                 <>
                   <strong>{rz.label}</strong>
-                  <span>
-                    {ROOT_ZONE_METHOD}
-                    {zone.source === "height" ? rz.fromHeight : ""}
-                    {zone.crownFromVisitDate
-                      ? rz.fromVisit(formatDate(zone.crownFromVisitDate))
-                      : ""}
-                    {zone.irrigationUnknown ? rz.irrigationUnknown : ""}
-                  </span>
+                  <span>{rootZoneDetail(zone)}</span>
                 </>
               ) : zone.reason === "no_crown" ? (
                 rz.noCrown
@@ -337,7 +342,7 @@ export default function TreeViewer({ data, treeCode, sign, worldBase }: TreeView
             {c.visit}
             <select
               value={visitId}
-              onChange={(e) => setVisitId(e.target.value)}
+              onChange={(e) => chooseVisit(e.target.value)}
               data-testid="tree-3d-visit"
             >
               {data.visits.map((v) => (
