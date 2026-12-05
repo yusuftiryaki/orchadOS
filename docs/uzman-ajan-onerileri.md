@@ -7,6 +7,7 @@
 **terrain-v1 (2 Aralık 2026):** Bölüm 10, arazi katmanı (yükseklik verisinden parsel göstergeleri). Uzman ajan önerisi, 10.10'daki soruları bir bahçe sahibi ajanının cevaplarıyla düzeltildi (10.11); işletme talimatıyla ajanların kararı nihai kabul edildi. Henüz uygulanmadı; bir ziraat mühendisi tarafından doğrulanmadı, sahada ölçülmedi.
 **Robot ilaçlama ve toprak işleme havası (3 Aralık 2026):** Bölüm 11, çok hizmetli filonun ilaçlama ve ağaç dibi toprak işleme işleri için `workability` eşikleri ve ilaçlamada gönderme anı denetimi. Uzman ajan kararı; kalibre edilmedi, insan ziraat mühendisi onaylamadı. Henüz uygulanmadı.
 **Demo turu, çok hizmetli örnek işler (4 Aralık 2026, sürüm 13):** Bölüm 12, demo turunun üç tamamlanmış örnek işinin (ilaçlama, ağaç dibi toprak işleme, hasat yardımcısı) tarihleri, sayıları, sezon pencereleri ve katalog metinleri. Uzman ajan kararı; sentetik, kalibre edilmedi, gerçek ürün yok; bir ziraat mühendisi tarafından doğrulanmadı.
+**root-zone-v1 (5 Aralık 2026):** Bölüm 13, ağaç karnesinin ve 3D dünyanın tek ağaç kipinde şematik kök bölgesi ve toprak kesiti: biçim, boyut kuralları, sınırlar, gösterim ve sahibe metinler. Uzman ajan kararı; kalibre edilmedi, insan ziraat mühendisi onaylamadı. Kök ölçülmez; çizim yalnız taç ölçüsünden ve sulama türünden türetilir. Henüz uygulanmadı.
 **Tarih:** 27 Ekim 2026 · **Dayanak:** `docs/metodoloji.md` (methodology-v0), `docs/MVP.md`, `docs/mvp-denetimi.md`
 
 **Nasıl okunur:**
@@ -29,6 +30,7 @@
 10. [Arazi katmanı: `terrain-v1`](#10-arazi-katmanı-terrain-v1)
 11. [Robot ilaçlama ve ağaç dibi toprak işleme için hava kuralları](#11-robot-ilaçlama-ve-ağaç-dibi-toprak-işleme-için-hava-kuralları-kalibre-edilmedi-insan-ziraat-mühendisi-onaylamadı)
 12. [Demo turu: çok hizmetli örnek işler (sürüm 13)](#12-demo-turu-çok-hizmetli-örnek-işler-sürüm-13)
+13. [Tek ağaç 3D'de şematik kök bölgesi: `root-zone-v1`](#13-tek-ağaç-3dde-şematik-kök-bölgesi-root-zone-v1-kalibre-edilmedi-insan-ziraat-mühendisi-onaylamadı)
 
 ---
 
@@ -653,6 +655,10 @@ Aşağıdaki her satır bir SVG'ye dönüşür. "Mesafe" ağacın gövdesine ola
 36. (Demo örnek işleri, bölüm 12) Ağaç dibini işlerken yetişkin ağaçta gövdeden kaç metreye kadar ve kaç cm derinlikte işliyorsunuz? Sonbahar işlemesini ilk yağmurdan kaç gün sonra yaparsınız?
 37. (Demo örnek işleri, bölüm 12) Uzun ve Kırmızı'nın hasadı Nizip–Araban–Oğuzeli arasında hangi tarihlerde başlar ve biter? Ekip günde kaç saat çalışır, çuval yol kenarına nasıl taşınır?
 38. (Demo örnek işleri, bölüm 12) Fıstıkta kullanılan insektisitlerde hasattan önce bekleme süresi ve yeniden girme süresi genelde kaç gündür ve kaç saattir? Bitki koruma ürünü e-reçetesi kaç gün geçerlidir?
+39. (Kök bölgesi, bölüm 13) Kıraç bir yetişkin fıstık ağacı söküldüğünde ya da yanında hendek, kuyu kazıldığında kökler gövdeden kaç metre öteye, kaç metre derine kadar çıkıyor? Altta kaya ya da sert kireç tabakası varsa kökler onu geçiyor mu?
+40. (Kök bölgesi, bölüm 13) Damla sulamalı bahçede ince emici kökler ıslak şeridin dışında da var mı? Lateral sayısı ve gövdeye uzaklığı ne? Salma ya da çanak sulamada kök daha mı sığ ve geniş?
+41. (Kök bölgesi, bölüm 13) Gübreyi gövde dibine mi, taç kenarı çevresine mi, sıra arasına mı veriyorsunuz; kaç cm derinliğe ve gövdeden kaç metreye? Sürümde kaç cm'de kök çıkıyor?
+42. (Kök bölgesi, bölüm 13) Eğimli bahçede kökün bir yöne (yukarı ya da aşağı) daha çok gittiğini gördünüz mü?
 
 ---
 
@@ -1753,4 +1759,229 @@ Ekim–Mayıs: `spraying` gün doğumu + 30 dk – gün batımı − 30 dk; `til
 6. Kış ilaçlamasını hangi tarihlerde yapıyorsunuz? *12.5, ilaçlama penceresinin başı 02/15.*
 
 **Kaynaklar:** Bitki Koruma Ürünlerinin Reçeteli Satış Usul ve Esasları Hakkında Yönetmelik (Resmî Gazete, 21 Nisan 2011; reçetenin kullanım süresi bir ay); Bitki Koruma Ürünlerinin Toptan ve Perakende Satılması ile Depolanması Hakkında Yönetmelik (Resmî Gazete, 13 Aralık 2025; e-reçete sistemi, geçerlilik süresi doğrulanmadı). Doz, su, bekleme süreleri, hasat ve işleme tarihleri kaynaksızdır; genel saha bilgisine dayanır.
+
+---
+
+## 13. Tek ağaç 3D'de şematik kök bölgesi: `root-zone-v1` (kalibre edilmedi; insan ziraat mühendisi onaylamadı)
+
+**Tarih:** 5 Aralık 2026 · **Durum:** Uzman ajan kararı; bir ziraat mühendisi tarafından doğrulanmadı, saha verisiyle **kalibre edilmedi; insan ziraat mühendisi onaylamadı**. Henüz uygulanmadı. · **Dayanak:** [3d-dunya.md](3d-dunya.md) §11 (tek ağaç kipi), §12 (ağaç karnesinde 3D); [lidar-olcumleri.md](lidar-olcumleri.md) (`lidar_crown`: `crown_diameter`, `tree_height`, `crown_volume`; ağaç başına zemin düzlemi); [arazi-katmani.md](arazi-katmani.md) ve bölüm 10 (`terrain-v1`); parselin `irrigation` alanı (`irrigated`, `rainfed`, `unknown`).
+
+**Genel ilke.**
+- Kökü ölçen hiçbir verimiz yok: kazı, kök sondası, toprak profili, anaç ve toprak derinliği bilgisi yok. Bu yüzden `root-zone-v1` bir **ölçüm ya da tahmin değil, bir çizim kuralıdır**. Ağaca özel tek bilgi taç büyüklüğüdür; geri kalanı fıstık için genel bilgidir.
+- Çizimin tek amacı sahibe "emici kökler genelde nerededir" fikrini vermektir: gövdenin dibinde değil, taç kenarının çevresinde ve toprağın üst kısmında. Bu mesaj literatürle ve yöre pratiğiyle uyumludur ve sahibin işine yarar (gübre ve suyun verildiği bant). Daha ince her ayrıntı (kök sayısı, kazık kök çizgisi, yön farkı) ölçmediğimiz bir kesinlik izlenimi verir; bu yüzden yoktur.
+- `root-zone-v1` yalnız gösterimdir. Hiçbir kurala, bulguya, karneye, skora, robot işine (ağaç dibi toprak işlemenin yarıçapı ve derinliği, 11.8/3) ya da planlayıcıya girdi olmaz. Veritabanına ölçüm olarak yazılmaz (13.8/1).
+
+### 13.1 Biçim: iki katman
+
+**Öneri:** Kök bölgesi iç içe iki yumuşak hacimdir:
+
+1. **Üst katman (emici kök bandı)**, `upper`: gövdeyi merkez alan, kenarları yuvarlatılmış yassı bir silindir. Üst yüzü ölçülmüş zemin yüzeyidir (13.5); kalınlığı `D1`, yarıçapı `R1`. Alt kenarı `D1 / 2` yarıçapla yuvarlanır (keskin köşe yok).
+2. **Derin katman (seyrek derin kökler)**, `deep`: gövdenin dibindeki zemin noktasından aşağı sarkan dikey bir yarım elipsoit; yatay yarıçapı `R2`, derinliği `D2`. Yalnız üst katmanın altında (`D1`'den derinde) çizilir; üst katmanla çakışan kısmı çizilmez.
+
+Kesik koni, tek silindir ya da tek elipsoit **önerilmez**. Kök çizgisi, kazık kök, dal dal kök ağı da **çizilmez**.
+
+**Gerekçe:** Meyve ağaçlarında, fıstık dahil, kök kütlesinin çoğu üst 0,5–1 m'dedir ve yatayda taç izdüşümüne, kıraçta onun da dışına yayılır; derine inen kökler daha az ve gövdeye daha yakındır. İki katman bu ayrımı tek bakışta gösterir: "geniş ve sığ bant + dar ve derin uzantı". Tek bir silindir ya da elipsoit ya derinliği abartır (kök her yerde 2 m'ye iniyor gibi) ya da derin kökü hiç göstermez. Kesik koni gövde dibinde geniş, aşağıda dar bir şekil verir ama üstteki bandın taç kenarına kadar yoğun olduğunu anlatmaz. Kök çizgileri ise görüntüyü "taranmış kök" gibi gösterir; LiDAR toprağın altını görmez.
+
+**Güven:** İki katmanın genel biçimi: **orta–yüksek**. Şeklin ayrıntısı (yuvarlatma, yarım elipsoit): **orta** (görsel bir seçim; fıstığa özgü bir dayanağı yok).
+
+**Gerçek uzmana soru:** Sökülen yetişkin bir fıstık ağacında kök kütlesinin çoğu üst yarım metrede mi, yoksa kazık kök ve derine giden kalın kökler mi baskın?
+
+### 13.2 Boyutlar
+
+**Öneri:** `c` taç çapı (m, `crown_diameter`), `r_c = c / 2`. Ölçek katsayısı `s = min(1, c / full_size_crown_m)`, `full_size_crown_m = 4,0`.
+
+```
+D2 = clamp(deep_depth_max_m * s,               min_deep_depth_m,   deep_depth_max_m)
+D1 = clamp(min(upper_depth_max_m, 0.5 * D2),   min_upper_depth_m,  upper_depth_max_m)
+R1 = clamp(upper_radius_factor * r_c,          min_upper_radius_m, max_upper_radius_m)
+R2 = min(clamp(deep_radius_factor * r_c,       min_deep_radius_m,  max_deep_radius_m), R1)
+```
+
+Sabitler: `min_deep_depth_m = 0,6`, `min_upper_depth_m = 0,3`, `min_upper_radius_m = 0,5`, `max_upper_radius_m = 6,0`, `min_deep_radius_m = 0,3`, `max_deep_radius_m = 4,0`.
+
+*Kalibre edilmedi; insan ziraat mühendisi onaylamadı.*
+
+| Parametre | Kod | `rainfed` (kıraç) | `irrigated` (sulu) | `unknown` |
+| --- | --- | --- | --- | --- |
+| Üst katman yarıçapı | `upper_radius_factor` | 1,5 × taç yarıçapı | 1,0 × taç yarıçapı | kıraçla aynı |
+| Üst katman en çok kalınlığı | `upper_depth_max_m` | 0,6 m | 0,75 m | kıraçla aynı |
+| Derin katman yarıçapı | `deep_radius_factor` | 1,0 × taç yarıçapı | 0,6 × taç yarıçapı | kıraçla aynı |
+| Derin katman en çok derinliği | `deep_depth_max_m` | 2,0 m | 1,5 m | kıraçla aynı |
+
+Örnekler (m):
+
+| Ağaç | Sulama | R1 | D1 | R2 | D2 |
+| --- | --- | --- | --- | --- | --- |
+| Fidan, taç 1 m | kıraç | 0,75 | 0,3 | 0,5 | 0,6 |
+| Genç, taç 2,5 m | kıraç | 1,9 | 0,6 | 1,25 | 1,25 |
+| Verimli, taç 5 m | kıraç | 3,75 | 0,6 | 2,5 | 2,0 |
+| Verimli, taç 5 m | sulu | 2,5 | 0,75 | 1,5 | 1,5 |
+| Yaşlı, taç 8 m | kıraç | 6,0 (sınır) | 0,6 | 4,0 (sınır) | 2,0 |
+
+**Gerekçe:**
+- *Derinlik, sulu.* FAO-56 (Allen ve diğ., 1998, Tablo 22) Antep fıstığı için en büyük etkili kök derinliğini 1,0–1,5 m verir (p = 0,40). Bu, sulama hesabı için "suyun çoğunun alındığı derinlik"tir, kökün ulaştığı en derin yer değildir. Üst ucunu (1,5 m) sulu bahçenin derin katmanına aldık. Gaziantep'te Antepfıstığı Araştırma Enstitüsü bahçesinde yapılan bir çalışmada (Özmen ve diğ., 2015) damla sulamalı ağaçlarda su tüketiminin en çok 60–80 cm katmanından olduğu bulundu; üst katmanın 0,75 m olması buna dayanır. İran'da (Horasan, Feyzabad istasyonu; yalnız özeti görüldü, yazar ve yılı doğrulanmadı) toprak altı damlada köklerin 60–140 cm'de, karık sulamada yaklaşık 50 cm'de yoğunlaştığı bildiriliyor.
+- *Derinlik, kıraç.* Aynı Gaziantep çalışmasında sulanmayan ağaçlarda su tüketimi en çok 20–40 cm katmanındaydı; 0–20 cm yazın kurudu. Üst katmanın 0,6 m olması buna dayanır. Kıraçta derin kökün sulu bahçeden derine indiği genel olarak kabul edilir: ikinci elden aktarılan bir kaynakta (Goldhamer, 2005; aslı görülmedi) fıstık kökünün 2,5 m'ye indiği, Türkçe genel bilgi sitelerinde (doğrulanmamış) 3 m yazar; kazık köklü anaçların (P. terebinthus) kıraçta tercih edildiği bir tez özeti de var (YÖK, "Farklı antepfıstığı anaçlarında kök gelişimi üzerine araştırmalar"). Gaziantep'te toprak çoğu yerde sığdır ve altında kireç taşı ya da sert kireçli tabaka olabilir; bu yüzden 2,5–3 m yerine 2,0 m aldık ve metinde "daha derine de, daha sığa da gidebilir" deriz.
+- *Yarıçap.* Özmen ve diğ. (2015) sulanmayan ağaçta su tüketiminin, ağacın çevresindeki 10 × 10 m'lik ölçüm ızgarasının dış köşelerinde sulanandan daha yüksek olduğunu, damlada ise lateral hatlara yakın borularda en yüksek olduğunu bildiriyor. Bu, kıraçta kökün taçtan dışarı, sıra arasına kadar yayıldığını, damlada ıslak alanda toplandığını destekler. Kıraçta 1,5 × taç yarıçapı bu yüzden. Sulu bahçede 1,0 × taç yarıçapı, UC yayım kaynaklarındaki "ıslatılan alan genç ağaçta %30, yetişkinde %60" ile uyumludur: emici kökün çoğu taç izdüşümünün içinde kalır.
+- *Küçük ağaç.* Fidan ve genç ağacın kökü dikim çukurundan yeni çıkmaktadır; derinliği taçla birlikte büyütmek (`s`) bunu kabaca yansıtır. 4 m taç çapında (verimli sınıfın ortası) tam boya ulaşır.
+- *Bilinmiyor.* Gaziantep bahçelerinin çoğu kıraçtır; bilinmeyen sulamada kıraç kuralı en olası durumdur. Metinde "kıraç" denmez, "sulama bilinmiyor" denir (13.6).
+
+**Damla sulamada ıslak şerit kurala girmeli mi? Hayır, v1'de girmez.** Gerekçe: (1) `irrigated` damlayı salma, karık ya da çanak sulamadan ayırmıyor; Gaziantep'te sulu fıstığın çoğu damla olsa da salma ile sulanan bahçe de var ve onlarda kök daha sığ ve geniştir (İran'daki karık bulgusu). (2) Lateral hattın sayısını (bir mi iki mi), gövdeye uzaklığını ve damlatıcı aralığını bilmiyoruz; şerit çizmek olmayan bir hattı çizmek olur. Islak şerit yalnız metinde söylenir (13.6). `irrigation_method` ve lateral düzeni bilinirse (13.8/2) `root-zone-v2`'de üst katman sıra boyunca bir şeride dönüşebilir (örnek: genişlik `2 × (lateral uzaklığı + 0,5 m)`; güven düşük).
+
+**Güven:** Sulu derinlik (1,5 m, FAO-56 ve Gaziantep ölçümü): **orta**. Kıraç derinlik (2,0 m): **düşük** (toprak derinliğine ve anaca çok bağlı). Üst katman kalınlıkları (0,6 / 0,75 m): **orta** (tek bir yerel çalışmaya dayanıyor). Kıraç yarıçapı 1,5 ×: **düşük–orta**. Sulu yarıçap 1,0 ×: **orta**. Islak şeridi kurala koymamak: **yüksek**.
+
+**Gerçek uzmana soru:** Kıraç bahçede kuyu, hendek ya da söküm sırasında fıstık kökünü kaç metre derinde ve gövdeden kaç metrede gördünüz? Damla sulamalı ağaçta ince kökler ıslak şeridin dışında da var mı?
+
+### 13.3 Sınırlar ve eksik ölçü
+
+**Öneri:**
+
+*Kalibre edilmedi; insan ziraat mühendisi onaylamadı.*
+
+| Durum | Ne gösterilir |
+| --- | --- |
+| `crown_diameter` var ve 0,3–12 m arasında (`crown_valid_range_m`) | Kural 13.2 |
+| Taç çapı yok, `tree_height` var ve 0,5–10 m arasında (`height_valid_range_m`) | `c = tree_height × height_to_crown_factor` (1,0); etikete "(taç ölçüsü yok; ağacın boyundan çizildi)" eklenir |
+| İkisi de yok ya da aralık dışı | **Kök bölgesi çizilmez.** Panelde: "Bu ağacın taç ölçüsü yok; kök bölgesi çizilmedi." Toprak bloğu yine çizilebilir |
+| Ziyaretin `lidar_crown`'u yok (örneğin kış taraması, yapraksız) | Aynı ağacın son 18 ay içindeki en yeni yapraklı dönem `lidar_crown`'u kullanılır (`crown_fallback_months = 18`); etikete "(taç ölçüsü <tarih> taramasından)" eklenir. Yoksa yukarıdaki satırlar |
+| Ağaç o ziyarette **Kuru** ya da **Yok** sınıfında (metodoloji §5) | Çizilmez |
+| Sınırlar | `R1` 0,5–6,0 m; `R2` 0,3–4,0 m ve `R2 ≤ R1`; `D1` 0,3–0,75 m; `D2` 0,6–2,0 m |
+
+Varsayılan boyutla (ölçü olmadan "ortalama ağaç") çizim **yapılmaz**.
+
+**Gerekçe:** Varsayılan bir şekil fidanın çevresine yetişkin ağaç kökü çizer ya da tersini yapar; ağaca özel tek bilgimiz taçtır, o yoksa şeklin ağaçla bağı kalmaz. Boy, taçtan daha kaba bir vekildir: Gaziantep'te yetişkin kıraç fıstık genelde taç çapı boyuna yakın ya da biraz geniş, açık vazo biçimlidir (1,0 katsayısı bu yüzden; budama ve aralık bunu değiştirir). Kuru ağaçta taç ölçüsü anlamsızdır ve "kökü canlı mı" sorusuna şekil yanlış bir cevap verir. Üst sınır 6 m, yöredeki 7–10 m dikim aralığında komşu ağacın gövdesine yaklaşan bir değerdir; kökler gerçekte komşununkiyle karışır, ama tek ağaç görünümünde bundan genişini çizmek bir şey anlatmaz. Kışın yapraksız taç daha dar ölçülebilir ve şekil mevsimden mevsime oynar; 18 ay, bir önceki yazın taramasını kapsar.
+
+**Güven:** "Ölçü yoksa çizme": **yüksek**. Boydan taç katsayısı 1,0: **düşük–orta**. Sınırlar: **orta**. 18 ay: **orta**.
+
+**Gerçek uzmana soru:** Yetişkin kıraç fıstıkta taç genişliği boyuna göre nasıldır: aşağı yukarı eşit mi, daha geniş mi?
+
+### 13.4 Belirsizliğin gösterimi
+
+**Öneri:**
+- **Tek renk, nötr:** kırık beyaz ya da açık krem (ince emici köklerin rengi). Yeşil (sağlık), kırmızı ve turuncu (risk), mavi (su) kullanılmaz. Renk kiplerinden etkilenmez.
+- **Saydamlık:** üst katman en çok %30, derin katman en çok %15 örtücülük. Arkadaki toprak ve gövde görünür kalır.
+- **Bulanık kenar:** her iki katmanda dış kenara doğru son %30'luk kısımda (`edge_fade_fraction = 0,3`) saydamlık sıfıra iner; yatayda da derinlikte de. Kontur çizgisi, ızgara ya da kenar çizgisi yok.
+- **Sayı yok:** hacmin üstünde ya da yanında yarıçap, derinlik ve hacim yazılmaz; ölçü çizgisi (ağacın boy ve taç çizgileri gibi) çizilmez. Kök bölgesi kesit kaydırıcısının değerlerine ("Gövdeden 0,6 m") de bağlanmaz.
+- **Etiket her zaman görünür:** hacim açıkken "şematik, ölçülmedi" etiketi ekranda sabit durur (13.6); kamera dönünce kaybolmaz.
+- **Varsayılan kapalı:** toprak bloğu ve kök bölgesi tek bir aç-kapa düğmesiyle açılır ("Toprak ve kök bölgesi (şematik)"). Ölçülmüş zemin yüzeyi düğmeden bağımsızdır. Sahip ilk bakışta yalnız ölçülmüş şeyleri görür; çizimi kendisi açar ve etiketi okur.
+- **Toprak bloğu:** tek renk, düz doku; horizon, katman, taş, kaya, su tablası çizilmez. Derinliği sabittir: 2,5 m (`soil_block_depth_m`, derin katmanın en büyüğünden 0,5 m fazla); yatay yarıçapı `max(bağlam yarıçapı, R1 + 0,5 m)` (13.8/4). Kök bölgesinin görünmesi için blok yarı saydam ya da kesitli olmalıdır; bu görsel tasarımın kararıdır.
+
+**Gerekçe:** Bulanık kenar ve tek renk "burada bir şey var ama sınırı belli değil" der; keskin bir kabuk ya da sayı ise ölçülmüş izlenimi verir. Derin katmanın daha soluk olması "daha az kök, daha belirsiz" mesajını görsel olarak taşır. Varsayılan kapalılık, ölçüm ile çizimin karışmasını önler; ağaç karnesi bir denetim belgesidir.
+
+**Güven:** **orta–yüksek** (görsel tasarım ilkesi; sahiplerle denenmeli).
+
+**Gerçek uzmana soru:** Yok.
+
+### 13.5 Eğimli arazi
+
+**Öneri:**
+- **Üst katman zemine paralel değil, zemine yapışık (örtü gibi):** her noktada yerel ölçülmüş zemin yüzeyinden dikey olarak `D1` aşağıya kadar uzanır. Böylece eğimde hacmin bir kenarı zeminin üstüne çıkmaz, öbür kenarında boşluk kalmaz.
+- **Derin katman dikeydir:** yarım elipsoit gövdenin dibindeki zemin noktasına oturur, ekseni yerçekimi yönündedir; eğime göre yatırılmaz.
+- **Asimetri yok:** eğim, bakı ve göreli konum (`terrain-v1`) `root-zone-v1`'e girmez. Yukarı ya da aşağı yamaca doğru kayma çizilmez.
+- **Zemin kaynağı sırası:** (1) tek ağaç görünümünün ölçülmüş zemin yüzeyi (bu işin 1. parçası); (2) yoksa ağacın `lidar_crown` işlemindeki zemin düzlemi ([lidar-olcumleri.md](lidar-olcumleri.md), "Zemin"); (3) o da yoksa gövdenin dibinden geçen yatay düzlem.
+
+**Gerekçe:** Kök yerçekimine ve neme göre büyür; derin kökler eğimli arazide de aşağı iner, eğime dik inmez. Üst katmanın yüzeyi izlemesi ise doğaldır: emici kökler toprak yüzeyine göre bir derinlikte yaşar. Yamaçta köklerin bir yöne daha çok gittiği (tutunma için yukarıya, su için aşağıya) bildirilir ama yön ve oranı için fıstıkta veri görmedim; bölge bahçelerinin çoğu düz ya da hafif eğimlidir (bölüm 10, `slope_class`), %5 eğimde 4 m'lik bantta fark 0,2 m'dir. `terrain-v1` 15–30 m çözünürlüktedir; 6 m yarıçaplı bir şekle ağaç dibindeki ölçülmüş zeminden fazla bilgi katmaz.
+
+**Güven:** Dikey derin katman ve zemine yapışık üst katman: **orta–yüksek**. Asimetri koymamak: **orta** (bahçe sahibi sorusu 13.9/5 sınar).
+
+**Gerçek uzmana soru:** Eğimli bahçede kökün yukarı ya da aşağı yamaca daha çok gittiğini gördünüz mü?
+
+### 13.6 Sahibe gösterilecek metinler
+
+**Öneri:** Metinler sahibe, hissedara, demo ziyaretçisine ve uzmana aynıdır.
+
+**Etiket** (hacmin yanında, sabit; iki satır):
+
+> **Kök bölgesi · şematik, ölçülmedi**
+>
+> root-zone-v1
+
+Ek etiketler (koşula göre, ikinci satırın sonuna): "· taç ölçüsü yok, ağacın boyundan çizildi" · "· taç ölçüsü <tarih> taramasından" · "· sulama bilinmiyor".
+
+Toprak bloğunun üstünde ya da köşesinde: "Toprak görseldir." Bloğun alt kısmı aşağı doğru solarak kaybolur (13.11/4).
+
+**Açıklama** (panelde, "Bu nedir?" altında):
+
+> Bu şekil bir çizimdir, ölçüm değildir. Fıstık ağaçlarında köklerin genelde nerede yoğunlaştığını gösterir; bu ağacın kökleri ölçülmedi. Şeklin büyüklüğü yalnız ağacın taç genişliğinden ve bahçenizin sulu ya da kıraç oluşundan çizildi. Gerçek kökler toprağın derinliğine, taşa, anaca ve sulamaya göre bundan çok farklı olabilir; daha derine de, daha sığa da gidebilir.
+>
+> Toprak da görseldir: toprağınızın derinliği ve katmanları ölçülmedi. Yalnız üstteki zemin yüzeyi taramada ölçüldü.
+
+**Pratik not** (açıklamanın altında; sulama türüne göre biri):
+
+- `rainfed` ve `unknown`:
+  > *Genel bilgi:* Fıstıkta suyu ve besini alan ince köklerin çoğu toprağın üst yarım metresinde, taç kenarının altında ve biraz dışındadır. Bu yüzden gübre genelde gövdenin dibine değil, taç kenarının içinden dışına uzanan geniş bir banda verilir. Kıraç bahçede kökler suya ulaşmak için daha geniş ve derine gidebilir. Ne ve ne kadar verileceğine kendi ziraat mühendisinizle karar verin.
+- `irrigated`:
+  > *Genel bilgi:* Damla sulamalı bahçede ince köklerin çoğu damlatıcıların ıslattığı şeritte toplanır; suyla verilen gübre de oraya gider. Bu çizim damlatıcılarınızın yerini bilmez. Salma ya da çanakla sulanan bahçede ve sonradan sulamaya geçen eski ağaçlarda kökler kıraçtaki gibi geniş kalabilir. Ne ve ne kadar verileceğine kendi ziraat mühendisinizle karar verin.
+
+**Ziyaret değişince şekil değişirse** (panelde bir kez): "Şekil taç ölçüsüyle birlikte değişir; köklerin değiştiğini göstermez."
+
+**Taç ölçüsü yoksa:** "Bu ağacın taç ölçüsü yok; kök bölgesi çizilmedi."
+
+**Gerekçe:** Etiket iki şeyi birlikte söyler: ne olduğu (kök bölgesi) ve ne olmadığı (ölçülmedi). Açıklama çizimin neye dayandığını ve neye dayanmadığını sayar; sahip "neden bu kadar?" diye sorarsa cevap ekrandadır. Pratik not genel bir yetiştiricilik bilgisidir, bu ağaca özel öneri değildir; doz ve ürün söylemez, kararı sahibin mühendisine bırakır (bölüm 12'deki "biz reçete yazmayız" ilkesiyle uyumlu). Sürüm adı sahibe anlamsız görünebilir ama itirazda ve ekran görüntüsünde hangi kuralla çizildiğini kanıtlar (proje kuralı: ürünler yöntem sürümünü taşır).
+
+**Güven:** Etiket ve açıklama: **orta–yüksek**. Pratik notun içeriği ("gübre taç kenarına verilir", "damlada ıslak şerit"): **orta–yüksek** (yaygın yayım bilgisi). Metinlerin sahipte nasıl okunduğu: **orta** (denenmeli).
+
+**Gerçek uzmana soru:** Pratik not sahibe doğru ve yeterli mi; "gübreyi taç kenarına verin" gibi okunup yanlış uygulamaya yol açar mı?
+
+### 13.7 Kesinlikle söylenmemesi gerekenler
+
+Sahibe giden hiçbir metinde, etikette, raporda, sesli anlatımda ya da demo senaryosunda:
+
+1. **Bu ağacın köküne dair sayı:** "kökler 2 m derine iniyor", "kök 3,75 m'ye uzanıyor", kök hacmi (m³), kök kütlesi. Şeklin boyutları sayı olarak gösterilmez.
+2. **Kökün durumuna dair yargı:** kök sağlıklı/zayıf/yetersiz, kök gelişimi iyi/kötü, kök çürüklüğü, kök boğazı sorunu, kök boğulması, kuraklık stresi, "kökleri suya ulaşıyor/ulaşamıyor".
+3. **"Ölçtük", "taradık", "tespit ettik", "hesapladık", "tahmin ettik", "yapay zekâ belirledi", "model"** gibi ölçüm ya da çıkarım çağrıştıran fiiller. Doğru söz: "çizim", "şematik".
+4. **Toprağa dair bilgi:** toprak derinliği, katmanlar, taban taşı, toprak türü, nem. "Toprağınız derin/sığ" denmez.
+5. **Anaç:** "menengiç/buttum anacında kök şöyledir". Anacı bilmiyoruz.
+6. **Bu ağaca özel öneri:** "bu ağaca şu kadar su/gübre verin", "gübreyi şu metreye verin", doz, ürün adı, sulama süresi, damlatıcı yerinin değiştirilmesi.
+7. **Zaman içinde değişim:** "kökler geçen yıla göre büyüdü/küçüldü". Şekil yalnız taçla değişir.
+8. **Karşılaştırma ve sıralama:** "komşu ağaçtan daha geniş kök", "bahçenin en derin köklü ağacı".
+9. **Verim, sağlık sınıfı ya da riskle bağ:** "kök bölgesi dar, verim düşük olabilir", "don/kuraklık riskine dayanıklı".
+10. **Robot işiyle bağ:** "toprak işleme kök bölgesine göre ayarlandı". `root-zone-v1` hiçbir işe girdi değildir.
+
+**Güven:** **yüksek**.
+
+### 13.8 Belgelerdeki eksikler ve uyum notları (ana ajan için)
+
+1. **Ölçüm olarak saklanmamalı.** `root-zone-v1` istemcide `lidar_crown` ve `irrigation`'dan anında hesaplanan bir çizim olmalı; `measurement` satırı, metrik tanımı ya da dışa aktarımda bir alan olmamalı. Aksi halde karnede, raporda ya da hissedar dışa aktarımında "kök yarıçapı" bir ölçüm gibi görünür. Sürüm adı ekranda ve kodun sabitlerinde durur; parametreler değişirse `root-zone-v2` olur.
+2. **Sulama yöntemi alanı yok.** `irrigation_type` damlayı salma, karık ve çanaktan ayırmıyor; damla sulamada lateral sayısı ve gövdeye uzaklığı da kayıtlı değil (bölüm 11.8/4'te toprak işleme için de aynı eksik yazıldı). Islak şeridi çizmek ve toprak işlemede lateral hattı korumak için parsel düzeyinde `irrigation_method` (`drip`, `subsurface_drip`, `surface` (salma, karık, çanak), `mixed`, `unknown`) ve isteğe bağlı lateral düzeni (`lateral_count_per_row`, `lateral_offset_m`) önerilir. Bu bir şema kararıdır; `veri-modeli.md`'de tartışılmalı.
+3. **Ağacın yakınında zemin görünmeyebilir.** Gerçek bulutta zemin ancak yaklaşık 5,7 m öteden ve sıyırarak görülür ([lidar-olcumleri.md](lidar-olcumleri.md) §8); gövdenin dibindeki zemin yüzeyi çevreden ara değerlenir. Kök bölgesi aynı yüzeye oturduğu için tutarlıdır, ama gövde dibinde zemin yüzeyi ile gövdenin görünen alt ucu arasında 20–30 cm boşluk ya da çakışma görülebilir. Zemin yüzeyinin ara değerlenmiş kısmı görsel olarak ayrılırsa (örneğin daha soluk) dürüst olur.
+4. **Toprak bloğu bağlam yarıçapından geniş olmalı.** Tek ağaç kipinde bağlam yarıçapı `taç yarıçapı + 1 m`'dir (§11.1); kıraçta `R1 = 1,5 × taç yarıçapı`, taç yarıçapı 2 m'yi geçince bundan büyüktür. Blok ve zemin yüzeyi `max(bağlam yarıçapı, R1 + 0,5 m)` kadar uzanmazsa kök bölgesi havada kesilir. Bağlam zemin noktaları bu yarıçapın dışında yoksa yüzey kenarda ara değerlenir ya da kök bölgesi blok kenarında yumuşakça kesilir.
+5. **Kış taraması.** `lidar_crown` yapraklı dönemde ölçülür; kış ziyaretinde ölçü yoksa 13.3'teki 18 aylık geri dönüş kuralı gerekir. Ağaç karnesindeki ziyaret seçici ve dünyadaki denetim geçişi (§11.1, §12.1) bu kuralı aynı biçimde uygulamalı.
+6. **Kuru ve Yok sınıfı.** Çizmeme kuralı (13.3) ağacın o ziyaretteki yayımlanmış genel sınıfına bakar; uzman incelemesinde sınıf henüz yoksa çizilir.
+
+### 13.9 Bahçe sahibine sorular
+
+Cevaplar kuralı sınar ve gerekirse `root-zone-v2`'yi değiştirir. Bölüm 10.11'deki gibi bahçe sahibi ajanına (`.claude/agents/bahce-sahibi.md`) sorulabilir.
+
+1. **Kıraç bahçede sökülen ya da devrilen yetişkin bir fıstık ağacında** kökleri nerede gördünüz: kalın kökler yana mı, aşağı mı gidiyordu; gövdeden kaç adım öteye kadar kök çıktı; kazık kök var mıydı, kaç metreye kadar izlenebildi? *Kıraçta `upper_radius_factor` (1,5) ve `deep_depth_max_m` (2,0).*
+2. **Bahçede ya da yanında kuyu, hendek, boru ya da temel kazısında** kaç metre derinde fıstık kökü çıktı? Altta kaya, kireç taşı ya da sert beyaz tabaka kaç metrede başlıyordu; kökler onu delip geçiyor muydu, yoksa üstünde yayılıyor muydu? *`deep_depth_max_m` ve "daha sığa da gidebilir" cümlesi.*
+3. **Damla sulamalı bahçede damlatıcının altını kazdığınızda** ince, beyaz emici kökler ıslak şeridin dışında da var mıydı? Lateral bir mi iki mi, gövdeden kaç metrede? Salma ya da çanakla sulanan bahçede kökler daha mı sığ ve geniş? *Sulu `upper_radius_factor` (1,0), ıslak şeridin v2'ye girişi, 13.8/2.*
+4. **Gübreyi nereye veriyorsunuz:** gövde dibine mi, taç kenarı çevresine mi, sıra arasına mı; çizi ya da çukur kaç cm derinlikte ve gövdeden kaç metrede açılıyor? Pulluk ya da kazayağı sürümünde kaç cm'de, gövdeden kaç metrede kök çıkıyor? *Pratik notun doğruluğu (13.6) ve `upper_depth_max_m`.*
+5. **Eğimli bahçede** kökün yukarı ya da aşağı yamaca daha çok gittiğini, ya da eğimin alt tarafındaki ağacın kökünün farklı olduğunu gördünüz mü? *13.5'teki asimetrisizlik kararı.*
+
+### 13.10 Pilot uzmana sorular
+
+1. Gaziantep'in sığ, kireçli kıraç topraklarında yetişkin fıstığın kökü çoğu bahçede kaç metreye iner; 2,0 m makul bir üst değer mi? *`deep_depth_max_m`.*
+2. Damla sulamalı yetişkin fıstıkta emici köklerin ne kadarı ıslak alanda toplanır; ıslak şeridi çizmek sahibe doğru bir şey anlatır mı? *13.2, v2.*
+3. Menengiç, buttum ve P. vera anacında kök derinliği ve yayılışı belirgin olarak farklı mı; anaç bilinmeden tek kural savunulabilir mi? *13.1 genel ilke.*
+
+### 13.11 Bahçe sahibi ajanının cevapları (5 Aralık 2026)
+
+13.9'daki sorular bahçe sahibi ajanına (`.claude/agents/bahce-sahibi.md`) soruldu; ajan bu bölümü okuyarak cevapladı. İşletme talimatı: ajanların cevabı nihai kabul edilir. Cevaplar yöre için verilen, çok anlatılan bilgilerdir; ölçüm değildir.
+
+| # | Cevap | Etkisi |
+| --- | --- | --- |
+| 1 | Kıraçta söküm: kalın köklerin çoğu yana, üst 30–60 cm'de; sıra arasına, komşuya doğru gövdeden 4–6 m öteye kadar kök çıkar. Yerinde aşılı menengiç ya da buttum anaçlı yaşlı ağaçta kazık kök belirgin; söküm 1–1,5 m'de kesildiği için ucu görülmez | `upper_radius_factor` 1,5 ve `upper_depth_max_m` 0,6 ile uyumlu; değişiklik yok |
+| 2 | Kuyucular 3–4 m'de kök çıktığını anlatır (ikinci el). Çatlaklı kireç taşında kök çatlaktan iner, çatlaksız sert tabakanın üstünde yayılır; tabaka 30 cm'de de 2 m'de de başlayabilir | `deep_depth_max_m` 2,0 kalır (sayı gösterilmez); "daha derine de, daha sığa da gidebilir" cümlesi korunur |
+| 3 | Damlada çoğunlukla sıra başına tek hat, gövdeden 30–60 cm; sonradan ikinci hat çekilen yaşlı ağaçta 1–1,5 m. Islak şeridin dışında da ince kök var (kışın yağmurla çalışır) | Islak şerit v1'e girmez (13.2); v2 için `irrigation_method` ve lateral düzeni önerisi (13.8/2) geçerli |
+| 4 | Gübre kış sonunda taç izdüşümüne 20–30 cm derin çember ya da çukurla (yetişkinde gövdeden 1–2 m), ya da sıra arasına serpip pullukla; gövde dibine çanak usulü de var. Sürümde 15–25 cm'de, gövdeden 1,5–2 m'de parmak kalınlığına kadar kök çıkar | Pratik not doğru yönde; "geniş bant" ifadesi (aşağıda) |
+| 5 | Eğimde fark görülmedi; setli yamaçta kök set dolgusuna dolar | Asimetri yok (13.5) kararı kalır |
+
+**İtirazlar ve kararlar:**
+1. *Sonradan damlaya geçen yaşlı ağaç ve can suyu alan "sulu" bahçe:* kök kıraç döneminden kalma geniştir; `irrigated` kuralı dar kalabilir. Karar: sayılar değişmez (gösterilmiyor), sulu pratik nota "sonradan sulamaya geçen eski ağaçlarda kökler kıraçtaki gibi geniş kalabilir" eklendi (13.6). `root-zone-v2`'de `irrigation_method` ile birlikte ele alınır.
+2. *Kıraç notunda "gübre ve su":* kıraca su verilmez. Karar: kıraç ve bilinmeyen notunda yalnız "gübre" (13.6).
+3. *"Taç kenarının çevresindeki bant" ince halka gibi okunur.* Karar: "taç kenarının içinden dışına uzanan geniş bir bant" (13.6); sayı yok.
+4. *Düz 2,5 m'lik toprak bloğu kıraçta "altım 2,5 m toprak" izlenimi verir.* Karar: bloğun alt yarısı aşağı doğru solarak kaybolur, alt kenar çizilmez; "Toprak görseldir." yazısı kalır (13.4, 13.6).
+5. *Anaç:* sahip anacını bilir; metindeki "anaca göre değişir" yeterli. Değişiklik yok.
+
+**Kaynaklar:** Allen, R. G., Pereira, L. S., Raes, D., Smith, M. (1998), *Crop evapotranspiration*, FAO Irrigation and Drainage Paper 56, Tablo 22 (Antep fıstığı: en büyük etkili kök derinliği 1,0–1,5 m, p 0,40). Özmen, S., Kanber, R., Steduto, P., Ünlü, M., Aydın, Y., Diker, K. (2015), "Distribution of water loss via evapotranspiration in a pistachio tree orchard under drip irrigation and non-irrigation conditions", *Soil & Water Research* 10(1): 56–63 (Gaziantep, Antepfıstığı Araştırma Enstitüsü; damlada ET 518 mm ve en çok 60–80 cm, sulanmayanda 220 mm ve en çok 20–40 cm; sulanmayanda ızgaranın dış köşelerinde daha yüksek; yalnız özeti okundu). UC ANR yayım sunumu, fıstık sulaması (ıslatılan alan genç ağaçta %30, yetişkinde %60; yılı doğrulanmadı). Goldhamer (2005), fıstık kökünün 2,5 m'ye inmesi (ikinci elden; aslı görülmedi). İran, Horasan Feyzabad istasyonu çalışması (toprak altı damlada kök 60–140 cm, karıkta ~50 cm; yalnız özet, yazar ve yıl doğrulanmadı). YÖK Açık Bilim, "Farklı antepfıstığı anaçlarında kök gelişimi üzerine araştırmalar" (tez özeti; P. terebinthus'ta kazık kök gelişimi daha iyi). Ankara Üniversitesi Açık Ders, Antep fıstığının toprak ve iklim istekleri (kök büyüme gücü yüksek, üst toprak kuraklığı önemsiz). Kaynaksız: kıraç yarıçap katsayısı 1,5, boydan taç katsayısı 1,0, 4 m'lik tam boy eşiği, sınır değerleri, görsel kurallar.
 
