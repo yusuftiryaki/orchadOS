@@ -10,7 +10,7 @@
 -- One transaction.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(121);
+select plan(125);
 
 select testing.reset_to_seed();
 
@@ -816,6 +816,32 @@ select ok(not private.fleet_leg_ready((select l from public.plan_leg l where l.r
 select ok(private.fleet_leg_ready((select l from public.plan_leg l where l.robot_id = pg_temp.id('robot')
   and l.day = pg_temp.d1() + 5 and l.seq = 2), pg_temp.at(6, '07:55')), 'dock_time: from 15 minutes before');
 update public.robot set home_station_id = pg_temp.id('H') where id = pg_temp.id('robot');
+
+-- ... and while that station is full now: the robots that live there and the
+-- robots docked there (a job past its hours charging on its dock trips).
+update public.plan_leg set station_id = pg_temp.id('D'), to_node = pg_temp.id('nD')
+where robot_id = pg_temp.id('robot') and day = pg_temp.d1() + 5 and seq = 2;
+insert into auth.users (id, email) values ('a9900000-0000-4000-8000-0000000000d1', 'robot-b2-other@example.com');
+insert into public.device (id, org_id, kind, name, manufacturer, model, serial_number)
+values ('d9900000-0000-4000-8000-0000000000d1', 'b0000000-0000-4000-8000-000000000001', 'robot', 'B2 other',
+  'orchadOS', 'maraba_i', 'SIM-B2-D1');
+insert into public.robot (id, org_id, device_id, robot_model_id, auth_user_id, name, home_station_id)
+values ('92900000-0000-4000-8000-0000000000d1', 'b0000000-0000-4000-8000-000000000001',
+  'd9900000-0000-4000-8000-0000000000d1', '91600000-0000-4000-8000-000000000001',
+  'a9900000-0000-4000-8000-0000000000d1', 'B2 other', pg_temp.id('D'));
+create function pg_temp.ready_at_d() returns boolean language sql stable
+as $$ select private.fleet_leg_ready((select l from public.plan_leg l where l.robot_id = pg_temp.id('robot')
+  and l.day = pg_temp.d1() + 5 and l.seq = 2), pg_temp.at(6, '07:55')) $$;
+select ok(pg_temp.ready_at_d(), 'dock_full: a resident away, a place left: it goes');
+update public.station set charge_slots = 1 where id = pg_temp.id('D');
+select ok(not pg_temp.ready_at_d(), 'dock_full: not into the place of a robot that lives there');
+update public.robot set home_station_id = pg_temp.id('H') where id = '92900000-0000-4000-8000-0000000000d1';
+insert into public.robot_state (robot_id, org_id, seq, mission_state, state, reported_at)
+values ('92900000-0000-4000-8000-0000000000d1', 'b0000000-0000-4000-8000-000000000001', 1, 'charging',
+  jsonb_build_object('transit', true, 'dock', 'ST-' || left(pg_temp.id('D')::text, 8)), now());
+select ok(not pg_temp.ready_at_d(), 'dock_full: not while another robot is docked in its one place');
+update public.station set charge_slots = 2 where id = pg_temp.id('D');
+select ok(pg_temp.ready_at_d(), 'dock_full: with a place left beside it');
 
 select * from finish();
 rollback;

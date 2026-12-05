@@ -24,7 +24,10 @@
 --    the robot took the station's place long before its reservation, while
 --    others were planned there: now it goes from 15 minutes before its
 --    planned start (home, always the robot's own place, at once); the
---    planner's run after the job lays a way out with places free now.
+--    planner's run after the job lays a way out with places free now. It
+--    also waits while that station is full now (the robots docked there and
+--    those that live there): a job that ran past its hours still charged
+--    there on its dock trips when the plan had the place free again.
 -- 3. A robot whose job over days ran past its planned days finished it at the
 --    parcel, but the next day was planned from its station (the last
 --    state.dock, from the night of the job): its first transit started at
@@ -70,6 +73,21 @@ begin
   -- soc: not judged).
   v_enough := v_soc is null or v_work is null
     or v_soc >= least(1, extract(epoch from (p_leg.end_at - p_leg.start_at)) / 60 / v_work + 0.15);
+  -- A walk that docks away from home waits while that station is full now:
+  -- the robots docked there and the robots that live there (a robot's place
+  -- at home is its own all day, as planner-v3 holds it). A job that ran past
+  -- its hours still charges there on its dock trips, where the plan had the
+  -- place free again (three robots at a two-place station in the fleet sim).
+  if p_leg.kind = 'transit' and p_leg.station_id is not null
+     and p_leg.station_id is distinct from (select rb.home_station_id from public.robot rb where rb.id = p_leg.robot_id)
+     and (select count(*) from public.robot rb
+          left join public.robot_state rs on rs.robot_id = rb.id
+          where rb.org_id = p_leg.org_id and rb.id <> p_leg.robot_id and rb.active
+            and (rb.home_station_id = p_leg.station_id
+                 or rs.state ->> 'dock' = private.station_dock_name(p_leg.station_id)))
+         >= (select s.charge_slots from public.station s where s.id = p_leg.station_id) then
+    return false;
+  end if;
   select x.* into p from public.plan_leg x
   where x.robot_id = p_leg.robot_id and x.day = p_leg.day and x.seq < p_leg.seq and x.kind in ('transit', 'work')
     and x.status not in ('failed', 'skipped')
