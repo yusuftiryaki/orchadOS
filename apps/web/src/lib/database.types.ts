@@ -9998,19 +9998,10 @@ export type Database = {
       org_role: "field_staff" | "expert" | "ops";
       parcel_role: "owner" | "viewer";
       parcel_status:
-        | "registered"
-        | "inventory_planned"
-        | "inventory_done"
-        | "active_monitoring"
-        | "passive";
+        "registered" | "inventory_planned" | "inventory_done" | "active_monitoring" | "passive";
       payment_provider: "iyzico" | "manual" | "fake";
       payment_status:
-        | "initiated"
-        | "pending_review"
-        | "succeeded"
-        | "failed"
-        | "expired"
-        | "voided";
+        "initiated" | "pending_review" | "succeeded" | "failed" | "expired" | "voided";
       performer_kind: "crew" | "robot";
       plan_assignment_status: "proposed" | "committed" | "dispatched" | "done" | "failed" | "moved";
       price_list_status: "draft" | "published";
@@ -10050,12 +10041,7 @@ export type Database = {
         | "tillage"
         | "manual_entry";
       session_status:
-        | "planned"
-        | "captured"
-        | "processed"
-        | "in_review"
-        | "published"
-        | "cancelled";
+        "planned" | "captured" | "processed" | "in_review" | "published" | "cancelled";
       slot_kind: "row" | "interstitial";
       stem_form: "single" | "multi" | "unknown";
       tree_sex: "female" | "male" | "unknown";
@@ -10119,8 +10105,7 @@ export type Tables<
 
 export type TablesInsert<
   DefaultSchemaTableNameOrOptions extends
-    | keyof DefaultSchema["Tables"]
-    | { schema: keyof DatabaseWithoutInternals },
+    keyof DefaultSchema["Tables"] | { schema: keyof DatabaseWithoutInternals },
   TableName extends (DefaultSchemaTableNameOrOptions extends {
     schema: keyof DatabaseWithoutInternals;
   }
@@ -10142,8 +10127,7 @@ export type TablesInsert<
 
 export type TablesUpdate<
   DefaultSchemaTableNameOrOptions extends
-    | keyof DefaultSchema["Tables"]
-    | { schema: keyof DatabaseWithoutInternals },
+    keyof DefaultSchema["Tables"] | { schema: keyof DatabaseWithoutInternals },
   TableName extends (DefaultSchemaTableNameOrOptions extends {
     schema: keyof DatabaseWithoutInternals;
   }
@@ -10165,8 +10149,7 @@ export type TablesUpdate<
 
 export type Enums<
   DefaultSchemaEnumNameOrOptions extends
-    | keyof DefaultSchema["Enums"]
-    | { schema: keyof DatabaseWithoutInternals },
+    keyof DefaultSchema["Enums"] | { schema: keyof DatabaseWithoutInternals },
   EnumName extends (DefaultSchemaEnumNameOrOptions extends {
     schema: keyof DatabaseWithoutInternals;
   }
@@ -10180,8 +10163,7 @@ export type Enums<
 
 export type CompositeTypes<
   PublicCompositeTypeNameOrOptions extends
-    | keyof DefaultSchema["CompositeTypes"]
-    | { schema: keyof DatabaseWithoutInternals },
+    keyof DefaultSchema["CompositeTypes"] | { schema: keyof DatabaseWithoutInternals },
   CompositeTypeName extends (PublicCompositeTypeNameOrOptions extends {
     schema: keyof DatabaseWithoutInternals;
   }
