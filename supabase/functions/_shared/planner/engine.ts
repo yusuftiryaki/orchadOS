@@ -59,6 +59,7 @@ import {
   type Slot,
   type Station,
   type Robot,
+  type RobotDownReason,
   type Warning,
 } from "./types.ts";
 
@@ -222,7 +223,7 @@ class Planner {
   // or another reason keeps it off for the day anyway.
   private readyMinute(robot: Robot, spec: ModelSpec): number | null {
     const c = robot.charging;
-    if (!c || robot.downToday !== null) return null;
+    if (!c || this.downToday(robot) !== null) return null;
     if (c.readyAt) return toMin(c.readyAt) + READY_MARGIN_MIN;
     return toMin(c.rejectedAt) + spec.chargeMin;
   }
@@ -268,12 +269,24 @@ class Planner {
     return rd;
   }
 
+  // Why the robot takes no work today. Silence counts only from the start of
+  // the working day: a robot asleep at its dock overnight keeps today's
+  // committed work, and at 07:00 a robot still silent loses it.
+  private downToday(robot: Robot): RobotDownReason | null {
+    if (
+      robot.downToday === "offline" &&
+      localMinute(this.nowMin) < this.input.workStartHour * 60
+    )
+      return null;
+    return robot.downToday;
+  }
+
   // The robot takes no new work that day.
   private robotDown(ctx: RobotCtx, day: number): boolean {
     if (day !== this.today) return false;
     const ready = this.readyAt.get(ctx.robot.id);
     return (
-      ctx.robot.downToday !== null ||
+      this.downToday(ctx.robot) !== null ||
       ctx.robot.openMission?.pausedBy === "robot" ||
       (ready !== undefined && ready >= this.dayEnd(day))
     );
@@ -826,9 +839,9 @@ class Planner {
         this.warn("robot_paused", m.requestId, robot.id, {
           mission_id: m.missionId,
         });
-      if (robot.downToday === "offline") this.warn("robot_offline", null, robot.id);
-      else if (robot.downToday)
-        this.warn("robot_rejected", null, robot.id, { why: robot.downToday });
+      const down = this.downToday(robot);
+      if (down === "offline") this.warn("robot_offline", null, robot.id);
+      else if (down) this.warn("robot_rejected", null, robot.id, { why: down });
       else if (this.readyAt.has(robot.id))
         this.warn("robot_rejected", null, robot.id, {
           why: "charging",
