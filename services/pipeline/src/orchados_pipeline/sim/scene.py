@@ -50,6 +50,9 @@ class Ground(Model):
     z_min: float
     z_max: float
     surface_class: SurfaceClass  # one class for the whole ground (v1)
+    # state of the ground model world.sdf includes; None in scenes written before the
+    # field existed (readers then parse the include URI)
+    state: SurfaceState | None = None
 
 
 class Trunk(Model):

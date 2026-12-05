@@ -67,6 +67,7 @@ def test_export_wet_state_and_roughness(session, tmp_path):
     world = ET.parse(out / "gazebo" / "world.sdf").getroot()
     uris = [u.text for u in world.iter("uri")]
     assert "model://orchard_ground_wet" in uris
+    assert scene.ground.state == "wet"  # the manifest names the included ground
     assert scene.ground.roughness_cell_m == 0.25
     wet_mu = default_materials().values("kirac_tasli", "wet").mu
     assert _ground_mu(out, "wet") == pytest.approx(wet_mu)

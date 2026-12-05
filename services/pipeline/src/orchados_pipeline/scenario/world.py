@@ -121,6 +121,27 @@ def obstacle_model(o: Obstacle, z_ground: float) -> ET.Element:
     return m
 
 
+def _ground_includes(world: ET.Element) -> list[ET.Element]:
+    return [u for u in world.iter("uri") if u.text and _GROUND_URI.match(u.text.strip())]
+
+
+def scene_ground_state(scene: SceneManifest, world: ET.Element) -> str:
+    """State of the ground the scene's world includes: ``scene.ground.state`` when the
+    manifest has it, else parsed from the include URI (scenes written before the field).
+    A manifest state that disagrees with the world's include is refused."""
+    includes = _ground_includes(world)
+    if len(includes) != 1:
+        raise ValueError(f"world.sdf has {len(includes)} ground includes, expected 1")
+    m = _GROUND_URI.match(includes[0].text.strip())  # type: ignore[union-attr]
+    parsed = m.group(1)  # type: ignore[union-attr]
+    if scene.ground.state is not None and scene.ground.state != parsed:
+        raise ValueError(
+            f"scene.json says ground state {scene.ground.state!r}, "
+            f"world.sdf includes {GROUND_MODEL[parsed]}"  # type: ignore[index]
+        )
+    return scene.ground.state or parsed
+
+
 def write_variant(scene_dir: Path, scenario: Scenario, out_dir: Path) -> Path:
     scene_dir = Path(scene_dir)
     scene = read_scene(scene_dir)
@@ -135,14 +156,12 @@ def write_variant(scene_dir: Path, scenario: Scenario, out_dir: Path) -> Path:
     world = tree.getroot().find("world")
     if world is None or world.get("name") != WORLD_NAME:
         raise ValueError(f"{scene_dir / GAZEBO_DIR / WORLD_FILE}: no world named {WORLD_NAME!r}")
+    scene_state = scene_ground_state(scene, world)
     state = scenario.variation.surface_state
-    switched = 0
-    for uri in world.iter("uri"):
-        if uri.text and _GROUND_URI.match(uri.text.strip()):
-            uri.text = f"model://{GROUND_MODEL[state]}"
-            switched += 1
-    if switched != 1:
-        raise ValueError(f"world.sdf has {switched} ground includes, expected 1")
+    uri = _ground_includes(world)[0]
+    uri.text = f"model://{GROUND_MODEL[state]}"
+    if state != scene_state:
+        world.append(ET.Comment(f" scenario ground: {state} (scene: {scene_state}) "))
     sun = world.find(f"light[@name='{SUN_LIGHT}']")
     if sun is not None:
         az, el = sun_for(scene, scenario.variation.date, scenario.variation.local_time)

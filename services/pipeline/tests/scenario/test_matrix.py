@@ -127,6 +127,36 @@ def test_derived_scene_allows_seasons(tmp_path):
     assert ss[0].variation.date.startswith("2026-01")
 
 
+def test_variant_uses_manifest_ground_state(scene_dir, tmp_path):
+    from orchados_pipeline.sim.scene import write_scene
+
+    m = Matrix(
+        surface_states=["wet"],
+        obstacle_sets=[{"name": "clear", "counts": {}}],
+        tasks=[{"kind": "area_coverage"}],
+    )
+    (s,) = generate(scene_dir, m)
+    scene = read_scene(scene_dir)
+    assert scene.ground.state is None  # older manifest: state parsed from the include
+    old = write_variant(scene_dir, s, tmp_path / "old")
+    assert "scenario ground: wet (scene: dry)" in old.read_text()
+    world = ET.parse(old).getroot().find("world")
+    # Manifest with the state that world.sdf includes: same result.
+    write_scene(
+        scene.model_copy(update={"ground": scene.ground.model_copy(update={"state": "dry"})}),
+        scene_dir / "scene.json",
+    )
+    world2 = ET.parse(write_variant(scene_dir, s, tmp_path / "new")).getroot().find("world")
+    assert ET.tostring(world2) == ET.tostring(world)
+    # A manifest that disagrees with world.sdf is refused.
+    write_scene(
+        scene.model_copy(update={"ground": scene.ground.model_copy(update={"state": "wet"})}),
+        scene_dir / "scene.json",
+    )
+    with pytest.raises(ValueError, match="ground state"):
+        write_variant(scene_dir, s, tmp_path / "bad")
+
+
 def test_variant_world(scene_dir, tmp_path):
     m = Matrix(
         surface_states=["wet"],

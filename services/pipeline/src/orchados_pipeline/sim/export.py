@@ -232,6 +232,7 @@ def export_scene(
             z_min=round(float(z_all.min()), 4),
             z_max=round(float(z_all.max()), 4),
             surface_class=p.surface,
+            state=p.state,
         ),
         trees=trees,
         labels=labels,
