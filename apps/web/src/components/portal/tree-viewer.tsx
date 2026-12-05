@@ -1,17 +1,20 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useId, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { Button, buttonClass } from "@/components/ui/button";
 import { formatDate, t } from "@/lib/i18n";
 import { prefersReducedMotion } from "@/lib/map/motion";
 import { crownGuide } from "@/lib/portal/crown-guide";
 import {
   treeWorldHref,
+  visitRootZone,
   worldVisitFor,
   type SignedTreeClouds,
   type Tree3d,
 } from "@/lib/portal/tree-3d";
+import { sameShape, type RootZone } from "@/lib/world/root-zone";
+import { rootZoneDetail } from "@/lib/world/root-zone-text";
 import { sliceText } from "@/lib/world/slice-text";
 import { SLICE_STEP_M, type SliceKind } from "@/lib/world/tree-focus";
 import { loadTreeCloud } from "@/lib/world/tree-viewer";
@@ -22,10 +25,13 @@ import styles from "./tree-viewer.module.css";
 // §12): one visit's points of the tree from its tree clouds file, loaded in
 // steps (tree-viewer.ts loadTreeCloud), with the single-tree mode's controls:
 // Döndür (turntable), Kesit, the visit's crown measurement lines, fullscreen,
-// and "Bahçede gör" into the tour's 3D world. Loaded by tree-3d-section.tsx
+// "Bahçede gör" into the tour's 3D world, and the toggle of the soil block and
+// the schematic root zone (docs/3d-dunya.md §13: default off, a fixed
+// "şematik, ölçülmedi" label while on). Loaded by tree-3d-section.tsx
 // on the client only (three.js stays out of the page's first bundle).
 
 const c = t.tree3d;
+const rz = t.tree3d.rootZone;
 const tm = t.portal.tour.world.treeMode;
 const SLICES: SliceKind[] = ["none", "horizontal", "vertical"];
 // Keyboard on the canvas: a turn step (degrees) and a zoom step.
@@ -57,6 +63,12 @@ export default function TreeViewer({ data, treeCode, sign, worldBase }: TreeView
   });
   const [ranges, setRanges] = useState<SliceRanges | null>(null);
   const [fullscreen, setFullscreen] = useState(false);
+  // Soil block and root zone: off by default, kept across visit switches
+  // (the viewer is keyed by tree, so another tree starts off again).
+  const [soil, setSoil] = useState(false);
+  // The last visit switch changed the drawn shape while the drawing was on;
+  // cleared by the next switch or by turning the drawing off.
+  const [shapeChanged, setShapeChanged] = useState(false);
   const keysId = useId();
   const [canFullscreen] = useState(
     () => typeof document !== "undefined" && !!document.fullscreenEnabled,
@@ -70,6 +82,10 @@ export default function TreeViewer({ data, treeCode, sign, worldBase }: TreeView
 
   const visit = data.visits.find((v) => v.id === visitId) ?? data.visits[0];
   const guide = crownGuide(visit?.crown ?? null);
+  const zone = useMemo<RootZone | null>(
+    () => (visit ? visitRootZone(visit, data.irrigation) : null),
+    [visit, data.irrigation],
+  );
 
   // The scene lives as long as the viewer. A WebGL context that cannot be
   // made (blocked, lost, too many) leaves the viewer saying so, not a crash.
@@ -103,9 +119,10 @@ export default function TreeViewer({ data, treeCode, sign, worldBase }: TreeView
     const abort = new AbortController();
     setStatus("loading");
     scene.reset();
+    const zoneNow = visitRootZone(visit, data.irrigation);
     const show = (block: Parameters<TreeViewerScene["setBlock"]>[0], voxel: number) => {
       if (abort.signal.aborted) return;
-      scene.setBlock(block, crownGuide(visit.crown), voxel);
+      scene.setBlock(block, crownGuide(visit.crown), voxel, zoneNow);
       if (!spunRef.current) {
         spunRef.current = true;
         const spin = !prefersReducedMotion();
@@ -138,7 +155,7 @@ export default function TreeViewer({ data, treeCode, sign, worldBase }: TreeView
       if (!abort.signal.aborted) setStatus("failed");
     });
     return () => abort.abort();
-  }, [visit, data.parcelId, data.treeId]);
+  }, [visit, data.parcelId, data.treeId, data.irrigation]);
 
   // A switch keeps the slice kind and moves its value into the new range.
   useEffect(() => {
@@ -159,6 +176,27 @@ export default function TreeViewer({ data, treeCode, sign, worldBase }: TreeView
     sceneRef.current?.setTurntable(next);
     setTurning(next);
   }, [turning]);
+
+  const toggleSoil = useCallback(() => {
+    const next = !soil;
+    sceneRef.current?.setSoil(next, !prefersReducedMotion());
+    setSoil(next);
+    if (!next) setShapeChanged(false);
+  }, [soil]);
+
+  // "Şekil taç ölçüsüyle birlikte değişir": on the visit switch that changed
+  // the drawn shape while the drawing was on; any other switch clears it.
+  const chooseVisit = useCallback(
+    (id: string) => {
+      const next = data.visits.find((v) => v.id === id);
+      const nextZone = next ? visitRootZone(next, data.irrigation) : null;
+      setShapeChanged(
+        soil && zone?.kind === "zone" && nextZone?.kind === "zone" && !sameShape(zone, nextZone),
+      );
+      setVisitId(id);
+    },
+    [data.visits, data.irrigation, soil, zone],
+  );
 
   const chooseSlice = useCallback(
     (kind: SliceKind, value?: number) => {
@@ -253,6 +291,35 @@ export default function TreeViewer({ data, treeCode, sign, worldBase }: TreeView
             {note}
           </p>
         )}
+        {/* Read when it appears or its text changes (polite); fixed over the
+            canvas. The live region and the label stay mounted while a visit
+            switch loads (only hidden), so an unchanged label is not read
+            again. */}
+        <div aria-live="polite">
+          {soil && zone && (
+            <p
+              className={styles.rootLabel}
+              data-hidden={shown ? undefined : "true"}
+              data-testid="tree-3d-roots-label"
+            >
+              {zone.kind === "zone" ? (
+                <>
+                  <strong>{rz.label}</strong>
+                  <span>{rootZoneDetail(zone)}</span>
+                </>
+              ) : zone.reason === "no_crown" ? (
+                rz.noCrown
+              ) : (
+                rz.deadOrMissing
+              )}
+            </p>
+          )}
+        </div>
+        {soil && shown && (
+          <p className={styles.soilNote} data-testid="tree-3d-soil-note">
+            {rz.soil}
+          </p>
+        )}
         {canFullscreen && (
           <Button
             variant="secondary"
@@ -275,7 +342,7 @@ export default function TreeViewer({ data, treeCode, sign, worldBase }: TreeView
             {c.visit}
             <select
               value={visitId}
-              onChange={(e) => setVisitId(e.target.value)}
+              onChange={(e) => chooseVisit(e.target.value)}
               data-testid="tree-3d-visit"
             >
               {data.visits.map((v) => (
@@ -310,6 +377,15 @@ export default function TreeViewer({ data, treeCode, sign, worldBase }: TreeView
             ))}
           </select>
         </label>
+        <Button
+          variant="secondary"
+          onClick={toggleSoil}
+          aria-pressed={soil}
+          disabled={!shown}
+          data-testid="tree-3d-soil"
+        >
+          {rz.toggle}
+        </Button>
         {worldVisit && (
           <Link
             href={treeWorldHref(worldBase!, worldVisit, data.treeId)}
@@ -340,6 +416,23 @@ export default function TreeViewer({ data, treeCode, sign, worldBase }: TreeView
       <p className={`muted ${styles.note}`} data-testid="tree-3d-measures">
         {guide ? c.measures : c.noMeasures}
       </p>
+      {soil && shapeChanged && (
+        <p className={`muted ${styles.note}`} data-testid="tree-3d-roots-changed">
+          {rz.shapeChanged}
+        </p>
+      )}
+      {soil && (
+        <details className={styles.rootInfo} data-testid="tree-3d-roots-info">
+          <summary>{rz.what}</summary>
+          {rz.explanation.map((text) => (
+            <p key={text}>{text}</p>
+          ))}
+          <p data-testid="tree-3d-roots-practical">
+            <em>{rz.generalInfo}</em>{" "}
+            {data.irrigation === "irrigated" ? rz.practical.irrigated : rz.practical.rainfed}
+          </p>
+        </details>
+      )}
     </div>
   );
 }

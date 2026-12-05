@@ -1800,6 +1800,32 @@ export const tr = {
     measures:
       "Sarı çizgiler bu denetimin LiDAR ölçüleridir: ağaç boyu, taç çapı halkası ve kesikli taç tabanı.",
     noMeasures: "Bu denetimde ağacın LiDAR ölçüsü yok; çizgi gösterilmiyor.",
+    // Soil block and schematic root zone (docs/3d-dunya.md §13). Verbatim
+    // from docs/uzman-ajan-onerileri.md 13.6 as amended by 13.11; none of
+    // the 13.7 claims may appear here.
+    rootZone: {
+      toggle: "Toprak ve kök bölgesi (şematik)",
+      label: "Kök bölgesi · şematik, ölçülmedi",
+      fromHeight: " · taç ölçüsü yok, ağacın boyundan çizildi",
+      fromVisit: (date: string) => ` · taç ölçüsü ${date} taramasından`,
+      irrigationUnknown: " · sulama bilinmiyor",
+      soil: "Toprak görseldir.",
+      noCrown: "Bu ağacın taç ölçüsü yok; kök bölgesi çizilmedi.",
+      deadOrMissing: "Bu ziyarette ağaç kuru ya da yok olarak sınıflandı; kök bölgesi çizilmedi.",
+      shapeChanged: "Şekil taç ölçüsüyle birlikte değişir; köklerin değiştiğini göstermez.",
+      what: "Bu nedir?",
+      explanation: [
+        "Bu şekil bir çizimdir, ölçüm değildir. Fıstık ağaçlarında köklerin genelde nerede yoğunlaştığını gösterir; bu ağacın kökleri ölçülmedi. Şeklin büyüklüğü yalnız ağacın taç genişliğinden ve bahçenizin sulu ya da kıraç oluşundan çizildi. Gerçek kökler toprağın derinliğine, taşa, anaca ve sulamaya göre bundan çok farklı olabilir; daha derine de, daha sığa da gidebilir.",
+        "Toprak da görseldir: toprağınızın derinliği ve katmanları ölçülmedi. Yalnız üstteki zemin yüzeyi taramada ölçüldü.",
+      ],
+      generalInfo: "Genel bilgi:",
+      practical: {
+        rainfed:
+          "Fıstıkta suyu ve besini alan ince köklerin çoğu toprağın üst yarım metresinde, taç kenarının altında ve biraz dışındadır. Bu yüzden gübre genelde gövdenin dibine değil, taç kenarının içinden dışına uzanan geniş bir banda verilir. Kıraç bahçede kökler suya ulaşmak için daha geniş ve derine gidebilir. Ne ve ne kadar verileceğine kendi ziraat mühendisinizle karar verin.",
+        irrigated:
+          "Damla sulamalı bahçede ince köklerin çoğu damlatıcıların ıslattığı şeritte toplanır; suyla verilen gübre de oraya gider. Bu çizim damlatıcılarınızın yerini bilmez. Salma ya da çanakla sulanan bahçede ve sonradan sulamaya geçen eski ağaçlarda kökler kıraçtaki gibi geniş kalabilir. Ne ve ne kadar verileceğine kendi ziraat mühendisinizle karar verin.",
+      },
+    },
   },
   // The 3D world and the LiDAR size class suggestion on the staff screens
   // (expert panel, office workspace; docs/3d-dunya.md §9).

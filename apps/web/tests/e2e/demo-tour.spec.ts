@@ -1956,6 +1956,93 @@ test.describe("tree card 3D", () => {
     expect(errors).toEqual([]);
   });
 
+  test("soil block and schematic root zone: off by default, labelled, explained", async ({
+    page,
+  }) => {
+    // docs/3d-dunya.md §13; texts docs/uzman-ajan-onerileri.md 13.6, 13.11.
+    test.setTimeout(120_000);
+    const errors = collectErrors(page);
+    await startDemo(page);
+    await page.getByTestId("tour-close").click();
+    const treeId = await demoTreeId("S3-6");
+    await page.goto(`${REPORT}/agac/${treeId}`);
+    const viewer = page.getByTestId("tree-3d-viewer");
+    await expect(viewer).toHaveAttribute("data-status", "ready", { timeout: 60_000 });
+    // Still pictures: stop the turntable before comparing the canvas.
+    const turn = page.getByTestId("tree-3d-turntable");
+    await turn.click();
+    await expect(turn).toHaveAttribute("aria-pressed", "false");
+
+    const toggle = page.getByTestId("tree-3d-soil");
+    await expect(toggle).toHaveText("Toprak ve kök bölgesi (şematik)");
+    await expect(toggle).toHaveAttribute("aria-pressed", "false");
+    expect((await toggle.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+    await expect(page.getByTestId("tree-3d-roots-label")).toHaveCount(0);
+    await expect(page.getByTestId("tree-3d-roots-info")).toHaveCount(0);
+    const canvas = page.getByTestId("tree-3d-canvas");
+    const before = await canvas.screenshot();
+
+    await toggle.click();
+    await expect(toggle).toHaveAttribute("aria-pressed", "true");
+    const label = page.getByTestId("tree-3d-roots-label");
+    await expect(label).toContainText("Kök bölgesi · şematik, ölçülmedi");
+    await expect(label).toContainText("root-zone-v1");
+    // The demo parcel's irrigation is known: no "sulama bilinmiyor".
+    await expect(label).not.toContainText("sulama bilinmiyor");
+    await expect(page.getByTestId("tree-3d-soil-note")).toHaveText("Toprak görseldir.");
+    // The label sits in a polite live region.
+    await expect(page.locator('[aria-live="polite"]').filter({ has: label })).toHaveCount(1);
+    // The camera pulls back (0.6 s) and the block is drawn: the canvas
+    // changes and is not blank.
+    await page.waitForTimeout(1_000);
+    const after = await canvas.screenshot();
+    expect(after.byteLength).toBeGreaterThan(5_000);
+    expect(after.equals(before)).toBe(false);
+
+    // "Bu nedir?": the explanation and the demo parcel's (irrigated) note.
+    const info = page.getByTestId("tree-3d-roots-info");
+    await expect(
+      info.getByText("Bu şekil bir çizimdir, ölçüm değildir.", { exact: false }),
+    ).toBeHidden();
+    await info.getByText("Bu nedir?").click();
+    await expect(
+      info.getByText("Bu şekil bir çizimdir, ölçüm değildir.", { exact: false }),
+    ).toBeVisible();
+    const practical = page.getByTestId("tree-3d-roots-practical");
+    await expect(practical).toContainText("Genel bilgi:");
+    await expect(practical).toContainText("Damla sulamalı bahçede");
+    await expect(practical).not.toContainText("Kıraç bahçede");
+
+    // Kept across a visit switch.
+    const picker = page.getByTestId("tree-3d-visit");
+    const older = await picker
+      .locator("option")
+      .evaluateAll((opts) => (opts[opts.length - 1] as HTMLOptionElement).value);
+    await picker.selectOption(older);
+    await expect(viewer).toHaveAttribute("data-status", "ready", { timeout: 60_000 });
+    await expect(toggle).toHaveAttribute("aria-pressed", "true");
+    await expect(page.getByTestId("tree-3d-roots-label")).toBeVisible();
+
+    // In fullscreen the toggle and the label stay.
+    const full = page.getByTestId("tree-3d-fullscreen");
+    await full.click();
+    await expect
+      .poll(() => page.evaluate(() => document.fullscreenElement?.getAttribute("data-testid")))
+      .toBe("tree-3d-viewer");
+    await expect(toggle).toBeVisible();
+    await expect(page.getByTestId("tree-3d-roots-label")).toBeVisible();
+    await full.click();
+    await expect.poll(() => page.evaluate(() => document.fullscreenElement)).toBeNull();
+
+    // Off: the label and the explanation go.
+    await toggle.click();
+    await expect(toggle).toHaveAttribute("aria-pressed", "false");
+    await expect(page.getByTestId("tree-3d-roots-label")).toHaveCount(0);
+    await expect(page.getByTestId("tree-3d-soil-note")).toHaveCount(0);
+    await expect(page.getByTestId("tree-3d-roots-info")).toHaveCount(0);
+    expect(errors).toEqual([]);
+  });
+
   test("without WebGL the section is not there; the rest of the card is", async ({ page }) => {
     await page.addInitScript(() => {
       const original = HTMLCanvasElement.prototype.getContext;

@@ -127,3 +127,64 @@
   box-shadow: inset 0 0 0 1px var(--color-accent);
   background: var(--color-accent-soft);
 }
+
+/* The schematic root zone's fixed label (top left) and the soil note
+   (bottom right): over the canvas, they do not turn with the camera. */
+.rootLabel {
+  position: absolute;
+  top: var(--space-2);
+  left: var(--space-2);
+  max-width: calc(100% - 44px - 3 * var(--space-2));
+  margin: 0;
+  padding: var(--space-1) var(--space-2);
+  border-radius: var(--radius);
+  background: rgb(0 0 0 / 0.65);
+  color: #fff;
+  font-size: var(--text-sm);
+  line-height: 1.35;
+  pointer-events: none;
+}
+
+/* While a visit switch loads: out of sight, still in the live region (its
+   text unchanged, not read again). */
+.rootLabel[data-hidden] {
+  opacity: 0;
+}
+
+.rootLabel strong {
+  display: block;
+}
+
+.rootLabel span {
+  display: block;
+  opacity: 0.85;
+}
+
+.soilNote {
+  position: absolute;
+  right: var(--space-2);
+  bottom: var(--space-2);
+  margin: 0;
+  padding: 2px var(--space-1);
+  border-radius: var(--radius);
+  background: rgb(0 0 0 / 0.55);
+  color: #fff;
+  font-size: var(--text-xs, 0.75rem);
+  pointer-events: none;
+}
+
+.rootInfo {
+  margin: 0;
+}
+
+.rootInfo summary {
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+  cursor: pointer;
+  font-weight: 600;
+}
+
+.rootInfo p {
+  margin: var(--space-1) 0;
+}

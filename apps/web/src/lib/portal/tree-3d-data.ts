@@ -4,6 +4,7 @@ import { demoMediaOptions } from "@/lib/demo/media";
 import { createMediaSigner, type PublicMirror } from "@/lib/media/signer";
 import type { CrownValues } from "@/lib/portal/crown-guide";
 import {
+  assessmentsOf,
   crownsOfVisits,
   toVisit,
   tourVisitRows,
@@ -19,8 +20,11 @@ import {
   parseTreeCloudsHeader,
   treeCloudsHeaderBytes,
 } from "@/lib/world/tree-clouds";
+import type { Irrigation } from "@/lib/world/root-zone";
 import {
+  crownFallbackFor,
   initialTree3dVisit,
+  publishedClasses,
   newestTreeClouds,
   TREE_3D_MAX_VISITS,
   tree3dVisits,
@@ -212,18 +216,36 @@ export async function loadTree3d(
   }
 
   const ids = candidates.map((v) => v.id);
-  const [crownsByVisit, worlds] = await Promise.all([
-    crownsOfVisits(supabase, ids),
-    worldCloudsOfVisits(
-      supabase,
-      visitRows.map((v) => v.id),
-    ),
+  const allIds = visitRows.map((v) => v.id);
+  // Crown values of the tree in every visible visit (the root zone's
+  // 18-month fallback looks past the visits with a file), its assessments
+  // in the listed ones, and the parcel's irrigation (docs/3d-dunya.md §13).
+  const [crownsByVisit, worlds, assessments, irrigation] = await Promise.all([
+    crownsOfVisits(supabase, allIds, treeId),
+    worldCloudsOfVisits(supabase, allIds),
+    assessmentsOf(supabase, ids, treeId),
+    parcelIrrigation(supabase, parcelId),
   ]);
   const crowns = new Map<string, CrownValues>();
   for (const [visitId, byTree] of crownsByVisit) {
     const values = byTree.get(treeId);
     if (values) crowns.set(visitId, values);
   }
+  const crownVisits = visitRows.map((v) => ({
+    id: v.id,
+    time: toVisit(v).time,
+    inReview: v.status !== "published",
+    crown: crowns.get(v.id) ?? null,
+  }));
+  const fallbacks = new Map(
+    crownVisits
+      .filter((v) => ids.includes(v.id))
+      .map((v) => [v.id, crownFallbackFor(v, crownVisits, options.audience)]),
+  );
+  const classes = publishedClasses(
+    assessments,
+    new Set(visitRows.filter((v) => v.status === "published").map((v) => v.id)),
+  );
   const visits = tree3dVisits(
     candidates.map((v) => ({
       id: v.id,
@@ -233,6 +255,7 @@ export async function loadTree3d(
     clouds,
     holds,
     crowns,
+    { classes, fallbacks },
   );
   const initialVisitId = initialTree3dVisit(visits, options.preferredVisitId ?? null);
   if (!initialVisitId) return null;
@@ -242,7 +265,20 @@ export async function loadTree3d(
     visits,
     initialVisitId,
     worldVisitIds: visitRows.filter((v) => worlds.has(v.id)).map((v) => v.id),
+    irrigation,
   };
+}
+
+// The parcel's irrigation as the reader sees it (row level security);
+// "unknown" when it cannot be read.
+async function parcelIrrigation(supabase: Client, parcelId: string): Promise<Irrigation> {
+  const { data, error } = await supabase
+    .from("parcel")
+    .select("irrigation")
+    .eq("id", parcelId)
+    .maybeSingle();
+  if (error) throw error;
+  return data?.irrigation ?? "unknown";
 }
 
 // Signed URL of a visit's tree clouds file of the parcel, for the audience
