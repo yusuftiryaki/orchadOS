@@ -1,7 +1,7 @@
 "use client";
 
 import type { GeoJSONSource, Map as MapLibreMap, MapMouseEvent } from "maplibre-gl";
-import { useEffect, useMemo, useRef } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import { MapStatus } from "@/components/map/map-status";
 import mapStyles from "@/components/map/map.module.css";
 import { useMapLibre } from "@/components/map/use-maplibre";
@@ -82,7 +82,9 @@ export function NetworkMap({
 }) {
   const containerRef = useRef<HTMLDivElement>(null);
   const handlers = useRef({ onSelect, onDrawClick, onPick, onDraftMove, mode, draft });
-  useEffect(() => {
+  // In the same commit as the DOM (data-mode): a click right after a mode
+  // change already sees the new mode.
+  useLayoutEffect(() => {
     handlers.current = { onSelect, onDrawClick, onPick, onDraftMove, mode, draft };
   });
 
@@ -106,7 +108,7 @@ export function NetworkMap({
         const bounds = boundsOf(fitRef.current);
         return {
           bounds: bounds ?? undefined,
-          fitBoundsOptions: { padding: 48, maxZoom: 18 },
+          fitBoundsOptions: { padding: 72, maxZoom: 18 },
           center: bounds ? undefined : [37.38, 37.07],
           zoom: bounds ? undefined : 9,
           maxZoom: 22,
