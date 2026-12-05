@@ -1174,6 +1174,25 @@ Kavram: [simulasyon-sahneleri.md](simulasyon-sahneleri.md). Modeller `services/p
 
 **Koşu kaydı** (`orchados.sim_run/1`): bir sahnede ya da sahada bir robot koşusu. Sütunlu örnekler tek zaman tabanında (`t_s`, artan): `x`, `y`, isteğe bağlı `z`, `yaw_rad` (doğudan saat yönünün tersine), `v_ground_mps`, `v_wheel_mps`, `power_w`, `accel_z_mps2`, `tool_on`. Olaylar: `contact` (`with`: `trunk:<id>`, `crown:<id>`, `obstacle:<id>`), `jam` (`start`, `end`), `estop`, `link_lost`, `link_restored`, `stop`. Puanlama (`scenario score`) ve doğrulama (`field validate`) yalnız bu biçimi okur.
 
+**Senaryo** (`orchados.sim_scenario/1`, `orchados-pipeline scenario generate`): bir sahne, bir değişken ve bir görev. Modeller `services/pipeline/src/orchados_pipeline/scenario/` altında (`models.py`, `score.py`, `derive.py`).
+
+```
+<çıktı>/
+  catalog.json               orchados.sim_catalog/1: scene_id, sahne klasörü, {scenario_id, name, file, world} listesi
+  scenarios/<id>.json        orchados.sim_scenario/1
+  worlds/<id>/world.sdf      sahnenin world.sdf'i, senaryonun değişkeniyle
+```
+
+- **Kimlik:** `scenario_id` diğer bütün alanların özetinin ilk 16 onaltılık hanesi; dosya elle değiştirilirse okuma reddeder. `scene_id` sahneye bağlar; `scoring_version` (`scoring-v1`) puanlama kurallarını seçer.
+- **Mevsim:** taranmış sahnede (`scene_kind = "scan"`) sahnenin mevsimi; başka mevsim yalnız türetilmiş sahnede.
+- **Değişken (`variation`):** `surface_state` (`dry`, `wet`), `local_time` (`HH:MM`, Türkiye saati UTC+3), `date`, `obstacle_set` ve `obstacles` (`id`, `kind`: `rock`, `clod`, `hose`, `tool`, `person`, `animal`, `vehicle`; kutu merkezi `x`, `y`, `yaw_deg` doğudan saat yönünün tersine, `size_m` boy × en × yükseklik), `gnss` (`rtk_fixed`, `rtk_lost`, `canopy_degraded`) ve `gnss_window_s`, `link_drops` (koşu saniyesi olarak `[t0, t1]` listesi). Konum ve bağlantı koşulları dünyada değil, robotu süren düzenekte uygulanır.
+- **Görev (`task`):** `kind` (`area_coverage`, `per_tree`, `go_to_tree`, `return_to_station`), `name`, `polygon` (varsayılan sahnenin sınırı, yoksa kapsamı), `tree_ids`, `target_tree` (varsayılan istasyona en uzak ağaç), `station` (varsayılan `labels.entry`), `tool_width_m`, `time_limit_s`. Varsayılanlar üretimde sahneden doldurulur; senaryo dosyası tek başına yeter.
+- **Dünya değişkeni:** zemin `<include>`'u `model://orchard_ground_<state>`'e çevrilir, `sun` ışığının yönü tarih ve saatten yeniden hesaplanır (sahnede `georef` yoksa 37,07 K, 37,38 D), her engel `obstacle_<id>` adlı statik bir kutu modeli olarak zemine oturtulur. Çarpma olayında engel `obstacle:<id>` olarak görünür.
+
+**Puan raporu** (`orchados.sim_score/1`, `scenario score`): `scenario_id`, `run_id`, `scene_id`, `scoring_version`, `metrics` (`coverage_ratio`, `boundary_violations`, `max_overshoot_m`, `no_go_violations`, `contacts` önek başına, `jams`, `jams_self_recovered`, `duration_s`, `path_length_m`, `energy_wh`, `energy_wh_per_m`, `energy_wh_per_decare`, `min_clearance_person_m`, `min_clearance_animal_m`, `link_behaviour`: kopma başına `stopped`, `continued` ya da `not_reached`, `trees_visited`, `final_distance_to_station_m`), `passed`, `failures` ve kullanılan eşikler (`thresholds`). Girişten (`labels.entry`) 3 m içindeki örnekler sınır ihlali sayılmaz.
+
+**Türetilmiş oturum** (`scenario derive`): bir tarama oturumu gibi `lidar/cloud.ply`, `lidar/cloud.json` (`registration_method = "derived"`, `registration_version` dağılım sürümü), `trees.json`, `parcel.geojson` (sınır ve giriş), ayrıca `derived.json` (`{"seed", "distributions_version"}`; sahne dışa aktarımı `scene.json`'un `source`'una yazar) ve `derived_layout.json` (`orchados.derived_layout/1`: çekilen aralıklar, sıra yönü, set çizgileri, hendek). Dağılım dosyası `orchados.orchard_distributions/1`; `distributions-v0` tahmindir, `scenario stats` gerçek oturumlardan `distributions-<hash8>` üretir.
+
 ## Açık noktalar
 
 - Kamera jiroskop verisi (ince zaman eşleme) henüz sözleşmede yok.

@@ -160,6 +160,8 @@ def place_obstacles(
     assert poly is not None
     x0, y0, x1, y1 = geo.bbox(poly)
     trunks = np.array([(t.x, t.y, t.trunk.radius_m) for t in scene.trees]).reshape(-1, 3)
+    # Keep the station clear; without one, where the scene exporter spawns the robot.
+    spawn = task.station or (scene.extent.min_x + 1.0, scene.extent.min_y + 1.0)
     placed: list[Obstacle] = []
     for kind in _PLACE_ORDER:
         for i in range(obstacle_set.counts.get(kind, 0)):  # type: ignore[call-overload]
@@ -176,7 +178,7 @@ def place_obstacles(
                     yaw_deg=round(yaw, 1),
                     size_m=size,
                 )
-                if _fits(cand, poly, trunks, task.station, placed):
+                if _fits(cand, poly, trunks, spawn, placed):
                     placed.append(cand)
                     break
             else:
