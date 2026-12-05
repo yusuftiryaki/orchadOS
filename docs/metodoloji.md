@@ -43,6 +43,7 @@ orchadOS bütün meyve bahçelerine hizmet verir; bu metodoloji **Antep fıstı�
 4. **Belirsizlik saklanmaz.** Görüntüden karar verilemeyen bir şey "belirsiz" kalır. Tahminle doldurulmaz.
 5. **Karşılaştırılabilir.** Rota parsel başına sabittir. Tarama üç yolla yapılabilir: yürüyerek (elle çekilen arabayla), ATV ile ya da robotla; kamera yüksekliği ayarlanabilir. Motosiklet seçeneği yok (sahip, 20 Kasım 2026). Bu yüzden yöntem ve ölçülen kamera yüksekliği her ziyarette ön kontrolde kaydedilir. Bir parselde mümkün olduğunca aynı yöntem ve yükseklik kullanılır; böylece bir ağacın bu kışki görüntüsü geçen kışkiyle yan yana konabilir. Farklıysa uzman paneli bunu gösterir (bölüm 11).
 6. **Sınır iddiası yoktur.** Haritadaki sınır, sahibin gösterdiği fiili kullanım sınırıdır; tapu ya da mülkiyet sınırı değildir. Bu ibare her raporda yer alır.
+7. **Şematik çizimler ölçüm değildir.** Ölçmediğimiz bir şeyi gösteren çizim (örnek: ağaç karnesinin 3D'sindeki kök bölgesi, `root-zone-v1`; [uzman-ajan-onerileri.md](uzman-ajan-onerileri.md) bölüm 13) varsayılan kapalıdır, "şematik, ölçülmedi" etiketini ve kural sürümünü taşır, sayı göstermez; ölçüm olarak saklanmaz, hiçbir sınıfa, bulguya, skora, rapora ya da işe girdi olmaz ([3d-dunya.md](3d-dunya.md) §13).
 
 ## 2. Ziyaretler ve mevsimler
 

@@ -175,7 +175,7 @@ export async function tourVisitRows(supabase: Client, parcelIds: string[], audie
   return sortVisitsNewestFirst(rows);
 }
 
-async function assessmentsOf(supabase: Client, sessionIds: string[], treeId?: string) {
+export async function assessmentsOf(supabase: Client, sessionIds: string[], treeId?: string) {
   if (sessionIds.length === 0) return [];
   return fetchAll<AssessmentRow>((from, to) => {
     let query = supabase
@@ -1209,8 +1209,9 @@ export async function getTour(
   };
 }
 
-// LiDAR crown values of every tree in the given visits (visit -> tree -> values).
-export async function crownsOfVisits(supabase: Client, visitIds: string[]) {
+// LiDAR crown values of every tree (or the one tree) in the given visits
+// (visit -> tree -> values).
+export async function crownsOfVisits(supabase: Client, visitIds: string[], treeId?: string) {
   if (visitIds.length === 0) return new Map<string, Map<string, CrownValues>>();
   const { data: defs, error } = await supabase
     .from("metric_definition")
@@ -1218,8 +1219,8 @@ export async function crownsOfVisits(supabase: Client, visitIds: string[]) {
     .in("code", CROWN_METRIC_CODES);
   if (error) throw error;
   if (defs.length === 0) return new Map<string, Map<string, CrownValues>>();
-  const rows = await fetchAll<MeasurementRow>((from, to) =>
-    supabase
+  const rows = await fetchAll<MeasurementRow>((from, to) => {
+    let query = supabase
       .from("measurement")
       .select(MEASUREMENT_COLUMNS)
       .in("session_id", visitIds)
@@ -1227,10 +1228,10 @@ export async function crownsOfVisits(supabase: Client, visitIds: string[]) {
         "metric_definition_id",
         defs.map((d) => d.id),
       )
-      .not("tree_id", "is", null)
-      .order("id")
-      .range(from, to),
-  );
+      .not("tree_id", "is", null);
+    if (treeId) query = query.eq("tree_id", treeId);
+    return query.order("id").range(from, to);
+  });
   return crownValuesBySession(defs, rows);
 }
 

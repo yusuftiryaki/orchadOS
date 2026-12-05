@@ -1,4 +1,13 @@
 import { pickCloud } from "@/lib/lidar/pick-cloud";
+import type { HealthClass } from "@/lib/map/tree-style";
+import {
+  CROWN_FALLBACK_MONTHS,
+  monthsBefore,
+  rootZone,
+  type Irrigation,
+  type RootZone,
+} from "@/lib/world/root-zone";
+import { compareWithinSession, type AssessmentRow } from "./classes";
 import type { CrownValues } from "./crown-guide";
 
 // The 3D section of a tree's page (docs/3d-dunya.md §12, design
@@ -66,6 +75,19 @@ export interface Tree3dVisit {
   assetId: string;
   // The visit's LiDAR crown values of the tree (measurement lines), if any.
   crown: CrownValues | null;
+  // The tree's published overall class in this visit (root zone: dead and
+  // absent draw none; docs/uzman-ajan-onerileri.md 13.3, 13.8/6).
+  generalClass: HealthClass | null;
+  // Without the visit's own crown values: the newest of the tree's earlier
+  // ones within 18 months (13.3), for the root zone only (the measurement
+  // lines never use it).
+  crownFallback: CrownFallback | null;
+}
+
+export interface CrownFallback {
+  values: CrownValues;
+  // The day (ISO) of the visit the values come from.
+  visitDate: string;
 }
 
 export interface Tree3d {
@@ -77,6 +99,8 @@ export interface Tree3d {
   initialVisitId: string;
   // Tour visits with a 3D world (newest first): "Bahçede gör" opens one.
   worldVisitIds: string[];
+  // The parcel's irrigation (the schematic root zone, 13.2).
+  irrigation: Irrigation;
 }
 
 export interface SignedTreeClouds {
@@ -94,6 +118,10 @@ export function tree3dVisits(
   clouds: Map<string, TreeCloudRow>,
   holds: Map<string, boolean | null>,
   crowns: Map<string, CrownValues>,
+  extra: {
+    classes?: Map<string, HealthClass | null>;
+    fallbacks?: Map<string, CrownFallback | null>;
+  } = {},
 ): Tree3dVisit[] {
   return visits.flatMap((v) => {
     const row = clouds.get(v.id);
@@ -105,9 +133,61 @@ export function tree3dVisits(
         inReview: v.inReview,
         assetId: row.id,
         crown: crowns.get(v.id) ?? null,
+        generalClass: extra.classes?.get(v.id) ?? null,
+        crownFallback: extra.fallbacks?.get(v.id) ?? null,
       },
     ];
   });
+}
+
+// A visit with its day, whether it is published, and the tree's crown values
+// in it (if any): the candidates of the crown fallback.
+export interface CrownVisit {
+  id: string;
+  time: string;
+  inReview: boolean;
+  crown: CrownValues | null;
+}
+
+// The crown fallback of a visit without crown values of its own (13.3): the
+// newest of the tree's crown values from an earlier visit at most
+// CROWN_FALLBACK_MONTHS before it (the boundary day included), seen with
+// the same visibility (the owner: published visits only). Null when the
+// visit has its own values or no earlier visit qualifies.
+export function crownFallbackFor(
+  visit: CrownVisit,
+  visits: CrownVisit[],
+  audience: "owner" | "staff",
+): CrownFallback | null {
+  if (visit.crown) return null;
+  const at = Date.parse(visit.time);
+  const since = monthsBefore(visit.time, CROWN_FALLBACK_MONTHS).getTime();
+  let best: CrownVisit | null = null;
+  for (const v of visits) {
+    if (v.id === visit.id || !v.crown) continue;
+    if (audience === "owner" && v.inReview) continue;
+    const t = Date.parse(v.time);
+    if (!(t < at) || t < since) continue;
+    if (!best || t > Date.parse(best.time)) best = v;
+  }
+  return best && best.crown ? { values: best.crown, visitDate: best.time } : null;
+}
+
+// The tree's published overall class per visit (root zone, 13.8/6): the
+// assessment shown for it (compareWithinSession: expert > model > ai, then
+// the newest), in published visits only and never from an AI row (owners
+// do not see those; staff get the same answer). Visits in review have none.
+export function publishedClasses(
+  rows: Iterable<Pick<AssessmentRow, keyof AssessmentRow>>,
+  publishedVisitIds: Set<string>,
+): Map<string, HealthClass | null> {
+  const best = new Map<string, AssessmentRow>();
+  for (const row of rows) {
+    if (row.source === "ai" || !publishedVisitIds.has(row.session_id)) continue;
+    const seen = best.get(row.session_id);
+    if (!seen || compareWithinSession(row, seen) < 0) best.set(row.session_id, row);
+  }
+  return new Map([...best].map(([visit, row]) => [visit, row.overall_class]));
 }
 
 // The visit the viewer opens with: the preferred one (the expert's reviewed
@@ -152,4 +232,21 @@ export function tourWorldTree(
 ): string | null {
   if (world !== TOUR_WORLD_TREE || !treeId) return null;
   return trees.some((t) => t.id === treeId) ? treeId : null;
+}
+
+// The visit's schematic root zone (root-zone.ts): from its own crown values,
+// else the 18-month fallback (the label then names its scan's day).
+export function visitRootZone(
+  visit: Pick<Tree3dVisit, "crown" | "crownFallback" | "generalClass">,
+  irrigation: Irrigation,
+): RootZone {
+  const fallback = visit.crown ? null : visit.crownFallback;
+  const values = visit.crown ?? fallback?.values ?? null;
+  return rootZone({
+    crownDiameterM: values?.diameterM?.value ?? null,
+    treeHeightM: values?.heightM?.value ?? null,
+    irrigation,
+    generalClass: visit.generalClass,
+    crownFromVisitDate: fallback?.visitDate ?? null,
+  });
 }

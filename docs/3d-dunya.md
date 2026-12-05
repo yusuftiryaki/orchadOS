@@ -24,6 +24,7 @@ Bulutun dosya biçimi bileşenler arası bir sözleşmedir: [arayuzler.md](arayu
 | Haritadan iniş, ot katmanı, masada AR | Var (İP21; [uydu-izleme.md](uydu-izleme.md) §5–6) |
 | Geçmişi canlandırma: saatlik hava bulutun içinde (gökyüzü, ışık, don, yağmur, yüzey suyu, salınım) | Var (İP24 Faz 2; [gecmisi-canlandirma.md](gecmisi-canlandirma.md) §9) |
 | Tek ağaç kipi: yalnız bir ağaç, döndür/durdur, kesit, ziyaret geçişi | Var (§11) |
+| Ağaç karnesinin 3D'sinde ölçülmüş zemin yüzeyi, görsel toprak bloğu ve şematik kök bölgesi (`root-zone-v1`) | Var (§13) |
 | Gerçek LiDAR verisi | Karar (11 Kasım 2026): kit LiDAR'lı yapılır. Kayıt adımı (MCAP → bulut) var, yalnız sentetik ham kayıtla sınandı (PR #149; [lidar-olcumleri.md](lidar-olcumleri.md) §1); kitin kendisi bekleniyor |
 
 [MVP.md](MVP.md)'de "Gerçek 3D model" kapsam dışıdır. 3D dünya bir model değil, ölçülmüş bulutun kendisidir ve ayrı bir iş paketidir ([plan.md](plan.md), İP17).
@@ -348,3 +349,37 @@ Sahibin dünyasıyla aynı bileşendir (`world-view.tsx`, `world-scene.ts`). Far
 - Entegrasyon: `tests/integration/tree-3d.test.ts` (sahip yayımlanmış ziyaretin dosyasını listeler, imzalar ve ağacın bloğunu aralıkla okur; incelemedekini imzalayamaz; uzman ikisini de, incelenen ziyaret önce; başka org'un uzmanı hiçbirini; iki LiDAR koşusu dosyası olan ziyarette sahip yalnız kabul edilen koşununkini görür ve imzalar, uzman incelemedeki koşununkini; demo ziyaretçisi demo ziyaretinin dosyasını `demo-media` aynasından okur, başka org'unkini imzalayamaz, imza sınırı dolunca `capped` alır). Test dosyası ortak sentetik örneğin ağaçları yeniden adlandırılmış hâlidir (`tests/tree-clouds-fixture.ts`).
 - Tarayıcı: `demo-tour.spec.ts` › "tree card 3D" (demo karnesinde 3D bölümü, Döndür ve `aria-pressed`, ok tuşu, Kesit ve kaydırıcı, ziyaret değiştirme, tam ekran düğmesi, "Bahçede gör" ile dünyanın `data-tree-mode`'da açılması; WebGL yokken bölümün olmaması) ve `staff-tour.spec.ts` (uzman: incelemedeki ziyaretle açılış, dosyada olmayan ağaçta bölüm yok, "Bahçede gör" ile uzman gezisinde tek ağaç kipi, listeden başka ağaca geçince açılış ziyareti ve dönüşün yeniden başlaması).
 - Görsel denetim (renk, nokta boyu, kesitin görünüşü) insan gözüyle yapılmadı; tarayıcı testi tuvalin boş olmadığına bakar.
+
+
+## 13. Zemin, toprak ve kök bölgesi
+
+**İstek (5 Aralık 2026, sahip):** Ağaç karnesindeki 3D'de ağaç havada durur gibi görünmesin; altında toprak ve köklerin genelde nerede olduğu görülsün. Tasarım: [2026-12-05-zemin-kok-bolgesi-design.md](superpowers/specs/2026-12-05-zemin-kok-bolgesi-design.md). Kurallar, sayılar ve sahibe metinler: [uzman-ajan-onerileri.md](uzman-ajan-onerileri.md) bölüm 13 (`root-zone-v1`; kalibre edilmedi, insan ziraat mühendisi onaylamadı; 13.11'deki bahçe sahibi kararları 13.6'nın üstündedir). Yalnız ağaç karnesinde ve uzmanın ağaç incelemesindeki 3D'de; dünyanın tek ağaç kipinde (§11) yok. Yeni tablo, RPC, migration ya da yetki kuralı yok.
+
+### 13.1 Davranış
+
+- **Zemin yüzeyi (`ground-surface-v1`, her zaman açık):** ağacın bloğundaki bağlam noktalarından (ağacın kendi noktaları girmez) gövde merkezli 0,25 m'lik ızgara; hücre yüksekliği noktaların 20. yüzdeliği (ot ve taş tepeleri girmez), rengi ortalamaları (doğrusal uzayda). Boş hücreler en yakın 8 dolu hücreden ters uzaklık ağırlığıyla doldurulur ve %70 parlaklıkta çizilir; 3'ten az dolu hücre varsa yüzey gövde dibinden geçen yatay düzlemdir (nötr toprak rengi). Yarıçap `max(bağlam yarıçapı, R1 + 0,5 m)`; kök bölgesi çizilmiyorsa bağlam yarıçapı (dosyanın `context_radius_m`'si, yoksa tek ağaç kipinin kuralı). Yüzey ışıksızdır, köşe renkleriyle, gerçek yüzeyin 2 cm altında çizilir (bağlam noktaları üstünde ot gibi durur) ve dış 0,5 m'de solar. Kesit açıkken kesit dışındaki noktalar gibi %8'e iner.
+- **Düğme:** "Toprak ve kök bölgesi (şematik)", gerçek düğme, `aria-pressed`, varsayılan kapalı. Ziyaret değişince durumu korunur; ağaç değişince sıfırlanır (görüntüleyici ağaca göre anahtarlı). Tam ekranda da görünür.
+- **Toprak bloğu (düğme açıkken):** yüzeyin kenarından (eğimi izleyerek) `gövde dibinin zemini − 2,5 m`'ye inen dikey duvar; tek renk toprak kahvesi (`#5a4632`), ışıksız, aşağı doğru hafif koyulaşır; üst yarı tam, alt yarı doğrusal olarak saydamlaşır, alt kenar ve alt yüz yoktur (13.11/4). Kameraya bakan çeyrek kesiktir: kesik gövde ekseninde birleşen iki dikey yüzle (üstleri o doğrultudaki yüzey profilini izler) bloğun rengiyle doludur; kesik çeyrekte zemin yüzeyi ve bağlam noktaları çizilmez. Kesik kamerayla (dönüşte de) döner. Köşede "Toprak görseldir."
+- **Kök bölgesi (`root-zone-v1`):** üst katman (yarıçap `R1`, her noktada ölçülmüş yüzeyden `D1` aşağı, alt kenarı `D1 / 2` ile yuvarlatılmış) ve gövde dibinin zeminine oturan dikey yarım elipsoit derin katman (`R2`, `D2`; yalnız `D1`'in altında). Sayılar 13.2 ve 13.3'ten: taç çapı (0,3–12 m), yoksa boy (0,5–10 m, katsayı 1,0), o da yoksa çizilmez; ziyaretin `lidar_crown`'u yoksa aynı ağacın o ziyaretten önceki 18 ay içindeki en yeni ölçüsü (aynı görünürlük); yayımlanmış genel sınıf Kuru ya da Yok ise çizilmez; sulama bilinmiyorsa kıraç sayıları. Tek renk kırık beyaz (`#f1ead8`), üst katman en çok %30, derin katman en çok %15 örtücülük, dış %30'da yatayda ve derinlikte solar; kontur, ızgara, sayı yok, renk kiplerinden etkilenmez. Yalnız kesik çeyrekte görünür.
+- **Etiket** (tuvalin sol üstünde, sabit, `aria-live="polite"`): "Kök bölgesi · şematik, ölçülmedi" / "root-zone-v1" ve koşula göre "· taç ölçüsü yok, ağacın boyundan çizildi", "· taç ölçüsü <tarih> taramasından", "· sulama bilinmiyor". Çizilmiyorsa yerine "Bu ağacın taç ölçüsü yok; kök bölgesi çizilmedi." ya da "Bu ziyarette ağaç kuru ya da yok olarak sınıflandı; kök bölgesi çizilmedi."; toprak bloğu yine çizilir.
+- **"Bu nedir?"** (düğme açıkken denetimlerin altında açılır metin): 13.6'daki açıklama ve sulama türüne göre "Genel bilgi" notu (sulu: damla ve ıslak şerit; kıraç ve bilinmiyor: taç kenarının içinden dışına geniş bant, yalnız gübre). Ziyaret değişince çizilen şekil değişirse bir kez: "Şekil taç ölçüsüyle birlikte değişir; köklerin değiştiğini göstermez."
+- **Kamera:** düğme açılınca bir kez, 0,6 sn'de, ağacı ve bloğu içine alacak kadar uzaklaşır (yakınlaşmaz) ve yükselme açısı en az 25° olur; yatay yön korunur, dönüş sürer. Az hareket tercihinde anında. Kapanınca dokunulmaz. Uzaklaşma sınırı blok açıkken bloğu da kapsar. Zeminin 0,2 m altı sınırı aynı.
+- Kök bölgesi hiçbir yerde saklanmaz, dışa aktarılmaz, rapora girmez (13.8/1); yalnız istemcide çizilir. 13.7'deki söylemler hiçbir metinde yok.
+
+### 13.2 Kod
+
+| Dosya | Görevi |
+| --- | --- |
+| `apps/web/src/lib/world/ground-surface.ts` | Saf: ızgara, 20. yüzdelik, renk ortalaması, ters uzaklık ağırlıklı doldurma ve işareti, yatay düzlem, yarıçap kuralı, `heightAt` (çift doğrusal), köşe rengi ve kenar sönmesi |
+| `apps/web/src/lib/world/root-zone.ts` | Saf: `ROOT_ZONE_METHOD = "root-zone-v1"`, 13.2–13.4 sabitleri, `rootZone`, iki katmanın örtücülük kuralı (gölgelendiricinin aynısı), 18 ay için takvim ayı |
+| `apps/web/src/lib/world/soil-view.ts` | Saf: kesik çeyrek (`cutQuarter`, `inCutQuarter`), bloğun derinlikle sönmesi, kameranın geri çekilmesi |
+| `apps/web/src/lib/portal/tree-3d.ts`, `tree-3d-data.ts` | Ziyaret başına yayımlanmış genel sınıf (yapay zekâ satırı değil; incelemedeki ziyarette yok), 18 aylık taç geri dönüşü (`crownFallback`), parselin `irrigation`'ı; `visitRootZone` |
+| `apps/web/src/components/portal/tree-viewer-scene.ts` | Zemin ağı (kutupsal ağ, ızgaradan örneklenir), toprak bloğu ve kesik yüzleri, kök bölgesi: kesik çeyreğin prizmasında ışın yürüten hacim gölgelendiricisi (her katmanın en güçlü örneği, böylece %30 ve %15 aşılmaz; `depthWrite: false`), geri çekilme, temizlik |
+| `apps/web/src/components/portal/tree-viewer.tsx` | Düğme, etiket, "Toprak görseldir.", "Bu nedir?", şekil değişimi notu; metinler `t.tree3d.rootZone` |
+
+### 13.3 Test
+
+- Birim: `ground-surface.test.ts` (düz ve eğimli zemin, 20. yüzdelik ot tepesini atar, boş hücre ara değeri ve işareti, %70, 3'ten az hücrede yatay düzlem, yarıçap kuralı, `heightAt`, kenar), `root-zone.test.ts` (13.2'nin beş örnek satırı 0,01 m içinde; tablo bir ondalığa yuvarlar, genç ağacın `R1`'i 1,875; sınırlar, boydan geri dönüş, aralık dışı ölçü, Kuru/Yok, `unknown` = kıraç ve işareti, örtücülük üst sınırları), `soil-view.test.ts` (kesik çeyreğin azimuttan hesabı, sönme, geri çekilme), `tree-3d.test.ts` (18 aylık geri dönüş: en yeni, sınır günü dahil, sahip incelemedekini görmez; yayımlanmış sınıf; `visitRootZone`).
+- Tarayıcı: `demo-tour.spec.ts` › "tree card 3D" › "soil block and schematic root zone…": düğme varsayılan kapalı ve 44 px, açınca etiket ve "root-zone-v1", "Toprak görseldir.", canlı bölge, tuval değişir ve boş değil, "Bu nedir?" açılır, demo parselinin sulamasına (sulu) uygun not, ziyaret değişince açık kalır, tam ekranda düğme ve etiket, kapatınca etiket ve açıklama gider.
+- Görsel denetim yalnız yerel ekran görüntüleriyle yapıldı (demo verisi, sulu ve kıraç); insan gözüyle sahipte denenmedi.
+

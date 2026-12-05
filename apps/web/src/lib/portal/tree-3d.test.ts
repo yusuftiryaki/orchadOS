@@ -1,6 +1,11 @@
 import { describe, expect, it } from "vitest";
+import type { AssessmentRow } from "./classes";
+import type { CrownValues } from "./crown-guide";
 import {
+  crownFallbackFor,
   initialTree3dVisit,
+  publishedClasses,
+  visitRootZone,
   newestTreeClouds,
   tourWorldTree,
   tree3dVisits,
@@ -99,8 +104,24 @@ describe("tree3dVisits", () => {
       new Map([["v1", crown]]),
     );
     expect(list).toEqual([
-      { id: "v3", time: "2026-09-01", inReview: true, assetId: "c3", crown: null },
-      { id: "v1", time: "2024-09-01", inReview: false, assetId: "c1", crown },
+      {
+        id: "v3",
+        time: "2026-09-01",
+        inReview: true,
+        assetId: "c3",
+        crown: null,
+        generalClass: null,
+        crownFallback: null,
+      },
+      {
+        id: "v1",
+        time: "2024-09-01",
+        inReview: false,
+        assetId: "c1",
+        crown,
+        generalClass: null,
+        crownFallback: null,
+      },
     ]);
   });
 
@@ -138,5 +159,107 @@ describe("Bahçede gör", () => {
     expect(tourWorldTree("agac", undefined, trees)).toBeNull();
     expect(tourWorldTree("agac", "t9", trees)).toBeNull();
     expect(tourWorldTree("baska", "t1", trees)).toBeNull();
+  });
+});
+
+// The root zone's data (docs/3d-dunya.md §13; docs/uzman-ajan-onerileri.md
+// 13.3, 13.8/6): the 18-month crown fallback and the published class.
+const values = (diameter: number | null, height: number | null = null): CrownValues => ({
+  diameterM: diameter === null ? null : { value: diameter, uncertainty: null },
+  heightM: height === null ? null : { value: height, uncertainty: null },
+  volumeM3: null,
+  baseM: null,
+});
+
+describe("crownFallbackFor", () => {
+  const winter = { id: "w", time: "2026-01-15T09:00:00Z", inReview: false, crown: null };
+  it("takes the newest earlier visit's crown within 18 months", () => {
+    const visits = [
+      winter,
+      { id: "a", time: "2025-08-01T09:00:00Z", inReview: false, crown: values(3) },
+      { id: "b", time: "2025-06-01T09:00:00Z", inReview: false, crown: values(2) },
+      { id: "later", time: "2026-06-01T09:00:00Z", inReview: false, crown: values(9) },
+    ];
+    expect(crownFallbackFor(winter, visits, "owner")).toEqual({
+      values: values(3),
+      visitDate: "2025-08-01T09:00:00Z",
+    });
+  });
+
+  it("includes the boundary day 18 months before, not a day earlier", () => {
+    const at = { id: "edge", time: "2024-07-15T09:00:00Z", inReview: false, crown: values(4) };
+    expect(crownFallbackFor(winter, [winter, at], "owner")?.visitDate).toBe(at.time);
+    const before = { ...at, time: "2024-07-14T09:00:00Z" };
+    expect(crownFallbackFor(winter, [winter, before], "owner")).toBeNull();
+  });
+
+  it("owners never get it from a visit in review; staff do", () => {
+    const review = { id: "r", time: "2025-09-01T09:00:00Z", inReview: true, crown: values(5) };
+    const pub = { id: "p", time: "2025-05-01T09:00:00Z", inReview: false, crown: values(2) };
+    expect(crownFallbackFor(winter, [winter, review, pub], "owner")?.visitDate).toBe(pub.time);
+    expect(crownFallbackFor(winter, [winter, review, pub], "staff")?.visitDate).toBe(review.time);
+  });
+
+  it("is not used when the visit has its own crown values", () => {
+    const own = { ...winter, crown: values(1) };
+    const old = { id: "o", time: "2025-08-01T09:00:00Z", inReview: false, crown: values(3) };
+    expect(crownFallbackFor(own, [own, old], "owner")).toBeNull();
+  });
+});
+
+describe("publishedClasses", () => {
+  const a = (
+    id: string,
+    session: string,
+    source: AssessmentRow["source"],
+    cls: AssessmentRow["overall_class"],
+    assessed = "2026-06-01T00:00:00Z",
+  ): AssessmentRow => ({
+    id,
+    tree_id: "t",
+    session_id: session,
+    source,
+    overall_class: cls,
+    auto_approved: false,
+    approved_at: null,
+    assessed_at: assessed,
+    created_at: assessed,
+  });
+  it("takes the shown assessment of published visits, never an AI row", () => {
+    const map = publishedClasses(
+      [
+        a("1", "s1", "model", "healthy"),
+        a("2", "s1", "expert", "dead"),
+        a("3", "s2", "ai", "absent"),
+        a("4", "s3", "expert", "dead"),
+      ],
+      new Set(["s1", "s2"]),
+    );
+    expect(map.get("s1")).toBe("dead");
+    expect(map.has("s2")).toBe(false);
+    // s3 is in review: no class yet, the zone is drawn (13.8/6).
+    expect(map.has("s3")).toBe(false);
+  });
+});
+
+describe("visitRootZone", () => {
+  it("uses the visit's crown, else the fallback with its day", () => {
+    const own = visitRootZone(
+      { crown: values(5), crownFallback: null, generalClass: "healthy" },
+      "irrigated",
+    );
+    expect(own).toMatchObject({ kind: "zone", R1: 2.5, crownFromVisitDate: null });
+    const fb = visitRootZone(
+      {
+        crown: null,
+        crownFallback: { values: values(5), visitDate: "2025-08-01" },
+        generalClass: null,
+      },
+      "rainfed",
+    );
+    expect(fb).toMatchObject({ kind: "zone", R1: 3.75, crownFromVisitDate: "2025-08-01" });
+    expect(
+      visitRootZone({ crown: values(5), crownFallback: null, generalClass: "absent" }, "rainfed"),
+    ).toEqual({ kind: "none", reason: "dead_or_missing" });
   });
 });
