@@ -213,6 +213,25 @@
   white-space: nowrap;
 }
 
+/* Narrow viewers: only "Emici kökler", smaller (13.12). */
+.sceneLabel[data-compact="true"] {
+  padding: 1px 6px;
+  font-size: 11px;
+}
+
+/* The deep word's leader line, stretched and turned by the scene. */
+.sceneLeader {
+  position: absolute;
+  top: 0;
+  left: 0;
+  visibility: hidden;
+  width: 0;
+  height: 1px;
+  margin-top: -0.5px;
+  background: rgb(255 255 255 / 0.7);
+  transform-origin: 0 50%;
+}
+
 /* The one message and the legend under the viewer (13.12). */
 .takeaway {
   display: grid;

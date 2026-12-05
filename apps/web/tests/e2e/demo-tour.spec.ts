@@ -2010,6 +2010,9 @@ test.describe("tree card 3D", () => {
     );
     await expect(takeaway).toContainText("Kök bölgesi (şematik, ölçülmedi)");
     await expect(page.getByTestId("tree-3d-roots-legend-crown")).toHaveText("Taç kenarı (ölçüldü)");
+    // The canopy's measurement lines hide with the block on, and so does
+    // their caption (the legend explains the yellow dashes).
+    await expect(page.getByTestId("tree-3d-measures")).toHaveCount(0);
     // The words in the scene: placed over the cut faces, hidden from screen
     // readers (the fixed label and the takeaway carry them), no numbers.
     for (const [id, text] of [
@@ -2068,6 +2071,7 @@ test.describe("tree card 3D", () => {
     await expect(page.getByTestId("tree-3d-roots-info")).toHaveCount(0);
     await expect(page.getByTestId("tree-3d-roots-takeaway")).toHaveCount(0);
     await expect(page.getByTestId("tree-3d-roots-upper")).toBeHidden();
+    await expect(page.getByTestId("tree-3d-measures")).toContainText("LiDAR");
     expect(errors).toEqual([]);
   });
 

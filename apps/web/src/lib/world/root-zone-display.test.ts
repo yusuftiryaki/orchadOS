@@ -8,6 +8,7 @@ import {
   FIBRE_UNDERLAY,
   rootCoverage,
   rootLabelAnchors,
+  soilBlockDepth,
   soilBlockRadius,
   upperOpacity,
   UPPER_MAX_OPACITY,
@@ -34,7 +35,7 @@ const fromHeight = rootZone({
 describe("display constants (13.12)", () => {
   it("are the readable ones", () => {
     expect(UPPER_MAX_OPACITY).toBe(0.85);
-    expect(DEEP_MAX_OPACITY).toBe(0.45);
+    expect(DEEP_MAX_OPACITY).toBe(0.6);
   });
 });
 
@@ -89,6 +90,15 @@ describe("soilBlockRadius", () => {
   });
 });
 
+describe("soilBlockDepth", () => {
+  it("is D2 + 0.6 m, at least 1.2 m, with the zone drawn; else 2.5 m", () => {
+    expect(soilBlockDepth({ ...zone, D2: 1.5 } as typeof zone)).toBeCloseTo(2.1, 9);
+    expect(soilBlockDepth({ ...zone, D2: 0.6 } as typeof zone)).toBeCloseTo(1.2, 9);
+    expect(soilBlockDepth({ kind: "none", reason: "no_crown" })).toBe(2.5);
+    expect(soilBlockDepth(null)).toBe(2.5);
+  });
+});
+
 describe("crownEdgeRadius", () => {
   it("is the measured crown's radius for a crown-drawn zone only", () => {
     expect(crownEdgeRadius(zone, 4)).toBe(2);
@@ -99,18 +109,33 @@ describe("crownEdgeRadius", () => {
 });
 
 describe("rootLabelAnchors", () => {
-  it("puts the words inside their layers", () => {
+  it("puts the upper word on its band and the others beside their lines", () => {
+    for (const irrigation of ["rainfed", "irrigated"] as const) {
+      for (const crown of [1, 2.5, 4.5, 8]) {
+        const z = rootZone({
+          crownDiameterM: crown,
+          treeHeightM: 3,
+          irrigation,
+          generalClass: null,
+          crownFromVisitDate: null,
+        });
+        if (z.kind !== "zone") throw new Error("zone");
+        const a = rootLabelAnchors(z, crown / 2);
+        expect(upperOpacity(z, a.upper.r, a.upper.d)).toBeGreaterThan(0.5);
+        // The deep pill: just outside R2 at mid-depth between D1 and D2.
+        expect(a.deep.below).toBeCloseTo((z.D1 + z.D2) / 2, 9);
+        expect(a.deep.r).toBeGreaterThan(z.R2);
+        // Its leader ends where the deep layer is drawn whole.
+        expect(deepOpacity(z, a.deep.leaderR, a.deep.below, a.deep.below)).toBeCloseTo(
+          DEEP_MAX_OPACITY,
+          6,
+        );
+        // "Taç kenarı" just outside the line, towards the rim.
+        expect(a.crown!.r).toBeGreaterThan(crown / 2);
+        expect(a.crown!.r).toBeLessThan(crown / 2 + 0.2);
+      }
+    }
     if (zone.kind !== "zone") throw new Error("zone");
-    const a = rootLabelAnchors(zone, 2);
-    expect(upperOpacity(zone, a.upper.r, a.upper.d)).toBeGreaterThan(0.5);
-    // The deep pill hangs from the deep layer's bottom edge, under the
-    // upper layer; just above it the deep layer is drawn.
-    expect(a.deep.below).toBeGreaterThan(zone.D1);
-    expect(deepOpacity(zone, a.deep.r, a.deep.below, a.deep.below)).toBe(0);
-    expect(deepOpacity(zone, a.deep.r, a.deep.below - 0.2, a.deep.below - 0.2)).toBeGreaterThan(
-      0.2,
-    );
-    expect(a.crown).toEqual({ r: 2 });
     expect(rootLabelAnchors(zone, null).crown).toBeNull();
   });
 });

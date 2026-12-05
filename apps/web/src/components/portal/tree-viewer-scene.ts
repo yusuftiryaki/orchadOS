@@ -12,17 +12,19 @@ import {
 } from "@/lib/world/ground-surface";
 import { ROOT_ZONE_COLOR, SOIL_BLOCK_DEPTH_M, type RootZone } from "@/lib/world/root-zone";
 import {
+  COMPACT_LABELS_PX,
   DEEP_MAX_OPACITY,
   EDGE_FADE_FRACTION,
   FIBRE_UNDERLAY,
   rootLabelAnchors,
+  soilBlockDepth,
   soilBlockRadius,
   UPPER_MAX_OPACITY,
 } from "@/lib/world/root-zone-display";
 import {
+  clipDashOutsideCut,
   cutQuarter,
   easeInOut,
-  inCutQuarter,
   SOIL_CAMERA_MS,
   SOIL_COLOR,
   SOIL_DARKEN,
@@ -76,9 +78,16 @@ const FOV_DEG = 50;
 const START_AZIMUTH_DEG = 30;
 const BACKGROUND = 0x141813;
 const LINE_COLOR = 0xffd34d;
+// The hair-root strokes: a brighter cream than ROOT_ZONE_COLOR (the
+// underlay), and the cut faces' soil darkened by this factor (13.12).
+const ROOT_STROKE_COLOR = "#fffaf0";
+const CUT_FACE_SHADE = 0.86;
 
 // The ground mesh sits this far under the surface (context points over it
 // read as grass); its rings are this far apart, with this many segments.
+// The drawn surface (the mesh, the block's top and cut faces, the root
+// zone's depths, the crown-edge dashes and the words' anchors) is this
+// dropped one throughout (drawnHeight).
 const GROUND_DROP_M = 0.02;
 const GROUND_RING_M = 0.25;
 const GROUND_SEGMENTS = 96;
@@ -99,6 +108,12 @@ const DASH_LIFT_M = 0.012;
 // one would cover another already placed.
 const LABEL_MARGIN = 0.02;
 const LABEL_MIN_FACING = 0.3;
+// Gap (px) between a word and the point it sits beside.
+const LABEL_GAP_PX = 6;
+
+// The drawn surface's height (GROUND_DROP_M under the measured one).
+const drawnHeight = (surface: GroundSurface, x: number, y: number) =>
+  heightAt(surface, x, y) - GROUND_DROP_M;
 
 const srgb = (hex: string) => {
   const c = new THREE.Color();
@@ -209,11 +224,14 @@ const GROUND_FRAGMENT = /* glsl */ `
 // (root-zone-display.ts upperOpacity, deepOpacity, rootCoverage; 13.12):
 // r the distance from the trunk along the face, d the depth below the local
 // surface (aGround: the surface's height over the vertex), `below` the depth
-// under the trunk's ground. Each layer's opacity (upper ≤ 85 %, deep ≤ 45 %,
-// edges fading over the outer 15 %) is filled with cream hair-root strokes:
-// wavy, branching, tapering lines from value noise (deterministic, no
-// texture), mostly outwards in the upper band, sparser and downwards in the
-// deep layer, over a faint underlay.
+// under the trunk's ground (both from the drawn surface, drawnHeight). Each
+// layer's opacity (upper ≤ 85 %, deep ≤ 60 %, edges fading over the outer
+// 15 %) is filled with hair-root strokes: wavy, branching, tapering lines
+// from value noise (deterministic, no texture), mostly outwards in the upper
+// band, sparser, thicker and downwards in the deep layer, over a faint cream
+// underlay. The strokes are a brighter cream than the underlay and the soil
+// of the cut faces is a little darker than the walls, so they read against
+// it; the soil's own colour is unchanged.
 const SOIL_VERTEX = /* glsl */ `
   attribute vec3 aLocal;
   attribute float aShade;
@@ -248,6 +266,8 @@ const SOIL_FRAGMENT = /* glsl */ `
   uniform float uFadeShare;
   uniform float uUnderlay;
   uniform vec3 uRootColor;
+  uniform vec3 uStrokeColor;
+  uniform float uFaceShade;
   varying vec3 vLocal;
   varying float vShade;
   varying float vCuttable;
@@ -301,6 +321,8 @@ const SOIL_FRAGMENT = /* glsl */ `
     float dark = 1.0 - uDarken * clamp(below / uDepth, 0.0, 1.0);
     vec3 soil = uColor * dark;
     float cover = 0.0;
+    float fibre = 0.0;
+    if (vCuttable < 0.5) soil *= uFaceShade;
     if (vCuttable < 0.5 && uZoneOn > 0.5) {
       float r = length(vLocal.xy);
       float d = vGround - vLocal.z;
@@ -319,22 +341,26 @@ const SOIL_FRAGMENT = /* glsl */ `
       }
       vec2 qu = vec2(r, d);
       float fu = max(
-        max(strokes(qu, 0.10, 0.075, 1.3, 0.38, 0.004, 2.6), strokes(qu, 0.55, 0.11, 7.9, 0.55, 0.003, 2.6)),
-        max(strokes(qu, -0.30, 0.13, 4.1, 0.62, 0.0025, 2.6), strokes(qu, 1.10, 0.16, 9.7, 0.68, 0.0025, 2.6))
+        max(strokes(qu, 0.10, 0.075, 1.3, 0.38, 0.006, 2.6), strokes(qu, 0.55, 0.11, 7.9, 0.55, 0.0045, 2.6)),
+        max(strokes(qu, -0.30, 0.13, 4.1, 0.62, 0.0035, 2.6), strokes(qu, 1.10, 0.16, 9.7, 0.68, 0.0035, 2.6))
       );
       vec2 qd = vec2(r, below);
       float fd = max(
-        strokes(qd, 1.45, 0.14, 2.6, 0.42, 0.008, 1.1),
-        strokes(qd, 1.85, 0.2, 5.3, 0.5, 0.006, 1.4)
+        strokes(qd, 1.45, 0.16, 2.6, 0.42, 0.011, 1.1),
+        strokes(qd, 1.85, 0.22, 5.3, 0.5, 0.008, 1.4)
       );
       // root-zone-display.ts rootCoverage.
       float vu = upper * (uUnderlay + (1.0 - uUnderlay) * fu);
       float vd = deep * (uUnderlay + (1.0 - uUnderlay) * fd);
       cover = 1.0 - (1.0 - vu) * (1.0 - vd);
+      fibre = max(fu * step(0.001, upper), fd * step(0.001, deep));
     }
-    float alpha = max(a, cover);
+    // The roots over the soil, the soil over the background: where the block
+    // fades out (its lower half) the strokes keep their own colour.
+    float alpha = cover + a * (1.0 - cover);
     if (alpha <= 0.0) discard;
-    vec3 color = mix(soil, uRootColor, cover) * vShade * uDim;
+    vec3 root = mix(uRootColor, uStrokeColor, fibre);
+    vec3 color = (root * cover + soil * vShade * a * (1.0 - cover)) / alpha * uDim;
     gl_FragColor = vec4(color, alpha);
   }
 `;
@@ -368,6 +394,9 @@ export interface RootLabelElements {
   upper: HTMLElement;
   deep: HTMLElement;
   crown: HTMLElement;
+  // The deep word's leader line (a 1 px element the scene stretches and
+  // turns from the pill to the deep strokes).
+  deepLeader?: HTMLElement;
 }
 
 // The camera's pull-back when the soil block switches on (soil-view.ts).
@@ -401,9 +430,13 @@ export class TreeViewerScene {
   private zone: RootZone | null = null;
   // The measured crown radius of the yellow crown-edge dashes, or null.
   private crownRadius: number | null = null;
-  // The soil block's horizontal radius (root-zone-display.ts soilBlockRadius).
+  // The soil block's horizontal radius and depth (root-zone-display.ts
+  // soilBlockRadius, soilBlockDepth).
   private blockRadius = 1;
+  private blockDepth = SOIL_BLOCK_DEPTH_M;
   private labels: RootLabelElements | null = null;
+  // The words' sizes (px), measured once per text and size (not per frame).
+  private readonly labelSizes = new Map<HTMLElement, { key: string; w: number; h: number }>();
   private soilOn = false;
   private cutAzimuth: number | null = null;
   private pull: PullBack | null = null;
@@ -485,6 +518,8 @@ export class TreeViewerScene {
         uFadeShare: { value: EDGE_FADE_FRACTION },
         uUnderlay: { value: FIBRE_UNDERLAY },
         uRootColor: { value: srgb(ROOT_ZONE_COLOR) },
+        uStrokeColor: { value: srgb(ROOT_STROKE_COLOR) },
+        uFaceShade: { value: CUT_FACE_SHADE },
         ...cutUniforms(),
       },
     });
@@ -577,8 +612,10 @@ export class TreeViewerScene {
   }
 
   // The soil block and the root zone on or off. On: the camera pulls back
-  // once to hold the block, going to 12° (instant when `animate` is false:
-  // reduced motion). Off: the camera stays.
+  // once to hold the block, going to 20° (instant when `animate` is false:
+  // reduced motion); the zoom limits are those of where it ends. Off: the
+  // camera stays (the pull-back's target is within the pan limits without
+  // the block too, so nothing jumps on the next drag).
   setSoil(on: boolean, animate = true) {
     if (on === this.soilOn) return;
     this.soilOn = on;
@@ -614,6 +651,7 @@ export class TreeViewerScene {
   // The overlay elements of the scene's words (or null: none).
   setLabels(labels: RootLabelElements | null) {
     this.labels = labels;
+    this.labelSizes.clear();
     this.dirty = true;
     this.placeLabels();
   }
@@ -683,13 +721,18 @@ export class TreeViewerScene {
     this.controls.update();
   }
 
+  // During the pull-back the limits are those of its end (its target and
+  // distance), so a drag right after it does not snap the camera in.
   private applyLimits() {
     if (!this.focus) return;
-    const radius = this.limitRadius();
+    const pull = this.pull;
+    const target = pull ? local3(pull.toTarget) : local3(this.controls.target);
+    const distance = pull ? pull.toDistance : this.distance();
+    const radius = this.limitRadius(target);
     const fit = fitDistance(radius, FOV_DEG, this.aspect());
     const { min, max } = zoomLimits(this.focus.radius, fit);
     this.controls.minDistance = min;
-    const soft = softMaxDistance(max, this.distance());
+    const soft = softMaxDistance(max, distance);
     this.controls.maxDistance = soft.max;
     this.targetMax = soft.target;
   }
@@ -721,7 +764,7 @@ export class TreeViewerScene {
             min: [
               this.box.min[0],
               this.box.min[1],
-              Math.min(this.box.min[2], this.surface.groundAtTrunk - SOIL_BLOCK_DEPTH_M),
+              Math.min(this.box.min[2], this.blockTop() - this.blockDepth),
             ],
           }
         : this.box;
@@ -735,17 +778,23 @@ export class TreeViewerScene {
     if (this.camera.position.y < low) this.camera.position.y = low;
   }
 
-  // The sphere the zoom-out limit holds: the tree's, or with the soil block
-  // on, the tree and the block (soil-view.ts soilRadius).
-  private limitRadius(): number {
+  // The drawn surface at the trunk: the block's top and the depth reference
+  // of the root zone and the words (drawnHeight).
+  private blockTop(): number {
+    return this.surface ? this.surface.groundAtTrunk - GROUND_DROP_M : 0;
+  }
+
+  // The sphere the zoom-out limit holds round `target`: the tree's, or with
+  // the soil block on, the tree and the block (soil-view.ts soilRadius).
+  private limitRadius(target: V3): number {
     if (!this.focus) return 1;
     if (!this.soilOn || !this.surface) return this.focus.radius;
     return soilRadius({
-      target: local3(this.controls.target),
+      target,
       treeRadius: this.focus.radius,
       blockRadius: this.blockRadius,
-      blockTop: this.surface.groundAtTrunk,
-      blockBottom: this.surface.groundAtTrunk - SOIL_BLOCK_DEPTH_M,
+      blockTop: this.blockTop(),
+      blockBottom: this.blockTop() - this.blockDepth,
     });
   }
 
@@ -755,7 +804,8 @@ export class TreeViewerScene {
     const box = this.box;
     const { position, target } = soilPullBack({
       camera,
-      target: local3(this.controls.target),
+      // The target stays where panning may put it with the block off too.
+      allowed: box,
       treeTop: box.max[2],
       treeHalfWidth: Math.max(
         Math.abs(box.min[0]),
@@ -764,8 +814,8 @@ export class TreeViewerScene {
         Math.abs(box.max[1]),
       ),
       blockRadius: this.blockRadius,
-      blockTop: this.surface.groundAtTrunk,
-      blockBottom: this.surface.groundAtTrunk - SOIL_BLOCK_DEPTH_M,
+      blockTop: this.blockTop(),
+      blockBottom: this.blockTop() - this.blockDepth,
       fovDeg: FOV_DEG,
       aspect: this.aspect(),
     });
@@ -816,7 +866,10 @@ export class TreeViewerScene {
     );
     this.camera.position.copy(target).add(offset);
     this.camera.lookAt(target);
-    if (t >= 1) this.pull = null;
+    if (t >= 1) {
+      this.pull = null;
+      this.applyLimits();
+    }
     this.dirty = true;
   }
 
@@ -843,6 +896,7 @@ export class TreeViewerScene {
     });
     this.surface = surface;
     this.blockRadius = soilBlockRadius(zone, surface.radius);
+    this.blockDepth = soilBlockDepth(zone);
     this.groundMaterial.uniforms.uBlockR.value = this.blockRadius;
     this.ground = new THREE.Mesh(
       groundGeometry(surface, Math.max(surface.radius, this.blockRadius)),
@@ -852,11 +906,15 @@ export class TreeViewerScene {
     this.ground.frustumCulled = false;
     this.scene.add(this.ground);
 
-    this.soil = new THREE.Mesh(soilGeometry(surface, this.blockRadius), this.soilMaterial);
+    this.soil = new THREE.Mesh(
+      soilGeometry(surface, this.blockRadius, this.blockDepth),
+      this.soilMaterial,
+    );
     this.soil.renderOrder = ORDER_SOIL;
     this.soil.frustumCulled = false;
     const u = this.soilMaterial.uniforms;
-    u.uTop.value = surface.groundAtTrunk;
+    u.uTop.value = this.blockTop();
+    u.uDepth.value = this.blockDepth;
     u.uZoneOn.value = zone?.kind === "zone" ? 1 : 0;
     if (zone?.kind === "zone") {
       u.uR1.value = zone.R1;
@@ -892,11 +950,15 @@ export class TreeViewerScene {
   }
 
   // Shows or hides the soil block, the root zone and the crown edge, the cut
-  // with them, and the context outside the block.
+  // with them, and the context outside the block. The canopy's LiDAR
+  // measurement lines hide while the block is on (13.12: seen side-on the
+  // crown ring is a stray line, and on a winter visit it can be another
+  // crown than the zone's dashed edge) and come back with it off.
   private applySoil() {
     const on = this.soilOn && this.surface !== null;
     if (this.soil) this.soil.visible = on;
     if (this.crownEdge) this.crownEdge.visible = on;
+    this.lines.visible = !this.soilOn;
     for (const m of [this.material, this.groundMaterial, this.soilMaterial]) {
       m.uniforms.uCutOn.value = on ? 1 : 0;
     }
@@ -917,7 +979,7 @@ export class TreeViewerScene {
       (m.uniforms.uCutA.value as THREE.Vector2).set(...cut.a);
       (m.uniforms.uCutB.value as THREE.Vector2).set(...cut.b);
     }
-    updateCutFaces(this.soil.geometry, this.surface, this.blockRadius, cut);
+    updateCutFaces(this.soil.geometry, this.surface, this.blockRadius, this.blockDepth, cut);
     if (this.crownEdge && this.crownRadius !== null && this.zone?.kind === "zone") {
       this.crownEdge.geometry.dispose();
       this.crownEdge.geometry = crownEdgeGeometry(
@@ -925,21 +987,24 @@ export class TreeViewerScene {
         this.crownRadius,
         this.zone.D1,
         cut,
+        az,
       );
     }
   }
 
-  // The scene's words over their anchors on the cut faces (13.12): "Emici
-  // kökler" on the upper band on one face, "Taç kenarı" over the top of the
-  // crown-edge line and "Seyrek derin kökler" under the deep layer on the
-  // other (root-zone-display.ts rootLabelAnchors).
-  // Hidden off screen, behind the camera, with the face turned away, or
-  // while the zone is not drawn.
+  // The scene's words over their anchors on the cut faces (13.12,
+  // root-zone-display.ts rootLabelAnchors): "Emici kökler" centred on the
+  // upper band on one face; on the other "Taç kenarı" just outside the top of
+  // the crown-edge line (towards the rim) and "Seyrek derin kökler" beside
+  // the deep layer at mid-depth, with a leader line into its strokes. On a
+  // narrow canvas (COMPACT_LABELS_PX) only "Emici kökler", smaller.
+  // Hidden off screen, behind the camera, with the face turned away, when
+  // one would cover another, or while the zone is not drawn.
   private placeLabels() {
     const labels = this.labels;
     if (!labels) return;
-    const hide = (el: HTMLElement) => {
-      el.style.visibility = "hidden";
+    const hide = (el: HTMLElement | undefined) => {
+      if (el) el.style.visibility = "hidden";
     };
     const zone = this.zone;
     const surface = this.surface;
@@ -947,66 +1012,139 @@ export class TreeViewerScene {
       hide(labels.upper);
       hide(labels.deep);
       hide(labels.crown);
+      hide(labels.deepLeader);
       return;
+    }
+    const { clientWidth: w, clientHeight: h } = this.options.container;
+    const compact = w < COMPACT_LABELS_PX;
+    for (const el of [labels.upper, labels.deep, labels.crown]) {
+      if ((el.dataset.compact === "true") !== compact) {
+        if (compact) el.dataset.compact = "true";
+        else delete el.dataset.compact;
+      }
     }
     const cut = cutQuarter(this.cutAzimuth ?? viewAzimuth(local3(this.camera.position), [0, 0, 0]));
     const anchors = rootLabelAnchors(zone, this.crownRadius);
-    const { clientWidth: w, clientHeight: h } = this.options.container;
     const camera = local3(this.camera.position);
     this.camera.updateMatrixWorld();
     const placed: { x0: number; y0: number; x1: number; y1: number }[] = [];
-    // face: the face's direction; inward: its normal into the cut (open air).
-    const place = (
-      el: HTMLElement,
-      face: [number, number],
-      inward: [number, number],
-      r: number,
-      up: (ground: number) => number,
-      // Where the pill sits: centred on the anchor, over it or under it.
-      align: "centre" | "above" | "below",
-    ) => {
+    const screen = (p: V3) => {
+      const v = scene3(p).project(this.camera);
+      return { x: ((v.x + 1) / 2) * w, y: ((1 - v.y) / 2) * h, v };
+    };
+    // A point on a face (direction `face`, normal into the cut `inward`) at
+    // r and height z, on screen, or null when it is not to be shown.
+    const onFace = (face: [number, number], inward: [number, number], r: number, z: number) => {
       const x = face[0] * r;
       const y = face[1] * r;
-      const z = up(heightAt(surface, x, y));
       const view = [camera[0] - x, camera[1] - y, camera[2] - z];
       const facing =
         (view[0] * inward[0] + view[1] * inward[1]) / Math.max(1e-9, Math.hypot(...view));
-      const p = scene3([x, y, z]).project(this.camera);
+      const p = screen([x, y, z]);
       const m = 1 + LABEL_MARGIN;
       if (
         facing < LABEL_MIN_FACING ||
-        p.z < -1 ||
-        p.z > 1 ||
-        Math.abs(p.x) > m ||
-        Math.abs(p.y) > m
+        p.v.z < -1 ||
+        p.v.z > 1 ||
+        Math.abs(p.v.x) > m ||
+        Math.abs(p.v.y) > m
       ) {
-        hide(el);
-        return;
+        return null;
       }
-      const sx = ((p.x + 1) / 2) * w;
-      const sy = ((1 - p.y) / 2) * h;
-      const ew = el.offsetWidth;
-      const eh = el.offsetHeight;
-      const top = { centre: sy - eh / 2, above: sy - eh - 6, below: sy + 6 }[align];
-      const rect = { x0: sx - ew / 2, y0: top, x1: sx + ew / 2, y1: top + eh };
+      return p;
+    };
+    const show = (el: HTMLElement, x0: number, y0: number) => {
+      const { w: ew, h: eh } = this.labelSize(el, compact);
+      const rect = { x0, y0, x1: x0 + ew, y1: y0 + eh };
       if (
         placed.some((o) => rect.x0 < o.x1 && o.x0 < rect.x1 && rect.y0 < o.y1 && o.y0 < rect.y1)
       ) {
         hide(el);
-        return;
+        return null;
       }
       placed.push(rect);
       el.style.visibility = "visible";
-      el.style.transform = `translate(${rect.x0.toFixed(1)}px, ${rect.y0.toFixed(1)}px)`;
+      el.style.transform = `translate(${x0.toFixed(1)}px, ${y0.toFixed(1)}px)`;
+      return rect;
     };
-    place(labels.upper, cut.a, cut.b, anchors.upper.r, (g) => g - anchors.upper.d, "centre");
+    // Beside a point on a face: the pill's inner edge LABEL_GAP_PX from it on
+    // the rim's side (the side a point further out on the face lies on
+    // screen), centred on it vertically.
+    const beside = (el: HTMLElement, face: [number, number], r: number, z: number) => {
+      const p = onFace(face, face === cut.a ? cut.b : cut.a, r, z);
+      if (!p) {
+        hide(el);
+        return null;
+      }
+      const out = screen([face[0] * (r + 0.5), face[1] * (r + 0.5), z]);
+      const { w: ew, h: eh } = this.labelSize(el, compact);
+      const right = out.x >= p.x;
+      const x0 = right ? p.x + LABEL_GAP_PX : p.x - LABEL_GAP_PX - ew;
+      const rect = show(el, x0, p.y - eh / 2);
+      return rect ? { rect, right, y: p.y } : null;
+    };
+
+    const top = this.blockTop();
+    // "Emici kökler": centred on the upper band.
+    const ux = cut.a[0] * anchors.upper.r;
+    const uy = cut.a[1] * anchors.upper.r;
+    const up = onFace(
+      cut.a,
+      cut.b,
+      anchors.upper.r,
+      drawnHeight(surface, ux, uy) - anchors.upper.d,
+    );
+    if (up) {
+      const { w: ew, h: eh } = this.labelSize(labels.upper, compact);
+      show(labels.upper, up.x - ew / 2, up.y - eh / 2);
+    } else {
+      hide(labels.upper);
+    }
+    if (compact) {
+      hide(labels.crown);
+      hide(labels.deep);
+      hide(labels.deepLeader);
+      return;
+    }
+    // "Taç kenarı": just outside the top of the dashed line.
     if (anchors.crown) {
-      place(labels.crown, cut.b, cut.a, anchors.crown.r, (g) => g, "above");
+      const r = anchors.crown.r;
+      beside(labels.crown, cut.b, r, drawnHeight(surface, cut.b[0] * r, cut.b[1] * r));
     } else {
       hide(labels.crown);
     }
-    const trunk = surface.groundAtTrunk;
-    place(labels.deep, cut.b, cut.a, anchors.deep.r, () => trunk - anchors.deep.below, "below");
+    // "Seyrek derin kökler": beside the deep layer, a leader into it.
+    const deepZ = top - anchors.deep.below;
+    const deep = beside(labels.deep, cut.b, anchors.deep.r, deepZ);
+    const leader = labels.deepLeader;
+    if (!leader) return;
+    const end = deep ? onFace(cut.b, cut.a, anchors.deep.leaderR, deepZ) : null;
+    if (!deep || !end) {
+      hide(leader);
+      return;
+    }
+    const sx = deep.right ? deep.rect.x0 : deep.rect.x1;
+    const dx = end.x - sx;
+    const dy = end.y - deep.y;
+    const length = Math.hypot(dx, dy);
+    if (length < 4) {
+      hide(leader);
+      return;
+    }
+    leader.style.visibility = "visible";
+    leader.style.width = `${length.toFixed(1)}px`;
+    leader.style.transform = `translate(${sx.toFixed(1)}px, ${deep.y.toFixed(1)}px) rotate(${Math.atan2(dy, dx).toFixed(4)}rad)`;
+  }
+
+  // A word's size (px), measured once per text and size (13.12: not on every
+  // frame).
+  private labelSize(el: HTMLElement, compact: boolean): { w: number; h: number } {
+    const key = `${el.textContent ?? ""}|${compact ? 1 : 0}`;
+    const known = this.labelSizes.get(el);
+    if (known && known.key === key) return known;
+    const size = { key, w: el.offsetWidth, h: el.offsetHeight };
+    this.labelSizes.set(el, size);
+    return size;
   }
 
   private setGuide(guide: CrownGuide | null) {
@@ -1092,6 +1230,8 @@ export class TreeViewerScene {
     // Pixels per metre at 1 m (gl_PointSize = size × scale / depth).
     const px = h * this.renderer.getPixelRatio();
     this.material.uniforms.uScale.value = px / (2 * Math.tan((FOV_DEG * Math.PI) / 360));
+    // Fonts and the page's size may have changed the words' sizes.
+    this.labelSizes.clear();
     this.applyLimits();
     this.dirty = true;
   }
@@ -1137,7 +1277,7 @@ function groundGeometry(surface: GroundSurface, radius: number): THREE.BufferGeo
   const smooth: number[] = [];
   const alpha: number[] = [];
   const push = (x: number, y: number) => {
-    local.push(x, y, heightAt(surface, x, y) - GROUND_DROP_M);
+    local.push(x, y, drawnHeight(surface, x, y));
     color.push(...shadeAt(surface, x, y));
     smooth.push(...smoothShadeAt(surface, x, y));
     alpha.push(edgeAlpha(surface.radius, Math.hypot(x, y)));
@@ -1178,14 +1318,14 @@ function groundGeometry(surface: GroundSurface, radius: number): THREE.BufferGeo
 
 const CUT_POINTS = (radius: number) => Math.max(2, Math.ceil(radius / CUT_STEP_M) + 1);
 
-// The soil block of `radius`: its wall (top following the surface, bottom
-// SOIL_BLOCK_DEPTH_M under the trunk's ground; no bottom face), then the two
-// cut faces (filled by updateCutFaces). aGround: the top's height over each
+// The soil block of `radius`: its wall (top following the drawn surface,
+// bottom `depth` under it at the trunk; no bottom face), then the two cut
+// faces (filled by updateCutFaces). aGround: the top's height over each
 // vertex (the cut faces' root zone hangs from it).
-function soilGeometry(surface: GroundSurface, radius: number): THREE.BufferGeometry {
+function soilGeometry(surface: GroundSurface, radius: number, depth: number): THREE.BufferGeometry {
   const R = radius;
   const S = GROUND_SEGMENTS;
-  const bottom = surface.groundAtTrunk - SOIL_BLOCK_DEPTH_M;
+  const bottom = drawnHeight(surface, 0, 0) - depth;
   const local: number[] = [];
   const shade: number[] = [];
   const cuttable: number[] = [];
@@ -1195,7 +1335,7 @@ function soilGeometry(surface: GroundSurface, radius: number): THREE.BufferGeome
     const th = (a / S) * Math.PI * 2;
     const x = R * Math.cos(th);
     const y = R * Math.sin(th);
-    const top = heightAt(surface, x, y) - GROUND_DROP_M;
+    const top = drawnHeight(surface, x, y);
     local.push(x, y, top, x, y, bottom);
     shade.push(0.85, 0.85);
     cuttable.push(1, 1);
@@ -1236,6 +1376,7 @@ function updateCutFaces(
   g: THREE.BufferGeometry,
   surface: GroundSurface,
   radius: number,
+  depth: number,
   cut: CutQuarter,
 ) {
   const attr = g.getAttribute("aLocal") as THREE.BufferAttribute;
@@ -1244,13 +1385,13 @@ function updateCutFaces(
   const ground = groundAttr.array as Float32Array;
   const n = CUT_POINTS(radius);
   const start = 2 * (GROUND_SEGMENTS + 1);
-  const bottom = surface.groundAtTrunk - SOIL_BLOCK_DEPTH_M;
+  const bottom = drawnHeight(surface, 0, 0) - depth;
   [cut.a, cut.b].forEach((dir, face) => {
     for (let q = 0; q < n; q++) {
       const r = Math.min(radius, q * CUT_STEP_M);
       const x = dir[0] * r;
       const y = dir[1] * r;
-      const top = heightAt(surface, x, y) - GROUND_DROP_M;
+      const top = drawnHeight(surface, x, y);
       const v = start + face * 2 * n + 2 * q;
       arr.set([x, y, top, x, y, bottom], 3 * v);
       ground.set([top, top], v);
@@ -1262,15 +1403,19 @@ function updateCutFaces(
 }
 
 // The measured crown edge as yellow dashes (13.12): a dashed circle of the
-// crown's radius on the ground, left out in the cut quarter, and on each cut
+// crown's radius on the ground, left out in the cut quarter (dashes at its
+// edges clipped there, soil-view.ts clipDashOutsideCut), and on each cut
 // face a dashed vertical line at that radius from the surface down to D1.
 // Dashes are flat strips (a GL line is one pixel wide): on the ground lying
-// flat, on the faces in the face's plane, lifted towards the open cut.
+// flat, on the faces in the face's plane, lifted towards the open cut. All
+// from the drawn surface (drawnHeight). `viewAzimuthDeg`: the cut's
+// (cutQuarter).
 function crownEdgeGeometry(
   surface: GroundSurface,
   radius: number,
   depth: number,
   cut: CutQuarter,
+  viewAzimuthDeg: number,
 ): THREE.BufferGeometry {
   const pos: number[] = [];
   const quad = (p: V3[]) => {
@@ -1283,18 +1428,16 @@ function crownEdgeGeometry(
   const count = Math.max(8, Math.round((2 * Math.PI * radius) / period));
   const step = (2 * Math.PI) / count;
   const dashAngle = step * (DASH_M / period);
+  const centre = ((viewAzimuthDeg + 180) * Math.PI) / 180;
   for (let i = 0; i < count; i++) {
-    const t0 = i * step;
-    const t1 = t0 + dashAngle;
-    const mid: [number, number] = [
-      radius * Math.sin((t0 + t1) / 2),
-      radius * Math.cos((t0 + t1) / 2),
-    ];
-    if (inCutQuarter(mid, cut)) continue;
+    const clipped = clipDashOutsideCut(i * step, i * step + dashAngle, centre);
+    if (!clipped) continue;
+    const [t0, t1] = clipped;
+    if (t1 - t0 < 1e-4) continue;
     const at = (t: number, r: number): V3 => {
       const x = r * Math.sin(t);
       const y = r * Math.cos(t);
-      return [x, y, heightAt(surface, x, y) + DASH_LIFT_M];
+      return [x, y, drawnHeight(surface, x, y) + DASH_LIFT_M];
     };
     quad([
       at(t0, radius - half),
@@ -1315,7 +1458,7 @@ function crownEdgeGeometry(
     ];
     const [x0, y0] = lift(radius - half);
     const [x1, y1] = lift(radius + half);
-    const top = heightAt(surface, dir[0] * radius, dir[1] * radius) - GROUND_DROP_M;
+    const top = drawnHeight(surface, dir[0] * radius, dir[1] * radius);
     for (let d = 0; d < depth; d += period) {
       const a = top - d;
       const b = top - Math.min(depth, d + DASH_M);

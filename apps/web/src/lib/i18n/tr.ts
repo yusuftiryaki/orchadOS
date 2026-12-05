@@ -1819,6 +1819,9 @@ export const tr = {
         "Ağacı besleyen ince köklerin çoğu taç kenarının altında ve toprağın üst kısmındadır; gövde dibinde değil.",
       legendZone: "Kök bölgesi (şematik, ölçülmedi)",
       legendCrown: "Taç kenarı (ölçüldü)",
+      // The crown edge taken from another visit's crown (the 18-month
+      // fallback, 13.3), its day formatted like the label's suffix.
+      legendCrownFrom: (date: string) => `Taç kenarı (${date} taramasında ölçüldü)`,
       scene: {
         upper: "Emici kökler",
         deep: "Seyrek derin kökler",

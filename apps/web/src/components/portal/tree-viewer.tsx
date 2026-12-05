@@ -59,6 +59,7 @@ export default function TreeViewer({ data, treeCode, sign, worldBase }: TreeView
   const upperLabelRef = useRef<HTMLSpanElement>(null);
   const deepLabelRef = useRef<HTMLSpanElement>(null);
   const crownLabelRef = useRef<HTMLSpanElement>(null);
+  const deepLeaderRef = useRef<HTMLSpanElement>(null);
   const sceneRef = useRef<TreeViewerScene | null>(null);
   const [visitId, setVisitId] = useState(data.initialVisitId);
   const [status, setStatus] = useState<Status>("loading");
@@ -117,6 +118,7 @@ export default function TreeViewer({ data, treeCode, sign, worldBase }: TreeView
         upper: upperLabelRef.current,
         deep: deepLabelRef.current,
         crown: crownLabelRef.current,
+        deepLeader: deepLeaderRef.current ?? undefined,
       });
     }
     return () => {
@@ -307,6 +309,7 @@ export default function TreeViewer({ data, treeCode, sign, worldBase }: TreeView
           <span ref={crownLabelRef} className={styles.sceneLabel} data-testid="tree-3d-roots-crown">
             {rz.scene.crown}
           </span>
+          <span ref={deepLeaderRef} className={styles.sceneLeader} />
         </div>
         <p id={keysId} className="sr-only">
           {c.keys}
@@ -442,9 +445,13 @@ export default function TreeViewer({ data, treeCode, sign, worldBase }: TreeView
           <output data-testid="tree-3d-slice-text">{sliceText(slice.kind, sliceValue)}</output>
         </label>
       )}
-      <p className={`muted ${styles.note}`} data-testid="tree-3d-measures">
-        {guide ? c.measures : c.noMeasures}
-      </p>
+      {/* The measurement lines hide while the soil block is on (13.12); the
+          legend explains the yellow dashes then. */}
+      {!soil && (
+        <p className={`muted ${styles.note}`} data-testid="tree-3d-measures">
+          {guide ? c.measures : c.noMeasures}
+        </p>
+      )}
       {soil && zone?.kind === "zone" && (
         <div className={styles.takeaway} data-testid="tree-3d-roots-takeaway">
           <p>{rz.takeaway}</p>
@@ -456,7 +463,9 @@ export default function TreeViewer({ data, treeCode, sign, worldBase }: TreeView
             {crownEdge && (
               <li data-testid="tree-3d-roots-legend-crown">
                 <span className={styles.swatchCrown} aria-hidden="true" />
-                {rz.legendCrown}
+                {zone.crownFromVisitDate
+                  ? rz.legendCrownFrom(formatDate(zone.crownFromVisitDate))
+                  : rz.legendCrown}
               </li>
             )}
           </ul>

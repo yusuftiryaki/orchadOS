@@ -10,13 +10,13 @@
 // the face, d the depth below the local ground surface, `below` the depth
 // below the ground at the trunk (the deep layer hangs from there).
 
-import type { RootZone } from "./root-zone";
+import { SOIL_BLOCK_DEPTH_M, type RootZone } from "./root-zone";
 
 type Zone = Extract<RootZone, { kind: "zone" }>;
 
 // 13.12: strong enough to read as a shape, still not a hard contour.
 export const UPPER_MAX_OPACITY = 0.85;
-export const DEEP_MAX_OPACITY = 0.45;
+export const DEEP_MAX_OPACITY = 0.6;
 // The outer share of both layers fading to nothing.
 export const EDGE_FADE_FRACTION = 0.15;
 // Between the hair-root strokes the zone is tinted at this share of its
@@ -25,6 +25,10 @@ export const FIBRE_UNDERLAY = 0.22;
 // The soil block reaches this far past the upper layer (13.12: the zone,
 // not the context, sets the proportion).
 export const SOIL_BLOCK_MARGIN_M = 0.6;
+// With the zone drawn the block reaches this far under the deep layer, and
+// is at least this deep (13.12); it still fades out over its lower half.
+export const SOIL_DEPTH_MARGIN_M = 0.6;
+export const MIN_SOIL_BLOCK_DEPTH_M = 1.2;
 
 // 1 inside (u ≤ 1 − EDGE_FADE_FRACTION), falling linearly to 0 at the
 // boundary (u = 1), 0 outside. `u`: 0 at the centre, 1 on the boundary.
@@ -85,25 +89,48 @@ export function crownEdgeRadius(zone: RootZone | null, crownDiameterM: number | 
   return crownDiameterM > 0 ? crownDiameterM / 2 : null;
 }
 
+// Depth of the soil block under the ground at the trunk with the zone drawn
+// (13.12: D2 + SOIL_DEPTH_MARGIN_M, at least MIN_SOIL_BLOCK_DEPTH_M), else
+// the 13.4 depth (SOIL_BLOCK_DEPTH_M).
+export function soilBlockDepth(zone: RootZone | null): number {
+  if (zone?.kind !== "zone") return SOIL_BLOCK_DEPTH_M;
+  return Math.max(MIN_SOIL_BLOCK_DEPTH_M, zone.D2 + SOIL_DEPTH_MARGIN_M);
+}
+
 // Where the words of the scene sit on a cut face (13.12, no numbers):
-// "Emici kökler" on the upper band, "Taç kenarı" over the top of the
-// crown-edge line (when it is drawn), "Seyrek derin kökler" just under the
-// deep layer's lowest point near the trunk: on a young or irrigated tree the
-// deep layer is small, and a pill over its middle would hide it.
+// "Emici kökler" on the upper band; "Taç kenarı" just outside the top of the
+// crown-edge line (towards the block's rim, not on the line, when it is
+// drawn); "Seyrek derin kökler" beside the deep layer, just outside R2 at
+// mid-depth between D1 and D2, with a short leader line to a point inside
+// the deep layer's fully drawn part at that depth (never where no strokes
+// are).
+export const DEEP_LABEL_GAP_M = 0.1;
+export const CROWN_LABEL_GAP_M = 0.08;
+
 export interface RootLabelAnchors {
   // r along the face, d below the local surface.
   upper: { r: number; d: number };
-  // r along the face, `below` the ground at the trunk (the pill hangs
-  // under this point).
-  deep: { r: number; below: number };
-  // r along the face; at the surface.
+  // r along the face where the pill's inner edge starts, `below` the ground
+  // at the trunk (the pill is centred on it vertically); `leaderR`: the r
+  // the leader line ends at, at the same depth.
+  deep: { r: number; below: number; leaderR: number };
+  // r along the face where the pill's inner edge starts; at the surface.
   crown: { r: number } | null;
 }
 
 export function rootLabelAnchors(zone: Zone, crownRadiusM: number | null): RootLabelAnchors {
+  const below = (zone.D1 + zone.D2) / 2;
+  // At this depth the deep layer is whole out to r = R2·sqrt(inner² − (below/D2)²);
+  // the leader ends halfway out.
+  const inner = 1 - EDGE_FADE_FRACTION;
+  const whole = zone.R2 * Math.sqrt(Math.max(0, inner ** 2 - (below / zone.D2) ** 2));
   return {
     upper: { r: 0.7 * zone.R1, d: zone.D1 / 2 },
-    deep: { r: 0.3 * zone.R2, below: zone.D2 * Math.sqrt(1 - 0.3 ** 2) },
-    crown: crownRadiusM === null ? null : { r: crownRadiusM },
+    deep: { r: zone.R2 + DEEP_LABEL_GAP_M, below, leaderR: whole / 2 },
+    crown: crownRadiusM === null ? null : { r: crownRadiusM + CROWN_LABEL_GAP_M },
   };
 }
+
+// The scene's words on a narrow viewer (canvas narrower than this, px): only
+// "Emici kökler", smaller; the legend under the viewer carries the rest.
+export const COMPACT_LABELS_PX = 480;
