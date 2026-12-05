@@ -41,7 +41,7 @@ Yetenek profili en az şunları içerir: yapabildiği işler ve iş genişliği,
 1. **Adaptör:** Modelin bizim görev protokolümüzü konuşmasını sağlayan yazılım (§8).
 2. **Yetenek profili** (§3).
 3. **Şarj yuvası:** İstasyonun ortak DC hattına bağlanan, modele özel yuva (§5.2).
-4. **Kabul testi:** Deneme parselinde ölçülür, varsayılmaz: kapsama oranı, sınır ihlali, E-stop ve durma davranışı, bağlantı kopunca ne yaptığı, istasyona dönüş ve şarja oturma.
+4. **Kabul testi:** Deneme parselinde ölçülür, varsayılmaz: kapsama oranı, sınır ihlali, E-stop ve durma davranışı, bağlantı kopunca ne yaptığı, istasyona dönüş ve şarja oturma. Saha denemesinden önce aynı ölçütlerle sanal kabul gelebilir ([simulasyon-sahneleri.md](simulasyon-sahneleri.md) §10).
 5. **Katalog:** Kabul edilen model `robot_model` kataloğuna girer; hangi hizmetleri hangi aparatla yapabildiği bağlanır.
 
 ### 4.2 Birim kaydı (her robot için)

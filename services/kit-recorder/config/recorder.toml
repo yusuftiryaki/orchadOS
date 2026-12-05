@@ -25,6 +25,11 @@ standby = true
 # The L2's UDP address for that command.
 address = "192.168.1.62:6101"
 
+[robot]
+# The robot's ROS topics, recorded into the same bag after the LiDAR topics, on the
+# kit's clock (docs/arayuzler.md "Robot kaydı"). Empty list: none recorded.
+topics = ["/maraba/wheel_state", "/cmd_vel", "/battery_state", "/imu/data_raw", "/maraba/events"]
+
 [chrony]
 # chrony's SOCK refclock (refid GNSS); see setup/chrony-orchados.conf.
 sock = "/run/chrony.gnss.sock"

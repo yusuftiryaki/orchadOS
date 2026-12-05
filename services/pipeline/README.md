@@ -464,6 +464,80 @@ uv run orchados-pipeline terrain update --target local
 
 `update`, `private.terrain_targets()`'taki parselleri (en yeni sınırı için satırı olmayanlar) hesaplar ve kaydeder; bir parselin hatası (`error: parcel <sıra>: ...`, kimlik ve koordinat yazılmaz) ötekileri durdurmaz, hata sayısı çıkış kodunu belirler. `--target remote`: `TERRAIN_DB_URL`, yoksa `SATELLITE_DB_URL` (oturum havuzu, 5432) ve `PGPASSWORD`. Günlük çalışma `satellite-data` iş akışında, uydu adımından sonradır.
 
+## Simülasyon sahneleri
+
+Bir tarama oturumundan Gazebo (Harmonic, SDF 1.10) ve OpenUSD bahçe sahnesi (`sim-scene-v1`). Kavram ve kararlar: [docs/simulasyon-sahneleri.md](../../docs/simulasyon-sahneleri.md); klasör ve ad sözleşmesi: [docs/arayuzler.md](../../docs/arayuzler.md) "Simülasyon sahneleri". USD için `uv sync --extra sim` (usd-core).
+
+```bash
+uv run orchados-pipeline sim demo-session /tmp/demo-a [--visit A-SCN26] [--workers 4]   # demo parseli A'nın sentetik taraması
+uv run orchados-pipeline sim export /tmp/demo-a --out /tmp/sahne-a [--format sdf,usd] [--state wet] \
+    [--surface otlu] [--cell 0.5] [--roughness-cell 0.1] [--materials materials.json] \
+    [--parcel parsel.geojson] [--skeleton skeleton.json] [--georef] [--time 2026-07-14T09:00:00Z] [--derived]
+GZ_SIM_RESOURCE_PATH=/tmp/sahne-a/gazebo/models gz sim /tmp/sahne-a/gazebo/world.sdf
+uv run orchados-pipeline sim drive /tmp/sahne-a --out /tmp/kosu.json [--speed 0.5] [--timeout 900] [--world varyant.sdf] [--replay saha_kosusu.json]
+```
+
+| Katman | Nasıl üretilir |
+| --- | --- |
+| Zemin | Hücre başına en alçak nokta (`--cell`, vars. 0,5 m). Çevresinin medyanından 0,3 m yüksek hücreler (taç, gövde) ve bulutun zemini görmediği hücreler görülmemiş sayılır, en yakın görülen hücrenin yüksekliğini alır; bir kez 3 x 3 ortalama. Ağ kesintisizdir. `--roughness-cell` malzemenin `roughness_rms_m` değeriyle tohumlu pürüz ekler |
+| Gövde | `lidar trunk-check`'in gövde araması; envanter ağacına 1,5 m içinde eşleşen adayın çemberi (konum ve yarıçap). Bulamazsa envanter konumu, 0,08 m yarıçap, `source = default` |
+| Taç | Ağacın gövde üstündeki noktalarının dışbükey kabuğu (en az 50 nokta, yoksa taç yok); kış iskeleti verilirse 2. sıraya kadar, 2 cm'den kalın dallar silindir olarak (`kind = branches`). Taç ağları ağaç yereldir (gövde tabanı başlangıç) |
+| Etiketler | Parsel GeoJSON'u (lon, lat; `properties.role`: `boundary`, `no_go`, `entry`); verilmezse `<oturum>/parcel.geojson`. Sıra yönü ağaçlardan |
+| Güneş | `--time`, yoksa bulutun başlangıç zamanı, yoksa tarama günü 09.00 UTC, yoksa 2026-06-15 09.00 UTC; NOAA güneş konumu. `--georef` yoksa zaman en yakın tam saate, açılar tam dereceye yuvarlanır (kesin zaman ve açı parselin yerini ele verir) |
+| Malzeme | `--materials` (vars. `materials-v0`, tahmin). Gazebo yalnız sürtünmeyi (`mu`, `mu2`) uygular |
+
+- **Zemin alanı:** sınır verilmişse sınırın kutusu + 5 m, yoksa bulutun kutusu.
+- **Sürüm:** `scene_id` girdilerin (bulut, ağaçlar, parsel, iskelet, malzeme) ve parametrelerin hash'idir. Aynı klasöre aynı sahne yeniden yazılabilir; başka bir sahne reddedilir (yeni klasör).
+- **Coğrafi konum:** yalnız `--georef` ile `scene.json`'a yazılır. Onsuz güneşin zamanı saate, açıları dereceye yuvarlanır.
+- **USD:** Isaac Sim'de henüz açılıp denenmedi. Ağaç prim adı `tree_<kimlik>` (USD'nin kabul etmediği karakterler `_`), asıl kimlik `orchados:treeId`.
+
+**Sürüş (`sim drive`):** `gz sim` başsız açılır; `probe_robot` sıralar arası koridorların orta çizgisinden (tek sıra: iki yanından 1,5 m) yılan biçiminde, girişe en yakın uçtan başlayarak, saf takip (pure pursuit, 1 m ileri bakış) ile gider. `--replay` başka bir koşunun komut hızlarını (`v_wheel_mps`, sapma hızı) aynı zamanlarda yeniden gönderir. Gerçek konum `/model/probe_robot/pose`'tan, temaslar `/model/probe_robot/contact`'tan (gövde ve taç: `trunk:<kimlik>`, `crown:<kimlik>`); koşu `orchados.sim_run/1` olarak 10 Hz örnekle yazılır. Gazebo ile gz Python bağları (`gz.transport13`) üzerinden konuşur; Ubuntu paketleri sistem Python 3.12'si için derlendiği için bağlar bu ortamda yoksa küçük bir köprü süreci `python3.12` ile çalışır, o da yoksa `gz topic` (yavaş). Temas sensörü yalnız gövdededir (şasi); tekerin dokunduğu bir şey olay olarak yazılmaz. Gazebo gerektiren testler `gazebo` işaretlidir ve `gz` yoksa atlanır.
+
+Demo parseli A (test profili, 4 çekirdek): `demo-session` ~17 s; `export --format sdf,usd` ~4,5 s; 70 ağaç (69 gövde buluttan, 1 varsayılan: veri kümesinde `absent` ağaç), 245 x 211 hücre; sahne 25 MB (Gazebo 16 MB, USD 8 MB).
+
+## Saha fiziği
+
+MARABA-I'nın saha koşularından zemin sınıfı başına teker kayması, yuvarlanma direnci, pürüz ve takılma (`field-physics-v1`); sahnelerin malzemelerinin kalibrasyonu ve doğrulama karnesi. Kavram: [docs/simulasyon-sahneleri.md](../../docs/simulasyon-sahneleri.md) §6–§7; robot konuları ve dosyalar: [docs/arayuzler.md](../../docs/arayuzler.md) "Robot kaydı".
+
+```bash
+uv run orchados-pipeline field synth /tmp/saha/kosu            # sentetik koşu, doğru cevabıyla (field_truth.json)
+uv run orchados-pipeline field synth /tmp/saha/kosu --scan     # ayrıca çıplak parselin taraması: koşunun sahnesi için
+uv run orchados-pipeline field extract /tmp/saha/kosu --robot maraba-i \
+    --surfaces /tmp/saha/kosu/surfaces.geojson --state dry \
+    --out /tmp/saha/field_physics.json --run-out /tmp/saha/field_run.json
+uv run orchados-pipeline field calibrate /tmp/saha/field_physics.json --out /tmp/saha/materials.json
+uv run orchados-pipeline field validate --field /tmp/saha/field_run.json --sim sim_run.json \
+    --scene <sahne> --state dry [--out validation.json]
+```
+
+`--scene` ile karne `<sahne>/validation.json`'a yazılır ve `scene.json`'un `validation` alanı onu gösterir (`scene_id` değişmez; önceki farklı karne `validation-<hash8>.json` olarak kalır). `--scene` yoksa `--out` gerekir.
+
+- **Girdi:** oturum klasörü (`lidar/raw/bag*/` içinde robot konuları) ve kitin PPK yörüngesi (`<oturum>.processed/*/trajectory.json`, en yenisi; `--trajectory` ile seçilir). Yer hızı kitin F9P'sinden gelir, robotun GNSS'inden değil. Zeminler `--surfaces` (GeoJSON, lon/lat, `properties.surface`) ya da bütün koşu için tek sınıf `--surface`.
+- **Robot profili:** `--robot maraba-i` paketteki `field/robots/maraba-i.json` (kütle 15 kg, teker yarıçapı 0,0825 m, teker aralığı 0,5 m); verim (0,6) ve boşta güç (15 W) tahmindir, masada ölçülecek. Başka robot için profil dosyası verilir.
+- **Kesitler:** koşu 10 Hz'e hizalanır ve 1 sn'lik kesitlere bölünür. Teker hızı eksikse (`missing_data`), PPK fix yoksa (`gnss`), yavaşsa (`slow`, < 0,2 m/sn), dönüyorsa (`turning`), hızlanıyorsa (`accelerating`) ya da bölge dışındaysa (`outside_zones`) kesit atlanır ve sayılır. Kayma 0,2'yi aşan kesitler yuvarlanma direncine girmez; teker patinajındaki çekiş oranı sürtünme tahminidir.
+- **Kalibrasyon:** yuvarlanma direnci ve pürüz en az 30 kesitle, sürtünme (`mu`, `mu2`) en az 10 yüksek kaymalı kesitle değişir; değişen her değer `field` kaynağını, kesit sayısını ve koşuları taşır. Sonuç yeni bir sürümdür (`materials-<hash8>`); eski dosya değişmez. Değerler bu teker ve bu yük için geçerlidir.
+- **Sentetik doğruluk** (40 × 30 m, iki bölge, varsayılan tohum): kayma p50 0,030 ve 0,100 (doğrusu 0,03 ve 0,10), yuvarlanma direnci 0,060 ve 0,150 (0,06 ve 0,15), pürüz 0,0195 ve 0,0398 m (0,02 ve 0,04), takılma bir kez, ~5 cm uzakta, 4,5 sn (doğrusu 5 sn). Sentetik koşu ölçümün varsaydığı fizikle üretildiği için bu sayılar yöntemin tutarlılığını gösterir, sahadaki doğruluğu değil.
+- **Bilinen sınırlar:** teker başına akım kullanılmıyor (paket gücü); eğim yörüngenin yüksekliğinden; sürtünme için sentetik koşudaki tek takılma yetmez (gerçek patinaj kayıtları gerekir); batma ölçülmüyor.
+
+## Senaryolar ve puanlama
+
+Simülasyon sahneleri için görev senaryoları, koşu puanlaması ve türetilmiş bahçeler (`orchados_pipeline/scenario/`). Kavram: [docs/simulasyon-sahneleri.md](../../docs/simulasyon-sahneleri.md) §8–§9; biçimler [docs/arayuzler.md](../../docs/arayuzler.md) "Simülasyon sahneleri", "Senaryo". Gazebo gerekmez: dünya dosyaları yazılır, açılmaz.
+
+```bash
+uv run orchados-pipeline scenario generate <sahne> --out /tmp/senaryolar [--matrix matris.json]
+uv run orchados-pipeline scenario score /tmp/senaryolar/scenarios/<id>.json kosu.json --scene <sahne> --out puan.json
+uv run orchados-pipeline scenario compare puan-v1.json puan-v2.json --out karsilastirma.md
+uv run orchados-pipeline scenario derive /tmp/turetilmis --seed 7 [--distributions dagilim.json] [--winter]
+uv run orchados-pipeline scenario stats <oturum>... --out dagilim.json
+```
+
+- **`generate`:** Sahne × değişken × görev. Paketteki matris (`scenario/data/matrix-default.json`) sahne başına 200 senaryo verir: 2 zemin durumu (kuru, ıslak) × 2 saat (09.00, 17.00) × 5 engel kümesi × 2 konum durumu (RTK sabit, 300–480 s arası RTK kayıp) × 1 bağlantı deseni (120–150 s arası LTE kopması) × 5 görev (biçme 0,5 m, ilaçlama 2 m, ağaç başına iş, en uzak ağaca gitme, istasyona dönüş). Çıktı: `scenarios/<id>.json` (`orchados.sim_scenario/1`), `worlds/<id>/world.sdf` ve `catalog.json`. Dünyayı açarken modeller sahneden bulunur: `GZ_SIM_RESOURCE_PATH=<sahne>/gazebo/models`. Engeller tohumla yerleşir (aynı tohum, aynı senaryolar); gövdeye, istasyona ve birbirine yakın ya da görev alanı dışındaki yer reddedilir, yer bulunamazsa engel kümesinin adıyla hata verir. Taranmış sahnenin mevsimi değişmez; başka mevsim yalnız türetilmiş sahnede.
+- **`score`:** Bir koşu kaydını (`orchados.sim_run/1`, Gazebo ya da saha) senaryosuna göre `scoring-v1` ile puanlar: kapsama, sınır ve geçilmez bölge ihlali, çarpma, takılma, süre ve enerji, insan ve hayvana en yakın mesafe, bağlantı kopunca davranış, gidilen ağaçlar, istasyona varış. Eşikler `scenario/data/scoring-v1.json`'da. Çıkış kodu: 0 geçti, 2 kaldı. Konum robotun merkezidir; robotun ayak izi hesaba katılmaz.
+- **`derive`:** Dağılımdan prosedürel bir bahçe oturumu (`lidar/cloud.ply`, `trees.json`, `parcel.geojson`, `derived.json`, `derived_layout.json`); `sim export --derived` bunu sahneye çevirir. `distributions-v0` tahmindir, taramalardan ölçülmedi.
+- **`stats`:** Gerçek oturumlardan ağaç aralığı, sıra sayısı, sıradaki ağaç sayısı ve sıra yönü; `crown.json` varsa büyüklük sınıfı oranları. Eğim, set, hendek ve eksik ağaç temel dağılımdan kalır.
+
+1 ha'lık bir sahnede 200 senaryo ve dünyaları yaklaşık 1 s'de yazılır; 1 saatlik bir koşunun (10 Hz) puanı 0,5 m'lik aletle yaklaşık 1 s, 2 m'lik aletle yaklaşık 7 s sürer (4 çekirdek).
+
 ## Hava verisi
 
 Etkin parsellerin grid hücreleri için günlük hava verisi (İP19). Sözleşme: [docs/veri-modeli.md](../../docs/veri-modeli.md) "Hava verisi (İP19)"; eşikler [docs/metodoloji.md](../../docs/metodoloji.md) 9.1 (`weather-v1`). Hat saatlik UTC veriyi çeker, yerel güne (Europe/Istanbul, UTC+3) toplar ve `private.record_weather(p_payload jsonb)` yükünü (`cells[]`, `daily[]`, `normals[]`) yazar. Son iki yılın saatleri ayrıca `hourly[]` blokları olarak `private.record_weather_hourly` ile yazılır (İP24, geçmişi canlandırma; [docs/gecmisi-canlandirma.md](../../docs/gecmisi-canlandirma.md)): `weather update` getirdiği günlerin saatlerini, `weather backfill-hourly` ilk doldurmayı.

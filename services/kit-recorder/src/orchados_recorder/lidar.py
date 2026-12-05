@@ -3,7 +3,8 @@
 The L2's ROS 2 driver publishes the point cloud and IMU. The recorder
 - watches both topics to know whether data arrives (`RosLidarMonitor`),
 - republishes the raw UBX bytes on a topic so the bag has them too,
-- runs `ros2 bag record -s mcap` into `lidar/raw/bag/` in segments (`BagRecorder`);
+- runs `ros2 bag record -s mcap` (LiDAR topics, then the robot's topics) into
+  `lidar/raw/bag/` in segments (`BagRecorder`);
   if it dies mid-session it is restarted into `bag.1/`, `bag.2/`, ... (ros2 bag
   refuses an existing folder).
 
@@ -36,6 +37,17 @@ MODE_EXIT_WRONG = 3
 SPIN_TIMEOUT_S = 0.2
 
 
+# The robot's topics, recorded into the same bag on the kit's clock
+# (docs/arayuzler.md "Robot kaydı"). maraba must publish these names.
+DEFAULT_ROBOT_TOPICS: tuple[str, ...] = (
+    "/maraba/wheel_state",
+    "/cmd_vel",
+    "/battery_state",
+    "/imu/data_raw",
+    "/maraba/events",
+)
+
+
 @dataclass
 class LidarConfig:
     points_topic: str = "/unilidar/cloud"
@@ -47,6 +59,8 @@ class LidarConfig:
     # Put the L2 in standby while nothing is recorded (standby.py).
     standby: bool = True
     address: str = "192.168.1.62:6101"
+    # Recorded after the three LiDAR topics; empty: no robot topics.
+    robot_topics: list[str] = field(default_factory=lambda: list(DEFAULT_ROBOT_TOPICS))
 
 
 @dataclass(frozen=True)
@@ -283,6 +297,7 @@ class BagRecorder:
             self.config.points_topic,
             self.config.imu_topic,
             self.config.ubx_topic,
+            *self.config.robot_topics,
         ]
 
     def start(self, out_dir: Path, name: str = BAG_DIR) -> None:
