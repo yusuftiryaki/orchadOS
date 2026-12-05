@@ -86,6 +86,9 @@ import {
   type Warning,
 } from "./types.ts";
 
+// A relocation's new home must have a place this many days after its walk.
+const RELOCATION_ROOM_DAYS = 3;
+
 // The longest job the planner spreads over consecutive days.
 export const MAX_JOB_DAYS = 14;
 // How many eliminated candidates a reason keeps.
@@ -223,6 +226,8 @@ class Planner {
   // planner-v3 (null: planner-v2).
   private readonly v3: NetworkPlanning | null = null;
   private readonly relocationDays: RelocationDay[] = [];
+  // Robots out on a job past its planned days (keepDispatched).
+  private readonly overruns = new Map<string, Placed>();
   // A request a robot day refused for want of a night place (no_berth).
   private readonly berthMiss = new Map<string, { robotId: string; day: number }>();
   // Why the last network layout failed.
@@ -411,6 +416,7 @@ class Planner {
         ? (p.spans.find((s) => (day === null ? s.day >= this.today : s.day === day)) ?? null)
         : null,
       dispatched: p.status === "dispatched",
+      dock: p.from?.dockStationId ?? null,
     };
   }
 
@@ -456,7 +462,12 @@ class Planner {
 
   // Approved self relocations get their day: the robot's earliest day
   // without kept work; it takes no work then and sleeps at the target
-  // (design §6.5). One walking now holds today.
+  // (design §6.5). One walking now holds today. A new day is chosen by the
+  // nightly run only (found by the fleet sim, package D): an event run keeps
+  // the proposals, which held the robot's days and its target's places, so
+  // the first run after an approval chose a day past all of them, and that
+  // day held. A new day is never today, and the nightly run lays tomorrow
+  // out anyway.
   private planRelocations() {
     const v3 = this.v3 as NetworkPlanning;
     for (const id of [...v3.robots.keys()].sort()) {
@@ -474,6 +485,22 @@ class Planner {
       }
       const days: number[] = [];
       const kept = rel.plannedDay ? parseDay(rel.plannedDay) : null;
+      if (this.input.mode !== "nightly") {
+        // An event run keeps the nightly run's day as it is.
+        if (kept === null || kept < this.today || kept > this.lastDay) continue;
+        if (kept !== this.today && (this.hasWork(id, kept) || this.robotDown(ctx, kept))) continue;
+        v3.relocations.set(id, { relocation: rel, day: kept });
+        v3.forget(id);
+        this.robotDay(id, kept).blocked = true;
+        this.relocationDays.push({
+          relocationId: rel.id,
+          robotId: id,
+          day: dayString(kept),
+          fromStationId: rel.fromStationId,
+          toStationId: rel.toStationId,
+        });
+        continue;
+      }
       // The day an earlier run chose holds when it has come (B2: the walk
       // starts on it); a new day is never today.
       if (kept !== null && kept >= this.today && kept <= this.lastDay) days.push(kept);
@@ -485,7 +512,19 @@ class Planner {
         if (this.hasWork(id, d) || this.robotDown(ctx, d)) continue;
         v3.relocations.set(id, { relocation: rel, day: d });
         v3.forget(id);
-        if (!v3.plan(id, d).issues.some((x) => x.code === "relocation_failed")) {
+        // Its new home has a place for it on the days after (found by the
+        // fleet sim, package D: a kept job docking there all day); the kept
+        // jobs reach at most a few days ahead, later days are planned around
+        // it.
+        const room = () => {
+          const last = Math.min(this.lastDay, d + RELOCATION_ROOM_DAYS);
+          for (let after = d + 1; after <= last; after++) {
+            const free = v3.free(rel.toStationId, dayStartMin(after), dayStartMin(after + 1), id);
+            if (!free) return false;
+          }
+          return true;
+        };
+        if (!v3.plan(id, d).issues.some((x) => x.code === "relocation_failed") && room()) {
           day = d;
           break;
         }
@@ -508,7 +547,11 @@ class Planner {
   }
 
   // Kept days a run does not lay out again: their legs on the network.
-  private frozenNetDays() {
+  // exclusiveOnly: the kept jobs over days only, before the free requests are
+  // placed, so their dock and night stations' places are taken first (found
+  // by the fleet sim: laid out after, a new job docked where a kept job
+  // charges all day).
+  private frozenNetDays(exclusiveOnly = false) {
     const v3 = this.v3 as NetworkPlanning;
     const seen = new Set<Placed>();
     for (const [key, rd] of [...this.days.entries()].sort((a, b) => a[0].localeCompare(b[0]))) {
@@ -525,7 +568,18 @@ class Planner {
         }
         continue;
       }
-      if (v3.hasExplicit(robotId, day)) continue;
+      // A job run past its planned days (found by the fleet sim, package D):
+      // today the robot is still at it, docking at its dock station and
+      // sleeping there (the order goes on tomorrow), as a kept day of a job
+      // over days; its places held before the free requests are placed.
+      const over = day === this.today ? this.overruns.get(robotId) : undefined;
+      if (over && !v3.hasExplicit(robotId, day)) {
+        const span = { day, start: Math.max(this.nowMin, this.dayStart(day)), end: this.dayEnd(day) };
+        if (span.end > span.start)
+          v3.frozenMulti(ctx, { ...this.dayJob(ctx, over, null), frozen: span }, [span], true);
+        continue;
+      }
+      if (exclusiveOnly || v3.hasExplicit(robotId, day)) continue;
       if (!rd.placed.some((p) => p.frozen) && rd.reserved.length === 0) continue;
       const layout =
         this.layOut(ctx, day, rd.placed) ??
@@ -1412,8 +1466,10 @@ class Planner {
       if (a.dayCount > 1) for (const s of ahead) this.robotDay(ctx.robot.id, s.day).exclusive = p;
       else for (const s of ahead) this.robotDay(ctx.robot.id, s.day).placed.push(p);
       // A mission still open after its planned days keeps the robot today.
-      if (!ahead.some((s) => s.day === this.today) && ahead.length === 0)
+      if (!ahead.some((s) => s.day === this.today) && ahead.length === 0) {
         this.robotDay(ctx.robot.id, this.today).blocked = true;
+        if (ctx.robot.openMission?.requestId === a.requestId) this.overruns.set(ctx.robot.id, p);
+      }
       this.placed.set(a.requestId, p);
     }
   }
@@ -1451,6 +1507,10 @@ class Planner {
       }
       this.placed.set(request.id, p);
     }
+    // Kept jobs over days (and jobs past their days) first: their dock and
+    // night places are taken before a kept day's, a relocation's or a free
+    // request's (found by the fleet sim, package D).
+    if (this.v3) this.frozenNetDays(true);
     for (const key of [...touched.keys()].sort()) {
       const { ctx, day } = touched.get(key) as { ctx: RobotCtx; day: number };
       const rd = this.robotDay(ctx.robot.id, day);
