@@ -13,6 +13,7 @@ export const fleetPlannerText = {
     link: "Ayarlara git",
   },
   stationsLink: "İstasyonlar",
+  networkLink: "Yol ağı",
 
   // (a) Last run.
   run: {
@@ -54,6 +55,9 @@ export const fleetPlannerText = {
       chemical_stock: "istasyona ürün teslim alındı",
       spray_preparation: "bir tank hazırlığı kaydedildi",
       robot_attachment: "bir robotun aparatı değişti",
+      // Station network.
+      network: "istasyon ağı değişti",
+      relocation: "bir geçiş önerildi ya da kararlaştırıldı",
     } as Record<string, string>,
     missionReason: (status: string) => `robot görevi: ${status}`,
     requestReason: (status: string) => `talep: ${status}`,
@@ -202,6 +206,15 @@ export const fleetPlannerText = {
       phi_conflict: "Hasat öncesi bekleme süresi çakışıyor",
       no_attachment: "Gerekli aparat takılı robot yok",
       prep_missing: "Tank hazırlığı kaydedilmedi",
+      // Station network (planner-v3).
+      no_path: "Ağda yol yok",
+      no_depot: "Ulaşılabilen depo yok",
+      no_berth: "Gece yeri yok",
+      station_no_heading: "İstasyonun yanaşma yönü yok",
+      robot_no_transit: "Robot ağda yol almayı desteklemiyor",
+      relocation_proposed: "Geçiş önerildi",
+      relocation_failed: "Geçiş başarısız",
+      transit_failed: "Robot yolda kaldı",
     } as Record<string, string>,
     explain: {
       no_capable_robot:
@@ -233,6 +246,22 @@ export const fleetPlannerText = {
         "Bu hizmetin gerektirdiği aparat hiçbir uygun robota takılı değil. Robotlar sayfasından aparatı takın.",
       prep_missing:
         "İlaçlamanın tankları hazırlanmadan iş robota gönderilmez. İstasyon sayfasından hazırlığı kaydedin.",
+      no_path:
+        "Parsele onaylı yol ağında ulaşılamıyor ya da batarya yolu geçmeye yetmiyor. Parselin girişini ağa ekleyip yolu onaylayın.",
+      no_depot:
+        "İlaçlama işinin girişinden şarj durağı olmadan ulaşılabilen ve ürünü olan depo istasyonu yok.",
+      no_berth:
+        "Robota bu gece yatacak boş şarj yeri bulunamadı; robotun eve dönebileceği kadar iş verildi.",
+      station_no_heading:
+        "İstasyonun yanaşma yönü girilmemiş; istasyon ağda kullanılmıyor. İstasyonlar sayfasından girin.",
+      robot_no_transit:
+        "Robotun yazılımı yol görevini bildirmiyor; robot ağda planlanmıyor, bugünkü gibi ana istasyonundan planlanıyor.",
+      relocation_proposed:
+        "Planlayıcı bir robotun evini iş yükü nedeniyle başka istasyona taşımayı önerdi. Plan ekranında onaylayın ya da reddedin.",
+      relocation_failed:
+        "Robot yeni evine giderken yolda kaldı; ev değişmedi. Robotu bulunduğu yerden alın ya da istasyona getirildiğini işaretleyin.",
+      transit_failed:
+        "Robot iki yer arasındaki yolda kaldı (yoldan saptı ya da yanaşamadı); günün kalan işleri atlandı. Robot bir istasyona yanaşana ya da ops işaretleyene kadar planlanmaz.",
     } as Record<string, string>,
     detail: {
       day: (day: string) => `gün: ${day}`,
@@ -298,7 +327,32 @@ export const fleetPlannerText = {
       "Bitki koruma ürünü saklanabilen istasyon. Deposu olmayan istasyonun robotlarına ilaçlama işi verilmez.",
     fillTitle: "Dolum noktası (isteğe bağlı)",
     fillHint:
-      "Tankların doldurulduğu yer; boşsa istasyonun konumu. Enlem ve boylamı birlikte girin. Kayıtlı bir dolum noktası buradan silinemez, yalnız değiştirilebilir.",
+      "Tankların doldurulduğu yer; boşsa istasyonun konumu. Enlem ve boylamı birlikte girin. Yalnız depo istasyonunda.",
+    fillClear: "Kayıtlı dolum noktasını sil",
+    // Station network: kind, docking heading, the map.
+    kind: "Tür",
+    kindHint:
+      "Depo: şarj yeri, ilaç deposu ve tank dolumu. Şarj: yalnız şarj ve bekleme; ilaç tutulmaz.",
+    kinds: {
+      depot: "Depo",
+      charge: "Şarj",
+    } as Record<string, string>,
+    kindColumn: "Tür",
+    heading: "Yanaşma yönü (derece)",
+    headingHint:
+      "Yanaşmış robotun baktığı pusula yönü, 0–359 (0 kuzey, 90 doğu). İstasyon ağında kullanılan istasyonda zorunlu.",
+    headingColumn: "Yanaşma yönü",
+    headingValue: (deg: string) => `${deg}°`,
+    headingNone: "girilmedi",
+    mapTitle: "Haritadan konum",
+    mapHint:
+      "Haritada yanaşmış robotun duracağı yere tıklayın; enlem ve boylam alanları dolar. Depoda “Dolum noktası” seçiliyken tıklama dolum noktasını yazar.",
+    mapTarget: "Tıklama neyi yazsın",
+    mapTargets: {
+      location: "İstasyon konumu",
+      fill: "Dolum noktası",
+    } as Record<string, string>,
+    mapLabel: "İstasyon konumu seçme haritası",
     fillLat: "Dolum noktası enlemi",
     fillLon: "Dolum noktası boylamı",
     storageColumn: "İlaç deposu",
@@ -322,6 +376,12 @@ export const fleetPlannerText = {
     label: "Filo planlayıcısını aç",
     save: "Planlayıcı ayarını kaydet",
     planLink: "Filo planına git",
+    networkLegend: "İstasyon ağı",
+    networkHint:
+      "Açık: planlayıcı menzili ve yol süresini onaylı yol ağı üzerinden hesaplar; robotlar istasyonlar arasında yalnız onaylı yollardan gider. Yalnız filo planlayıcısı açıkken açılabilir. Kapalıyken ağ düzenlenebilir ama planlamaya girmez.",
+    networkLabel: "İstasyon ağıyla planla",
+    networkSave: "Ağ ayarını kaydet",
+    networkLink: "Yol ağına git",
   },
   // Service request page.
   request: {
@@ -357,6 +417,9 @@ export const fleetPlannerText = {
     no_robot: "Robotu olmayan bir kilit açılamaz; işi bir robota taşıyın.",
     priced: "Talebin tutarı zaten var.",
     planner_disabled: "Filo planlayıcısı bu işletmede kapalı.",
+    planner_disabled_network: "İstasyon ağını planlamaya almak için önce filo planlayıcısını açın.",
+    node_in_use:
+      "Bu istasyonun ya da kavşağın taslak veya onaylı yolu var; 3 metreden fazla taşınamaz. Önce yolları kaldırın ya da yeni konuma yeniden çizin.",
     withdrawal_period: "Cayma süresi bitmeden iş bu güne alınamaz.",
     withdrawalUntil: (day: string) =>
       `Sahip erken ifa istemedi; cayma süresi nedeniyle iş en erken ${day} gününe alınabilir.`,
@@ -374,6 +437,8 @@ export const fleetPlannerText = {
       quote_total: "Tutar geçerli değil.",
       enabled: "Ayar geçerli değil.",
       locked: "Kilit geçerli değil.",
+      kind: "Tür depo ya da şarj olmalı; ilaç deposu ve dolum noktası yalnız depoda olabilir.",
+      dock_heading: "Yanaşma yönü 0 ile 359 arasında bir sayı olmalı.",
     } as Record<string, string>,
   },
 };

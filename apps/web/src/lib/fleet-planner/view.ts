@@ -1,5 +1,6 @@
 import { formatNumber } from "@/lib/i18n";
 import { fleetPlannerText } from "@/lib/i18n/messages/fleet-planner";
+import { stationNetworkText } from "@/lib/i18n/messages/station-network";
 import { opsRobotsText } from "@/lib/i18n/messages/ops-robots";
 import { opsServicesText } from "@/lib/i18n/messages/ops-services";
 import { parseIntInRange, parseIsoDate, type Reader } from "@/lib/back-office/validation";
@@ -412,7 +413,10 @@ export function parseDegree(input: string): number | null {
   return Number(text.replace("−", "-"));
 }
 
+export type StationKind = "depot" | "charge";
+
 export interface StationInput {
+  kind: StationKind;
   name: string;
   lat: number;
   lon: number;
@@ -420,13 +424,30 @@ export interface StationInput {
   active: boolean;
   // Multi-service fleet: the station keeps plant protection products.
   chemicalStorage: boolean;
-  // Where tanks are filled; both or none (null: keep the stored one).
+  // Where tanks are filled; both or none (null: keep the stored one unless
+  // clearFill).
   fill: { lat: number; lon: number } | null;
+  clearFill: boolean;
+  // Compass heading of a docked robot; null clears it.
+  dockHeading: number | null;
+}
+
+// A heading in degrees, 0 ≤ x < 360, comma or dot ("" → null; malformed →
+// undefined).
+export function parseHeading(input: string): number | null | undefined {
+  const text = input.replace(/\s+/g, "").replace(",", ".");
+  if (text === "") return null;
+  if (!/^\d{1,3}(\.\d{1,3})?$/.test(text)) return undefined;
+  const v = Number(text);
+  return v >= 0 && v < 360 ? v : undefined;
 }
 
 export type StationParsed = { ok: true; value: StationInput } | { ok: false; field: string };
 
 export function parseStationForm(read: Reader): StationParsed {
+  const kindText = read("kind") || "charge";
+  if (kindText !== "depot" && kindText !== "charge") return { ok: false, field: "kind" };
+  const kind: StationKind = kindText;
   const name = read("name");
   if (name.length < 1 || name.length > 80) return { ok: false, field: "name" };
   const lat = parseDegree(read("lat"));
@@ -437,8 +458,11 @@ export function parseStationForm(read: Reader): StationParsed {
   if (chargeSlots === null) return { ok: false, field: "charge_slots" };
   const fillLatText = read("fill_lat");
   const fillLonText = read("fill_lon");
+  const dockHeading = parseHeading(read("dock_heading"));
+  if (dockHeading === undefined) return { ok: false, field: "dock_heading" };
   let fill: StationInput["fill"] = null;
-  if (fillLatText || fillLonText) {
+  const clearFill = kind === "charge" || read("fill_clear") === "on";
+  if (kind === "depot" && !clearFill && (fillLatText || fillLonText)) {
     const fillLat = parseDegree(fillLatText);
     const fillLon = parseDegree(fillLonText);
     if (fillLat === null || fillLon === null || Math.abs(fillLat) > 90 || Math.abs(fillLon) > 180)
@@ -448,13 +472,17 @@ export function parseStationForm(read: Reader): StationParsed {
   return {
     ok: true,
     value: {
+      kind,
       name,
       lat,
       lon,
       chargeSlots,
       active: read("active") === "on",
-      chemicalStorage: read("chemical_storage") === "on",
+      // Storage only at a depot.
+      chemicalStorage: kind === "depot" && read("chemical_storage") === "on",
       fill,
+      clearFill,
+      dockHeading,
     },
   };
 }
@@ -475,6 +503,8 @@ export function fleetErrorText(
       if (detail === "priced") return E.priced;
       if (detail === "planner_disabled") return E.planner_disabled;
       return E.invalid_status;
+    case "node_in_use":
+      return E.node_in_use;
     case "withdrawal_period": {
       const day = parseIsoDate(detail);
       return day ? E.withdrawalUntil(shortDay(day)) : E.withdrawal_period;
@@ -510,12 +540,69 @@ function withQuery(path: string, query: Record<string, string | null | undefined
   return s ? `${path}?${s}` : path;
 }
 
+export const NETWORK_NOTICES = [
+  "node_saved",
+  "edge_saved",
+  "edge_approved",
+  "edge_retired",
+  "route_imported",
+] as const;
+export type NetworkNotice = (typeof NETWORK_NOTICES)[number];
+
 export const planHref = {
   plan: (org?: string | null, notice?: PlanNotice) =>
     withQuery("/operasyon/plan", { org, bilgi: notice }),
   stations: (org?: string | null, notice?: PlanNotice, edit?: string | null) =>
     withQuery("/operasyon/plan/istasyonlar", { org, duzenle: edit, bilgi: notice }),
+  network: (org?: string | null, notice?: NetworkNotice) =>
+    withQuery("/operasyon/plan/ag", { org, bilgi: notice }),
 };
+
+export function readNetworkNotice(
+  params: Record<string, string | string[] | undefined>,
+): string | null {
+  const v = params.bilgi;
+  const notice = Array.isArray(v) ? v[0] : v;
+  return notice && (NETWORK_NOTICES as readonly string[]).includes(notice)
+    ? stationNetworkText.notices[notice]
+    : null;
+}
+
+// A network RPC's error in Turkish (ops_save_transit_edge and friends):
+// edge_endpoint_far (detail from | to), edge_too_long (detail: metres),
+// node_in_use, invalid_input (detail: field), else as fleetErrorText.
+// `importing`: an end without a node is said as such.
+export function networkErrorText(
+  error: { code?: string; message?: string; details?: string | null } | null,
+  importing = false,
+): string {
+  const N = stationNetworkText.errors;
+  const message = error?.message ?? "";
+  const detail = error?.details ?? "";
+  switch (message) {
+    case "edge_endpoint_far":
+      if (detail === "to")
+        return importing ? N.edge_endpoint_far.import_to : N.edge_endpoint_far.to;
+      return importing ? N.edge_endpoint_far.import_from : N.edge_endpoint_far.from;
+    case "edge_too_long": {
+      const m = Number(detail);
+      return N.edgeTooLong(Number.isFinite(m) ? formatNumber(m) : detail);
+    }
+    case "node_in_use":
+      return N.node_in_use;
+    case "invalid_input":
+      return Object.hasOwn(N.field, detail) ? N.field[detail] : N.generic;
+    case "invalid_status":
+      return N.invalid_status;
+    case "forbidden":
+    case "not_found":
+    case "demo_read_only":
+      return N[message];
+  }
+  if (error?.code === "42501") return N.forbidden;
+  if (error?.code === "P0002") return N.not_found;
+  return N.generic;
+}
 
 export function readPlanNotice(
   params: Record<string, string | string[] | undefined>,
