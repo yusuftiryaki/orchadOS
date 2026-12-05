@@ -25,9 +25,15 @@
 --    others were planned there: now it goes from 15 minutes before its
 --    planned start (home, always the robot's own place, at once); the
 --    planner's run after the job lays a way out with places free now. It
---    also waits while that station is full now (the robots docked there and
---    those that live there): a job that ran past its hours still charged
---    there on its dock trips when the plan had the place free again.
+--    also waits while that station is full now, counted as planner-v3
+--    holds places (private.fleet_station_full: the robots docked there and
+--    the residents on its plan): a job that ran past its hours still
+--    charged there on its dock trips when the plan had the place free
+--    again. A walk that ends docked needs only its minutes plus 5 %, so a
+--    robot at a parcel below its reserve still gets to a charger. A leg
+--    still waiting 30 minutes after its start for a full station or for
+--    battery the robot cannot charge where it is (not docked) is warned
+--    once (dispatch_failed / leg_waiting, fleet_next_leg).
 -- 3. A robot whose job over days ran past its planned days finished it at the
 --    parcel, but the next day was planned from its station (the last
 --    state.dock, from the night of the job): its first transit started at
@@ -42,6 +48,33 @@
 --    fleet_planner_claim now gives each assignment (switch on only) its
 --    dockStationId: the order's station (order.dock) once dispatched, else
 --    reason.path.dock_station_id; planner-v3 keeps it (types.ts).
+
+-- A station is full now for a robot: the other robots docked there
+-- (state.dock) and those whose place there planner-v3 holds all day (the
+-- robots that live there and are on its plan: state.transit, not off the
+-- plan after a failed walk, a model with its figures; a home-centred robot
+-- holds its home only while there, as the planner counts it) fill its
+-- charge_slots.
+create or replace function private.fleet_station_full(p_station_id uuid, p_robot_id uuid)
+returns boolean
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select (select count(*) from public.robot rb
+          join public.robot_model m on m.id = rb.robot_model_id
+          left join public.robot_state rs on rs.robot_id = rb.id
+          where rb.org_id = s.org_id and rb.id <> p_robot_id and rb.active
+            and (rs.state ->> 'dock' = private.station_dock_name(s.id)
+                 or (rb.home_station_id = s.id and rb.transit_failed_at is null
+                     and coalesce(rs.state -> 'transit' = 'true'::jsonb, false)
+                     and m.battery_work_min is not null and m.charge_min is not null
+                     and m.travel_kmh is not null and m.range_km is not null))) >= s.charge_slots
+  from public.station s
+  where s.id = p_station_id
+$$;
+revoke all on function private.fleet_station_full(uuid, uuid) from public, anon, authenticated;
 
 create or replace function private.fleet_leg_ready(p_leg public.plan_leg, p_now timestamptz)
 returns boolean
@@ -69,23 +102,23 @@ begin
   if v_supervisor = 'CHARGING' then
     return false;
   end if;
-  -- The battery the leg needs: its minutes plus the 15 % reserve (unknown
-  -- soc: not judged).
+  -- The battery the leg needs (unknown soc: not judged): its minutes plus the
+  -- 15 % reserve; a walk that ends docked at a station only 5 %, so that a
+  -- robot at a parcel with less than a full reserve still gets to a charger
+  -- (its agent's return threshold, docs/arayuzler.md "İstasyon ağı": the
+  -- order.dock route plus the reserve; a robot below even that waits and
+  -- fleet_next_leg warns ops).
   v_enough := v_soc is null or v_work is null
-    or v_soc >= least(1, extract(epoch from (p_leg.end_at - p_leg.start_at)) / 60 / v_work + 0.15);
-  -- A walk that docks away from home waits while that station is full now:
-  -- the robots docked there and the robots that live there (a robot's place
-  -- at home is its own all day, as planner-v3 holds it). A job that ran past
-  -- its hours still charges there on its dock trips, where the plan had the
-  -- place free again (three robots at a two-place station in the fleet sim).
+    or v_soc >= least(1, extract(epoch from (p_leg.end_at - p_leg.start_at)) / 60 / v_work
+                         + case when p_leg.kind = 'transit' and p_leg.station_id is not null then 0.05 else 0.15 end);
+  -- A walk that docks away from home waits while that station is full now
+  -- (private.fleet_station_full, counted as planner-v3 holds places). A job
+  -- that ran past its hours still charges there on its dock trips, where the
+  -- plan had the place free again (three robots at a two-place station in
+  -- the fleet sim).
   if p_leg.kind = 'transit' and p_leg.station_id is not null
      and p_leg.station_id is distinct from (select rb.home_station_id from public.robot rb where rb.id = p_leg.robot_id)
-     and (select count(*) from public.robot rb
-          left join public.robot_state rs on rs.robot_id = rb.id
-          where rb.org_id = p_leg.org_id and rb.id <> p_leg.robot_id and rb.active
-            and (rb.home_station_id = p_leg.station_id
-                 or rs.state ->> 'dock' = private.station_dock_name(p_leg.station_id)))
-         >= (select s.charge_slots from public.station s where s.id = p_leg.station_id) then
+     and private.fleet_station_full(p_leg.station_id, p_leg.robot_id) then
     return false;
   end if;
   select x.* into p from public.plan_leg x
@@ -468,3 +501,110 @@ begin
     'forecast', v_forecast);
 end;
 $$;
+
+-- 5. Why a due transit leg cannot go where nothing will change by itself:
+-- its station is full now (station_full), or the robot, not docked, has
+-- less battery than the leg needs (battery).
+-- Null otherwise (charging, waiting for its time or for a state after a
+-- docking).
+create or replace function private.fleet_leg_wait_why(p_leg public.plan_leg)
+returns text
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select case
+    when p_leg.kind = 'transit' and p_leg.station_id is not null
+         and p_leg.station_id is distinct from rb.home_station_id
+         and private.fleet_station_full(p_leg.station_id, p_leg.robot_id) then 'station_full'
+    when jsonb_typeof(rs.state -> 'dock') is distinct from 'string'
+         and jsonb_typeof(rs.state #> '{battery,soc}') = 'number' and m.battery_work_min is not null
+         and (rs.state #>> '{battery,soc}')::numeric
+             < least(1, extract(epoch from (p_leg.end_at - p_leg.start_at)) / 60 / m.battery_work_min
+                        + case when p_leg.kind = 'transit' and p_leg.station_id is not null then 0.05 else 0.15 end)
+      then 'battery'
+  end
+  from public.robot rb
+  join public.robot_model m on m.id = rb.robot_model_id
+  left join public.robot_state rs on rs.robot_id = rb.id
+  where rb.id = p_leg.robot_id
+$$;
+revoke all on function private.fleet_leg_wait_why(public.plan_leg) from public, anon, authenticated;
+
+create or replace function private.fleet_next_leg(p_robot_id uuid, p_day date, p_now timestamptz, p_run_id uuid default null)
+returns uuid
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  rb public.robot;
+  l public.plan_leg;
+  p public.plan_leg;
+  v_to_job boolean;
+  v_held boolean;
+  v_why text;
+  v_run uuid;
+begin
+  select * into rb from public.robot x where x.id = p_robot_id;
+  if not found or not rb.active or rb.transit_failed_at is not null
+     or not private.station_network_enabled(rb.org_id) then
+    return null;
+  end if;
+  perform private.fleet_legs_lock(rb.org_id);
+  if exists (select 1 from public.robot_mission m where m.robot_id = rb.id
+             and m.status in ('dispatched', 'accepted', 'running', 'paused')) then
+    return null;
+  end if;
+  -- The next order-carrying leg not sent yet.
+  select * into l from public.plan_leg x
+  where x.robot_id = rb.id and x.day = p_day and x.status in ('planned', 'committed') and x.kind in ('transit', 'work')
+  order by x.seq limit 1;
+  if not found or l.kind <> 'transit' or l.status <> 'committed' then
+    return null;
+  end if;
+  -- The previous order of the day (a failed or skipped one broke the chain:
+  -- the day goes on from the planner's new legs as from its start).
+  select * into p from public.plan_leg x
+  where x.robot_id = rb.id and x.day = p_day and x.seq < l.seq and x.kind in ('transit', 'work')
+    and x.status not in ('failed', 'skipped')
+  order by x.seq desc limit 1;
+  if found and p.status <> 'done' then
+    return null;
+  end if;
+  -- A trip that ends at a job (a work leg before the next night) goes only
+  -- with the planner's dispatch of that job (its weather, spraying holds,
+  -- tank preparation and start), never here, not even mid-chain.
+  select exists (
+    select 1 from public.plan_leg w
+    where w.robot_id = rb.id and w.day = p_day and w.seq > l.seq and w.kind = 'work'
+      and not exists (select 1 from public.plan_leg n where n.robot_id = rb.id and n.day = p_day
+                      and n.kind = 'night' and n.seq > l.seq and n.seq < w.seq)
+  ) into v_to_job;
+  v_held := private.robot_transit_held(rb.id);
+  if v_to_job or v_held or not private.fleet_leg_ready(l, p_now) then
+    -- Still waiting 30 minutes after its start for a full station or for
+    -- battery the robot cannot charge where it is (not docked): ops is told
+    -- once per leg (dispatch_failed, leg_waiting), on this run's list or the
+    -- latest done run's.
+    if not v_to_job and not v_held and p_now >= l.start_at + interval '30 minutes' then
+      v_why := private.fleet_leg_wait_why(l);
+      v_run := coalesce(p_run_id, (select r.id from public.plan_run r where r.org_id = rb.org_id and r.status = 'done'
+                                   order by r.started_at desc limit 1));
+      if v_why is not null and v_run is not null and not exists (
+        select 1 from public.plan_warning w where w.run_id = v_run and w.code = 'dispatch_failed'
+          and w.detail ->> 'plan_leg_id' = l.id::text) then
+        insert into public.plan_warning (org_id, run_id, robot_id, code, detail)
+        values (rb.org_id, v_run, rb.id, 'dispatch_failed',
+          jsonb_build_object('detail', 'leg_waiting', 'why', v_why, 'plan_leg_id', l.id, 'station_id', l.station_id));
+      end if;
+    end if;
+    return null;
+  end if;
+  return private.fleet_send_transit(l.id, p_run_id);
+end;
+$$;
+
+-- pg_cron, every minute: the due transit legs of the orgs with the station
+revoke all on function private.fleet_next_leg(uuid, date, timestamptz, uuid) from public, anon, authenticated;

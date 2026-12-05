@@ -10,7 +10,7 @@
 -- One transaction.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(125);
+select plan(133);
 
 select testing.reset_to_seed();
 
@@ -817,10 +817,13 @@ select ok(private.fleet_leg_ready((select l from public.plan_leg l where l.robot
   and l.day = pg_temp.d1() + 5 and l.seq = 2), pg_temp.at(6, '07:55')), 'dock_time: from 15 minutes before');
 update public.robot set home_station_id = pg_temp.id('H') where id = pg_temp.id('robot');
 
--- ... and while that station is full now: the robots that live there and the
--- robots docked there (a job past its hours charging on its dock trips).
+-- ... and while that station is full now, counted as the planner holds
+-- places: the robots docked there and the residents on its plan.
 update public.plan_leg set station_id = pg_temp.id('D'), to_node = pg_temp.id('nD')
 where robot_id = pg_temp.id('robot') and day = pg_temp.d1() + 5 and seq = 2;
+create function pg_temp.ready_at_d() returns boolean language sql stable
+as $$ select private.fleet_leg_ready((select l from public.plan_leg l where l.robot_id = pg_temp.id('robot')
+  and l.day = pg_temp.d1() + 5 and l.seq = 2), pg_temp.at(6, '07:55')) $$;
 insert into auth.users (id, email) values ('a9900000-0000-4000-8000-0000000000d1', 'robot-b2-other@example.com');
 insert into public.device (id, org_id, kind, name, manufacturer, model, serial_number)
 values ('d9900000-0000-4000-8000-0000000000d1', 'b0000000-0000-4000-8000-000000000001', 'robot', 'B2 other',
@@ -829,19 +832,51 @@ insert into public.robot (id, org_id, device_id, robot_model_id, auth_user_id, n
 values ('92900000-0000-4000-8000-0000000000d1', 'b0000000-0000-4000-8000-000000000001',
   'd9900000-0000-4000-8000-0000000000d1', '91600000-0000-4000-8000-000000000001',
   'a9900000-0000-4000-8000-0000000000d1', 'B2 other', pg_temp.id('D'));
-create function pg_temp.ready_at_d() returns boolean language sql stable
-as $$ select private.fleet_leg_ready((select l from public.plan_leg l where l.robot_id = pg_temp.id('robot')
-  and l.day = pg_temp.d1() + 5 and l.seq = 2), pg_temp.at(6, '07:55')) $$;
+insert into public.robot_state (robot_id, org_id, seq, mission_state, state, reported_at)
+values ('92900000-0000-4000-8000-0000000000d1', 'b0000000-0000-4000-8000-000000000001', 1, 'running',
+  jsonb_build_object('transit', true, 'dock', null), now());
 select ok(pg_temp.ready_at_d(), 'dock_full: a resident away, a place left: it goes');
 update public.station set charge_slots = 1 where id = pg_temp.id('D');
-select ok(not pg_temp.ready_at_d(), 'dock_full: not into the place of a robot that lives there');
-update public.robot set home_station_id = pg_temp.id('H') where id = '92900000-0000-4000-8000-0000000000d1';
-insert into public.robot_state (robot_id, org_id, seq, mission_state, state, reported_at)
-values ('92900000-0000-4000-8000-0000000000d1', 'b0000000-0000-4000-8000-000000000001', 1, 'charging',
-  jsonb_build_object('transit', true, 'dock', 'ST-' || left(pg_temp.id('D')::text, 8)), now());
+select ok(not pg_temp.ready_at_d(), 'dock_full: not into the place of a resident on the plan');
+update public.robot set transit_failed_at = now() where id = '92900000-0000-4000-8000-0000000000d1';
+select ok(pg_temp.ready_at_d(), 'dock_full: a resident off the plan does not hold its place');
+update public.robot set transit_failed_at = null, home_station_id = pg_temp.id('H')
+where id = '92900000-0000-4000-8000-0000000000d1';
+update public.robot_state set mission_state = 'charging',
+  state = jsonb_build_object('transit', true, 'dock', 'ST-' || left(pg_temp.id('D')::text, 8))
+where robot_id = '92900000-0000-4000-8000-0000000000d1';
 select ok(not pg_temp.ready_at_d(), 'dock_full: not while another robot is docked in its one place');
+select is(private.fleet_leg_wait_why((select l from public.plan_leg l where l.robot_id = pg_temp.id('robot')
+  and l.day = pg_temp.d1() + 5 and l.seq = 2)), 'station_full', 'leg_waiting: why station_full');
 update public.station set charge_slots = 2 where id = pg_temp.id('D');
 select ok(pg_temp.ready_at_d(), 'dock_full: with a place left beside it');
+
+-- A walk that ends docked needs its minutes plus 5 % (a robot at a parcel
+-- below its reserve still gets to a charger); other legs plus 15 %.
+select pg_temp.robot_state('{"transit": true, "dock": null, "battery": {"soc": 0.1, "supervisor": "NORMAL"}}');
+select ok(pg_temp.ready_at_d(), 'battery_dock: to a station with its minutes plus 5 %');
+select pg_temp.robot_state('{"transit": true, "dock": null, "battery": {"soc": 0.05, "supervisor": "NORMAL"}}');
+select ok(not pg_temp.ready_at_d(), 'battery_dock: not below that');
+
+-- Still waiting 30 minutes after its start for battery it cannot charge
+-- where it is (not docked): ops is told once (dispatch_failed / leg_waiting
+-- on the latest done run's list).
+update public.robot_mission set status = 'done', finished_at = coalesce(finished_at, now())
+where robot_id = pg_temp.id('robot') and status in ('dispatched', 'accepted', 'running', 'paused');
+select is(private.fleet_next_leg(pg_temp.id('robot'), pg_temp.d1() + 5, pg_temp.at(6, '08:20'), null), null,
+  'leg_waiting: too little battery holds the leg');
+select is((select count(*)::int from public.plan_warning where detail ->> 'detail' = 'leg_waiting'), 0,
+  'leg_waiting: not warned before 30 minutes');
+select private.fleet_next_leg(pg_temp.id('robot'), pg_temp.d1() + 5, pg_temp.at(6, '08:40'), null);
+select private.fleet_next_leg(pg_temp.id('robot'), pg_temp.d1() + 5, pg_temp.at(6, '08:41'), null);
+select is((select count(*)::int from public.plan_warning where detail ->> 'detail' = 'leg_waiting'
+           and detail ->> 'why' = 'battery' and robot_id = pg_temp.id('robot')), 1,
+  'leg_waiting: warned once after 30 minutes, why battery');
+-- Docked, it charges: no warning for that.
+select pg_temp.robot_state(jsonb_build_object('transit', true, 'dock', 'ST-' || left(pg_temp.id('H')::text, 8),
+  'battery', jsonb_build_object('soc', 0.05, 'supervisor', 'NORMAL')));
+select is(private.fleet_leg_wait_why((select l from public.plan_leg l where l.robot_id = pg_temp.id('robot')
+  and l.day = pg_temp.d1() + 5 and l.seq = 2)), null, 'leg_waiting: not while docked');
 
 select * from finish();
 rollback;
