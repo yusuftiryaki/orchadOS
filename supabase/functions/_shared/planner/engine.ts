@@ -488,7 +488,16 @@ class Planner {
       if (this.input.mode !== "nightly") {
         // An event run keeps the nightly run's day as it is.
         if (kept === null || kept < this.today || kept > this.lastDay) continue;
-        if (kept !== this.today && (this.hasWork(id, kept) || this.robotDown(ctx, kept))) continue;
+        if (kept !== this.today && (this.hasWork(id, kept) || this.robotDown(ctx, kept))) {
+          // Work came on that day (a lock ops added, a kept job): told, and
+          // the next nightly run chooses a new day.
+          this.warn("capacity", null, id, {
+            why: "no_relocation_day",
+            relocation_id: rel.id,
+            day: dayString(kept),
+          });
+          continue;
+        }
         v3.relocations.set(id, { relocation: rel, day: kept });
         v3.forget(id);
         this.robotDay(id, kept).blocked = true;
@@ -1517,7 +1526,8 @@ class Planner {
       // A job over days holds the robot that day (a lock ops put on a robot
       // out on one): the lock stays as it is (laid out, the day's plan lost
       // the job over days' dock place, found by the fleet sim, package D).
-      if (rd.exclusive) {
+      // planner-v3 only: planner-v2's output stays as it was.
+      if (this.v3 && rd.exclusive) {
         for (const p of rd.placed.filter((x) => !x.frozen))
           this.holdLock(rd, p, ctx, day, "robot_busy");
         continue;
@@ -1530,9 +1540,11 @@ class Planner {
       // A kept job without hours (a lock ops added, no slots yet) that its
       // day cannot take even over the day, e.g. its route finds no free
       // charge slot: the lock stays as it is and the run goes on (it threw
-      // in the output before; found by the fleet sim, package D).
-      for (const p of [...rd.placed])
-        if (!p.frozen && p.spans.length === 0) this.holdLock(rd, p, ctx, day, this.lastWhy);
+      // in the output before; found by the fleet sim, package D). planner-v3
+      // only: planner-v2's output stays as it was.
+      if (this.v3)
+        for (const p of [...rd.placed])
+          if (!p.frozen && p.spans.length === 0) this.holdLock(rd, p, ctx, day, this.lastWhy);
     }
     // A lock without a robot (ops gave the day): the best robot on that day.
     for (const { request, a } of withoutRobot) {

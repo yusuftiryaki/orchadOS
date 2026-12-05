@@ -631,12 +631,27 @@ export class NetworkPlanning {
       ? [this.depot(job.request, ctx.spec)].filter((d) => d !== null)
       : this.docks(entry, ctx.spec);
     const ahead = spans.filter((s) => s.day <= this.host.lastDay);
-    const candidates = (docks as { stationId: string }[]).map((d) => d.stationId);
+    let candidates = (docks as { stationId: string; path: { lengthM: number } }[]).map((d) => d.stationId);
     // Its own dock station first (the plan's choice); out on its order, only
-    // the order's (order.dock).
-    if (job.dock && candidates.includes(job.dock)) {
-      if (job.dispatched) candidates.splice(0, candidates.length, job.dock);
-      else candidates.sort((a, b) => Number(b === job.dock) - Number(a === job.dock));
+    // the order's (order.dock). Another only as near as its own (its days
+    // were laid out with its own dock trips: a station 1 km further took a
+    // robot many hours past its days, found by the fleet sim, package D).
+    const own = job.dock
+      ? (docks as { stationId: string; path: { lengthM: number } }[]).find((d) => d.stationId === job.dock)
+      : undefined;
+    if (own) {
+      if (job.dispatched) candidates = [own.stationId];
+      else
+        candidates = [
+          own.stationId,
+          ...(docks as { stationId: string; path: { lengthM: number } }[])
+            .filter(
+              (d) =>
+                d.stationId !== own.stationId &&
+                d.path.lengthM <= own.path.lengthM + FROZEN_DOCK_SLACK_M,
+            )
+            .map((d) => d.stationId),
+        ];
     }
     for (const [i, dock] of candidates.entries()) {
       const last = i === candidates.length - 1;

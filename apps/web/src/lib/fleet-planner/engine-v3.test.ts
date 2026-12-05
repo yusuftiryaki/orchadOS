@@ -1150,6 +1150,21 @@ describe("planner-v3: relocation (§6.5)", () => {
     expect(next.relocationDays).toEqual([
       { relocationId: "rel-3", robotId: "a1", day: day(1), fromStationId: "A", toStationId: "S" },
     ]);
+    // Work on that day after all (ops locked s there): no walk, told; the
+    // next nightly run chooses a new day.
+    const locked = plan({
+      ...scene,
+      robots: [robot("a1", "A", { relocation: kept })],
+      openRelocations: [{ ...kept, robotId: "a1", decidedAt: null, completedAt: null }],
+      assignments: scene.assignments.map((a) => ({ ...a, locked: true })),
+    });
+    expect(locked.relocationDays).toEqual([]);
+    expect(locked.warnings).toContainEqual({
+      code: "capacity",
+      requestId: null,
+      robotId: "a1",
+      detail: { why: "no_relocation_day", relocation_id: "rel-3", day: day(1) },
+    });
   });
 
   it("moves a robot only when its new home has a place for it on the days after (fleet sim)", () => {
@@ -1964,7 +1979,7 @@ describe("planner-v3: review scenarios", () => {
         anchor: { nodeId: "e-p-k", at: at(TODAY, "07:15") },
       });
       const x = request("x", { status: "scheduled", scheduledDate: day(1) });
-      const out = plan({
+      const withLock: PlannerInput = {
         ...scene,
         requests: [...scene.requests, x],
         network: {
@@ -1987,7 +2002,8 @@ describe("planner-v3: review scenarios", () => {
             missionId: null,
           },
         ],
-      });
+      };
+      const out = plan(withLock);
       expect(assignment(out, "x")).toMatchObject({ keepId: "as-x", robotId: "r2", slots: null });
       expect(out.warnings).toContainEqual({
         code: "capacity",
@@ -1998,6 +2014,42 @@ describe("planner-v3: review scenarios", () => {
       expect(assignment(out, "n")).toMatchObject({ robotId: "r1", startDay: day(1) });
       expect(assignment(out, "n")!.reason.path).toMatchObject({ dock_station_id: "C" });
       expect(peakDocked(out, "B", day(1))).toBeLessThanOrEqual(1);
+      // Without a network (planner-v2) the output stays as it was: the lock
+      // is laid out on its day.
+      const { network: _network, ...v2 } = withLock;
+      void _network;
+      const old = plan(v2);
+      expect(old.methodVersion).not.toBe("planner-v3");
+      expect(assignment(old, "x")).toMatchObject({ robotId: "r2", startDay: day(1), locked: true });
+      expect(assignment(old, "x")!.slots).not.toBeNull();
+      expect(codes(old)).not.toContain("capacity");
+    });
+
+    it("a kept job over days keeps its dock station rather than one much further (fleet sim)", () => {
+      // k (committed over days 1 and 2) docked at B (0.2 km); r3 now lives
+      // at B (its one place). C is free but 0.8 km further: k's days were
+      // laid out with B's dock trips, so it keeps B (over its places, warned).
+      const k = {
+        ...kept(
+          "k",
+          "r2",
+          [span(day(1), "07:00", "18:30"), span(day(2), "07:00", "18:00")],
+          "committed",
+        ),
+        dockStationId: "B",
+      };
+      const scene = network(k, day(3));
+      const out = plan({
+        ...scene,
+        robots: [...scene.robots, robot("r3", "B", { modelId: OTHER })],
+      });
+      expect(assignment(out, "k")!.reason.path).toMatchObject({ dock_station_id: "B" });
+      expect(out.warnings).toContainEqual(
+        expect.objectContaining({
+          code: "capacity",
+          detail: expect.objectContaining({ why: "charge_slots_exceeded", station_id: "B" }),
+        }),
+      );
     });
 
     it("a kept single day (committed) holds it too", () => {
