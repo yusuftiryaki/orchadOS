@@ -39,10 +39,29 @@ def add_parser(sub) -> None:
     r = ssub.add_parser("drive", help="drive the probe robot in Gazebo and record a run")
     r.add_argument("scene", help="scene folder")
     r.add_argument("--out", required=True, help="run JSON (orchados.sim_run/1)")
-    r.add_argument("--world", help="world SDF (default <scene>/gazebo/world.sdf)")
+    r.add_argument(
+        "--world",
+        help="world SDF (default: the scenario's world, else <scene>/gazebo/world.sdf)",
+    )
     r.add_argument("--speed", type=float, default=0.5, help="m/s (default 0.5)")
     r.add_argument("--timeout", type=float, default=900.0, help="seconds of wall time")
     r.add_argument("--replay", help="run JSON whose commanded speeds to replay")
+    r.add_argument(
+        "--scenario",
+        help="scenario JSON (scenarios/<id>.json): its world, time limit, GNSS and link conditions",
+    )
+    r.add_argument(
+        "--gnss-policy",
+        choices=("stop", "continue"),
+        default="stop",
+        help="with --scenario: hold while GNSS is not fixed (stop, default) or drive on",
+    )
+    r.add_argument(
+        "--link-policy",
+        choices=("stop", "continue"),
+        default="stop",
+        help="with --scenario: hold while the link is down (stop, default) or drive on",
+    )
 
 
 def run(args: argparse.Namespace) -> int:
@@ -84,24 +103,83 @@ def run(args: argparse.Namespace) -> int:
         print(f"demo session -> {dest}")
         return 0
     if cmd == "drive":
-        from .drive import drive_gazebo
+        return _drive(args)
+    raise SystemExit(f"unknown sim command {cmd}")
 
-        replay = None
-        if args.replay:
-            from .run_log import read_run
 
-            replay = read_run(Path(args.replay))
+def drive_options(args: argparse.Namespace):
+    """(world, scenario) of `sim drive` from its arguments; SystemExit on a bad mix."""
+    scenario, world = None, args.world and Path(args.world)
+    if not args.scenario:
+        if args.gnss_policy != "stop" or args.link_policy != "stop":
+            raise SystemExit("error: --gnss-policy and --link-policy need --scenario")
+        return world, None
+    if args.replay:
+        raise SystemExit(
+            "error: --replay and --scenario cannot be combined (a replay sends recorded "
+            "commands open loop; there is no controller to apply the conditions to)"
+        )
+    from ..scenario.models import read_scenario
+    from .drive import scenario_world
+
+    scenario = read_scenario(Path(args.scenario))
+    if world is None:
+        world = scenario_world(Path(args.scenario), scenario.scenario_id)
+        if not world.is_file():
+            raise SystemExit(
+                f"error: {world} not found (written by `scenario generate`); give --world"
+            )
+    return world, scenario
+
+
+def _drive(args: argparse.Namespace) -> int:
+    from .drive import drive_gazebo
+
+    world, scenario = drive_options(args)
+    replay = None
+    if args.replay:
+        from .run_log import read_run
+
+        replay = read_run(Path(args.replay))
+    try:
         run_ = drive_gazebo(
             Path(args.scene),
             Path(args.out),
-            world=args.world and Path(args.world),
+            world=world,
             v_mps=args.speed,
             timeout_s=args.timeout,
             replay=replay,
+            scenario=scenario,
+            gnss_policy=args.gnss_policy,
+            link_policy=args.link_policy,
+            log=print if scenario is not None else None,
         )
-        print(
-            f"sim drive: {len(run_.samples.t_s)} samples, {run_.duration_s:.1f} s, "
-            f"{run_.path_length_m():.1f} m, {len(run_.events)} events -> {args.out}"
-        )
-        return 0
-    raise SystemExit(f"unknown sim command {cmd}")
+    except ValueError as e:
+        raise SystemExit(f"error: {e}") from e
+    print(
+        f"sim drive: {len(run_.samples.t_s)} samples, {run_.duration_s:.1f} s, "
+        f"{run_.path_length_m():.1f} m, {len(run_.events)} events -> {args.out}"
+    )
+    if scenario is not None:
+        print("sim drive: " + summary(run_))
+    return 0
+
+
+def summary(run) -> str:
+    """One line on how the run met its conditions: link and GNSS events, holds and the
+    estimate's error against the truth."""
+    import numpy as np
+
+    kinds = [e.type for e in run.events]
+    parts = [
+        f"scenario {run.scenario_id}",
+        f"link_lost {kinds.count('link_lost')}",
+        f"gnss_degraded {kinds.count('gnss_degraded')}",
+        f"holds {kinds.count('stop')}",
+    ]
+    s = run.samples
+    if s.est_x is not None and s.est_y is not None and len(s.t_s):
+        err = np.hypot(s.array("est_x") - s.array("x"), s.array("est_y") - s.array("y"))
+        p50, p95 = np.percentile(err, [50, 95])
+        parts.append(f"position error p50 {p50:.3f} m, p95 {p95:.3f} m")
+    return ", ".join(parts)

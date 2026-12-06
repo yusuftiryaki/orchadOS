@@ -7,7 +7,9 @@
 #   synthetic field run (+ scan of its parcel) -> field physics -> calibrated
 #   materials -> the run's scene with those materials
 #   derived session -> derived scene
-#   with Gazebo: drive the demo scene and one scenario variant, score both;
+#   with Gazebo: drive two scenarios of the demo scene (sim drive --scenario: the
+#   scenario's world, its link drop applied, the probe stops while the link is down),
+#   score both;
 #   replay the field run in its scene -> validation card in the scene
 #
 #   scripts/sim-demo.sh <workdir>          # workdir: new or empty folder
@@ -15,7 +17,10 @@
 # Needs uv and the pipeline's environment (cd services/pipeline && uv sync --extra sim).
 # Without gz (Gazebo Harmonic) on PATH the drive, score and validation steps are skipped.
 # SIM_DEMO_NO_GAZEBO=1 skips them even with gz. SIM_DEMO_DRIVE_S bounds each corridor
-# drive in wall seconds (default 300).
+# drive in wall seconds (default 300). Every scenario of the default matrix drops the link
+# at 120-150 s run time, so a drive of 300 s meets it and its score shows link_behaviour
+# "stopped"; the same cap ends the drive long before the corridors are done, so coverage
+# fails: that is the demo's time cap, not the robot.
 set -euo pipefail
 
 if [ $# -ne 1 ]; then
@@ -71,7 +76,7 @@ step "derived session" op scenario derive "$work/derived" --seed 1
 step "derived scene" op sim export "$work/derived" --out "$work/derived_scene" --derived
 
 # Two scenarios of the demo scene: dry and clear (the scene's own world, apart from the
-# sun), and wet with debris (a variant world).
+# sun), and wet with debris (a variant world). Both have the matrix's link drop.
 read -r dry_file wet_file wet_world < <(py "$work/scenarios" <<'EOF'
 import json, sys
 from pathlib import Path
@@ -91,11 +96,12 @@ EOF
 )
 
 if [ "$have_gz" = 1 ]; then
-  step "drive demo scene" op sim drive "$work/scene" --out "$work/demo_run.json" \
-    --timeout "$drive_s"
+  step "drive demo scene" op sim drive "$work/scene" --scenario "$dry_file" \
+    --out "$work/demo_run.json" --timeout "$drive_s"
   step "score demo run" op scenario score "$dry_file" "$work/demo_run.json" \
     --scene "$work/scene" --out "$work/demo_score.json" || true
-  step "drive variant" op sim drive "$work/scene" --world "$wet_world" \
+  # --scenario opens the scenario's world (here $wet_world) and applies its conditions.
+  step "drive variant" op sim drive "$work/scene" --scenario "$wet_file" \
     --out "$work/variant_run.json" --timeout "$drive_s"
   step "score variant run" op scenario score "$wet_file" "$work/variant_run.json" \
     --scene "$work/scene" --out "$work/variant_score.json" || true
@@ -176,6 +182,19 @@ if have_gz:
         print(f"  score {'PASS' if sc['passed'] else 'FAIL'}: coverage {mt['coverage_ratio']:.3f}, "
               f"boundary exits {mt['boundary_violations']}, contacts {mt['contacts']}, "
               f"failures {sc['failures']}")
+        drops = [(e["t_s"], e["type"]) for e in r["events"] if e["type"].startswith("link")]
+        t, v = r["samples"]["t_s"], r["samples"]["v_ground_mps"]
+        lost = [ts for ts, k in drops if k == "link_lost"]
+        latency = None
+        if lost:
+            latency = next((a - lost[0] for a, b in zip(t, v) if a >= lost[0] and b <= 0.05), None)
+        p95 = mt.get("position_error_p95_m")
+        print(f"  link_behaviour {mt['link_behaviour']} (link events {drops}, stop latency "
+              f"{'-' if latency is None else f'{latency:.1f} s'}), gnss_behaviour "
+              f"{mt.get('gnss_behaviour')}, position error p95 "
+              f"{'-' if p95 is None else f'{p95:.3f} m'}")
+        if "coverage" in sc["failures"]:
+            print("  (coverage fails because SIM_DEMO_DRIVE_S ends the drive early)")
     print(f"compare         {w / 'compare.md'}")
     card = J(w / "field_scene/validation.json")
     print(f"validation      {w / 'field_scene/validation.json'} (replay of the field run)")
