@@ -1,14 +1,16 @@
 name: ci-sim-image
 
 # Builds the simulation runtime image (deploy/sim/, ROS 2 Jazzy + Gazebo Harmonic + the
-# pipeline's sim CLI) and smoke-tests it on a small synthetic package: verify, list,
-# Gazebo's version, a 60 s probe-robot drive of the quickstart scenario and its score.
+# pipeline's sim CLI + the orchados_sim ROS 2 package) and smoke-tests it on a small
+# synthetic package: verify, list, Gazebo's version, a 60 s probe-robot drive of the
+# quickstart scenario and its score, and 60 s of the example own robot (orchados_sim).
 # The image is never pushed anywhere (buyers build it from a package's tools/).
 
 on:
   pull_request:
     paths:
       - "deploy/sim/**"
+      - "services/sim-ros/**"
       - "services/pipeline/src/orchados_pipeline/sim/**"
       - "services/pipeline/src/orchados_pipeline/scenario/**"
       - "services/pipeline/src/orchados_pipeline/field/**"
@@ -19,6 +21,7 @@ on:
     branches: [main]
     paths:
       - "deploy/sim/**"
+      - "services/sim-ros/**"
       - "services/pipeline/src/orchados_pipeline/sim/**"
       - "services/pipeline/src/orchados_pipeline/scenario/**"
       - "services/pipeline/src/orchados_pipeline/field/**"
@@ -94,5 +97,29 @@ jobs:
           print(f"run: {n} samples, {run['samples']['t_s'][-1]:.0f} s; "
                 f"score passed {score['passed']}, failures {score['failures']}")
           assert n > 50, "the probe robot produced almost no samples"
+          assert score["schema"] == "orchados.sim_score/1"
+          EOF
+
+      - name: Own robot in the image (orchados_sim example, 60 run seconds)
+        run: |
+          set -euo pipefail
+          pkg="$RUNNER_TEMP/sim/pkg"
+          out="$RUNNER_TEMP/sim/out-robot"
+          mkdir -p "$out"
+          start=$(date +%s)
+          docker run --rm -v "$pkg":/pkg:ro -v "$out":/out orchados-sim example --max-run 60
+          echo "example $(( $(date +%s) - start )) s"
+          ls -l "$out"
+          python3 - "$out" <<'EOF'
+          import json, sys
+          from pathlib import Path
+          out = Path(sys.argv[1])
+          run = json.loads(next(out.glob("run-*.json")).read_text())
+          score = json.loads(next(out.glob("score-*.json")).read_text())
+          n = len(run["samples"]["t_s"])
+          print(f"run: {run['robot_model']}, {n} samples, {run['samples']['t_s'][-1]:.0f} s; "
+                f"score passed {score['passed']}, failures {score['failures']}")
+          assert run["robot_model"] == "orchard_scout"
+          assert n > 50, "the example robot produced almost no samples"
           assert score["schema"] == "orchados.sim_score/1"
           EOF

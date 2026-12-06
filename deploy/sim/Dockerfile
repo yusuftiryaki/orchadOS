@@ -14,9 +14,11 @@
 #
 #   docker run --rm -v <pkg>:/pkg:ro -v <out>:/out orchados-sim quickstart
 #
-# Own robot slot: a ROS 2 workspace at /opt/orchados/robot_ws (built with colcon in a
-# derived image, `FROM orchados-sim`) is sourced by the entry point when
-# /opt/orchados/robot_ws/install/setup.bash exists. Nothing in this image depends on it.
+# Own robot: the ROS 2 package orchados_sim (services/sim-ros/orchados_sim) is built into
+# /opt/orchados/sim_ws; the entry point's `robot` and `example` commands launch it. A
+# buyer's robot packages (meshes, xacro, controllers) go into a ROS 2 workspace at
+# /opt/orchados/robot_ws in a derived image (`FROM orchados-sim`); the entry point sources
+# it after sim_ws when /opt/orchados/robot_ws/install/setup.bash exists.
 
 FROM ghcr.io/astral-sh/uv:0.11.32 AS uv
 
@@ -31,6 +33,10 @@ ARG ROS_GZ_PACKAGES="ros-jazzy-ros-gz"
 RUN apt-get update \
     && apt-get install -y --no-install-recommends \
         ${ROS_GZ_PACKAGES} \
+        ros-jazzy-xacro \
+        ros-jazzy-robot-state-publisher \
+        ros-jazzy-rosbag2-storage-mcap \
+        python3-colcon-common-extensions \
         python3-venv \
         tini \
     && rm -rf /var/lib/apt/lists/*
@@ -50,6 +56,12 @@ RUN --mount=type=secret,id=extra_ca,required=false \
     if [ -s /run/secrets/extra_ca ]; then export SSL_CERT_FILE=/run/secrets/extra_ca; fi \
     && uv venv --system-site-packages --python /usr/bin/python3.12 "$VIRTUAL_ENV" \
     && uv pip install --python "$VIRTUAL_ENV/bin/python" -r /opt/orchados/dist/requirements.txt
+# orchados_sim (own robot in a scene) with the system Python and ROS 2, like any ROS 2
+# package; it does not import the pipeline (it calls `orchados-pipeline sim run-from-bag`).
+COPY orchados_sim /opt/orchados/sim_ws/src/orchados_sim
+RUN bash -c 'source /opt/ros/jazzy/setup.bash && cd /opt/orchados/sim_ws \
+      && colcon build --merge-install --install-base install \
+      && rm -rf build log'
 # The pipeline itself last: a code change rebuilds only this layer.
 COPY *.whl /opt/orchados/dist/
 RUN uv pip install --python "$VIRTUAL_ENV/bin/python" --no-deps --offline /opt/orchados/dist/*.whl \
@@ -72,6 +84,7 @@ ENV PATH=/opt/orchados/venv/bin:$PATH \
     ORCHADOS_PKG=/pkg \
     ORCHADOS_OUT=/out \
     ORCHADOS_ROBOT_WS=/opt/orchados/robot_ws \
+    ORCHADOS_SIM_WS=/opt/orchados/sim_ws \
     HOME=/tmp/home
 LABEL org.opencontainers.image.title="orchados-sim" \
       org.opencontainers.image.description="orchadOS orchard simulation package runtime (ROS 2 Jazzy, Gazebo Harmonic)"
