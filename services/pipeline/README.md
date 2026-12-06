@@ -541,6 +541,26 @@ uv run orchados-pipeline scenario stats <oturum>... --out dagilim.json
 
 1 ha'lık bir sahnede 200 senaryo ve dünyaları yaklaşık 1 s'de yazılır; 1 saatlik bir koşunun (10 Hz) puanı 0,5 m'lik aletle yaklaşık 1 s, 2 m'lik aletle yaklaşık 7 s sürer (4 çekirdek).
 
+## Simülasyon paketi
+
+Alıcıya giden tek arşiv: parsel başına tarama başına bir paket (`orchados_pipeline/sim/package.py`, `sim/truth.py`). Kavram: [docs/simulasyon-sahneleri.md](../../docs/simulasyon-sahneleri.md) §3.1 ve §14.6; yerleşim ve manifest [docs/arayuzler.md](../../docs/arayuzler.md) "Simülasyon paketi"; çalışma imajı [deploy/sim/README.md](../../deploy/sim/README.md).
+
+```bash
+../../deploy/sim/stage.sh /tmp/baglam          # imajın Docker bağlamı -> paketin tools/'u
+uv run orchados-pipeline sim package <sahne> --out /tmp/paket.zip \
+  [--scenarios <senaryolar>] [--session <oturum>] [--tools /tmp/baglam] \
+  [--include-raw --georef] [--version 1.0.0] [--supersedes <eski paket>] [--change "..."]
+uv run orchados-pipeline sim package verify /tmp/paket.zip      # çıkış 1: sorun var
+uv run orchados-pipeline sim package info /tmp/paket.zip
+uv run orchados-pipeline sim package scenario <paket klasörü> [id|ad|indis] [--list]
+```
+
+- **Parçalar:** `world/` (sahne klasörü; karne varsa `world/validation.json`), `sensor/` (`--include-raw`: MCAP, `gnss.ubx`, PPK yörüngesi, panoramalar), `ground_truth/` (`trees.json`, `labels.geojson`, `cloud_labelled.ply` + `.json`; bulut yalnız `--session` ile), `scenarios/` (katalogdaki senaryolar ve dünyaları; `scene_dir` `../world` olur), isteğe bağlı `tools/`. Manifest her dosyanın sha256'sını, her ürünün yöntem ve sürümünü, olmayan parçanın nedenini, tahmin olan değerleri ve doğru cevabın boş alanlarını yazar.
+- **Gizlilik:** sahip kimliği hiç girmez; `session_id`, `parcel_id` `"withheld"` olur; `--georef` olmadan koordinat yok (`--georef`'li sahne reddedilir, `--include-raw` `--georef` ister). Paket yazılmadan önce ve `verify`'da bütün metin dosyaları taranır.
+- **Doğru cevap:** yerel metre; gövde konumu ve çapı sahnenin buluttan oturttuğu, envanter konumu oturumun `trees.json`'undan (sentetikte üreticinin konumu); bulut etiketleri `truth-labels-v1` kuralıyla (elle değil).
+- **Paket yazılır, üzerine yazılmaz:** dolu klasör ya da var olan zip reddedilir; zip aynı girdiden aynı bayttır.
+- **Süre:** sentetik demo sahnesi (70 ağaç, 480 bin nokta, 200 senaryo) klasör olarak yaklaşık 2 s.
+
 ## Hava verisi
 
 Etkin parsellerin grid hücreleri için günlük hava verisi (İP19). Sözleşme: [docs/veri-modeli.md](../../docs/veri-modeli.md) "Hava verisi (İP19)"; eşikler [docs/metodoloji.md](../../docs/metodoloji.md) 9.1 (`weather-v1`). Hat saatlik UTC veriyi çeker, yerel güne (Europe/Istanbul, UTC+3) toplar ve `private.record_weather(p_payload jsonb)` yükünü (`cells[]`, `daily[]`, `normals[]`) yazar. Son iki yılın saatleri ayrıca `hourly[]` blokları olarak `private.record_weather_hourly` ile yazılır (İP24, geçmişi canlandırma; [docs/gecmisi-canlandirma.md](../../docs/gecmisi-canlandirma.md)): `weather update` getirdiği günlerin saatlerini, `weather backfill-hourly` ilk doldurmayı.

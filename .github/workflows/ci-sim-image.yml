@@ -1,0 +1,98 @@
+name: ci-sim-image
+
+# Builds the simulation runtime image (deploy/sim/, ROS 2 Jazzy + Gazebo Harmonic + the
+# pipeline's sim CLI) and smoke-tests it on a small synthetic package: verify, list,
+# Gazebo's version, a 60 s probe-robot drive of the quickstart scenario and its score.
+# The image is never pushed anywhere (buyers build it from a package's tools/).
+
+on:
+  pull_request:
+    paths:
+      - "deploy/sim/**"
+      - "services/pipeline/src/orchados_pipeline/sim/**"
+      - "services/pipeline/src/orchados_pipeline/scenario/**"
+      - "services/pipeline/src/orchados_pipeline/field/**"
+      - "services/pipeline/pyproject.toml"
+      - "services/pipeline/uv.lock"
+      - ".github/workflows/ci-sim-image.yml"
+  push:
+    branches: [main]
+    paths:
+      - "deploy/sim/**"
+      - "services/pipeline/src/orchados_pipeline/sim/**"
+      - "services/pipeline/src/orchados_pipeline/scenario/**"
+      - "services/pipeline/src/orchados_pipeline/field/**"
+      - "services/pipeline/pyproject.toml"
+      - "services/pipeline/uv.lock"
+      - ".github/workflows/ci-sim-image.yml"
+  workflow_dispatch:
+
+concurrency:
+  group: ci-sim-image-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  image:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+
+      - name: Pipeline environment (sim extra)
+        working-directory: services/pipeline
+        run: uv sync --locked --extra sim
+
+      - name: Small synthetic package (derived orchard, 200 scenarios)
+        run: |
+          set -euo pipefail
+          w="$RUNNER_TEMP/sim"
+          op() { uv run --project services/pipeline orchados-pipeline "$@"; }
+          op scenario derive "$w/session" --seed 3
+          op sim export "$w/session" --out "$w/scene" --derived --format sdf,usd
+          op scenario generate "$w/scene" --out "$w/scenarios"
+          deploy/sim/stage.sh "$w/context"
+          op sim package "$w/scene" --out "$w/pkg" --scenarios "$w/scenarios" \
+            --session "$w/session" --tools "$w/context"
+          op sim package verify "$w/pkg"
+          du -sh "$w/pkg"
+
+      - name: Build image
+        run: |
+          start=$(date +%s)
+          docker build -t orchados-sim "$RUNNER_TEMP/sim/context"
+          echo "build $(( $(date +%s) - start )) s"
+          docker image ls orchados-sim --format '{{.Size}}'
+
+      - name: Smoke test in the image
+        run: |
+          set -euo pipefail
+          pkg="$RUNNER_TEMP/sim/pkg"
+          out="$RUNNER_TEMP/sim/out"
+          mkdir -p "$out"
+          run() { docker run --rm -v "$pkg":/pkg:ro -v "$out":/out orchados-sim "$@"; }
+          run help
+          run info
+          run verify
+          run list | head -5
+          run gz sim --versions
+          start=$(date +%s)
+          run drive --timeout 60
+          echo "drive $(( $(date +%s) - start )) s"
+          run score
+          ls -l "$out"
+          python3 - "$out" <<'EOF'
+          import json, sys
+          from pathlib import Path
+          out = Path(sys.argv[1])
+          run = json.loads(next(out.glob("run-*.json")).read_text())
+          score = json.loads(next(out.glob("score-*.json")).read_text())
+          n = len(run["samples"]["t_s"])
+          print(f"run: {n} samples, {run['samples']['t_s'][-1]:.0f} s; "
+                f"score passed {score['passed']}, failures {score['failures']}")
+          assert n > 50, "the probe robot produced almost no samples"
+          assert score["schema"] == "orchados.sim_score/1"
+          EOF

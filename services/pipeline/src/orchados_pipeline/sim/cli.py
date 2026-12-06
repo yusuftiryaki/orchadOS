@@ -1,4 +1,4 @@
-"""`orchados-pipeline sim export|demo-session|drive` (docs/simulasyon-sahneleri.md)."""
+"""`orchados-pipeline sim export|demo-session|drive|package` (docs/simulasyon-sahneleri.md)."""
 
 from __future__ import annotations
 
@@ -63,9 +63,105 @@ def add_parser(sub) -> None:
         help="with --scenario: hold while the link is down (stop, default) or drive on",
     )
 
+    k = ssub.add_parser(
+        "package",
+        help="one buyer package per scan (orchados.sim_package/1); also: package "
+        "verify|info|scenario <pkg>",
+        description="sim package <scene> --out <pkg.zip|dir> [...] writes a package; "
+        "sim package verify <pkg> checks one (exit 1 on any problem); sim package info <pkg> "
+        "prints its manifest summary; sim package scenario <pkg> [id|name|index] [--list] "
+        "resolves a scenario. A scene folder named like a subcommand: write ./verify.",
+    )
+    k.add_argument(
+        "target",
+        nargs="+",
+        help="<scene dir> | verify <pkg> | info <pkg> | scenario <pkg> [selector]",
+    )
+    k.add_argument("--out", help="package: a .zip file or a new folder")
+    k.add_argument("--scenarios", help="`scenario generate` folder of this scene")
+    k.add_argument("--session", help="session folder: ground truth and optional raw data")
+    k.add_argument(
+        "--include-raw",
+        action="store_true",
+        help="add the raw sensor recording (MCAP, GNSS, PPK, panoramas); needs --georef",
+    )
+    k.add_argument("--georef", action="store_true", help="allow geographic coordinates")
+    k.add_argument("--tools", help="Docker build context to add as tools/ (deploy/sim/stage.sh)")
+    k.add_argument("--version", default="1.0.0", help="package version, MAJOR.MINOR.PATCH")
+    k.add_argument("--supersedes", help="the previous package of this scene (CHANGELOG)")
+    k.add_argument("--change", action="append", default=[], help="CHANGELOG line (repeat)")
+    k.add_argument("--list", action="store_true", help="scenario: list id and name")
+
+
+def _package(args: argparse.Namespace) -> int:
+    from .package import (
+        PackageError,
+        build_package,
+        read_manifest,
+        resolve_scenario,
+        summary,
+        verify_package,
+    )
+
+    t = args.target
+    try:
+        if t[0] in ("verify", "info", "scenario") and len(t) >= 2:
+            pkg = Path(t[1])
+            if t[0] == "verify":
+                problems, m = verify_package(pkg)
+                for p in problems:
+                    print(f"FAIL {p}")
+                if problems:
+                    print(f"sim package verify: {len(problems)} problems in {pkg}")
+                    return 1
+                assert m is not None
+                print(
+                    f"sim package verify: ok, package {m.package_id} v{m.package_version}, "
+                    f"{len(m.files)} files, checksums, schema, references and privacy"
+                )
+                return 0
+            if t[0] == "info":
+                print(summary(read_manifest(pkg)))
+                return 0
+            if args.list:
+                import json
+
+                cat = json.loads((pkg / "scenarios" / "catalog.json").read_text("utf-8"))
+                for i, r in enumerate(cat["scenarios"]):
+                    print(f"{i:4d}  {r['scenario_id']}  {r['name']}")
+                return 0
+            sid, f = resolve_scenario(pkg, t[2] if len(t) > 2 else None)
+            print(f"{sid} {f}")
+            return 0
+        if len(t) != 1 or not args.out:
+            raise SystemExit("usage: sim package <scene dir> --out <pkg.zip|dir> [options]")
+        m = build_package(
+            Path(t[0]),
+            Path(args.out),
+            scenarios_dir=args.scenarios and Path(args.scenarios),
+            session_dir=args.session and Path(args.session),
+            include_raw=args.include_raw,
+            georef=args.georef,
+            tools_dir=args.tools and Path(args.tools),
+            version=args.version,
+            supersedes=args.supersedes and Path(args.supersedes),
+            changes=args.change,
+            log=print,
+        )
+    except PackageError as e:
+        print(f"error: {e}")
+        return 2
+    out = Path(args.out)
+    size = out.stat().st_size if out.is_file() else sum(f.size for f in m.files)
+    print(summary(m, size))
+    print(f"sim package -> {out}")
+    return 0
+
 
 def run(args: argparse.Namespace) -> int:
     cmd = args.sim_command
+    if cmd == "package":
+        return _package(args)
     if cmd == "export":
         from .export import ExportParams, SceneExistsError, export_scene, summary_line
 
