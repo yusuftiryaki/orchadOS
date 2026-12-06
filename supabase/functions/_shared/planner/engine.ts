@@ -2284,7 +2284,16 @@ class Planner {
             slotsToday !== null &&
             !this.inSlot(slotsToday, this.nowMin)
           ) {
-            pauseMissionIds.push(m.missionId);
+            if (
+              slotsToday.some((g) => g.start > this.nowMin) ||
+              this.dockNightFree(robot.id, own.requestId)
+            )
+              pauseMissionIds.push(m.missionId);
+            else
+              this.warn("capacity", own.requestId, robot.id, {
+                why: "overrun_no_berth",
+                day: todayStr,
+              });
             continue;
           }
           if (
@@ -2330,7 +2339,16 @@ class Planner {
         if (active && a.dayCount > 1 && ((!lastDay && this.nowMin >= end) || overnight)) {
           pauseMissionIds.push(m.missionId);
         } else if (active && between) {
-          pauseMissionIds.push(m.missionId);
+          // After the last slot of its last day a network robot is paused
+          // only when its dock station has a place for the night (paused,
+          // it sleeps there); else it finishes and goes home, ops told.
+          const later = gaps?.some((g) => g.start > this.nowMin) ?? false;
+          if (lastDay && !later && !this.dockNightFree(robot.id, a.requestId))
+            this.warn("capacity", a.requestId, robot.id, {
+              why: "overrun_no_berth",
+              day: todayStr,
+            });
+          else pauseMissionIds.push(m.missionId);
         } else if (
           m.status === "paused" &&
           m.pausedBy === "planner" &&
@@ -2456,6 +2474,17 @@ class Planner {
     }
     if (request.lat === null || request.lon === null) return PAUSE_LEAD_MIN;
     return PAUSE_LEAD_MIN + this.job(ctx, request).travelMin;
+  }
+
+  // A network robot paused on its job sleeps at the job's dock station: is
+  // there a place for it from now to the next morning? (True when not on
+  // the network or the dock is not known.)
+  private dockNightFree(robotId: string, requestId: string): boolean {
+    const ctx = this.robots.get(robotId);
+    const v3 = ctx ? this.net(ctx) : null;
+    const dock = this.input.assignments.find((x) => x.requestId === requestId)?.dockStationId;
+    if (!v3 || !dock) return true;
+    return v3.free(dock, this.nowMin, this.dayStart(this.today + 1), robotId);
   }
 
   // A minute inside a slot, with a run's margin before its end.

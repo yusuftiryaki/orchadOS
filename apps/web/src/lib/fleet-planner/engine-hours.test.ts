@@ -1205,3 +1205,45 @@ describe("review fixes (package P)", () => {
     expect(legsOf(out, TODAY).find((l) => l.kind === "night")?.stationId).toBe("h");
   });
 });
+
+describe("a network robot after its last slot, its dock station full for the night", () => {
+  it("is not paused there (it would sleep over the places): ops told, it finishes and goes home", () => {
+    const rq = nrequest("a", { earliest: TODAY, status: "scheduled", scheduledDate: TODAY });
+    const a = assignment({
+      requestId: "a",
+      status: "dispatched",
+      missionId: "m-1",
+      slots: [{ day: TODAY, start: at(TODAY, "08:00"), end: at(TODAY, "16:00") }],
+      dockStationId: "a",
+    });
+    const rb = nrobot("r-1", "h", {
+      currentStationId: "h",
+      openMission: { missionId: "m-1", requestId: "a", status: "running", pausedBy: null },
+    });
+    const run = (slotsAtA: number) =>
+      plan(
+        net([rq], {
+          now: at(TODAY, "17:10"),
+          robots: [rb, nrobot("r-2", "a")],
+          assignments: [a],
+          stations: [nstation("a", { chargeSlots: slotsAtA }), nstation("h")],
+          network: {
+            nodes: [sNode("a"), sNode("h"), eNode("p-a")],
+            edges: [edge("n-a", "e-p-a", 1), edge("n-h", "n-a", 2)],
+          },
+          hourSlotsBy: { mowing: { "p-a": { [TODAY]: [slot(TODAY, "08:00", "17:00")] } } },
+        }),
+      );
+    // A place for it at "a": paused there.
+    expect(run(2).pauseMissionIds).toEqual(["m-1"]);
+    // "a" holds only its resident r-2: not paused, ops told.
+    const full = run(1);
+    expect(full.pauseMissionIds).toEqual([]);
+    expect(full.warnings).toContainEqual({
+      code: "capacity",
+      requestId: "a",
+      robotId: "r-1",
+      detail: { why: "overrun_no_berth", day: TODAY },
+    });
+  });
+});

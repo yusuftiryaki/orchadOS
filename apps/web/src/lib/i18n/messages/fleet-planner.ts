@@ -241,6 +241,8 @@ export const fleetPlannerText = {
       relocation_unreachable: "yeni eve ağda yol yok",
       no_relocation_day: "geçiş için uygun gün yok",
       home_overbooked: "evde yaşayan robot sayısı şarj yerini aşıyor",
+      overrun_no_berth:
+        "iş dilimini aştı; bağlantı istasyonunda gece yeri yok, robot işi bitirip eve döner",
       charge_slots_exceeded: "istasyonun şarj yeri aşılıyor",
       not_started: "onaylanan geçiş 7 gün içinde başlamadı",
       transit_failed: "robot yolda kaldı",
