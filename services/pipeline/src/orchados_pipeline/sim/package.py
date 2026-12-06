@@ -479,12 +479,23 @@ def _readme(m: PackageManifest) -> str:
         "",
         "## Your own robot",
         "",
-        "Replace the `probe_robot` `<include>` in a world with your model; start at "
-        "`labels.entry` of `world/scene.json`. Apply the scenario's GNSS and link conditions "
-        "in your harness (`variation.gnss`, `gnss_window_s`, `link_drops`), write your run "
-        "as `orchados.sim_run/1` (at least `t_s`, `x`, `y`; `power_w` for energy) and score "
-        "it with `score <scenario> /out/<your run>.json`. The image keeps a ROS 2 workspace "
-        "slot at `/opt/orchados/robot_ws` (sourced when built).",
+        "The image carries `orchados_sim`, a ROS 2 package that spawns your robot (URDF, "
+        "xacro or SDF) at the entry point of the world or a scenario world, records ground "
+        "truth from Gazebo, publishes the scenario's GNSS and link conditions as topics "
+        "(`/orchados/gnss/fix`, `/orchados/link`, ...) and turns the recording into a scored "
+        "run:",
+        "",
+        "```bash",
+        'docker run --rm -v "$PWD":/pkg:ro -v "$PWD/out":/out -v /path/to/robot:/robot:ro \\',
+        "    orchados-sim robot /robot/my_robot.urdf <scenario> -- \\",
+        "    robot_name:=my_robot cmd_vel_topic:=/my_robot/cmd_vel",
+        'docker run --rm -v "$PWD":/pkg:ro -v "$PWD/out":/out orchados-sim example',
+        "```",
+        "",
+        "Your navigation stack runs alongside with `use_sim_time:=true` (in `shell`, or in an "
+        "image built `FROM orchados-sim` with your workspace at `/opt/orchados/robot_ws`). "
+        "`example` runs our example robot and controller on the same contract. Topics, "
+        "frames and the stop-on-link-loss rule: `tools/orchados_sim/README.md`.",
         "",
         "## What is measured and what is a guess",
         "",

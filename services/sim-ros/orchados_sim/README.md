@@ -32,6 +32,22 @@ source install/setup.bash
 `ros-jazzy-ros-gz` brings Gazebo Harmonic (Gazebo Sim 8) through ROS's vendor packages;
 `gz` is then on `PATH` after sourcing `/opt/ros/jazzy/setup.bash`.
 
+**Or use the orchados-sim image.** A simulation package's `tools/` folder builds a Docker
+image (ROS 2 Jazzy, Gazebo Harmonic, the orchadOS scoring tools) with this package
+already built; its `robot` command runs `scene.launch.py` on the package's world and
+scores the run, and `example` does the same with the example robot (§7):
+
+```bash
+docker build -t orchados-sim tools/
+docker run --rm -v "$PWD":/pkg:ro -v "$PWD/out":/out -v /path/to/my_robot:/robot:ro \
+    orchados-sim robot /robot/my_robot.urdf.xacro <scenario> --max-run 0 -- \
+    robot_name:=my_robot cmd_vel_topic:=/my_robot/cmd_vel bridge:=/robot/bridge.yaml
+```
+
+Your packages (meshes, controllers, navigation) go into a ROS 2 workspace at
+`/opt/orchados/robot_ws` in an image built `FROM orchados-sim`. Details: `tools/README.md`
+(in the repository `deploy/sim/README.md`).
+
 ## 2. What you receive from orchadOS
 
 - a **scene folder**: `scene.json` (trees, parcel boundary, entry point, row direction,

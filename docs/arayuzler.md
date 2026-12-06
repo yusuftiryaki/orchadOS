@@ -1332,7 +1332,7 @@ Alıcıya giden tek arşiv: bir parselin bir taramasından (yaz ve kış taramal
     cloud_labelled.json           orchados.sim_truth_cloud/1: öznitelikler, sınıf sayıları, kural
     georef.json                   yalnız --georef: yerel çerçevenin WGS84 başlangıcı
   scenarios/                      parça 4: scenario generate çıktısı (catalog.json, scenarios/<id>.json, worlds/<id>/world.sdf)
-  tools/                          isteğe bağlı: çalışma imajının Docker bağlamı (deploy/sim/stage.sh)
+  tools/                          isteğe bağlı: çalışma imajının Docker bağlamı (deploy/sim/stage.sh; orchados_sim/ dahil)
 ```
 
 **`manifest.json`** (`orchados.sim_package/1`):
