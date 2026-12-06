@@ -16,7 +16,13 @@ import {
 } from "@/lib/portal/tree-3d";
 import { sameShape, type RootZone } from "@/lib/world/root-zone";
 import { crownEdgeRadius } from "@/lib/world/root-zone-display";
-import { rootZoneDetail } from "@/lib/world/root-zone-text";
+import {
+  practicalNote,
+  rootZoneDetail,
+  rootZoneExplanation,
+  rootZoneSiteRule,
+  type RootZoneSite,
+} from "@/lib/world/root-zone-text";
 import { sliceText } from "@/lib/world/slice-text";
 import { SLICE_STEP_M, type SliceKind } from "@/lib/world/tree-focus";
 import { loadTreeCloud } from "@/lib/world/tree-viewer";
@@ -90,8 +96,15 @@ export default function TreeViewer({ data, treeCode, sign, worldBase }: TreeView
   const visit = data.visits.find((v) => v.id === visitId) ?? data.visits[0];
   const guide = crownGuide(visit?.crown ?? null);
   const zone = useMemo<RootZone | null>(
-    () => (visit ? visitRootZone(visit, data.irrigation) : null),
-    [visit, data.irrigation],
+    () =>
+      visit
+        ? visitRootZone(visit, {
+            irrigation: data.irrigation,
+            treeSpecies: data.treeSpecies,
+            parcelSpecies: data.parcelSpecies,
+          })
+        : null,
+    [visit, data.irrigation, data.treeSpecies, data.parcelSpecies],
   );
   const crownEdge = visit ? crownEdgeRadius(zone, visitCrownDiameter(visit)) !== null : false;
 
@@ -135,7 +148,11 @@ export default function TreeViewer({ data, treeCode, sign, worldBase }: TreeView
     const abort = new AbortController();
     setStatus("loading");
     scene.reset();
-    const zoneNow = visitRootZone(visit, data.irrigation);
+    const zoneNow = visitRootZone(visit, {
+      irrigation: data.irrigation,
+      treeSpecies: data.treeSpecies,
+      parcelSpecies: data.parcelSpecies,
+    });
     const crownNow = crownEdgeRadius(zoneNow, visitCrownDiameter(visit));
     const show = (block: Parameters<TreeViewerScene["setBlock"]>[0], voxel: number) => {
       if (abort.signal.aborted) return;
@@ -172,7 +189,7 @@ export default function TreeViewer({ data, treeCode, sign, worldBase }: TreeView
       if (!abort.signal.aborted) setStatus("failed");
     });
     return () => abort.abort();
-  }, [visit, data.parcelId, data.treeId, data.irrigation]);
+  }, [visit, data.parcelId, data.treeId, data.irrigation, data.treeSpecies, data.parcelSpecies]);
 
   // A switch keeps the slice kind and moves its value into the new range.
   useEffect(() => {
@@ -206,13 +223,19 @@ export default function TreeViewer({ data, treeCode, sign, worldBase }: TreeView
   const chooseVisit = useCallback(
     (id: string) => {
       const next = data.visits.find((v) => v.id === id);
-      const nextZone = next ? visitRootZone(next, data.irrigation) : null;
+      const nextZone = next
+        ? visitRootZone(next, {
+            irrigation: data.irrigation,
+            treeSpecies: data.treeSpecies,
+            parcelSpecies: data.parcelSpecies,
+          })
+        : null;
       setShapeChanged(
         soil && zone?.kind === "zone" && nextZone?.kind === "zone" && !sameShape(zone, nextZone),
       );
       setVisitId(id);
     },
-    [data.visits, data.irrigation, soil, zone],
+    [data.visits, data.irrigation, data.treeSpecies, data.parcelSpecies, soil, zone],
   );
 
   const chooseSlice = useCallback(
@@ -301,13 +324,13 @@ export default function TreeViewer({ data, treeCode, sign, worldBase }: TreeView
             them for screen readers. */}
         <div className={styles.sceneLabels} aria-hidden="true">
           <span ref={upperLabelRef} className={styles.sceneLabel} data-testid="tree-3d-roots-upper">
-            {rz.scene.upper}
+            {rz.scene_label_upper}
           </span>
           <span ref={deepLabelRef} className={styles.sceneLabel} data-testid="tree-3d-roots-deep">
-            {rz.scene.deep}
+            {rz.scene_label_deep}
           </span>
           <span ref={crownLabelRef} className={styles.sceneLabel} data-testid="tree-3d-roots-crown">
-            {rz.scene.crown}
+            {rz.scene_label_crown_edge}
           </span>
           <span ref={deepLeaderRef} className={styles.sceneLeader} />
         </div>
@@ -336,20 +359,20 @@ export default function TreeViewer({ data, treeCode, sign, worldBase }: TreeView
             >
               {zone.kind === "zone" ? (
                 <>
-                  <strong>{rz.label}</strong>
+                  <strong>{rz.label_title}</strong>
                   <span>{rootZoneDetail(zone)}</span>
                 </>
               ) : zone.reason === "no_crown" ? (
-                rz.noCrown
+                rz.no_crown_note
               ) : (
-                rz.deadOrMissing
+                rz.dead_or_missing_note
               )}
             </p>
           )}
         </div>
         {soil && shown && (
           <p className={styles.soilNote} data-testid="tree-3d-soil-note">
-            {rz.soil}
+            {rz.soil_note}
           </p>
         )}
         {canFullscreen && (
@@ -416,7 +439,7 @@ export default function TreeViewer({ data, treeCode, sign, worldBase }: TreeView
           disabled={!shown}
           data-testid="tree-3d-soil"
         >
-          {rz.toggle}
+          {rz.toggle_label}
         </Button>
         {worldVisit && (
           <Link
@@ -454,18 +477,18 @@ export default function TreeViewer({ data, treeCode, sign, worldBase }: TreeView
       )}
       {soil && zone?.kind === "zone" && (
         <div className={styles.takeaway} data-testid="tree-3d-roots-takeaway">
-          <p>{rz.takeaway}</p>
+          <p>{rz.caption_message}</p>
           <ul className={styles.legend}>
             <li>
               <span className={styles.swatchRoots} aria-hidden="true" />
-              {rz.legendZone}
+              {rz.legend_root_zone}
             </li>
             {crownEdge && (
               <li data-testid="tree-3d-roots-legend-crown">
                 <span className={styles.swatchCrown} aria-hidden="true" />
                 {zone.crownFromVisitDate
-                  ? rz.legendCrownFrom(formatDate(zone.crownFromVisitDate))
-                  : rz.legendCrown}
+                  ? rz.legend_crown_edge_dated(formatDate(zone.crownFromVisitDate))
+                  : rz.legend_crown_edge}
               </li>
             )}
           </ul>
@@ -473,21 +496,36 @@ export default function TreeViewer({ data, treeCode, sign, worldBase }: TreeView
       )}
       {soil && shapeChanged && (
         <p className={`muted ${styles.note}`} data-testid="tree-3d-roots-changed">
-          {rz.shapeChanged}
+          {rz.shape_changes_note}
         </p>
       )}
       {soil && (
         <details className={styles.rootInfo} data-testid="tree-3d-roots-info">
           <summary>{rz.what}</summary>
-          {rz.explanation.map((text) => (
-            <p key={text}>{text}</p>
-          ))}
-          <p data-testid="tree-3d-roots-practical">
-            <em>{rz.generalInfo}</em>{" "}
-            {data.irrigation === "irrigated" ? rz.practical.irrigated : rz.practical.rainfed}
-          </p>
+          <RootZoneInfo
+            treeSpecies={data.treeSpecies}
+            parcelSpecies={data.parcelSpecies}
+            irrigation={data.irrigation}
+          />
         </details>
       )}
     </div>
+  );
+}
+
+// "Bu nedir?" and the practical note: they follow the tree's species and the
+// parcel's irrigation whether the zone is drawn or not (13.13.8).
+function RootZoneInfo(site: RootZoneSite) {
+  const [first, soil] = rootZoneExplanation(rootZoneSiteRule(site).species);
+  const note = practicalNote(site);
+  return (
+    <>
+      <p>{first}</p>
+      <p>{soil}</p>
+      <p data-testid="tree-3d-roots-practical">
+        <em>{note.lead}</em> {note.base}
+        {note.extra && ` ${note.extra}`} {note.closing}
+      </p>
+    </>
   );
 }

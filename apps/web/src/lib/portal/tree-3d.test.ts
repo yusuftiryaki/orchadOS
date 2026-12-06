@@ -337,10 +337,16 @@ describe("publishedClasses", () => {
 });
 
 describe("visitRootZone", () => {
+  const site = (
+    irrigation: "irrigated" | "rainfed",
+    treeSpecies: string | null = null,
+    parcelSpecies: string | null = null,
+  ) => ({ irrigation, treeSpecies, parcelSpecies });
+
   it("uses the visit's crown, else the fallback with its day", () => {
     const own = visitRootZone(
       { crown: values(5), crownFallback: null, generalClass: "healthy" },
-      "irrigated",
+      site("irrigated"),
     );
     expect(own).toMatchObject({ kind: "zone", R1: 2.5, crownFromVisitDate: null });
     const fb = visitRootZone(
@@ -349,11 +355,14 @@ describe("visitRootZone", () => {
         crownFallback: { values: values(5), visitDate: "2025-08-01" },
         generalClass: null,
       },
-      "rainfed",
+      site("rainfed"),
     );
     expect(fb).toMatchObject({ kind: "zone", R1: 3.75, crownFromVisitDate: "2025-08-01" });
     expect(
-      visitRootZone({ crown: values(5), crownFallback: null, generalClass: "absent" }, "rainfed"),
+      visitRootZone(
+        { crown: values(5), crownFallback: null, generalClass: "absent" },
+        site("rainfed"),
+      ),
     ).toEqual({ kind: "none", reason: "dead_or_missing" });
   });
 
@@ -364,7 +373,7 @@ describe("visitRootZone", () => {
         crownFallback: { values: values(5), visitDate: "2025-08-01" },
         generalClass: null,
       },
-      "irrigated",
+      site("irrigated"),
     );
     expect(zone).toMatchObject({ kind: "zone", R1: 2.5, crownFromVisitDate: "2025-08-01" });
   });
@@ -376,9 +385,29 @@ describe("visitRootZone", () => {
         crownFallback: { values: values(null, 4), visitDate: "2025-08-01" },
         generalClass: null,
       },
-      "rainfed",
+      site("rainfed"),
     );
     expect(zone).toMatchObject({ kind: "zone", source: "height", crownFromVisitDate: null });
+  });
+
+  it("draws the tree's effective species: its own, else the parcel's", () => {
+    const visit = { crown: values(5), crownFallback: null, generalClass: null };
+    expect(visitRootZone(visit, site("irrigated", null, null))).toMatchObject({
+      species: "antep_fistigi",
+      R1: 2.5,
+    });
+    // A lemon tree in an olive parcel: the lemon row (irrigated: R1 2.5, D2 1.2).
+    expect(visitRootZone(visit, site("irrigated", "limon", "zeytin"))).toMatchObject({
+      species: "limon",
+      D2: 1.2,
+    });
+    // The parcel's species when the tree has none; an unknown code is generic.
+    expect(visitRootZone(visit, site("rainfed", null, "ceviz"))).toMatchObject({
+      species: "ceviz",
+    });
+    expect(visitRootZone(visit, site("rainfed", "erik", "zeytin"))).toMatchObject({
+      species: "diger",
+    });
   });
 });
 
