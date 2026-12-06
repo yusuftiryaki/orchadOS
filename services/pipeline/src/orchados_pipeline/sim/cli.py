@@ -1,4 +1,4 @@
-"""`orchados-pipeline sim export|demo-session|drive` (docs/simulasyon-sahneleri.md)."""
+"""`orchados-pipeline sim export|demo-session|drive|run-from-bag` (docs/simulasyon-sahneleri.md)."""
 
 from __future__ import annotations
 
@@ -63,6 +63,18 @@ def add_parser(sub) -> None:
         help="with --scenario: hold while the link is down (stop, default) or drive on",
     )
 
+    b = ssub.add_parser(
+        "run-from-bag",
+        help="a buyer robot's run (orchados_sim harness bag, MCAP) -> orchados.sim_run/1",
+    )
+    b.add_argument("bag", help="rosbag2 folder (or .mcap file) written by scene.launch.py")
+    b.add_argument("--scene", required=True, help="scene folder the run was made in")
+    b.add_argument(
+        "--scenario", help="scenario JSON the run was made for (checked against the bag)"
+    )
+    b.add_argument("--out", required=True, help="run JSON (orchados.sim_run/1)")
+    b.add_argument("--robot-model", help="robot_model of the run (default: the bag's robot name)")
+
 
 def run(args: argparse.Namespace) -> int:
     cmd = args.sim_command
@@ -104,6 +116,8 @@ def run(args: argparse.Namespace) -> int:
         return 0
     if cmd == "drive":
         return _drive(args)
+    if cmd == "run-from-bag":
+        return _run_from_bag(args)
     raise SystemExit(f"unknown sim command {cmd}")
 
 
@@ -162,6 +176,33 @@ def _drive(args: argparse.Namespace) -> int:
     )
     if scenario is not None:
         print("sim drive: " + summary(run_))
+    return 0
+
+
+def _run_from_bag(args: argparse.Namespace) -> int:
+    from .from_bag import run_from_bag
+
+    scenario = None
+    if args.scenario:
+        from ..scenario.models import read_scenario
+
+        scenario = read_scenario(Path(args.scenario))
+    try:
+        run_ = run_from_bag(
+            Path(args.bag),
+            Path(args.scene),
+            Path(args.out),
+            scenario=scenario,
+            robot_model=args.robot_model,
+        )
+    except (ValueError, FileNotFoundError) as e:
+        raise SystemExit(f"error: {e}") from e
+    print(
+        f"sim run-from-bag: {len(run_.samples.t_s)} samples, {run_.duration_s:.1f} s, "
+        f"{run_.path_length_m():.1f} m, {len(run_.events)} events -> {args.out}"
+    )
+    if run_.scenario_id is not None:
+        print("sim run-from-bag: " + summary(run_))
     return 0
 
 

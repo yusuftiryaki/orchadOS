@@ -498,6 +498,21 @@ uv run orchados-pipeline sim drive /tmp/sahne-a --scenario /tmp/senaryolar/scena
 
 Demo parseli A (test profili, 4 çekirdek): `demo-session` ~17 s; `export --format sdf,usd` ~4,5 s; 70 ağaç (69 gövde buluttan, 1 varsayılan: veri kümesinde `absent` ağaç), 245 x 211 hücre; sahne 25 MB (Gazebo 16 MB, USD 8 MB).
 
+### Kendi robotun: `sim run-from-bag`
+
+Alıcının kendi ROS 2 robotunun koşusu ROS paketi `services/sim-ros/orchados_sim/` ile kaydedilir (`ros2 launch orchados_sim scene.launch.py ...`; kılavuz paketin `README.md`'sinde, sözleşme [docs/arayuzler.md](../../docs/arayuzler.md) "Simülasyon: kendi robotun"). Kayıt bir MCAP'tir; bu komut onu `scenario score`'un değiştirmeden puanladığı `orchados.sim_run/1`'e çevirir:
+
+```bash
+uv run orchados-pipeline sim run-from-bag <bag klasörü ya da .mcap> --scene <sahne> \
+    [--scenario <çıktı>/scenarios/<id>.json] --out kosu.json [--robot-model <ad>]
+uv run orchados-pipeline scenario score <çıktı>/scenarios/<id>.json kosu.json --scene <sahne>
+```
+
+- **Girdi:** düzeneğin üç JSON konusu (`/orchados/harness/meta`, `/orchados/harness/sample`, `/orchados/harness/event`; `std_msgs/String`), `mcap` ve `mcap-ros2-support` ile okunur; ROS kurulumu gerekmez.
+- **Sütunlar `sim drive`'daki gibi:** `x`, `y`, `z`, `yaw_rad` Gazebo'nun gerçek konumu; `v_ground_mps` ardışık gerçek konumlardan; `v_wheel_mps` robot her adımda `/orchados/robot/wheel_speed_mps` yayımladıysa o, yoksa komut hızı; senaryolu koşuda `est_x`, `est_y`, `gnss_quality`. Olaylar: temaslar, koşul olayları, robotun `stop`, `estop`, `jam`'i.
+- **Denetim:** kaydın `scene_id`'si `--scene`'inkiyle, `scenario_id`'si `--scenario`'nunkiyle aynı olmalı; değilse reddeder. Örneği olmayan kayıt da reddedilir.
+- **Paketle uyum:** paket `gnss-sim-v1`'in, temas etiketlerinin, zemin yüksekliğinin ve koridor planının kopyasını taşır (boru hattını içe aktarmaz); `tests/sim/test_sim_ros_parity.py` ikisinin aynı kaldığını sınar.
+
 ## Saha fiziği
 
 MARABA-I'nın saha koşularından zemin sınıfı başına teker kayması, yuvarlanma direnci, pürüz ve takılma (`field-physics-v1`); sahnelerin malzemelerinin kalibrasyonu ve doğrulama karnesi. Kavram: [docs/simulasyon-sahneleri.md](../../docs/simulasyon-sahneleri.md) §6–§7; robot konuları ve dosyalar: [docs/arayuzler.md](../../docs/arayuzler.md) "Robot kaydı".
