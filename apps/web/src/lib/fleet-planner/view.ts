@@ -102,9 +102,12 @@ export function localTime(iso: string): string {
   return TIME.format(new Date(iso));
 }
 
-// "08:00–11:30".
+// "08:00–11:30"; a slot that ends at local midnight (the end of working
+// hours) ends at "24:00".
 export function slotRange(slot: PlanSlot): string {
-  return `${localTime(slot.start)}–${localTime(slot.end)}`;
+  const end = localTime(slot.end);
+  const midnight = end === "00:00" && Date.parse(slot.end) > Date.parse(slot.start);
+  return `${localTime(slot.start)}–${midnight ? "24:00" : end}`;
 }
 
 // The days of an assignment with their slot: its slots, or without slots
@@ -343,6 +346,12 @@ export function warningDetail(detail: Record<string, unknown>): string {
         detail.dispatch_hold
           .map((h) => (typeof h === "string" ? lookup(D.hold, h) : "?"))
           .join(", "),
+      ),
+    );
+  if (Array.isArray(detail.resume_hold) && detail.resume_hold.length > 0)
+    parts.push(
+      D.resumeHold(
+        detail.resume_hold.map((h) => (typeof h === "string" ? lookup(D.hold, h) : "?")).join(", "),
       ),
     );
   const rejected = rejectedOf(detail.rejected).length;

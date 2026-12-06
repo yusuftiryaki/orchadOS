@@ -347,7 +347,8 @@ describe("fleet-sim, every service", () => {
       // The planner every ten minutes of the day, while the robots work.
       onStarted: async () => {
         ticks = (async () => {
-          for (let m = 7 * 60; ticking && m <= 18 * 60; m += 10) {
+          // To the end of working hours (07:00-24:00); the run ends first.
+          for (let m = 7 * 60; ticking && m < 24 * 60; m += 10) {
             const hhmm = `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
             const r = await plan(local(today, hhmm));
             if (r.some((x) => x.error)) lines.push(`plan ${hhmm}: ${JSON.stringify(r)}`);

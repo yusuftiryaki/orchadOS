@@ -341,6 +341,12 @@ export interface NetworkReport {
   clock: { from: string | null; to: string | null } | null;
   planner_enabled: boolean;
   network_enabled: boolean;
+  /** The org's working hours (fleet_planner_org; 07:00-24:00). */
+  work_hours?: { start: number; end: number };
+  /** Work done after 19:00 local (track points with the tool on). */
+  evening_work?: { robots: number; points: number };
+  /** Robot days not docked a minute before the end of working hours. */
+  day_end_undocked?: { robot: string; day: string }[];
   runs: { total: number; by_status: Record<string, number>; methods: string[]; errors: string[] };
   warnings_since: Record<string, number>;
   /** By "kind:status" (service or transit). */
@@ -462,6 +468,17 @@ export function formatNetworkReport(
     `requests: ${counts(r.requests)}`,
     `legs: ${counts(r.legs)}`,
     `robot days with a transit, a charging stop and a transit: ${r.transit_with_charge}`,
+    ...(r.work_hours
+      ? [
+          `working hours ${String(r.work_hours.start).padStart(2, "0")}:00-${r.work_hours.end}:00; ` +
+            `work after 19:00: ${r.evening_work?.robots ?? 0} robot(s), ${r.evening_work?.points ?? 0} points; ` +
+            `not docked at the end of a day: ${
+              r.day_end_undocked?.length
+                ? r.day_end_undocked.map((u) => `${u.robot} ${u.day}`).join(", ")
+                : "none"
+            }`,
+        ]
+      : []),
     "legs skipped or failed:",
     ...(r.legs_not_done.length
       ? r.legs_not_done.map((l) => `  ${l.kind} ${l.status}: ${l.why} ${l.n}`)

@@ -14,7 +14,14 @@ import { sprayDispatchCheck } from "../workability/dispatch.ts";
 import { assessDays } from "../workability/engine.ts";
 import type { CellForecast } from "../workability/types.ts";
 import { plan } from "./engine.ts";
-import type { DayVerdict, JobActivity, PlannerInput, PlannerOutput } from "./types.ts";
+import type {
+  DayVerdict,
+  HourSlot,
+  JobActivity,
+  PlannerInput,
+  PlannerOutput,
+  Request as PlanRequest,
+} from "./types.ts";
 
 export const MAX_ROUNDS = 3;
 
@@ -33,7 +40,51 @@ export interface PlannerDeps {
   // The planning clock: passed to the claim only when set (tests).
   now?: () => Date;
   log?: (code: string) => void;
+  // workability-v3's hour slots and light dispatch check (tests; default
+  // DEFAULT_SLOT_FNS).
+  slots?: SlotFns | null;
 }
+
+// workability-v3's functions the planner calls (design
+// 2026-12-06-calisma-saatleri §3; package W, supabase/functions/_shared/
+// workability/slots.ts). The planner's side of the contract, typed here
+// until package W is on the integration branch.
+export interface DaySlots {
+  verdict: Exclude<DayVerdict, null>;
+  slots: HourSlot[];
+}
+
+export interface ParcelFacts {
+  parcel_id: string;
+  lat: number | null;
+  lon: number | null;
+  cell: string | null;
+  // Parcel marks (package W): no spraying after sunset, irrigated at night.
+  night_spraying_blocked?: boolean;
+  night_irrigated?: boolean;
+}
+
+export interface LightCheck {
+  ok: boolean;
+  holds: string[];
+}
+
+export interface SlotFns {
+  version: string;
+  hourSlots(
+    forecast: ForecastPayload,
+    now: string,
+    activity: JobActivity,
+    parcels: ParcelFacts[],
+    opts?: { sprayHours?: Record<string, number> },
+  ): Record<string, Record<string, DaySlots>>;
+  // Mowing and tillage, when a job goes out or goes back to work: the next
+  // two hours (rain, wind, frost, fog, night dew) on the latest forecast.
+  lightDispatchCheck(cell: CellForecast | null, now: string, activity: JobActivity): LightCheck;
+}
+
+// Until package W is merged: no hour slots (whole working days).
+export const DEFAULT_SLOT_FNS: SlotFns | null = null;
 
 // work_forecast's payload (docs/calisma-takvimi.md §3).
 export interface ForecastPayload {
@@ -183,6 +234,95 @@ export function multiServiceInputs(
   return { verdictsBy, sprayHolds };
 }
 
+// A spraying job's hours (D of the slot rule): its area at the fastest
+// capable rate. Null: not known (the rule takes 3 hours).
+function sprayHours(r: PlanRequest): number | null {
+  const rates = (r.capabilities ?? [])
+    .map((c) => c.areaRateM2H ?? 0)
+    .filter((x) => x > 0);
+  if (rates.length === 0 || !(r.areaM2 > 0)) return null;
+  return r.areaM2 / Math.max(...rates);
+}
+
+// Hour slots per activity and the light holds (workability-v3), and the day
+// verdicts that come with the slots (they replace workability-v1/v2's for
+// those parcels, so that a day and its hours agree). Nothing without the
+// functions: the whole working day, as before.
+export function slotInputs(
+  input: Omit<PlannerInput, "verdicts">,
+  forecast: ForecastPayload | undefined,
+  fns: SlotFns | null,
+): Pick<PlannerInput, "hourSlotsBy" | "lightHolds" | "workabilityVersion"> & {
+  verdicts?: Partial<Record<JobActivity, Record<string, Record<string, DayVerdict>>>>;
+} {
+  if (!fns || !forecast) return {};
+  const by = new Map<JobActivity, Set<string>>();
+  const hours: Record<string, number> = {};
+  for (const r of input.requests) {
+    if (r.workMode === "hourly_rental") continue;
+    const a = r.activity ?? "mowing";
+    if (!by.has(a)) by.set(a, new Set());
+    (by.get(a) as Set<string>).add(r.parcelId);
+    if (a === "spraying") {
+      const d = sprayHours(r);
+      if (d !== null) hours[r.id] = d;
+    }
+  }
+  const hourSlotsBy: NonNullable<PlannerInput["hourSlotsBy"]> = {};
+  const verdicts: Partial<Record<JobActivity, Record<string, Record<string, DayVerdict>>>> = {};
+  for (const activity of [...by.keys()].sort()) {
+    const ids = by.get(activity) as Set<string>;
+    const parcels = (forecast.parcels ?? []).filter((p) => ids.has(p.parcel_id));
+    let out: Record<string, Record<string, DaySlots>>;
+    try {
+      out = fns.hourSlots(
+        forecast,
+        input.now,
+        activity,
+        parcels,
+        activity === "spraying" ? { sprayHours: hours } : undefined,
+      );
+    } catch {
+      // Slots the rules cannot give: this activity keeps whole days.
+      continue;
+    }
+    const slots: Record<string, Record<string, HourSlot[]>> = {};
+    const days: Record<string, Record<string, DayVerdict>> = {};
+    for (const [parcel, perDay] of Object.entries(out)) {
+      slots[parcel] = {};
+      days[parcel] = {};
+      for (const [day, d] of Object.entries(perDay)) {
+        slots[parcel][day] = d.slots;
+        days[parcel][day] = d.verdict;
+      }
+    }
+    hourSlotsBy[activity] = slots;
+    verdicts[activity] = days;
+  }
+  // Light holds: mowing and tillage jobs going out today (committed) or
+  // resumed by the planner (out on a job, paused).
+  const lightHolds: Record<string, string[]> = {};
+  const todayLocal = new Date(Date.parse(input.now) + 3 * 3_600_000).toISOString().slice(0, 10);
+  const paused = new Set(
+    input.robots
+      .map((rb) => rb.openMission)
+      .filter((m) => m?.status === "paused" && m.pausedBy === "planner")
+      .map((m) => m?.requestId),
+  );
+  for (const a of input.assignments) {
+    if (!a.slots?.some((s) => s.day === todayLocal)) continue;
+    if (!(a.status === "committed" || (a.status === "dispatched" && paused.has(a.requestId))))
+      continue;
+    const r = input.requests.find((x) => x.id === a.requestId);
+    const activity = r?.activity ?? "mowing";
+    if (!r || r.spray || r.workMode === "hourly_rental" || activity === "spraying") continue;
+    const c = cellOf(forecast, r.parcelId);
+    const check = fns.lightDispatchCheck(c?.cell ?? null, input.now, activity);
+    if (!check.ok) lightHolds[r.id] = check.holds;
+  }
+  return { hourSlotsBy, lightHolds, workabilityVersion: fns.version, verdicts };
+}
+
 export interface RunResult {
   org_id: string;
   run_id: string | null;
@@ -224,11 +364,29 @@ export async function planOrg(
     }
     const runId = claim.run_id;
     try {
-      const input: PlannerInput = {
+      const base: PlannerInput = {
         ...claim.input,
         verdicts: verdictsFrom(claim.forecast, claim.input.now),
         ...multiServiceInputs(claim.input, claim.forecast),
       };
+      const { verdicts: slotVerdicts, ...slots } = slotInputs(
+        claim.input,
+        claim.forecast,
+        deps.slots === undefined ? DEFAULT_SLOT_FNS : deps.slots,
+      );
+      const input: PlannerInput = { ...base, ...slots };
+      // The slots' day verdicts replace the older rules' for their parcels.
+      for (const [activity, days] of Object.entries(slotVerdicts ?? {}) as [
+        JobActivity,
+        Record<string, Record<string, DayVerdict>>,
+      ][]) {
+        if (activity === "mowing") input.verdicts = { ...input.verdicts, ...days };
+        else
+          input.verdictsBy = {
+            ...input.verdictsBy,
+            [activity]: { ...(input.verdictsBy?.[activity] ?? {}), ...days },
+          };
+      }
       const output = plan(input);
       const applied = await rpc<Record<string, unknown>>(deps, "fleet_planner_apply", {
         p_run_id: runId,

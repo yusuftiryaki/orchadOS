@@ -1,9 +1,12 @@
 import { describe, expect, it } from "vitest";
 import {
+  DEFAULT_SLOT_FNS,
   handleFleetPlanner,
   multiServiceInputs,
+  slotInputs,
   verdictsFrom,
   type PlannerDeps,
+  type SlotFns,
 } from "../../../../../supabase/functions/_shared/planner/handler.ts";
 import { makeCell } from "../../../tests/workability-forecast";
 
@@ -192,5 +195,126 @@ describe("multi-service inputs", () => {
     expect(multiServiceInputs(input, forecast(4.5)).sprayHolds).toEqual({ s: ["wind"] });
     expect(multiServiceInputs(input, forecast(1.5)).sprayHolds).toEqual({});
     expect(multiServiceInputs(input, undefined).sprayHolds).toEqual({ s: ["forecast_missing"] });
+  });
+});
+
+describe("hour slots and light holds (workability-v3, design 2026-12-06-calisma-saatleri §3)", () => {
+  const now = "2027-05-10T05:00:00Z";
+  const today = "2027-05-10";
+  const forecast = {
+    parcels: [
+      { parcel_id: "p-a", lat: 37.06, lon: 37.39, cell: "c" },
+      { parcel_id: "p-s", lat: 37.06, lon: 37.39, cell: "c" },
+    ],
+    cells: { c: makeCell({ now }) },
+  };
+  const req = (id: string, over: Record<string, unknown> = {}) => ({
+    id,
+    number: "H-1",
+    parcelId: `p-${id}`,
+    createdAt: "2027-04-01T00:00:00Z",
+    status: "scheduled",
+    scheduledDate: today,
+    areaM2: 1200,
+    lat: 37.06,
+    lon: 37.39,
+    siteReady: true,
+    hasPrice: true,
+    modelIds: ["m"],
+    earliest: today,
+    deadline: "2027-05-20",
+    pinned: false,
+    plannedBefore: true,
+    inProgress: false,
+    ...over,
+  });
+  const input = {
+    ...emptyInput,
+    now,
+    workEndHour: 24,
+    requests: [
+      req("a"),
+      req("s", {
+        activity: "spraying",
+        capabilities: [
+          { modelId: "m", attachmentModelId: null, areaRateM2H: 600, treesPerH: null },
+        ],
+      }),
+    ],
+    assignments: [
+      {
+        id: "as-a",
+        requestId: "a",
+        robotId: "r-1",
+        startDay: today,
+        dayCount: 1,
+        slots: [{ day: today, start: "2027-05-10T05:00:00Z", end: "2027-05-10T07:00:00Z" }],
+        seq: 1,
+        status: "committed",
+        locked: false,
+        missionId: null,
+      },
+    ],
+  } as unknown as Parameters<typeof slotInputs>[0];
+  const calls: { activity: string; parcels: string[]; opts: unknown }[] = [];
+  const fns: SlotFns = {
+    version: "workability-v3",
+    hourSlots: (_f, _now, activity, parcels, opts) => {
+      calls.push({ activity, parcels: parcels.map((p) => p.parcel_id), opts });
+      return Object.fromEntries(
+        parcels.map((p) => [
+          p.parcel_id,
+          {
+            [today]: {
+              verdict: "risky",
+              slots: [
+                {
+                  start: "2027-05-10T12:00:00Z",
+                  end: "2027-05-10T15:00:00Z",
+                  cls: "ok",
+                  codes: [],
+                },
+              ],
+            },
+          },
+        ]),
+      );
+    },
+    lightDispatchCheck: (_cell, _now, activity) =>
+      activity === "mowing" ? { ok: false, holds: ["rain"] } : { ok: true, holds: [] },
+  };
+
+  it("nothing without workability-v3's functions (the whole working day)", () => {
+    expect(slotInputs(input, forecast, null)).toEqual({});
+    expect(DEFAULT_SLOT_FNS).toBeNull();
+  });
+
+  it("slots per activity with their day verdicts, spraying with its hours, holds of today's jobs", () => {
+    calls.length = 0;
+    const out = slotInputs(input, forecast, fns);
+    expect(calls).toEqual([
+      { activity: "mowing", parcels: ["p-a"], opts: undefined },
+      { activity: "spraying", parcels: ["p-s"], opts: { sprayHours: { s: 2 } } },
+    ]);
+    expect(out.hourSlotsBy?.mowing?.["p-a"]?.[today]).toHaveLength(1);
+    expect(out.verdicts?.spraying?.["p-s"]?.[today]).toBe("risky");
+    expect(out.lightHolds).toEqual({ a: ["rain"] });
+    expect(out.workabilityVersion).toBe("workability-v3");
+  });
+
+  it("the run carries the slots: planner-v2.1, the slots' verdicts, the version on its stats", async () => {
+    const { calls: rpc, fetchImpl } = fakeDb({
+      fleet_planner_claim: [{ run_id: "run-1", input, forecast }],
+      fleet_planner_apply: [{ rerun: false }],
+    });
+    const res = await handleFleetPlanner(post({ org_id: ORG }), { ...deps(fetchImpl), slots: fns });
+    expect(res.status).toBe(200);
+    const result = rpc.find((c) => c.name === "fleet_planner_apply")?.args.p_result as {
+      methodVersion: string;
+      stats: Record<string, unknown>;
+      warnings: { code: string; detail: Record<string, unknown> }[];
+    };
+    expect(result.methodVersion).toBe("planner-v2.1");
+    expect(result.stats.workabilityVersion).toBe("workability-v3");
   });
 });

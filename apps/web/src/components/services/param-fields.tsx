@@ -5,10 +5,11 @@ import type { ParamField, ParamSchema } from "@/lib/services/params";
 
 const P = S.params;
 
-// Local hours of a time field: 07:00-19:00 in its step (30 min by default).
+// Local hours of a time field: 07:00-24:00 in its step (30 min by default;
+// 24:00 is midnight, the end of the robots' working day).
 function times(step: number): string[] {
   const out: string[] = [];
-  for (let m = 7 * 60; m <= 19 * 60; m += step)
+  for (let m = 7 * 60; m <= 24 * 60; m += step)
     out.push(`${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`);
   return out;
 }

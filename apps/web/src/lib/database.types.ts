@@ -1234,6 +1234,8 @@ export type Database = {
           station_network_enabled: boolean;
           updated_at: string;
           updated_by: string | null;
+          work_end_hour: number;
+          work_start_hour: number;
         };
         ComputedFields: never;
         Insert: {
@@ -1245,6 +1247,8 @@ export type Database = {
           station_network_enabled?: boolean;
           updated_at?: string;
           updated_by?: string | null;
+          work_end_hour?: number;
+          work_start_hour?: number;
         };
         Update: {
           fleet_planner_enabled?: boolean;
@@ -1255,6 +1259,8 @@ export type Database = {
           station_network_enabled?: boolean;
           updated_at?: string;
           updated_by?: string | null;
+          work_end_hour?: number;
+          work_start_hour?: number;
         };
         Relationships: [
           {
@@ -3069,6 +3075,7 @@ export type Database = {
           started_at: string;
           status: string;
           trigger: string;
+          workability_version: string | null;
         };
         ComputedFields: never;
         Insert: {
@@ -3086,6 +3093,7 @@ export type Database = {
           started_at?: string;
           status?: string;
           trigger: string;
+          workability_version?: never;
         };
         Update: {
           commit_day?: string | null;
@@ -3102,6 +3110,7 @@ export type Database = {
           started_at?: string;
           status?: string;
           trigger?: string;
+          workability_version?: never;
         };
         Relationships: [
           {

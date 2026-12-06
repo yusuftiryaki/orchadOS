@@ -6,7 +6,7 @@
 export const fleetPlannerText = {
   nav: "Filo planı",
   title: "Filo planı",
-  lead: "Robotların önümüzdeki 15 günlük işleri, gece planının sonucu ve ops'un bakması gereken uyarılar. Planlayıcı her gece 20.00'de yarını kesinleştirir; gününde işi robota kendisi gönderir.",
+  lead: "Robotların önümüzdeki 15 günlük işleri, gece planının sonucu ve ops'un bakması gereken uyarılar. Robotlar 07.00–24.00 arasında, havanın izin verdiği saatlerde çalışır. Planlayıcı her akşam 20.00'de yarını kesinleştirir (o saatte bugünün işleri sürer); gününde işi robota kendisi gönderir.",
   off: {
     title: "Filo planlayıcısı bu işletmede kapalı",
     body: "Kapalıyken talepler bugünkü gibi elle tarihlenir ve talep sayfasından robota gönderilir. Açmak için ayarlara gidin.",
@@ -18,7 +18,7 @@ export const fleetPlannerText = {
   // (a) Last run.
   run: {
     title: "Son çalıştırma",
-    none: 'Planlayıcı henüz çalışmadı. İlk plan gece 20.00\'de ya da "Şimdi planla" ile yapılır.',
+    none: 'Planlayıcı henüz çalışmadı. İlk plan akşam 20.00\'de ya da "Şimdi planla" ile yapılır.',
     at: "Ne zaman",
     why: "Neden",
     status: "Durum",
@@ -367,12 +367,18 @@ export const fleetPlannerText = {
       tanks: (prepared: string, tanks: string) => `hazırlanan tank: ${prepared}/${tanks}`,
       rental: "hasat yardımcısı rezervasyonu",
       dispatchHold: (why: string) => `robota gönderilmedi: ${why}`,
+      resumeHold: (why: string) => `robot işe geri gönderilmedi: ${why}`,
       hold: {
         forecast_missing: "saatlik tahmin yok",
         wind: "rüzgâr",
         rain: "yağış",
         rain_after: "işten sonra yağış",
         wet_vegetation: "yapraklar ıslak",
+        frost: "don",
+        fog: "sis",
+        dew_night: "gece çiyi",
+        night_inversion: "gece terselmesi",
+        forecast_stale: "tahmin eski",
       } as Record<string, string>,
     },
   },
@@ -455,7 +461,7 @@ export const fleetPlannerText = {
   // Settings.
   settings: {
     legend: "Filo planlayıcısı",
-    hint: "Kapalı: ops talepleri bugünkü gibi elle tarihler ve robota gönderir. Açık: planlayıcı her gece 20.00'de planı yapar, yarının işlerini kesinleştirip sahibe bildirir, gününde robotlara gönderir; ops yalnız uyarılara ve istisnalara bakar.",
+    hint: "Kapalı: ops talepleri bugünkü gibi elle tarihler ve robota gönderir. Açık: planlayıcı her akşam 20.00'de planı yapar, yarının işlerini kesinleştirip sahibe bildirir, gününde robotlara gönderir; ops yalnız uyarılara ve istisnalara bakar.",
     label: "Filo planlayıcısını aç",
     save: "Planlayıcı ayarını kaydet",
     planLink: "Filo planına git",

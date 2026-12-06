@@ -12,8 +12,11 @@
 -- passing a station's node is not a stay); before its first point and after
 -- its last at a station too. From these intervals: per station the most
 -- robots docked at one instant (never over charge_slots), per robot its
--- charging stops (docked within a day's 07:00–19:00) and night stations
--- (docked at 03:00). Off the route: a transit's points farther than 3 m
+-- charging stops (docked within a day's working hours, the org's
+-- fleet_planner_org.work_start_hour to work_end_hour, 07:00-24:00) and night
+-- stations (docked at 03:00); the robot days not docked a minute before the
+-- end of working hours (day_end_undocked: none expected) and the work done
+-- after 19:00 (evening_work: the robots work into the evening). Off the route: a transit's points farther than 3 m
 -- from its route (but inside its area, or within 15 m of the route's start,
 -- where the robot drives freely), a work order's points with the tool off
 -- outside its area and farther than 3 m from its order.dock route, and
@@ -21,6 +24,11 @@
 
 with org as (select 'f6000000-0000-4000-8000-000000000001'::uuid as id),
 since as (select current_setting('fleet_sim.since')::timestamptz as at),
+hours as (
+  select coalesce((select f.work_start_hour from public.fleet_planner_org f where f.org_id = org.id), 7) as s,
+    coalesce((select f.work_end_hour from public.fleet_planner_org f where f.org_id = org.id), 24) as e
+  from org
+),
 st as (
   select s.id, s.name, s.kind, s.charge_slots, s.location,
     (select count(*) from public.robot rb where rb.home_station_id = s.id and rb.active) as homes
@@ -99,11 +107,30 @@ nights as (
   where d + interval '3 hours' >= ls.l_from and d + interval '3 hours' < ls.l_to
 ),
 charge_stops as (
-  select ls.robot_id, count(*) as n from local_stays ls, bounds b
+  select ls.robot_id, count(*) as n from local_stays ls, bounds b, hours h
   where ls.t_from > b.t0 and ls.t_to < b.t1
-    and ls.l_from::date = ls.l_to::date
-    and ls.l_from::time >= time '07:00' and ls.l_to::time <= time '19:00'
+    and ls.l_from - date_trunc('day', ls.l_from) >= make_interval(hours => h.s)
+    and ls.l_to - date_trunc('day', ls.l_from) <= make_interval(hours => h.e)
   group by ls.robot_id
+),
+-- A minute before the end of each working day inside the run's clock.
+day_ends as (
+  select d::date as day,
+    extract(epoch from ((d::date + make_interval(hours => h.e)) at time zone 'Europe/Istanbul')) - 60 as t
+  from bounds b, hours h,
+    generate_series(date_trunc('day', to_timestamp(b.t0) at time zone 'Europe/Istanbul'),
+                    date_trunc('day', to_timestamp(b.t1) at time zone 'Europe/Istanbul'), interval '1 day') d
+),
+day_end_undocked as (
+  select r.robot_id, e.day from (select distinct robot_id from pts) r
+  cross join day_ends e cross join bounds b
+  where e.t > b.t0 and e.t < b.t1
+    and not exists (select 1 from stays y where y.robot_id = r.robot_id and y.t_from <= e.t and y.t_to > e.t)
+),
+evening as (
+  select p.robot_id, count(*) as points from pts p
+  where p.work and (to_timestamp(p.t) at time zone 'Europe/Istanbul')::time >= time '19:00'
+  group by p.robot_id
 ),
 dist as (
   select o.robot_id, o.mission_id,
@@ -152,6 +179,13 @@ select jsonb_build_object(
   'now', now(),
   'clock', (select json_build_object('from', to_timestamp(t0), 'to', to_timestamp(t1)) from bounds),
   'planner_enabled', private.fleet_planner_enabled((select id from org)),
+  'work_hours', (select json_build_object('start', s, 'end', e) from hours),
+  'evening_work', json_build_object(
+    'robots', (select count(*) from evening),
+    'points', (select coalesce(sum(points), 0) from evening)),
+  'day_end_undocked', (select coalesce(json_agg(json_build_object('robot', rb.name, 'day', u.day)
+      order by u.day, rb.name), '[]'::json)
+    from day_end_undocked u join public.robot rb on rb.id = u.robot_id),
   'network_enabled', private.station_network_enabled((select id from org)),
   'runs', json_build_object(
     'total', (select count(*) from runs),

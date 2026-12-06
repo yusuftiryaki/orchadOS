@@ -1,5 +1,7 @@
 # Filo planlayıcısı (İP23): tasarım
 
+> **Not (6 Aralık 2026, çalışma saatleri, paket P):** Çalışma saatleri artık sabit 07.00–19.00 değildir: `fleet_planner_claim` org'un `fleet_planner_org.work_start_hour` ve `work_end_hour`'unu verir (bütün org'lar 07.00–24.00). Akşam duraklatması günün sonundan (24.00) bir çalıştırma ve ev merkezli robotta yol süresi kadar önce yapılır; kaçarsa gece yarısından sonra yapılır; `planner-v3`'te gün evde ya da gece istasyonunda 24.00'e kadar biter. Gece planı 20.00'de kalır; o saatte robotlar çalışırken bugünün kesinleşmiş ve gönderilmiş işlerine, bacaklarına ve duraklatmalarına dokunmaz (testle). Planlayıcı girdisine `workability-v3`'ün saat dilimleri (`hourSlotsBy`) ve hafif gönderim denetiminin bekletmeleri (`lightHolds`) eklenir; varken iş yalnız dilimlere yerleşir ve çalıştırma `planner-v2.1` / `planner-v3.1` olarak kaydedilir (`plan_run.workability_version`). Ayrıntı: [2026-12-06-calisma-saatleri-design.md](2026-12-06-calisma-saatleri-design.md) §3–§5.
+
 Tarih: 3 Aralık 2026. Filo platformunun Aşama 2'si ([robot-filo-platformu.md](../../robot-filo-platformu.md) §7, §12). Önceki işler: robot köprüsü ([tasarım](2026-12-02-robot-koprusu-design.md)), gerçek robottan önceki eksikler ([tasarım](2026-12-03-robot-saha-hazirligi-design.md)).
 
 ## 1. Amaç ve gerekçe

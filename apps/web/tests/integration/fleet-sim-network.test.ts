@@ -12,13 +12,15 @@ import { FAIR, recordDryPast, recordRun } from "../forecast-fixture";
 // `load --network` twice, the nightly plan (relocation proposals), then
 // `run --network --fast --approve-relocations` over four simulated working
 // days: the robots' clock moves with the planner's (the planner's own code,
-// every ten minutes from 07:00 to 19:00 and at 20:00; the hosted project runs
-// it from pg_cron), the fake robots walk their routes at the model's speed,
+// every ten minutes over the org's working hours 07:00-24:00, the nightly
+// plan at 20:00 while the robots work; the hosted project runs it from
+// pg_cron), the fake robots walk their routes at the model's speed,
 // charge, refuse orders while charging and take the dock route of their jobs
 // on a low battery. Then: no station over its charge slots at any instant,
 // nothing off the route, a robot day with a charging stop between two
 // walks, a relocation proposed, approved and walked, jobs done in more than
-// one region. FLEET_SIM_REPORT=<file> writes the day's summary there;
+// one region, work after 19:00, every robot docked by midnight.
+// FLEET_SIM_REPORT=<file> writes the day's summary there;
 // FLEET_SIM_KEEP=1 leaves the org for `fleet-sim status --network`.
 
 const env = inject("supabase");
@@ -200,24 +202,22 @@ describe("fleet-sim --network", () => {
         await approvals();
         for (const day of [D1, D2, D3, D4]) {
           await recordRun(CELL, { now: new Date(local(day, "07:00")).toISOString(), values: FAIR });
-          for (let m = 7 * 60; m <= 19 * 60; m += 10) {
+          // Every ten minutes to midnight; at 20:00 the nightly plan (a
+          // fresh forecast) while the robots still work.
+          for (let m = 7 * 60; m < 24 * 60; m += 10) {
             clock = local(day, hhmm(m));
             // The robots catch up with the clock, then the planner runs.
             await pause(250);
+            if (m === 20 * 60)
+              await recordRun(CELL, { now: new Date(clock).toISOString(), values: FAIR });
             await tick(day);
             await plan(lines);
+            if (m === 20 * 60) await approvals();
           }
-          clock = local(day, "20:00");
+          // Midnight: the next day's first run (nothing goes out before 07:00).
+          clock = local(day, "00:00") + 24 * 3_600_000;
           await pause(250);
-          await recordRun(CELL, { now: new Date(clock).toISOString(), values: FAIR });
           await plan(lines);
-          await approvals();
-          // The evening: the legs still go until midnight (fleet-legs).
-          for (const h of ["20:30", "21:00", "22:00", "23:00", "23:50"]) {
-            clock = local(day, h);
-            await pause(250);
-            await tick(day);
-          }
         }
       },
     });
@@ -263,6 +263,11 @@ describe("fleet-sim --network", () => {
       `${text}\n${log}`,
     ).toBe(true);
     expect(report.runs.methods).toEqual(["planner-v3"]);
+    // Working hours 07:00-24:00: work after 19:00, every robot docked a
+    // minute before midnight on every day.
+    expect(report.work_hours).toEqual({ start: 7, end: 24 });
+    expect(report.evening_work?.points ?? 0, text).toBeGreaterThan(0);
+    expect(report.day_end_undocked, `${text}\n${log}`).toEqual([]);
     // No station over its charge slots at any instant: by the robots' own
     // dockings and by their tracks.
     for (const d of result.docked)

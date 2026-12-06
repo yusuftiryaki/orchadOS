@@ -47,6 +47,12 @@
 
 export const METHOD_VERSION = "planner-v2";
 export const METHOD_VERSION_V3 = "planner-v3";
+// The same engines placing jobs inside the weather's hour slots (input
+// hourSlotsBy or lightHolds present; docs/superpowers/specs/
+// 2026-12-06-calisma-saatleri-design.md §3, §5). Without them a run is
+// planner-v2 / planner-v3, byte for byte.
+export const METHOD_VERSION_SLOTS = "planner-v2.1";
+export const METHOD_VERSION_V3_SLOTS = "planner-v3.1";
 
 // workability for the request's activity; null: unknown (no forecast,
 // beyond its horizon).
@@ -59,6 +65,17 @@ export type WorkMode = "area_coverage" | "per_tree" | "hourly_rental";
 export type JobActivity = "mowing" | "spraying" | "tillage";
 
 export type PlanMode = "nightly" | "event";
+
+// One hour slot of a parcel's day for an activity (workability-v3 hourSlots,
+// design 2026-12-06-calisma-saatleri §3): [start, end) ISO, whole hours; ok:
+// the rules allow work, risky: only when nothing better is left (the second
+// pass, like a risky day). Hours that are not in a slot are not worked.
+export interface HourSlot {
+  start: string;
+  end: string;
+  cls: "ok" | "risky";
+  codes: string[];
+}
 
 export interface Station {
   id: string;
@@ -307,7 +324,9 @@ export interface PlannerInput {
   commit?: boolean;
   // Last day of the horizon is today + horizonDays.
   horizonDays: number;
-  // Local working hours, whole hours.
+  // Local working hours, whole hours (fleet_planner_org.work_start_hour and
+  // work_end_hour; 7 and 24 for every org, 24 = midnight). Robots are docked
+  // by the end: a job over days pauses then and resumes at the start.
   workStartHour: number;
   workEndHour: number;
   // Tomorrow's assignments were committed already (a nightly run happened for
@@ -325,6 +344,18 @@ export interface PlannerInput {
   sprayWindows?: Record<string, SprayWindow[]>;
   // Spraying jobs held at dispatch by the hourly check (request id -> why).
   sprayHolds?: Record<string, string[]>;
+  // Hour slots per activity, parcel and day (workability-v3). Present: jobs
+  // are worked only inside them (mowing and tillage in pieces of at least an
+  // hour across slots, spraying in one run of consecutive slots; risky slots
+  // only in the second pass); a parcel's day without an entry is the whole
+  // working day. Absent: the whole working day (planner-v2 / planner-v3).
+  hourSlotsBy?: Partial<Record<JobActivity, Record<string, Record<string, HourSlot[]>>>>;
+  // Mowing and tillage jobs held by the light dispatch check (request id ->
+  // why): not sent, nor resumed, while held.
+  lightHolds?: Record<string, string[]>;
+  // The workability version the slots and holds come from (recorded on the
+  // run: stats.workabilityVersion).
+  workabilityVersion?: string;
   // planner-v3 switch: present only for an org with station_network_enabled.
   network?: Network;
   // planner-v3: the org's open relocations (proposed, approved, in_progress).
@@ -504,6 +535,9 @@ export interface PlannerOutput {
     changed: number;
     // Share of the robots' working minutes over the horizon that is planned.
     utilization: number;
+    // A run with hour slots: the workability version they came from
+    // (plan_run.workability_version).
+    workabilityVersion?: string;
   };
   // planner-v3 only (absent under planner-v2).
   legs?: PlannedLeg[];
