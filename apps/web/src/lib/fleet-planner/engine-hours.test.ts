@@ -887,7 +887,7 @@ describe("a job still out at the end of working hours (found by the fleet sim, p
     expect(run(at(day(1), "07:00"), mission("paused")).resumeMissionIds).toEqual([]);
   });
 
-  it("with workEndHour 19 the same at 19:00 (the old day's end)", () => {
+  it("with workEndHour 19 the same at 19:00 (the old day's end), when behind its plan", () => {
     const out = plan(
       input({
         now: at(TODAY, "18:30"),
@@ -895,7 +895,9 @@ describe("a job still out at the end of working hours (found by the fleet sim, p
         workEndHour: 19,
         robots: [mission("running")],
         requests: [r],
-        assignments: [a],
+        assignments: [
+          { ...a, slots: [{ day: TODAY, start: at(TODAY, "12:00"), end: at(TODAY, "18:00") }] },
+        ],
       }),
     );
     expect(out.pauseMissionIds).toEqual(["m-1"]);
@@ -1061,5 +1063,145 @@ describe("today's slots from the next whole hour (workability-v3)", () => {
       }),
     );
     expect(gap.pauseMissionIds).toEqual(["m-1"]);
+  });
+});
+
+describe("review fixes (package P)", () => {
+  const r = request("a", { earliest: TODAY, status: "scheduled", scheduledDate: TODAY });
+  const dispatched = (slots: Assignment["slots"], over: Partial<Assignment> = {}) =>
+    assignment({ requestId: "a", status: "dispatched", missionId: "m-1", slots, ...over });
+  const mission = (status: "running" | "paused", pausedBy: "planner" | null = null) =>
+    robot("r-1", { openMission: { missionId: "m-1", requestId: "a", status, pausedBy } });
+
+  it("1. near the end of the window: today unsuitable for too few hours, its hour left keeps the work", () => {
+    // workability-v3 at 18:10: only 19:00-20:00 left, the day unsuitable.
+    const base = {
+      now: at(TODAY, "18:10"),
+      mode: "event" as const,
+      requests: [r],
+      hourSlotsBy: { mowing: { "p-a": { [TODAY]: [slot(TODAY, "19:00", "20:00")] } } },
+      slotVerdictsBy: { mowing: { "p-a": { [TODAY]: "unsuitable" as DayVerdict } } },
+    };
+    const out = plan(
+      input({
+        ...base,
+        robots: [mission("running")],
+        assignments: [
+          dispatched([{ day: TODAY, start: at(TODAY, "12:00"), end: at(TODAY, "19:40") }]),
+        ],
+      }),
+    );
+    expect(out.pauseMissionIds).toEqual([]);
+    // A committed job of today is not released for the weather.
+    const committed = plan(
+      input({
+        ...base,
+        assignments: [
+          assignment({
+            requestId: "a",
+            slots: [{ day: TODAY, start: at(TODAY, "18:32"), end: at(TODAY, "19:50") }],
+          }),
+        ],
+      }),
+    );
+    expect(committed.assignments.find((x) => x.requestId === "a")?.keepId).toBe("as-a");
+    expect(committed.warnings.filter((w) => w.code === "weather")).toEqual([]);
+    // Rain for the rest of today (no slot left): released, as before.
+    const rain = plan(
+      input({
+        ...base,
+        hourSlotsBy: { mowing: { "p-a": { [TODAY]: [] } } },
+        assignments: [
+          assignment({
+            requestId: "a",
+            slots: [{ day: TODAY, start: at(TODAY, "18:32"), end: at(TODAY, "19:50") }],
+          }),
+        ],
+      }),
+    );
+    expect(rain.assignments.find((x) => x.requestId === "a")?.keepId ?? null).toBeNull();
+  });
+
+  it("2. a rental keeps the older verdicts (workability-v3's mowing verdict is not its own)", () => {
+    const rental = request("h", {
+      parcelId: "p-a",
+      workMode: "hourly_rental",
+      earliest: day(1),
+      rental: { start: at(day(1), "20:00"), end: new Date(midnight(day(1))).toISOString() },
+      capabilities: [
+        { modelId: MODEL, attachmentModelId: null, areaRateM2H: null, treesPerH: null },
+      ],
+    });
+    const out = plan(
+      input({
+        requests: [rental],
+        hourSlotsBy: { mowing: { "p-a": { [day(1)]: [slot(day(1), "08:00", "17:00")] } } },
+        slotVerdictsBy: { mowing: { "p-a": { [day(1)]: "unsuitable" } } },
+      }),
+    );
+    expect(out.warnings.filter((w) => w.code === "weather")).toEqual([]);
+    expect(only(out, "h").reason.verdicts).toEqual(["suitable"]);
+  });
+
+  it("3. a job past its days still out at the end of the day is paused before midnight", () => {
+    const past = dispatched([
+      { day: day(-1), start: at(day(-1), "08:00"), end: at(day(-1), "18:00") },
+    ]);
+    const run = (now: string) =>
+      plan(
+        input({
+          now,
+          mode: "event",
+          robots: [mission("running")],
+          requests: [r],
+          assignments: [past],
+        }),
+      );
+    expect(run(at(TODAY, "23:00")).pauseMissionIds).toEqual([]);
+    expect(run(at(TODAY, "23:22")).pauseMissionIds).toEqual(["m-1"]);
+  });
+
+  it("6. a job on time is not cut in its last minutes: paused only when behind its plan", () => {
+    const late = dispatched([{ day: TODAY, start: at(TODAY, "15:00"), end: at(TODAY, "23:58") }]);
+    const run = (now: string) =>
+      plan(
+        input({
+          now,
+          mode: "event",
+          robots: [mission("running")],
+          requests: [r],
+          assignments: [late],
+        }),
+      );
+    expect(run(at(TODAY, "23:30")).pauseMissionIds).toEqual([]);
+    expect(run(at(TODAY, "23:58")).pauseMissionIds).toEqual(["m-1"]);
+  });
+
+  it("7. a network robot a few minutes behind keeps its day (only a planner's pause holds the night at the dock)", () => {
+    const rq = nrequest("a", { earliest: TODAY, status: "scheduled", scheduledDate: TODAY });
+    const a = assignment({
+      requestId: "a",
+      status: "dispatched",
+      missionId: "m-1",
+      slots: [{ day: TODAY, start: at(TODAY, "08:00"), end: at(TODAY, "11:00") }],
+      dockStationId: "a",
+    });
+    const rb = nrobot("r-1", "h", {
+      currentStationId: "h",
+      openMission: { missionId: "m-1", requestId: "a", status: "running", pausedBy: null },
+    });
+    const out = plan(
+      net([rq], {
+        now: at(TODAY, "11:10"),
+        robots: [rb],
+        assignments: [a],
+        stations: [nstation("a"), nstation("h")],
+        network: {
+          nodes: [sNode("a"), sNode("h"), eNode("p-a")],
+          edges: [edge("n-a", "e-p-a", 1), edge("n-h", "n-a", 2)],
+        },
+      }),
+    );
+    expect(legsOf(out, TODAY).find((l) => l.kind === "night")?.stationId).toBe("h");
   });
 });

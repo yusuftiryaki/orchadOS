@@ -810,8 +810,32 @@ class Planner {
 
   private verdict(request: Request, day: number): DayVerdict {
     const activity = request.activity ?? "mowing";
+    // workability-v3's day verdicts with the hour slots (not for a rental:
+    // the owner's window keeps the older rules, design §2).
+    if (request.workMode !== "hourly_rental") {
+      const v3 = this.input.slotVerdictsBy?.[activity]?.[request.parcelId];
+      const key = dayString(day);
+      if (v3 && key in v3) return day === this.today ? this.todayVerdict(request, v3[key]) : v3[key];
+    }
     const table = activity === "mowing" ? this.input.verdicts : this.input.verdictsBy?.[activity];
     return table?.[request.parcelId]?.[dayString(day)] ?? null;
+  }
+
+  // Today's verdict from the hours left (workability-v3 assesses today from
+  // the next whole hour; near the end of the window too few hours make the
+  // day unsuitable while its slots still hold the rest of today's work): ok
+  // hours left keep it (risky when the day itself is not), risky hours make
+  // it risky, none: the day's verdict.
+  private todayVerdict(request: Request, day: DayVerdict): DayVerdict {
+    const slots =
+      this.input.hourSlotsBy?.[request.activity ?? "mowing"]?.[request.parcelId]?.[
+        dayString(this.today)
+      ];
+    if (!slots) return day;
+    const left = slots.filter((s) => toMin(s.end) > this.nowMin);
+    if (left.some((s) => s.cls === "ok")) return day === "unsuitable" || day === null ? "risky" : day;
+    if (left.length > 0) return "risky";
+    return day;
   }
 
   // --- hour slots ------------------------------------------------------------
@@ -1644,9 +1668,14 @@ class Planner {
       if (!ahead.some((s) => s.day === this.today) && ahead.length === 0) {
         this.robotDay(ctx.robot.id, this.today).blocked = true;
         if (ctx.robot.openMission?.requestId === a.requestId) this.overruns.set(ctx.robot.id, p);
-      } else if (this.v3 && ctx.robot.openMission?.requestId === a.requestId) {
-        // planner-v3: out past today's (last) span, paused by the planner
-        // after its slots or still running: the order goes on tomorrow and
+      } else if (
+        this.v3 &&
+        ctx.robot.openMission?.requestId === a.requestId &&
+        ctx.robot.openMission.status === "paused" &&
+        ctx.robot.openMission.pausedBy === "planner"
+      ) {
+        // planner-v3: out past today's (last) span and paused by the planner
+        // (after its slots, at the end of the day): the order goes on tomorrow and
         // the robot sleeps at its dock station, as a job past its days does
         // (found by the fleet sim at 07:00-24:00: paused at sunset, it waited
         // at the dock station while the plan gave that place away).
@@ -2234,10 +2263,16 @@ class Planner {
         if (own && last && last.day <= todayStr) {
           const request = byId.get(own.requestId);
           const active = m.status === "running" || m.status === "accepted";
+          // At the end of working hours: a job behind its plan (its planned
+          // end passed) or past its days; a job on time ends by its planned
+          // end, within the day (its last minutes are not cut). Before the
+          // start: one past its days left out overnight.
+          const endOfDay =
+            this.nowMin >= this.dayEnd(this.today) - this.pauseLead(robot.id, request, true);
           const late =
             last.day === todayStr
-              ? this.nowMin >= this.dayEnd(this.today) - this.pauseLead(robot.id, request, true)
-              : local < input.workStartHour * 60;
+              ? endOfDay && this.nowMin >= toMin(last.end)
+              : endOfDay || local < input.workStartHour * 60;
           if (active && late && request?.workMode !== "hourly_rental") {
             pauseMissionIds.push(m.missionId);
             continue;

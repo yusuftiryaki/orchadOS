@@ -306,7 +306,7 @@ describe("hour slots and light holds (workability-v3, design 2026-12-06-calisma-
         expect(
           new Date(Date.parse(sl.end) + 3 * 3_600_000).toISOString().slice(11, 16) <= "21:00",
         ).toBe(true);
-    expect(out.verdicts?.mowing?.["p-a"]).toBeDefined();
+    expect(out.slotVerdictsBy?.mowing?.["p-a"]).toBeDefined();
     // Today's committed mowing job got the light check (held or not).
     expect(out.lightHolds).toBeTypeOf("object");
   });
@@ -319,7 +319,7 @@ describe("hour slots and light holds (workability-v3, design 2026-12-06-calisma-
       { activity: "spraying", parcels: ["p-s"], opts: { sprayHours: { s: 2 } } },
     ]);
     expect(out.hourSlotsBy?.mowing?.["p-a"]?.[today]).toHaveLength(1);
-    expect(out.verdicts?.spraying?.["p-s"]?.[today]).toBe("risky");
+    expect(out.slotVerdictsBy?.spraying?.["p-s"]?.[today]).toBe("risky");
     expect(out.lightHolds).toEqual({ a: ["rain"] });
     expect(out.workabilityVersion).toBe("workability-v3");
   });
@@ -338,5 +338,118 @@ describe("hour slots and light holds (workability-v3, design 2026-12-06-calisma-
     };
     expect(result.methodVersion).toBe("planner-v2.1");
     expect(result.stats.workabilityVersion).toBe("workability-v3");
+  });
+});
+
+describe("review fixes (package P): workability-v3 near the end of the window", () => {
+  // The fixture's mowing window on 10 May 2027 ends at 19:00 local; at
+  // 17:10 one hour is left (18:00-19:00): the day is unsuitable for it, the
+  // hour still a slot (before: no slot, every robot at work paused).
+  const now = "2027-05-10T14:10:00Z";
+  const today = "2027-05-10";
+  const forecast = {
+    parcels: [{ parcel_id: "p-a", lat: 37.06, lon: 37.39, cell: "c" }],
+    cells: { c: makeCell({ now: "2027-05-10T05:00:00Z" }) },
+  };
+  const req = {
+    id: "a",
+    number: "H-1",
+    parcelId: "p-a",
+    createdAt: "2027-04-01T00:00:00Z",
+    status: "scheduled",
+    scheduledDate: today,
+    areaM2: 1200,
+    lat: 37.06,
+    lon: 37.39,
+    siteReady: true,
+    hasPrice: true,
+    modelIds: ["m"],
+    earliest: today,
+    deadline: "2027-05-20",
+    pinned: false,
+    plannedBefore: true,
+    inProgress: false,
+  };
+
+  it("the hours left of today are slots even when the day is unsuitable for them", () => {
+    const input = {
+      ...emptyInput,
+      now,
+      workEndHour: 24,
+      requests: [req],
+    } as unknown as Parameters<typeof slotInputs>[0];
+    const out = slotInputs(input, forecast, DEFAULT_SLOT_FNS);
+    const todaySlots = out.hourSlotsBy?.mowing?.["p-a"]?.[today] ?? [];
+    expect(todaySlots.length).toBeGreaterThan(0);
+    for (const s of todaySlots) expect(Date.parse(s.start)).toBeGreaterThanOrEqual(Date.parse(now));
+  });
+
+  it("a job past its days paused by the planner gets the light check; spraying hours count refills", () => {
+    const calls: string[] = [];
+    const fns: SlotFns = {
+      version: "workability-v3",
+      hourSlots: () => ({}),
+      lightDispatchCheck: (_c, _n, activity) => {
+        calls.push(activity);
+        return { ok: false, holds: ["rain"] };
+      },
+    };
+    let sprayHoursSeen: unknown;
+    const spy: SlotFns = {
+      ...fns,
+      hourSlots: (_f, _n, activity, _p, opts) => {
+        if (activity === "spraying") sprayHoursSeen = opts?.sprayHours;
+        return {};
+      },
+    };
+    const input = {
+      ...emptyInput,
+      now,
+      workEndHour: 24,
+      robots: [
+        {
+          id: "r-1",
+          modelId: "m",
+          tankL: 100,
+          openMission: { missionId: "m-1", requestId: "a", status: "paused", pausedBy: "planner" },
+        },
+      ],
+      requests: [
+        req,
+        {
+          ...req,
+          id: "s",
+          parcelId: "p-a",
+          activity: "spraying",
+          capabilities: [
+            { modelId: "m", attachmentModelId: null, areaRateM2H: 600, treesPerH: null },
+            { modelId: "m2", attachmentModelId: null, areaRateM2H: 1200, treesPerH: null },
+          ],
+          spray: { mixL: 250 },
+        },
+      ],
+      assignments: [
+        {
+          id: "as-a",
+          requestId: "a",
+          robotId: "r-1",
+          startDay: "2027-05-09",
+          dayCount: 1,
+          slots: [
+            { day: "2027-05-09", start: "2027-05-09T05:00:00Z", end: "2027-05-09T15:00:00Z" },
+          ],
+          seq: 1,
+          status: "dispatched",
+          locked: false,
+          missionId: "m-1",
+        },
+      ],
+    } as unknown as Parameters<typeof slotInputs>[0];
+    expect(slotInputs(input, forecast, fns).lightHolds).toEqual({ a: ["rain"] });
+    expect(calls).toEqual(["mowing"]);
+    slotInputs(input, forecast, spy);
+    // 1200 m² at the slowest rate (600 m²/h): 2 h; 250 L in 100 L tanks: 2
+    // refill trips of 45 minutes: 3.5 h.
+    expect(sprayHoursSeen).toEqual({ s: 3.5 });
   });
 });

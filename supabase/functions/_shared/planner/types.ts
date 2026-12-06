@@ -353,6 +353,10 @@ export interface PlannerInput {
   // Mowing and tillage jobs held by the light dispatch check (request id ->
   // why): not sent, nor resumed, while held.
   lightHolds?: Record<string, string[]>;
+  // workability-v3's day verdicts that come with hourSlotsBy (activity ->
+  // parcel -> day); they replace verdicts / verdictsBy for those parcels'
+  // jobs, not for rentals. Today's is read with its hours left.
+  slotVerdictsBy?: Partial<Record<JobActivity, Record<string, Record<string, DayVerdict>>>>;
   // The workability version the slots and holds come from (recorded on the
   // run: stats.workabilityVersion).
   workabilityVersion?: string;

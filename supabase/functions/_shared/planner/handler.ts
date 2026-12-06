@@ -248,27 +248,37 @@ export function multiServiceInputs(
   return { verdictsBy, sprayHolds };
 }
 
-// A spraying job's hours (D of the slot rule): its area at the fastest
-// capable rate. Null: not known (the rule takes 3 hours).
-function sprayHours(r: PlanRequest): number | null {
-  const rates = (r.capabilities ?? [])
-    .map((c) => c.areaRateM2H ?? 0)
-    .filter((x) => x > 0);
-  if (rates.length === 0 || !(r.areaM2 > 0)) return null;
-  return r.areaM2 / Math.max(...rates);
+// A refill trip of a spraying job (minutes): the fill and the way to the
+// station and back, as the planner lays it out (SPRAY_FILL_MIN 15, a way of
+// about 15 minutes each way); an estimate on the safe side.
+const REFILL_TRIP_MIN = 45;
+
+// A spraying job's hours (D of the slot rule), as the planner will need them
+// in one run: its area at the slowest capable rate, plus a refill trip per
+// tank after the first (the smallest capable tank). Null: not known (the
+// rule takes 3 hours).
+function sprayHours(r: PlanRequest, robots: PlannerInput["robots"]): number | null {
+  const caps = (r.capabilities ?? []).filter((c) => (c.areaRateM2H ?? 0) > 0);
+  if (caps.length === 0 || !(r.areaM2 > 0)) return null;
+  const work = r.areaM2 / Math.min(...caps.map((c) => c.areaRateM2H as number));
+  const tanksL = robots
+    .filter((rb) => caps.some((c) => c.modelId === rb.modelId) && (rb.tankL ?? 0) > 0)
+    .map((rb) => rb.tankL as number);
+  const mix = r.spray?.mixL ?? 0;
+  const tanks = tanksL.length > 0 && mix > 0 ? Math.ceil(mix / Math.min(...tanksL)) : 1;
+  return work + (Math.max(0, tanks - 1) * REFILL_TRIP_MIN) / 60;
 }
 
 // Hour slots per activity and the light holds (workability-v3), and the day
-// verdicts that come with the slots (they replace workability-v1/v2's for
-// those parcels, so that a day and its hours agree). Nothing without the
+// verdicts that come with the slots (slotVerdictsBy: they replace
+// workability-v1/v2's for those parcels' jobs, so that a day and its hours
+// agree; rentals keep the older). Nothing without the
 // functions: the whole working day, as before.
 export function slotInputs(
   input: Omit<PlannerInput, "verdicts">,
   forecast: ForecastPayload | undefined,
   fns: SlotFns | null,
-): Pick<PlannerInput, "hourSlotsBy" | "lightHolds" | "workabilityVersion"> & {
-  verdicts?: Partial<Record<JobActivity, Record<string, Record<string, DayVerdict>>>>;
-} {
+): Pick<PlannerInput, "hourSlotsBy" | "lightHolds" | "workabilityVersion" | "slotVerdictsBy"> {
   if (!fns || !forecast) return {};
   const by = new Map<JobActivity, Map<string, string[]>>();
   const hours: Record<string, number> = {};
@@ -279,7 +289,7 @@ export function slotInputs(
     const parcels = by.get(a) as Map<string, string[]>;
     parcels.set(r.parcelId, [...(parcels.get(r.parcelId) ?? []), r.id]);
     if (a === "spraying") {
-      const d = sprayHours(r);
+      const d = sprayHours(r, input.robots);
       if (d !== null) hours[r.id] = d;
     }
   }
@@ -322,7 +332,8 @@ export function slotInputs(
     verdicts[activity] = days;
   }
   // Light holds: mowing and tillage jobs going out today (committed) or
-  // resumed by the planner (out on a job, paused).
+  // resumed by the planner (out on a job and paused: today's, or one past
+  // its days, which has no slot today).
   const lightHolds: Record<string, string[]> = {};
   const todayLocal = new Date(Date.parse(input.now) + 3 * 3_600_000).toISOString().slice(0, 10);
   const paused = new Set(
@@ -332,8 +343,8 @@ export function slotInputs(
       .map((m) => m?.requestId),
   );
   for (const a of input.assignments) {
-    if (!a.slots?.some((s) => s.day === todayLocal)) continue;
-    if (!(a.status === "committed" || (a.status === "dispatched" && paused.has(a.requestId))))
+    const resumed = a.status === "dispatched" && paused.has(a.requestId);
+    if (!resumed && !(a.status === "committed" && a.slots?.some((s) => s.day === todayLocal)))
       continue;
     const r = input.requests.find((x) => x.id === a.requestId);
     const activity = r?.activity ?? "mowing";
@@ -344,7 +355,7 @@ export function slotInputs(
       : { ok: false, holds: ["forecast_missing"] };
     if (!check.ok) lightHolds[r.id] = check.holds;
   }
-  return { hourSlotsBy, lightHolds, workabilityVersion: fns.version, verdicts };
+  return { hourSlotsBy, lightHolds, workabilityVersion: fns.version, slotVerdictsBy: verdicts };
 }
 
 export interface RunResult {
@@ -394,20 +405,9 @@ export async function planOrg(
         verdicts: verdictsFrom(claim.forecast, claim.input.now),
         ...multiServiceInputs(claim.input, claim.forecast, fns !== null),
       };
-      const { verdicts: slotVerdicts, ...slots } = slotInputs(claim.input, claim.forecast, fns);
-      const input: PlannerInput = { ...base, ...slots };
-      // The slots' day verdicts replace the older rules' for their parcels.
-      for (const [activity, days] of Object.entries(slotVerdicts ?? {}) as [
-        JobActivity,
-        Record<string, Record<string, DayVerdict>>,
-      ][]) {
-        if (activity === "mowing") input.verdicts = { ...input.verdicts, ...days };
-        else
-          input.verdictsBy = {
-            ...input.verdictsBy,
-            [activity]: { ...(input.verdictsBy?.[activity] ?? {}), ...days },
-          };
-      }
+      // workability-v3's verdicts come with the slots (slotVerdictsBy): the
+      // planner reads them for those parcels' jobs, rentals keep the older.
+      const input: PlannerInput = { ...base, ...slotInputs(claim.input, claim.forecast, fns) };
       const output = plan(input);
       deps.trace?.(input, output);
       const applied = await rpc<Record<string, unknown>>(deps, "fleet_planner_apply", {
