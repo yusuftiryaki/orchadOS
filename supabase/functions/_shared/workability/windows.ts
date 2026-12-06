@@ -1,4 +1,4 @@
-import { PARAMS } from "./params.ts";
+import { PARAMS, PARAMS_V3 } from "./params.ts";
 import { sunTimes } from "./sun.ts";
 import { dayStart, monthOf } from "./time.ts";
 import type { Activity, WindowKey } from "./types.ts";
@@ -14,7 +14,7 @@ export interface WorkWindow {
   hours: number[];
 }
 
-function workWindow(key: WindowKey, start: number, end: number): WorkWindow {
+export function workWindow(key: WindowKey, start: number, end: number): WorkWindow {
   const hours: number[] = [];
   for (let h = Math.floor(start); h < end; h++) {
     if (h + 0.5 >= start && h + 0.5 <= end) hours.push(h);
@@ -58,4 +58,26 @@ export function workWindows(
         workWindow("scan_summer_pm", at(W.scan.summerAfternoonStart), end),
       ]
     : [workWindow("scan_day", start, end)];
+}
+
+// workability-v3 (14.1): one window per robot activity, no summer midday
+// break. Starts at the later of 07:00 and sunrise + 30 min (tillage: 07:00);
+// mowing and tillage end at 24:00, spraying's slots at 23:00 (the job is done
+// by then; the robot may still drive home until 24:00).
+export function robotWindow(
+  activity: "mowing" | "spraying" | "tillage",
+  day: number,
+  lat: number,
+  lon: number,
+): WorkWindow {
+  const W = PARAMS_V3.windows;
+  const { sunrise } = sunTimes(day, lat, lon);
+  const at = (hour: number) => dayStart(day) + hour;
+  const morning = Math.max(at(W.earliestHour), sunrise + W.sunriseOffsetMin / 60);
+  // Mowing at night is on (14.3, the product owner's decision of 6 December
+  // 2026): the night rules (dew_night, evening_frost, frost) decide its hours.
+  if (activity === "mowing") return workWindow("mowing_robot", morning, at(W.mowingEndHour));
+  if (activity === "spraying")
+    return workWindow("spraying_robot", morning, at(W.sprayingJobEndHour));
+  return workWindow("tillage_robot", at(W.earliestHour), at(W.tillageEndHour));
 }

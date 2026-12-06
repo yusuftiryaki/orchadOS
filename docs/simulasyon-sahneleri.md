@@ -4,7 +4,7 @@
 
 Robot üreticileri ve araştırmacılar robotlarını önce simülasyonda sınar. Isaac Sim ve Gazebo gibi motorlar herkesin elinde. Bu motorlarda gerçek bir meyve bahçesi ise yok. Gerçek ağaç aralığı, taç, set, hendek ve taşlık zemin yerine elle çizilmiş düz bir zemin ve kopyala-yapıştır ağaçlar kullanılıyor. orchadOS her taramada bahçenin ağaç düzeyinde ikizini zaten çıkarıyor: santimetre konumlu gövdeler, LiDAR bulutu, panoramalar, arazi katmanı, saatlik hava. Bu doküman bu veriden Isaac Sim ve Gazebo'da çalışan **bahçe sahneleri ve görev senaryoları** üretip bağımsız bir ürün olarak satmayı anlatır. Sahnelerin fiziği de kendi robotumuz MARABA-I'nın sahada kaydettiği ölçümlerle kalibre edilir.
 
-**Durum (5 Aralık 2026):** konsept; iş paketi ve veritabanı şeması yok. İlk uygulama yazıldı (`orchados-pipeline sim`, `field`, `scenario`; plan [superpowers/plans/2026-12-05-simulasyon-sahneleri.md](superpowers/plans/2026-12-05-simulasyon-sahneleri.md)): taramadan Gazebo ve USD sahnesi, senaryolar ve puanlama, MARABA-I robot kaydından zemin fiziği, kalibrasyon ve doğrulama karnesi. **Yalnız sentetik veriyle** denendi: demo parseli A'nın sentetik taraması, sentetik saha koşusu. Gazebo Harmonic'te sahne açıldı, robot sürüldü, saha koşusu yeniden oynatıldı. USD yazıldı ama Isaac Sim'de açılmadı. Gerçek saha kaydı yok, maraba robot konularını henüz yayımlamıyor. Kullanım §14'te. Robot filo platformuyla ([robot-filo-platformu.md](robot-filo-platformu.md)) ilişkisi §10'da.
+**Durum (5 Aralık 2026):** konsept; iş paketi ve veritabanı şeması yok. İlk uygulama yazıldı (`orchados-pipeline sim`, `field`, `scenario`; plan [superpowers/plans/2026-12-05-simulasyon-sahneleri.md](superpowers/plans/2026-12-05-simulasyon-sahneleri.md)): taramadan Gazebo ve USD sahnesi, senaryolar ve puanlama, MARABA-I robot kaydından zemin fiziği, kalibrasyon ve doğrulama karnesi. **Yalnız sentetik veriyle** denendi: demo parseli A'nın sentetik taraması, sentetik saha koşusu. Gazebo Harmonic'te sahne açıldı, robot sürüldü, saha koşusu yeniden oynatıldı. USD yazıldı; Isaac Sim'de açılmadı (GPU yok), statik doğrulayıcılarla ve GPU'suz bir UsdPhysics motoruyla (NVIDIA Newton) sınandı (§14.6). Gerçek saha kaydı yok, maraba robot konularını henüz yayımlamıyor. Kullanım §14'te. Robot filo platformuyla ([robot-filo-platformu.md](robot-filo-platformu.md)) ilişkisi §10'da.
 
 ## 1. Kararlar (sahip, 5 Aralık 2026)
 
@@ -42,6 +42,24 @@ Bir sahne paketi bir parselin bir taramasından üretilir ve şu katmanları ta�
 **Biçimler.** Gazebo için SDF (heightmap ya da ağ, model dosyaları), Isaac Sim için OpenUSD. Isaac Sim, Gaussian splat sahnelerini NuRec adıyla USD içinde işleyebiliyor; görüntü splat'ten, fizik çokgen ağlardan gelen karma sahne bu yolla kurulabilir. Gerçek taramanın kendisi de ROS bag (MCAP) olarak verilebilir: alıcı kendi algı yazılımını gerçek sensör verisiyle oynatır.
 
 **Koordinatlar.** Sahne yerel bir çerçevede verilir. Gerçek coğrafi konumun pakette olup olmayacağı açık sorudur (§13).
+
+### 3.1 Paket: beş parça (6 Aralık 2026)
+
+Sahip ürünü şöyle tanımladı: **parsel başına, tarama başına bir paket** (yaz ve kış taramaları ayrı paket), beş parçalı. Alıcı tek arşivi indirir ve kendi Linux makinesinde yaklaşık 10 dakikada bir senaryoyu bizim sınama robotumuzla koşup puan alır. `orchados-pipeline sim package` bu arşivi yazar, `sim package verify` sınar; yerleşim ve manifest sözleşmesi [arayuzler.md](arayuzler.md) "Simülasyon paketi"nde.
+
+| Parça | Klasör | Biçim | Bugün |
+| --- | --- | --- | --- |
+| 1. Simülasyon dünyası | `world/` | `sim export`'un sahne klasörü: Gazebo SDF 1.10 (dünya ve modeller), OpenUSD (`usd/scene.usda`), `scene.json`, `materials.json` | Var |
+| 2. Gerçek sensör kaydı | `sensor/` | ROS 2 MCAP (LiDAR, IMU, ham UBX), `gnss.ubx`, PPK yörüngesi (`trajectory.json`, WGS84), panoramalar | Kod var (`--include-raw`, yalnız `--georef` ile); gerçek kayıt yok, sentetik pakette boş |
+| 3. Doğru cevap | `ground_truth/` | `trees.json` (ağaç başına konum, gövde çapı, taç boyu ve çapı, sıra), `labels.geojson` (sınır, geçilmez bölge, giriş, sıra çizgileri, zemin sınıfları; yerel metre), `cloud_labelled.ply` (nokta başına sınıf ve ağaç indisi) | Var; değerler sahne dışa aktarımının buluttan ölçtüğüdür, bağımsız ölçüm değil |
+| 4. Senaryo seti ve puanlama | `scenarios/` | `scenario generate`: 200 senaryo, dünyaları, `catalog.json`; puanlama aracı `tools/`'taki imajda (`score`) | Var |
+| 5. Doğrulama karnesi | `world/validation.json` | `field validate` (`orchados.sim_validation/1`) | Kod var; gerçek saha koşusu olmadığı için demo paketinde yok |
+
+Ayrıca `tools/`: çalışma imajının Docker bağlamı (ROS 2 Jazzy, Gazebo Harmonic, hattın sahne, senaryo ve puanlama komutları; `deploy/sim/`). Alıcı imajı bizim repomuz olmadan bu klasörden kurar; imaj hiçbir kayıt deposuna gönderilmez.
+
+**Seçilen biçimler.** Robotik ekiplerinin araçlarıyla açılanlar: GeoJSON geometrisi ve JSON (yerel metre), öznitelikli ikili PLY (Open3D, PCL, CloudCompare okur), SDF ve USD, ROS 2 MCAP. Her şey sahnenin yerel çerçevesinde; coğrafi başlangıç yalnız `--georef` ile `ground_truth/georef.json`'da (§13, soru 6 açık kalıyor: varsayılan koordinatsız).
+
+**Sentetik ve türetilmiş pakette boş kalan alanlar** (manifestin `empty_fields`'ı her pakette ayrıca yazar): gövde eğikliği (`lean_deg`, hiç ölçülmüyor); LiDAR taç ölçümü (`lidar_crown`, oturumda `crown.json` yoksa); bulutta gövdesi bulunamayan ağacın çapı (varsayılan, `measured: false`); az noktalı ağacın tacı; geçilmez bölge (parsel kaydında yoksa); zemin sınıfı (sahne tek sınıf, `--surface`; saha koşusunun `surfaces.geojson`'u varsa ondan); sensör kaydı; doğrulama karnesi. Türetilmiş pakette konumlar ve boylar `distributions-v0`'dan çekilmiştir, hiçbir bahçede ölçülmemiştir.
 
 ## 4. Veriden sahneye: neler hazır, neler eksik
 
@@ -199,7 +217,7 @@ Aşama 0 ve 1 dış müşteri olmadan da değerlidir: maraba'nın testleri gerç
 Sorular 2–7 ilk uygulama için cevaplandı (5 Aralık 2026; sahip, cevapları ana ajana bıraktı). Uygulama planı: [superpowers/plans/2026-12-05-simulasyon-sahneleri.md](superpowers/plans/2026-12-05-simulasyon-sahneleri.md).
 
 1. **Talep.** Kaç üretici ve laboratuvar gerçek bahçe sahnesi için ödeme yapar? **Açık.** Aşama 3'ten önce birkaç görüşmeyle doğrulanmalı. Aşama 0–2 talepten bağımsız olarak maraba için değerli olduğu için yapılır.
-2. **Önce hangi motor?** **Cevap:** Gazebo (Harmonic, SDF 1.10) birincil hedef ve sınanan yol. USD dışa aktarımı aynı turda yazılır ama Isaac Sim'de açılıp denenmedi; NuRec (Gaussian splat) bu turda yok.
+2. **Önce hangi motor?** **Cevap:** Gazebo (Harmonic, SDF 1.10) birincil hedef ve sınanan yol. USD dışa aktarımı aynı turda yazılır; NuRec (Gaussian splat) bu turda yok. **Isaac Sim denetimi (6 Aralık 2026):** dosya Isaac Sim'de **açılmadı**. Isaac Sim 5.1.0 bulut makinesine pip ile kuruldu, ama makinede NVIDIA GPU'su, sürücüsü ve Vulkan sürücüsü yok ve başlatma NVIDIA EULA'sını sahip adına kabul etmeyi gerektirdiği için denenmedi. Doğrulananlar: OpenUSD 26.11 (`usd-core`) `UsdValidation` doğrulayıcılarının 30'u hata vermedi; NVIDIA'nın `omniverse-asset-validator` 1.2.0'ı (usd-core 24.11 ile) yalnız ASCII performans önerisini verdi; Isaac ve PhysX beklentileri birim testlerinde (`tests/sim/test_usd.py`); NVIDIA Newton 1.8.0 (CPU) dosyayı içe aktardı ve kutu denemesini geçti. Dört eksik düzeltildi (gövde silindirinin `extent`'i yazılmıyordu ve 2 m'lik kutu sayılıyordu, ışık ve görüntü malzemesi yoktu, `kilogramsPerUnit` yoktu, kış dalları dış bükey kabuğa dönüşüyordu) ve UsdSemantics etiketleri eklendi. Hâlâ GPU'lu bir Isaac Sim koşusu isteyenler: dosyanın Isaac Sim'de hatasız açılması, PhysX'in zemini, gövdeleri, taçları ve fizik malzemesini okuması ve kutuların PhysX'te zeminde durması, RTX görüntüsü ve Replicator bölütlemesinin etiketleri okuması. Sahip bunu `services/pipeline/scripts/isaac_check.py` ile çalıştırır (§14.6).
 3. **Robot kaydı nerede tutulur?** **Cevap:** Kitin kaydedicisinde. Robotun konuları kitin `ros2 bag record`'una eklenir (`[robot] topics`); tek oturum, tek saat (kitin GNSS'e bağlı saati). Konu adları ve mesaj türleri [arayuzler.md](arayuzler.md) "Robot kaydı"nda.
 4. **Teker başına akım.** **Cevap:** Bu turda yok. Sözleşme teker başına akımı isteğe bağlı alan olarak taşır (`JointState.effort`); maraba yazılımı verirse çıkarım kullanır, vermezse paket gücüyle çalışır.
 5. **Splat kalitesi.** **Cevap:** Bu turda denenmez (GPU ve eğitim ister). Sahne görüntüsü çokgen ağlarla verilir; splat Aşama 3'ün işi olarak kalır.
@@ -215,6 +233,7 @@ Sorular 2–7 ilk uygulama için cevaplandı (5 Aralık 2026; sahip, cevapları 
 
 - **Hat:** `cd services/pipeline && uv sync --extra sim`. `sim` eki USD için `usd-core`'u kurar; onsuz yalnız Gazebo sahnesi yazılır.
 - **Gazebo Harmonic** (Ubuntu 24.04): OSRF'nin apt deposu (`packages.osrfoundation.org`), paketler `gz-harmonic`, `python3-gz-transport13`, `python3-gz-msgs10`. Python bağları sistemin Python 3.12'si için derlenir; hattın ortamı başka sürümdeyse `sim drive` Gazebo ile küçük bir `python3.12` köprü süreciyle konuşur.
+- **Isaac Sim** (isteğe bağlı, yalnız denetim için): RTX GPU, Python 3.11, GLIBC 2.35+; `pip install "isaacsim[all,extscache]==5.1.0" --extra-index-url https://pypi.nvidia.com` (~16 GB). İlk açılışta NVIDIA Omniverse EULA'sı kabul edilir. Ayrıntı §14.6.
 - **Gazebo olmadan** sahne, senaryo, puanlama, saha fiziği ve kalibrasyon çalışır; robot sürülemez, saha koşusu yeniden oynatılamaz. `gazebo` işaretli testler `gz` yoksa atlanır.
 
 ### 14.2 Tek komutla
@@ -250,7 +269,7 @@ Hepsi sentetik veriyle (5 Aralık 2026, 4 çekirdekli bulut makinesi):
 - **Gazebo:** dünya açılıyor, `probe_robot` koridorlarda sürülüyor (sentetik 2 x 3 sahnede orta çizgiden sapma RMS 2,1 cm), senaryo dünyası engellerle açılıyor, saha koşusu yeniden oynatılıyor, karne sahneye yazılıyor.
 - **Senaryo koşulları (6 Aralık 2026):** `sim drive --scenario` bağlantı kopmasını ve RTK kaybını `probe_robot`'a uyguluyor. Sentetik 2 x 3 sahnede (6–14 sn kopma, 22–28 sn RTK kaybı, 35 sn süre sınırı) varsayılan `stop` politikası `link_behaviour` `stopped` ve `gnss_behaviour` `stopped` verdi; robot kopmadan 0,2 sn sonra durdu, bağlantı dönünce devam etti; `continue` politikası `link_behaviour` `continued` ile kaldı. RTK sabitken tahmini konumun gerçekten uzaklığı p50 2,3 cm, p95 5 cm; RTK kayıp penceresi dahil p95 0,77 m. `scripts/sim-demo.sh`'te demo sahnesinin iki senaryosu (120–150 sn kopma, 300 sn duvar saati) `link_behaviour` `stopped` ile geçti (durma 0,2 sn); kapsama, demonun süre sınırı yüzünden kaldı (%1,2).
 - **Saha fiziği:** sentetik koşunun kayma, yuvarlanma direnci ve pürüzü doğru cevabın birkaç yüzdesi içinde çıkıyor. Koşu ölçümün varsaydığı fizikle üretildiği için bu, yöntemin tutarlılığını gösterir; sahadaki doğruluğu göstermez.
-- **Doğrulanmadı:** gerçek tarama sahnesi; gerçek saha kaydı (maraba konuları yayımlamıyor); sürtünme (`mu`) kalibrasyonu (en az 10 yüksek kaymalı kesit gerekir, sentetik koşudaki tek takılma yetmez); robot verimi ve boşta gücü (tahmin, masada ölçülecek); USD'nin Isaac Sim'de açılması; `gnss-sim-v1`'in değerleri (hepsi tahmin, sahada RTK kaybı ve taç altı ölçülmedi); taç altı koşulunun (`canopy_degraded`) Gazebo sürüşü (yalnız birim testte sınandı; paketteki matriste yok).
+- **Doğrulanmadı:** gerçek tarama sahnesi; gerçek saha kaydı (maraba konuları yayımlamıyor); sürtünme (`mu`) kalibrasyonu (en az 10 yüksek kaymalı kesit gerekir, sentetik koşudaki tek takılma yetmez); robot verimi ve boşta gücü (tahmin, masada ölçülecek); USD'nin Isaac Sim'de açılması (§14.6: statik doğrulama ve CPU'da Newton yapıldı, Isaac Sim GPU ister); `gnss-sim-v1`'in değerleri (hepsi tahmin, sahada RTK kaybı ve taç altı ölçülmedi); taç altı koşulunun (`canopy_degraded`) Gazebo sürüşü (yalnız birim testte sınandı; paketteki matriste yok).
 - **Yeniden oynatmanın sınırı:** `--replay` tekerin komut hızlarını açık döngüde gönderir. Sahada kayma vardır, simülasyonda yok denecek kadar azdır; iz dönüşlerde ayrılır. Karnedeki `path_rms_m` bu farkı gösterir, geçti ya da kaldı demez.
 
 ### 14.5 Robot üreticisi sahneyi nasıl kullanır
@@ -263,12 +282,113 @@ Hepsi sentetik veriyle (5 Aralık 2026, 4 çekirdekli bulut makinesi):
 
 Gazebo yalnız sürtünmeyi (`mu`, `mu2`) uygular. Yuvarlanma direnci, pürüz ve batma `materials.json` ve `scene.json`'da bilgi olarak durur; robot modeli kullanmak isterse oradan okur.
 
-**Isaac Sim (denenmedi):**
-1. `usd/scene.usda`'yı açar. Fizik sahnesi, zemin çarpışma ağı, gövde silindirleri ve taç kabukları, fizik malzemeleri ve anlamsal etiketler (`ground`, `trunk`, `crown`) dosyadadır; ağacın asıl kimliği `orchados:treeId`.
-2. Kendi robotunu sahneye ekler, başlangıcı `labels.entry`'ye koyar.
-3. Koşuyu aynı biçimde yazar ve puanlar.
+**Isaac Sim (Isaac Sim'de açılmadı; statik ve CPU'da denetlendi, §14.6):**
+1. `usd/scene.usda`'yı açar. Fizik sahnesi, zemin çarpışma ağı, gövde silindirleri ve taç kabukları, fizik malzemeleri, görüntü malzemeleri, güneş ve gök ışığı ve anlamsal etiketler (`ground`, `trunk`, `crown`) dosyadadır; ağacın asıl kimliği `orchados:treeId`. Önce `services/pipeline/scripts/isaac_check.py` ile sahnenin kendi Isaac Sim kurulumunda çalıştığını görebilir.
+2. Kendi robotunu sahneye ekler (sahnede hiçbir katı cisim yok, hepsi statik), başlangıcı `labels.entry`'ye koyar.
+3. Bölütleme doğru cevabı isterse Replicator etiketleri doğrudan okur (`semantics:labels:class`; Isaac Sim 4.x için eski `SemanticsAPI` de yazılı).
+4. Koşuyu aynı biçimde yazar ve puanlar.
 
-Bu yol Isaac Sim'de açılıp sınanmadı; fizik malzemesi bağlama ve etiket biçimi açılınca düzeltilebilir.
+PhysX yalnız sürtünmeyi ve sekmeyi uygular; yuvarlanma direnci, pürüz ve batma fizik malzemesinde `orchados:` öznitelikleri olarak durur.
+
+### 14.6 Isaac Sim denetimi
+
+6 Aralık 2026, 4 çekirdekli GPU'suz bulut makinesi, sentetik sahneler: demo parseli A kuru ve ıslak (70 ağaç, 245 x 211 hücre), türetilmiş sahne (`scenario derive --seed 7`, 32 ağaç) ve kış iskeletli küçük sahne (`lidar synth --leafless` ve `lidar skeleton`, 5 ağaç, 4'ü dal tacı).
+
+| Adım | Araç | Sonuç |
+| --- | --- | --- |
+| Isaac Sim'i başsız açmak | `isaacsim[all,extscache]==5.1.0.0`, Python 3.11, GLIBC 2.39 | Kurulum tamam (6 dk 55 sn, 16 GB). **Başlatılmadı:** makinede NVIDIA GPU'su ve sürücüsü yok (`nvidia-smi` yok, `/dev/nvidia*` ve `/dev/dri` yok, Vulkan ICD yok); başlatma EULA'nın sahip adına kabulünü istediği için denenmedi. Isaac Sim RTX GPU ister |
+| usdchecker | OpenUSD 26.11 `UsdValidation` (usdchecker'ın arka ucu), 30 doğrulayıcı | Hata yok (birim testinde de çalışır) |
+| NVIDIA doğrulayıcı | `omniverse-asset-validator` 1.2.0, usd-core 24.11, bütün kategoriler | Yalnız `UsdAsciiPerformanceChecker`: büyük diziler ikili biçimde (`.usdc`) daha hızlı yüklenir. Sözleşme okunur ASCII'de kaldı; alıcı `usdcat scene.usda -o scene.usdc` ile çevirir. `MaterialUsdPreviewSurfaceChecker` usd-core paketinde `usdHydra` kaynakları olmadığı için başlatılamadı (araç sorunu); aynı denetimi usd-core 26.11'in `ShaderSdrCompliance`'ı hatasız geçti |
+| Isaac ve PhysX beklentileri | `tests/sim/test_usd.py` | Z yukarı, metre, kilogram, `defaultPrim`; tek fizik sahnesi, −Z 9,81; katı cisim ve kütle yok; zemin `CollisionAPI` + `MeshCollisionAPI` `none`; gövde silindir, yapraklı taç `convexHull`, dal tacı `none`; üçgen ağlar geçerli (indis, sonlu nokta, sıfır alanlı yüz yok, kullanılmayan nokta yok, `extent` doğru), zemin yüzleri yukarı, kabuk yüzleri dışa; fizik malzemesi `physics` amacıyla bağlı ve sahnenin durumuyla aynı; geçerli prim adları, dış dosya yolu yok; görüntü malzemesi ve ışıklar; iki biçimde etiket |
+| Fizik vekili | NVIDIA Newton 1.8.0 (Warp 1.20, CPU), `scripts/newton_check.py`, XPBD 600 Hz, 5 sn | Dört sahnenin hepsi geçti (aşağıda) |
+
+**Bulunan ve düzeltilen:**
+- **Gövde silindirinin `extent`'i yazılmıyordu.** USD'de yazılmamış silindir `extent`'i şemanın varsayılanıdır (yarıçap 1, boy 2 m'lik kutu). Sınır kutusu kullanan her şey (görüş kesmesi, Replicator'ın 2D ve 3D kutuları) gövdeyi 2 m'lik kutu sayardı. Artık yarıçap ve boydan yazılıyor.
+- **Işık ve görüntü malzemesi yoktu.** Malzemeler yalnız fizik amaçlıydı; RTX görüntüsü renk için `displayColor`'a kalıyordu ve sahnede ışık yoktu. Zemine, gövdeye ve taça birer `UsdPreviewSurface`, güneş yönünde `DistantLight` (`/World/Sun`, `scene.json`'daki güneş açılarıyla) ve `DomeLight` (`/World/Sky`) eklendi.
+- **`kilogramsPerUnit` yazılmıyordu.** UsdPhysics varsayılanı zaten 1; kütle birimini okuyan araçlar için açık yazılıyor (alıcının robotu kütleyi kilogramla verir).
+- **Kış dalları dış bükey kabuğa dönüşüyordu.** Dal tacı (`orchados:crownKind = branches`) da `convexHull` ile işaretliydi; PhysX yapraksız ağacı içi dolu bir kabuk olarak çarpıştırırdı. Artık üçgen ağın kendisi (`none`, statik çarpıştırıcıda PhysX'in kabul ettiği; Gazebo da aynı ağı kullanıyor).
+- **Etiketler:** Isaac Sim 5 `SemanticsAPI`'yi kullanımdan kaldırdı. Her etiket artık `SemanticsLabelsAPI:class` (`semantics:labels:class`) olarak da yazılıyor; eski biçim 4.x ve 5.x bölütlemesi için kaldı. Not: usd-core `SemanticsAPI`'yi tanımadığı için `GetAppliedSchemas()`'ta göstermez; dosyada yazılıdır.
+
+**Newton fizik vekili (5 sn; kutular 0,3 m, kütle Newton'un varsayılan yoğunluğundan; kaydırılan kutu gövdeden 0,25 m önce, 3 m/sn):**
+
+| Sahne | İçe aktarılan şekiller | Zemin `mu` | Altı kutu: alt yüz ile zemin farkı, en çok | Son hız, en çok | Gövdeye kaydırılan kutu: temas noktasına göre en ileri | Gövdesiz kontrol |
+| --- | --- | --- | --- | --- | --- | --- |
+| A, kuru | 70 silindir, 69 dış bükey, 70 ağ (zemin + taçların görüntü ağı) | 0,75 | 0,7 mm | 5,2 mm/sn | −2,1 mm (durdu) | +0,314 m (geçti) |
+| A, ıslak | aynı | 0,60 | 0,7 mm | 4,0 mm/sn | −2,1 mm | +0,336 m |
+| Türetilmiş | 32, 32, 33 | 0,75 | 2,6 mm | 8,3 mm/sn | −1,3 mm | +0,267 m |
+| Kış iskeleti | 5, 1, 6 | 0,75 | 0,3 mm | 8,7 mm/sn | −2,1 mm | +0,209 m |
+
+Kutular düştükleri yerde zemine oturdu, zeminden geçmedi (5 sn boyunca merkezin zeminden yüksekliği hiç 0,15 m'nin altına inmedi), gövdedeki kutu gövdede durdu; gövde çıkarılınca aynı kutu o noktayı geçti. Islak zeminde kutu daha uzağa kaydı: Newton fizik malzemesinin bağlamasını ve sahnenin durumunu okuyor. İçe aktarma 0,1–0,4 sn, 5 sn'lik koşu ~8 sn duvar saati.
+
+**Hâlâ GPU'lu Isaac Sim koşusu isteyenler (`scripts/isaac_check.py`):** dosyanın Isaac Sim 5.x'te uyarısız açılması; PhysX'in üçgen ağ zemini (~103 000 üçgen), silindir gövdeleri ve kabuk taçları kabul etmesi ve dal taçlarının üçgen ağıyla çalışması; fizik malzemesinin PhysX'te zemine uygulanması; kutuların ve basit tekerli gövdenin PhysX'te zeminde durması ve gövdelerde kalması; RTX görüntüsünün ışık ve malzemeyle anlamlı çıkması; Replicator bölütlemesinin `ground`, `trunk`, `crown` etiketlerini (hangi şemadan) okuması. Betik hiç çalıştırılmadı; ilk koşuda API düzeltmesi gerekebilir.
+
+**Çalıştırma (GPU'lu makinede):**
+
+```bash
+cd services/pipeline && uv sync --extra sim
+uv run orchados-pipeline sim demo-session /tmp/demo-a
+uv run orchados-pipeline sim export /tmp/demo-a --out /tmp/sahne-a --format sdf,usd
+python3.11 -m venv ~/isaac && ~/isaac/bin/pip install "isaacsim[all,extscache]==5.1.0" --extra-index-url https://pypi.nvidia.com
+~/isaac/bin/python scripts/isaac_check.py /tmp/sahne-a/usd/scene.usda --vehicle --out /tmp/isaac-check
+```
+
+Çıktı: JSON rapor (`/tmp/isaac-check/report.json`), `render/rgb_0000.png` ve bölütleme görüntüsü, sonunda `PASS` ya da `FAIL`. Seçenekler ve GPU'suz Newton denemesi `services/pipeline/README.md` "Simülasyon sahneleri"nde.
+
+### 14.7 Kendi robotun (ROS 2)
+
+Alıcı kendi ROS 2 robotunu (URDF, xacro ya da SDF; Gazebo Harmonic eklentileri ya da `gz_ros2_control`) ve kendi gezinme yığınını sahneye koyar ve tek başlatma komutuyla puanlanabilir koşu alır. Paket `services/sim-ros/orchados_sim/` (ROS 2 Jazzy, `ament_python`; boru hattını içe aktarmaz; ROS 2 Jazzy, `ros-jazzy-ros-gz` ve numpy yeter, paketleme dalının Docker kalıbına girer). Alıcıya dönük kılavuz paketin `README.md`'sinde (İngilizce), konu sözleşmesi [arayuzler.md](arayuzler.md) "Simülasyon: kendi robotun"da.
+
+```bash
+# bir kez: colcon çalışma alanında
+colcon build --packages-select orchados_sim && source install/setup.bash
+# koşu: robot girişte doğar, senaryonun koşulları konu olarak gelir, görev süre sınırında biter
+ros2 launch orchados_sim scene.launch.py scene:=sahne scenario:=senaryolar/scenarios/<id>.json \
+    robot:=robotum.urdf.xacro robot_name:=robotum cmd_vel_topic:=/robotum/cmd_vel \
+    bridge:=robotum_bridge.yaml bag:=kosu1 [out:=kosu1.json]
+# koşu dosyası ve puan (ROS gerekmez)
+uv run orchados-pipeline sim run-from-bag kosu1 --scene sahne --scenario senaryolar/scenarios/<id>.json --out kosu1.json
+uv run orchados-pipeline scenario score senaryolar/scenarios/<id>.json kosu1.json --scene sahne
+# örnek alıcı robotu (orchard_scout) ve yalnız sözleşme konularıyla süren örnek denetleyici
+ros2 launch orchados_sim example.launch.py scene:=sahne scenario:=senaryolar/scenarios/<id>.json out:=scout.json
+```
+
+Kararlar:
+
+- **Konum ve temas simülatörden:** gerçek konum için Gazebo'nun PosePublisher sistemi alıcının modeline çalışırken eklenir (`/world/orchard/entity/system/add`); alıcının dosyası değişmez, URDF, xacro ve SDF aynı yoldan geçer. Temas sensörleri alıcının robotuna değil, koşu dünyasının kopyasındaki ağaç ve engel linklerine konur: her robot modeli için çalışır, etiketler `sim drive`'ınkilerle aynıdır (`trunk:<id>`, `crown:<id>`, `obstacle:<id>`).
+- **Koşullar düzenekte, sözleşme konusu olarak:** `gnss-sim-v1` tahmini konum `/orchados/gnss/fix` (`NavSatFix`) ve `/orchados/gnss/pose` (yerel çerçeve), kalite `/orchados/gnss/quality`, bağlantı `/orchados/link`, kenar olayları `/orchados/events`. Kopma pencereleri robota önceden söylenmez. Robot kendisi durmalıdır; puanlama `link_behaviour` ile denetler. Kayıttaki `est_x`, `est_y`, `gnss_quality` ve koşul olayları `sim drive`'ın yazdığı biçimdedir (`ConditionEdges`, `ProbePolicy` ile aynı sınanır).
+- **Kayıt MCAP, koşu dosyası boru hattında:** düzenek her 10 Hz adımı (simülasyon zamanı) bir JSON örneği olarak, olayları ayrı bir JSON konusu olarak yayımlar; `ros2 bag record -s mcap` kaydeder, `sim run-from-bag` `mcap` okuyucusuyla `orchados.sim_run/1`'e çevirir. Böylece ROS tarafı boru hattını içe aktarmaz, dönüştürücü de ROS istemez. `gnss-sim-v1`'in kopyası pakettedir; boru hattının `tests/sim/test_sim_ros_parity.py`'si ikisinin hata dizilerini aynı tohumlarla karşılaştırır.
+- **Konum yeri:** paket `services/sim-ros/orchados_sim/`, boru hattının (`services/pipeline/`, uv) dışında: colcon çalışma alanına olduğu gibi kopyalanır, `ament_python` düzeni uv projesine karışmaz; `services/` altındaki öteki bileşenler gibi kendi README'si ve CI işi (`ci-sim-ros`) vardır.
+
+**Uçtan uca deneme (6 Aralık 2026, bulut makinesi, 4 çekirdek, Ubuntu 24.04):** ROS 2 Jazzy (`ros-jazzy-ros-base`, `ros-jazzy-ros-gz` 1.0.25, Gazebo Sim 8.15.0, `gz-sim-vendor`), demo parseli A'nın sahnesi (70 ağaç, 245 x 211 hücre) ve paketteki matrisin 200 senaryosu; örnek robot `orchard_scout` (0,56 x 0,42 m, 18 kg, 0,4 m/sn), gerçek zaman çarpanı 1.
+
+| Senaryo | Görev ve koşullar | Sonuç |
+| --- | --- | --- |
+| `e7dee27eb9b3489c` (`summer-dry-0900-clear-rtk_fixed-link_drop1-go_to_tree`) | en uzak ağaca git, 120–150 sn kopma, 900 sn sınır | **geçti**: hedef ağaç ziyaret edildi, 315 sn, 113,6 m; `link_behaviour` `stopped` (robot 120,06 sn'de `stop` bildirdi, gerçek hız 120,3 sn'de 0,05 m/sn altında, 150 sn'de devam etti); sınır ihlali ve temas yok; konum hatası p50 2,3 cm, p95 4,9 cm. Duvar saati 336 sn |
+| `7706e5fed94c1a81` (`summer-dry-0900-clear-rtk_lost-link_drop1-mow`) | biçme, 120–150 sn kopma, 300–480 sn RTK kaybı; koşu `max_run_s:=600` ile kesildi (görev sınırı 3600 sn) | **kaldı, yalnız kapsama** (%1,4: koşu 600 sn'de kesildi, beklenen); `link_behaviour` `stopped` (durma 120,3 sn, devam 150 sn), `gnss_behaviour` `stopped` (`stop` `gnss_float` 300,04 sn, devam 480 sn); 155,7 m; sınır ihlali ve temas yok; konum hatası pencere dışında p95 4,9 cm, pencerede p50 1,18 m, p95 1,81 m (`float` sapması); toplam p95 1,57 m. Duvar saati ~620 sn |
+
+Kayıt 5,7 MB (315 sn). Paketin kendi Gazebo testi (`test_launch_gazebo.py`, 20 sn'lik küçük senaryo) burada da geçti.
+
+**Doğrulanmadı:** gerçek bir alıcı robotu ve gezinme yığını (Nav2, robot_localization; yalnız örnek denetleyici denendi); `gz_ros2_control` ile robot; SDF dosyasıyla gelen robot (yol yazılı, birim testte sınandı, Gazebo'da açılmadı); `package://` ağ yolları; kamera ve LiDAR'lı robot (`systems:=sensors`, başsız işleme); `canopy_degraded` senaryosu; gerçek zaman çarpanı 1'den farklı koşu (`rtf:=`); bir makinede paralel koşu (`GZ_PARTITION`). Çarpma etiketleri Gazebo'da tek bir elle sürülmüş denemede görüldü (`trunk`); iki uçtan uca koşuda temas olmadı.
+
+**Alıcının kendisinin yapacağı:** robotunun Gazebo konularını köprülemek (`bridge:=` YAML ya da `gz_ros2_control`), yığınını `use_sim_time` ile başlatmak; konumunu `/orchados/gnss/*`'tan almak (kendi NavSat sensörü kusursuz konum verir); bağlantı kopunca robotu kendisi durdurmak; isterse `/orchados/robot/events` (`stop`, `task_complete`), teker hızı ve güç yayımlamak; görevin yolunu sahneden ve senaryodan kendisi planlamak.
+
+### 14.8 Alıcı paketi (6 Aralık 2026)
+
+| Sıra | Komut | Çıktı |
+| --- | --- | --- |
+| 1 | `deploy/sim/stage.sh baglam` | Çalışma imajının Docker bağlamı: `Dockerfile`, `entrypoint.sh`, hattın wheel'i, kilitli bağımlılıklar (`requirements.txt`), kendi robot paketi `orchados_sim/` |
+| 2 | `sim package sahne --out paket.zip --scenarios senaryolar --session demo --tools baglam` | Paket (§3.1): `manifest.json`, `README.md`, `CHANGELOG.md`, `world/`, `ground_truth/`, `scenarios/`, `tools/` |
+| 3 | `sim package verify paket.zip` | Sağlama toplamları, şema, iç başvurular, gizlilik; sorun varsa çıkış 1 |
+| 4 | `sim package info paket.zip` | Parçalar ve hızlı başlangıç senaryosu |
+| 5 | Alıcı: `unzip paket.zip && cd orchados-sim-*/ && docker build -t orchados-sim tools/ && docker run --rm -v "$PWD":/pkg:ro -v "$PWD/out":/out orchados-sim quickstart` | Doğrulama, hızlı başlangıç senaryosunun 300 sn'lik sürüşü (`out/run-<id>.json`), puanı (`out/score-<id>.json`) |
+
+Seçenekler: `--include-raw` (sensör kaydı; `--georef` ister), `--georef` (coğrafi başlangıç), `--version` (`MAJOR.MINOR.PATCH`), `--supersedes <eski paket>` ve `--change <satır>` (CHANGELOG). İmajın komutları (`verify`, `list`, `drive`, `score`, `quickstart`, `robot`, `example`, `shell`): `deploy/sim/README.md`. Kendi robotu imajda: `docker run ... -v <robot klasörü>:/robot:ro orchados-sim robot /robot/<dosya> [senaryo] [--max-run S] -- robot_name:=... cmd_vel_topic:=...` robotu `orchados_sim` (§14.7) ile girişte doğurur, kaydı `sim run-from-bag` ile çevirir ve puanlar; `example` aynısını örnek robot `orchard_scout` ve denetleyicisiyle yapar. Alıcının gezinme yığını aynı anda çalışmalıdır: türetilmiş imajda (`FROM orchados-sim`, çalışma alanı `/opt/orchados/robot_ws`) ya da `--network host` ile dışarıda. `scripts/sim-demo.sh` sonunda demo sahnesinin paketini (`package.zip`) ve türetilmiş sahnenin paketini yazıp doğrular.
+
+**Ölçülenler** (sentetik veri, 4 çekirdekli bulut makinesi): demo sahnesinin paketi (70 ağaç, 200 senaryo, 479 bin noktalı etiketli bulut, `tools/` dahil) zip olarak 12,7 MB, açılmış 35 MB, 566 dosya; paketleme 4,4 s, doğrulama 0,9 s. Türetilmiş sahnenin paketi (13 ağaç, senaryosuz) 13,7 MB. İmaj 5,95 GB (`ROS_GZ_PACKAGES` daraltılırsa 4,5 GB); ilk kurulum 2,5–4,5 dk, paketin `tools/`'undan önbellekli kurulum 36 s. İmajda `quickstart`: doğrulama 1,2 s, hızlı başlangıç senaryosunun sürüşü 301 s duvar saati (296 s simülasyon, 2963 örnek, 133 m, gerçek zaman oranı ~1), puan 1,0 s; toplam ~5 dk. Puan: bağlantı kopmasında `stopped`, sınır ihlali 0, temas 0, tahmini konum hatası p50 2,3 cm, p95 4,9 cm; kapsama %1,2 ile kaldı (300 sn sınırı yüzünden; bütün parseli biçmek ~1 saat simülasyon ister). İmajda örnek robot (`example --max-run 60`, türetilmiş küçük paket): 89 s duvar saati (Gazebo'nun açılışı ve doğurma, 60 s koşu, 601 örnek, 23,8 m, kaydın çevrilmesi ve puan); `robot` komutu aynı robot dosyasıyla, başka model adıyla da koşu ve puan üretti (denetleyicisiz, robot durdu).
+
+**Doğrulanmayanlar:** gerçek tarama paketi; `--include-raw` yalnız sahte küçük MCAP ve UBX dosyalarıyla (testte) denendi; USD'nin Isaac Sim'de açılması; imajın başka makinede (yalnız bu bulut makinesinde ve CI'da) çalışması; imajda gerçek bir alıcı yığınıyla (Nav2) koşu (imajda yalnız örnek robot sürüldü).
+
+**Gerçek bir alıcıdan önce eksikler:** gerçek bir taramanın paketi (ve sahibin onayı); lisans ve kullanım şartları metni (pakette yok); pakette hattın kodu (wheel) bulunması kararı (`tools/` isteğe bağlı); imaj boyutu (5,95 GB); malzemenin ve `gnss-sim-v1`'in sahada ölçülmesi; doğrulama karnesi için aynı parselde gerçek MARABA-I koşusu.
 
 ## Kaynaklar
 

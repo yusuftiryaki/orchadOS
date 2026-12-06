@@ -69,3 +69,42 @@ export function formatTl(kurus: number | bigint): string {
 export function vatPercent(bp: number): string {
   return String(bp / 100).replace(".", ",");
 }
+
+// Local clock of a timestamp in Turkish style, "19.30"; a range that ends at
+// the next local midnight shows "24.00".
+function istanbulClock(value: string): string {
+  return new Intl.DateTimeFormat("tr-TR", {
+    timeZone: "Europe/Istanbul",
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23",
+  })
+    .format(new Date(value))
+    .replace(":", ".");
+}
+
+export interface PlanRangeRow {
+  day: string;
+  starts_at: string;
+  ends_at: string;
+  evening: boolean;
+}
+
+export interface PlanRange {
+  day: string;
+  from: string;
+  to: string;
+  evening: boolean;
+}
+
+// The planned time ranges of a request (service_request_plan), one per
+// working day, for the owner portal (robot working hours 07:00-24:00, spec
+// 2026-12-06 §6).
+export function planRanges(rows: PlanRangeRow[]): PlanRange[] {
+  return rows.map((r) => ({
+    day: r.day,
+    from: istanbulClock(r.starts_at),
+    to: istanbulDay(r.ends_at) > r.day ? "24.00" : istanbulClock(r.ends_at),
+    evening: r.evening,
+  }));
+}

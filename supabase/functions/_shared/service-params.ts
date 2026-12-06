@@ -56,7 +56,9 @@ export const TEXT_MAX_DEFAULT = 200;
 export const ROW_LIST_MAX = 200;
 const KEY = /^[a-z][a-z0-9_]{0,31}$/;
 const DATE = /^(\d{4})-(\d{2})-(\d{2})$/;
-const TIME = /^([01]\d|2[0-3]):([0-5]\d)$/;
+// HH:MM, or 24:00 (midnight at the end of the day: a rental to the end of
+// the robots' working hours).
+const TIME = /^(?:([01]\d|2[0-3]):([0-5]\d)|(24):(00))$/;
 // Step checks tolerate binary fractions (0.1 steps).
 const EPS = 1e-9;
 
@@ -162,7 +164,7 @@ function checkField(f: ParamField, raw: unknown): { value: ParamValue } | { code
       if (typeof raw !== "string") return { code: "type" };
       const m = TIME.exec(raw);
       if (!m) return { code: "type" };
-      const minutes = Number(m[1]) * 60 + Number(m[2]);
+      const minutes = Number(m[1] ?? m[3]) * 60 + Number(m[2] ?? m[4]);
       if (f.step !== undefined && !onStep(minutes, 0, f.step)) return { code: "step" };
       return { value: raw };
     }

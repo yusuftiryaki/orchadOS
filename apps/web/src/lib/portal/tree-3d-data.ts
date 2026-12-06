@@ -219,12 +219,14 @@ export async function loadTree3d(
   const allIds = visitRows.map((v) => v.id);
   // Crown values of the tree in every visible visit (the root zone's
   // 18-month fallback looks past the visits with a file), its assessments
-  // in the listed ones, and the parcel's irrigation (docs/3d-dunya.md §13).
-  const [crownsByVisit, worlds, assessments, irrigation] = await Promise.all([
+  // in the listed ones, the parcel's irrigation and species and the tree's
+  // species (docs/3d-dunya.md §13).
+  const [crownsByVisit, worlds, assessments, parcel, treeSpecies] = await Promise.all([
     crownsOfVisits(supabase, allIds, treeId),
     worldCloudsOfVisits(supabase, allIds),
     assessmentsOf(supabase, ids, treeId),
-    parcelIrrigation(supabase, parcelId),
+    parcelRootSite(supabase, parcelId),
+    treeOwnSpecies(supabase, treeId),
   ]);
   const crowns = new Map<string, CrownValues>();
   for (const [visitId, byTree] of crownsByVisit) {
@@ -265,20 +267,36 @@ export async function loadTree3d(
     visits,
     initialVisitId,
     worldVisitIds: visitRows.filter((v) => worlds.has(v.id)).map((v) => v.id),
-    irrigation,
+    irrigation: parcel.irrigation,
+    treeSpecies,
+    parcelSpecies: parcel.species,
   };
 }
 
-// The parcel's irrigation as the reader sees it (row level security);
-// "unknown" when it cannot be read.
-async function parcelIrrigation(supabase: Client, parcelId: string): Promise<Irrigation> {
+// The parcel's irrigation and own species as the reader sees them (row
+// level security); "unknown" and null when they cannot be read.
+async function parcelRootSite(
+  supabase: Client,
+  parcelId: string,
+): Promise<{ irrigation: Irrigation; species: string | null }> {
   const { data, error } = await supabase
     .from("parcel")
-    .select("irrigation")
+    .select("irrigation, species")
     .eq("id", parcelId)
     .maybeSingle();
   if (error) throw error;
-  return data?.irrigation ?? "unknown";
+  return { irrigation: data?.irrigation ?? "unknown", species: data?.species ?? null };
+}
+
+// The tree's own species (null: it follows the parcel's, or unreadable).
+async function treeOwnSpecies(supabase: Client, treeId: string): Promise<string | null> {
+  const { data, error } = await supabase
+    .from("tree")
+    .select("species")
+    .eq("id", treeId)
+    .maybeSingle();
+  if (error) throw error;
+  return data?.species ?? null;
 }
 
 // Signed URL of a visit's tree clouds file of the parcel, for the audience

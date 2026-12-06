@@ -1,5 +1,6 @@
 import type { Client } from "@/lib/supabase/types";
 import { assessDays, mudClassOf } from "./engine";
+import { WORKABILITY_VERSION, WORKABILITY_VERSION_V2, WORKABILITY_VERSION_V3 } from "./params";
 import { parseWorkForecast, type ParcelForecast } from "./schema";
 import type { Activity, DayAssessment, MudClass } from "./types";
 
@@ -52,6 +53,16 @@ export interface WorkDays {
   walkDays: DayAssessment[] | null;
   source: string | null;
   issuedAt: string | null;
+  // The rule set of the days.
+  version: string;
+}
+
+// The robot activities are assessed with workability-v3 (robots 07:00-24:00,
+// docs/uzman-ajan-onerileri.md §14); scan stays workability-v1.
+export function versionOf(activity: Activity, v3 = true): string {
+  if (activity === "scan") return WORKABILITY_VERSION;
+  if (v3) return WORKABILITY_VERSION_V3;
+  return activity === "mowing" ? WORKABILITY_VERSION : WORKABILITY_VERSION_V2;
 }
 
 // `platform`: session.scan_platform of a scan; null when not chosen yet.
@@ -64,8 +75,17 @@ export function workDays(
   if (!forecast?.cell || forecast.cell.steps.length === 0) return null;
   const { asOf, lat, lon, cell } = forecast;
   const mudClass = activity === "mowing" ? "wheeled" : mudClassOf(platform);
+  const robot = activity !== "scan";
   const assess = (cls: MudClass) =>
-    assessDays({ activity, mudClass: cls, now: asOf, lat, lon, cell });
+    assessDays({
+      activity,
+      mudClass: cls,
+      now: asOf,
+      lat,
+      lon,
+      cell,
+      ...(robot ? { version: WORKABILITY_VERSION_V3, flags: forecast.flags } : {}),
+    });
   return {
     activity,
     mudClass,
@@ -73,6 +93,7 @@ export function workDays(
     walkDays: activity === "scan" && platform === null ? assess("walk") : null,
     source: cell.source,
     issuedAt: cell.issued_at,
+    version: versionOf(activity),
   };
 }
 

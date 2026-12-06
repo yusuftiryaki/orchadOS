@@ -167,6 +167,15 @@ export const servicesText = {
     confirmed: "Onaylanan tutar (KDV dahil)",
     notConfirmed: "Tutarı ve iş gününü onayladığımızda burada görünür.",
     scheduled: "İş günü",
+    // Robot working hours 07:00-24:00 (spec 2026-12-06 §6): the planned
+    // time range per working day, and the evening note.
+    plannedHours: "Planlanan saat",
+    planRange: (day: string, from: string, to: string) => `${day}, ${from}–${to}`,
+    eveningMark: "akşam, hava karardıktan sonra da",
+    eveningNotice:
+      "Bu işte robot hava karardıktan sonra da çalışacak; robotlarımız hava uygunsa 07.00–24.00 arasında çalışır. O gün saat 18.00'de size kısa bir haber, ertesi sabah 08.00'de ne bittiğini ve ne kaldığını bildiren bir özet göndeririz. Bekçinize ve komşularınıza haber vermenizi rica ederiz.",
+    quietHours:
+      "Gece 22.00 ile sabah 08.00 arasında robot ve iş planı mesajı göndermeyiz; o saatlere düşen mesajlar sabah 08.00'de gelir.",
     completed: "İşin yapıldığı gün",
     payment: "Ödeme",
     paid: (date: string) => `Ödeme alındı (${date})`,
@@ -273,7 +282,7 @@ export const servicesText = {
       schema: "hizmetin tanımı hatalı (bizi arayın)",
       order: "bitiş başlangıçtan sonra olmalı",
       min_duration: "kiralama en az süreden kısa",
-      hours: "07.00 ile 19.00 arasında olmalı",
+      hours: "07.00 ile 24.00 arasında olmalı",
       too_far: "en çok 90 gün sonrası seçilebilir",
     } as Record<string, string>,
     hourly: "Saatlik ücret",
@@ -335,7 +344,19 @@ export const servicesText = {
       obstacle: "engel",
       trunk_not_found: "gövde bulunamadı",
       soil_hard: "toprak sert",
+      // workability-v3 (docs/uzman-ajan-onerileri.md 14.6).
+      animal: "hayvan",
     } as Record<string, string>,
+  },
+
+  // workability-v3 (§4.2): the parcel's night flags, read-only for the owner.
+  night: {
+    title: "Gece çalışma",
+    lead: "Robotlar hava uygunsa 07.00–24.00 arası çalışır. Bu bahçe için:",
+    sprayingBlocked:
+      "Yanında ev, arılık ya da alçak yerleşim olduğu için gün batımından sonra ilaçlama yapılmaz.",
+    irrigated: "Bahçe gece sulandığı için gün batımından sonra toprak işleme ve biçme yapılmaz.",
+    change: "Değişmesi gerekiyorsa bize yazın.",
   },
 
   // The robot badge and its card (components/services/robot-badge.tsx).

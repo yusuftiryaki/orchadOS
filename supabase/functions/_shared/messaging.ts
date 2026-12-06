@@ -55,8 +55,20 @@ export type ServiceTemplate =
   // Multi-service fleet: no robot for a booked rental window (no charge; ops
   // offers a new time).
   | "service_unavailable";
+// Robot working hours 07:00-24:00 (docs/superpowers/specs/2026-12-06-calisma-saatleri-design.md
+// §6): one message per owner at 18:00 listing that evening's robot work past
+// sunset (with the watchman and neighbours reminder), and one at 08:00 on what
+// became of it. vars.items: up to five {parcel, service?, from, to} (local
+// HH:MM, 24:00 at midnight) or {parcel, service?, outcome}; vars.more: how
+// many were left out. Never robot internals.
+export type RobotNoticeTemplate = "robot_evening_notice" | "robot_morning_summary";
 export type Template =
-  ReportTemplate | VisitTemplate | AccountTemplate | InviteTemplate | ServiceTemplate;
+  | ReportTemplate
+  | VisitTemplate
+  | AccountTemplate
+  | InviteTemplate
+  | ServiceTemplate
+  | RobotNoticeTemplate;
 
 export interface TemplateVars {
   parcel_name?: unknown;
@@ -69,6 +81,9 @@ export interface TemplateVars {
   // Service messages: the service's short name for messages
   // (service_type.notice_name, e.g. "ilaçlama"); missing: "ot biçme".
   service?: unknown;
+  // Robot notices: the evening's or the night's work, and how many more.
+  items?: unknown;
+  more?: unknown;
 }
 
 // Document number prefix each account template refers to.
@@ -191,6 +206,138 @@ export function siteLink(baseUrl: string, path: "/kvkk" | "/bahcede-bulunanlar")
 
 export type RenderResult = { ok: true; body: string } | { ok: false; error: string };
 
+export type RobotOutcome = "done" | "continues" | "not_done" | "problem";
+const ROBOT_OUTCOMES: readonly RobotOutcome[] = ["done", "continues", "not_done", "problem"];
+// A parcel name in a robot notice: printable, no line breaks.
+const PARCEL_NAME = /^[^\r\n\t]{1,80}$/;
+const CLOCK = /^(?:[01]\d|2[0-3]):[0-5]\d$|^24:00$/;
+
+// "19:30" -> "19.30" (Turkish clock style).
+export function formatClockTr(clock: string): string | null {
+  return CLOCK.test(clock) ? clock.replace(":", ".") : null;
+}
+
+interface EveningItem {
+  parcel: string;
+  service: string;
+  from: string;
+  to: string;
+}
+interface MorningItem {
+  parcel: string;
+  service: string;
+  outcome: RobotOutcome;
+}
+
+function robotItemBase(item: unknown): { parcel: string; service: string } | null {
+  if (typeof item !== "object" || item === null || Array.isArray(item)) return null;
+  const o = item as Record<string, unknown>;
+  const parcel = typeof o.parcel === "string" ? o.parcel.trim() : "";
+  if (!PARCEL_NAME.test(parcel)) return null;
+  if (o.service !== undefined && (typeof o.service !== "string" || !SERVICE_NAME.test(o.service)))
+    return null;
+  return { parcel, service: typeof o.service === "string" ? o.service : "robot işi" };
+}
+
+function eveningItem(item: unknown): EveningItem | null {
+  const base = robotItemBase(item);
+  if (!base) return null;
+  const o = item as Record<string, unknown>;
+  const from = typeof o.from === "string" ? formatClockTr(o.from) : null;
+  const to = typeof o.to === "string" ? formatClockTr(o.to) : null;
+  if (!from || !to || (o.from as string) >= (o.to as string)) return null;
+  return { ...base, from, to };
+}
+
+function morningItem(item: unknown): MorningItem | null {
+  const base = robotItemBase(item);
+  if (!base) return null;
+  const outcome = (item as Record<string, unknown>).outcome;
+  if (!ROBOT_OUTCOMES.includes(outcome as RobotOutcome)) return null;
+  return { ...base, outcome: outcome as RobotOutcome };
+}
+
+function robotItems<T>(vars: TemplateVars, parse: (item: unknown) => T | null): T[] | null {
+  if (!Array.isArray(vars.items) || vars.items.length < 1 || vars.items.length > 5) return null;
+  const items = vars.items.map(parse);
+  return items.every((i): i is T => i !== null) ? items : null;
+}
+
+function robotMore(vars: TemplateVars): number | null {
+  if (vars.more === undefined) return 0;
+  return typeof vars.more === "number" &&
+    Number.isInteger(vars.more) &&
+    vars.more >= 1 &&
+    vars.more <= 99
+    ? vars.more
+    : null;
+}
+
+const MORNING_TEXT: Record<RobotOutcome, string> = {
+  done: "bitti",
+  continues: "sürüyor, bugün devam edecek",
+  not_done: "yapılamadı, yeni günü bildireceğiz",
+  problem: "tamamlanamadı, bir sorun oldu; ekibimiz ilgileniyor",
+};
+
+// Longest robot notice body: about four SMS segments with Turkish
+// characters. Items beyond it move into "ve N iş daha" (the SQL already caps
+// names and the list; this keeps a long link from pushing it further).
+export const ROBOT_NOTICE_MAX = 600;
+
+function renderRobotNotice(
+  template: RobotNoticeTemplate,
+  vars: TemplateVars,
+  link: string,
+): RenderResult {
+  const more = robotMore(vars);
+  if (more === null) return { ok: false, error: "invalid_vars" };
+  if (template === "robot_evening_notice") {
+    const items = robotItems(vars, eveningItem);
+    if (!items) return { ok: false, error: "invalid_vars" };
+    return { ok: true, body: fitRobotNotice(items, more, (shown, left) => eveningBody(shown, left, link)) };
+  }
+  const items = robotItems(vars, morningItem);
+  if (!items) return { ok: false, error: "invalid_vars" };
+  return { ok: true, body: fitRobotNotice(items, more, (shown, left) => morningBody(shown, left, link)) };
+}
+
+// Drops items from the end into `more` until the body fits (the first item
+// always stays).
+function fitRobotNotice<T>(items: T[], more: number, body: (shown: T[], left: number) => string): string {
+  let shown = items;
+  let left = more;
+  let text = body(shown, left);
+  while (text.length > ROBOT_NOTICE_MAX && shown.length > 1) {
+    shown = shown.slice(0, -1);
+    left += 1;
+    text = body(shown, left);
+  }
+  return text;
+}
+
+const moreText = (left: number) => (left > 0 ? ` (ve ${left} iş daha)` : "");
+
+function eveningBody(items: EveningItem[], left: number, link: string): string {
+  const remind = "Bekçinize ve komşularınıza haber vermenizi rica ederiz.";
+  if (items.length === 1 && left === 0) {
+    const [i] = items;
+    return `orchadOS: Bu akşam ${i.from}–${i.to} arası ${i.parcel} parselinde ${i.service} var; robot hava karardıktan sonra da çalışacak. ${remind} Ayrıntı: ${link}`;
+  }
+  const list = items.map((i) => `${i.from}–${i.to} arası ${i.parcel} parselinde ${i.service}`);
+  return `orchadOS: Bu akşam robotlar hava karardıktan sonra da çalışacak: ${list.join("; ")}${moreText(left)}. ${remind} Ayrıntı: ${link}`;
+}
+
+function morningBody(items: MorningItem[], left: number, link: string): string {
+  const list = items.map((i) => `${i.parcel} parselinde ${i.service} ${MORNING_TEXT[i.outcome]}`);
+  // "Sorun olmadı" only when everything went as planned (done or continuing);
+  // the SQL lists problems and undone work first, so the left out are fine.
+  const calm = items.every((i) => i.outcome === "done" || i.outcome === "continues")
+    ? " Sorun olmadı."
+    : "";
+  return `orchadOS: Dün akşamki robot işleri: ${list.join("; ")}${moreText(left)}.${calm} Ayrıntı: ${link}`;
+}
+
 export function renderNotification(
   template: string,
   vars: TemplateVars,
@@ -206,6 +353,11 @@ export function renderNotification(
       ok: true,
       body: `orchadOS: ${parcel} bahçesinin sahibi sizi raporları görmeniz için davet etti; numaranızı bize o verdi. Kişisel verileriniz: ${notice} Giriş: ${link}`,
     };
+  }
+  if (template === "robot_evening_notice" || template === "robot_morning_summary") {
+    const link = typeof vars.path === "string" ? portalLink(portalBaseUrl, vars.path) : null;
+    if (!link) return { ok: false, error: "invalid_link" };
+    return renderRobotNotice(template, vars, link);
   }
   if (template === "visit_scheduled") {
     const parcel = typeof vars.parcel_name === "string" ? vars.parcel_name.trim() : "";

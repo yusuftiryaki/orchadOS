@@ -1,0 +1,62 @@
+name: ci-sim-ros
+
+# The ROS 2 package services/sim-ros/orchados_sim (own robot in a simulation scene):
+# build with colcon in a ROS 2 Jazzy container with ros-gz (Gazebo Harmonic), run its
+# tests: the pure ones and test_launch_gazebo.py (the example robot on a tiny scenario
+# in headless Gazebo, ~30 s of simulation in real time). Its parity with the pipeline is
+# tested in ci-pipeline (tests/sim/test_sim_ros_parity.py).
+
+on:
+  pull_request:
+    paths:
+      - "services/sim-ros/**"
+      - ".github/workflows/ci-sim-ros.yml"
+  push:
+    branches: [main]
+    paths:
+      - "services/sim-ros/**"
+      - ".github/workflows/ci-sim-ros.yml"
+
+concurrency:
+  group: ci-sim-ros-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  sim-ros:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    container:
+      image: ros:jazzy-ros-base
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install ros-gz (Gazebo Harmonic) and tools
+        run: |
+          apt-get update
+          DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+            ros-jazzy-ros-gz ros-jazzy-xacro ros-jazzy-robot-state-publisher \
+            ros-jazzy-rosbag2-storage-mcap python3-pytest python3-colcon-common-extensions
+
+      - name: Build
+        shell: bash
+        run: |
+          mkdir -p "$RUNNER_TEMP/ws/src"
+          cp -r services/sim-ros/orchados_sim "$RUNNER_TEMP/ws/src/"
+          cd "$RUNNER_TEMP/ws"
+          source /opt/ros/jazzy/setup.bash
+          colcon build --event-handlers console_direct+
+
+      - name: Tests (the Gazebo test must not be skipped here)
+        shell: bash
+        run: |
+          cd "$RUNNER_TEMP/ws"
+          source /opt/ros/jazzy/setup.bash
+          source install/setup.bash
+          export GZ_IP=127.0.0.1
+          python3 -m pytest -v -rs src/orchados_sim/test | tee "$RUNNER_TEMP/pytest.log"
+          status=${PIPESTATUS[0]}
+          if grep -q "SKIPPED" "$RUNNER_TEMP/pytest.log"; then
+            echo "::error::a test was skipped"
+            exit 1
+          fi
+          exit "$status"

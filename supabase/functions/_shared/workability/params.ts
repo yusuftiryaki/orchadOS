@@ -130,3 +130,56 @@ export const PARAMS = {
   age: { staleHours: 24, missingHours: 48 },
   trendFromDay: 6,
 } as const;
+
+// workability-v3 (docs/uzman-ajan-onerileri.md §14): robots work 07:00-24:00
+// when the weather allows. Mowing, spraying and tillage only; scan stays v1,
+// and v1 and v2 results keep their versions. The numbers below are added to
+// PARAMS (their v2 values stay as they are); not calibrated (§14.9).
+export const WORKABILITY_VERSION_V3 = "workability-v3";
+
+export const PARAMS_V3 = {
+  // 14.1: the later of 07:00 and sunrise + 30 min; mowing to 24:00 (14.3:
+  // night mowing on), spraying at 24:00 with the job done by 23:00 (its slots
+  // end at 23:00), tillage 07:00-24:00. No summer midday break.
+  windows: {
+    earliestHour: 7,
+    sunriseOffsetMin: 30,
+    mowingEndHour: 24,
+    sprayingJobEndHour: 23,
+    tillageEndHour: 24,
+  },
+  // 14.2: dew at night (after sunset, before sunrise), mowing and spraying.
+  // Once triggered after sunset, at best risky until 24:00.
+  dewNight: {
+    riskyRh: 85,
+    clearRh: 80,
+    clearCloudBelow: 30,
+    clearWindBelowMs: 2,
+    mowingBlockedRh: 95,
+  },
+  // 14.2: daytime dew on grass (wet.mowing.dewRh, risky).
+  wet: { mowing: { dewRh: 90 } },
+  // 14.4: spraying after sunset and before sunrise. Blocked: cloud < 70 and
+  // w < 3, or w < 1.5; risky: cloud >= 70 and 1.5 <= w < 3. The v2 calm rule
+  // stays in the 120 min before sunset and after sunrise.
+  nightInversion: { cloudBelow: 70, windBelowMs: 3, calmBelowMs: 1.5 },
+  // 14.5: the night frost rule counts from the previous day's sunset; on a
+  // clear, calm evening (from 120 min before sunset) T <= 3 °C is risky for
+  // mowing and spraying.
+  eveningFrost: { c: 3, cloudBelow: 30, windBelowMs: 2, beforeSunsetMin: 120 },
+  // 14.5: spraying in March-May, T <= 0 °C in the 12 hours after the job.
+  frostAfter: { months: [3, 4, 5], hours: 12, c: 0 },
+  // 14.7: hour slots. Divisible (mowing, tillage): slots of >= 1 h; suitable
+  // with >= 3 ok hours, risky with >= 2 ok or risky hours. Spraying: one run
+  // of >= ceil(D) ok hours (D unknown: 3), 2 hours for risky.
+  slots: {
+    minHours: 1,
+    okHours: 3,
+    usableHours: 2,
+    sprayDefaultHours: 3,
+    sprayRiskyHours: 2,
+  },
+  // 14.8: the light check of mowing and tillage at dispatch and on every
+  // return from charging: the next 2 hours.
+  light: { hours: 2, rainMm: 0.2, fogBlocked: 50, maxAgeHours: 12 },
+} as const;

@@ -138,3 +138,21 @@ it("a verdict is an icon and a word", () => {
     expect(text(html)).toBe(word);
   }
 });
+
+describe("day strip, workability-v3", () => {
+  it("shows the robot's hour slots, the night and the sunset", () => {
+    const now = "2026-06-15T00:00:00Z";
+    const strip = data("spraying", {
+      now,
+      at: (s) => (s.offset === 1 && s.hour >= 20 ? { cloud: 90, w: 3.5 } : undefined),
+    });
+    const html = renderToStaticMarkup(<DayStrip data={strip} chosen="2026-06-16" />);
+    const panel = text(html.slice(html.indexOf('data-testid="day-strip-panel"')));
+    expect(panel).toContain("Çalışılabilir saatler:");
+    expect(panel).toContain("07.00–20.00");
+    expect(panel).toContain("20.00–23.00 (riskli, gece)");
+    expect(panel).toMatch(/Gün batımı 19\.\d\d; sonrası gece\./);
+    expect(html).toContain('data-testid="forecast-robot-hours"');
+    expect(text(html)).toContain("Kurallar workability-v3");
+  });
+});

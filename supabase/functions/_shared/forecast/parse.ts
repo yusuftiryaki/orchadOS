@@ -3,7 +3,7 @@
 // by the web app's Vitest suite (apps/web/src/lib/forecast-edge).
 
 // Version of this parsing and of the product it reads (weather_forecast.method_version).
-export const METHOD_VERSION = "met-locationforecast-2.0-complete/1";
+export const METHOD_VERSION = "met-locationforecast-2.0-complete/2";
 
 // record_weather_forecast refuses longer runs.
 export const MAX_STEPS = 200;
@@ -19,6 +19,8 @@ export interface ForecastStep {
   // Precipitation of the whole step (mm).
   p: number;
   fog?: number;
+  // Cloud cover (%), MET cloud_area_fraction (workability-v3).
+  cloud?: number;
   // Lowest and highest temperature of a 6 hour step.
   tn?: number;
   tx?: number;
@@ -78,6 +80,8 @@ export function parseLocationforecast(body: unknown): ParsedForecast | null {
     const step: ForecastStep = { at: time as string, h, t, rh: percent(rh), w, p };
     const fog = num(instant.fog_area_fraction);
     if (fog !== null) step.fog = percent(fog);
+    const cloud = num(instant.cloud_area_fraction);
+    if (cloud !== null) step.cloud = percent(cloud);
     if (h === 6) {
       const tn = num(details.air_temperature_min);
       const tx = num(details.air_temperature_max);
