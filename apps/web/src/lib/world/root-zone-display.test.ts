@@ -35,7 +35,7 @@ const fromHeight = rootZone({
 describe("display constants (13.12)", () => {
   it("are the readable ones", () => {
     expect(UPPER_MAX_OPACITY).toBe(0.85);
-    expect(DEEP_MAX_OPACITY).toBe(0.6);
+    expect(DEEP_MAX_OPACITY).toBe(0.8);
   });
 });
 
