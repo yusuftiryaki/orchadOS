@@ -8,6 +8,15 @@
 //                                               --camera: a front camera, synthetic photos, one
 //                                               self-pause per order with an automatic photo
 //   fleet-sim status                            plan runs, assignments, warnings
+//   fleet-sim load --network                    the station network org "Filo sim ağ" (§10 of
+//                                               2026-12-05-istasyon-agi-design.md), re-runnable
+//   fleet-sim run --network [--hours 4] [--fast] [--approve-relocations]
+//                                               its robots: transit orders on the network,
+//                                               batteries, docking; relocation proposals approved
+//                                               through the ops function as they appear
+//   fleet-sim status --network                  per robot km, charging stops and nights; per
+//                                               station the most robots docked at once; off route;
+//                                               relocations; legs skipped or failed
 //
 // Environment: SUPABASE_URL, FLEET_SIM_DB_URL (a psql URL without the
 // password; PGPASSWORD holds it), PILOT_SUPABASE_URL (a hosted project: the
@@ -18,12 +27,13 @@
 
 import { appendFileSync } from "node:fs";
 import {
+  formatNetworkReport,
   formatReport,
   parseArgs,
   resolveTarget,
   UsageError,
 } from "../../src/lib/fleet-sim/config.ts";
-import { loadSim, runSim, simReport } from "./sim.ts";
+import { loadNetwork, loadSim, networkReport, runNetworkSim, runSim, simReport } from "./sim.ts";
 
 function emit(text: string) {
   console.log(text);
@@ -36,6 +46,8 @@ async function main(): Promise<number> {
   const target = resolveTarget(process.env);
   const where = target.kind === "local" ? "the local stack" : `project ${target.ref}`;
   const dbUrl = process.env.FLEET_SIM_DB_URL!.trim();
+
+  if (args.network) return network(args, where, dbUrl);
 
   if (args.command === "load") {
     const r = await loadSim(dbUrl, {
@@ -92,6 +104,68 @@ async function main(): Promise<number> {
     ),
   );
   return tally.some((t) => t.errors > 0) ? 1 : 0;
+}
+
+// The station network org "Filo sim ağ" (--network).
+async function network(
+  args: ReturnType<typeof parseArgs>,
+  where: string,
+  dbUrl: string,
+): Promise<number> {
+  if (args.command === "load") {
+    const r = await loadNetwork(dbUrl);
+    emit(
+      [
+        `## fleet-sim load --network on ${where}`,
+        `org Filo sim ağ (${r.org_id}): ${r.stations} stations (${r.depots} depot, ${r.charge_slots} charging places), ` +
+          `${r.junctions} junctions, ${r.entries} parcel entries, ${r.paths} approved paths ` +
+          `(${r.one_way} one-way, ${r.taught} taught; ${r.network_km} km), ${r.new_paths} new`,
+        `${r.parcels} parcels, ${r.robots} robots; homes: ` +
+          Object.entries(r.homes)
+            .map(([k, v]) => `${k} ${v}`)
+            .join(", "),
+        `mowing requests: ${r.new_requests} new, ${r.open_requests} open; planner ${r.planner_enabled ? "on" : "OFF"}, ` +
+          `station network ${r.network_enabled ? "on" : "OFF"}`,
+        "Tonight's plan (20:00 Istanbul) commits tomorrow and may propose relocations:",
+        "run `fleet-sim run --network --approve-relocations` from 07:00 tomorrow.",
+      ].join("\n"),
+    );
+    return 0;
+  }
+  if (args.command === "status") {
+    const since = new Date(Date.now() - 24 * 3_600_000);
+    emit(
+      formatNetworkReport(
+        `fleet-sim status --network on ${where} (last 24 hours)`,
+        await networkReport(dbUrl, since),
+      ),
+    );
+    return 0;
+  }
+  const anonKey = process.env.SUPABASE_ANON_KEY?.trim();
+  if (!anonKey) throw new UsageError("SUPABASE_ANON_KEY is required for run");
+  const r = await runNetworkSim({
+    dbUrl,
+    url: process.env.SUPABASE_URL!.trim(),
+    anonKey,
+    hours: args.hours,
+    fast: args.fast,
+    approveRelocations: args.approveRelocations,
+  });
+  emit(
+    formatNetworkReport(
+      `fleet-sim run --network on ${where} (${args.hours} h` +
+        `${args.approveRelocations ? ", relocations approved" : ""})`,
+      r.report,
+      r.tally,
+      [
+        "stations by the robots' own dockings (most at once / places): " +
+          r.docked.map((d) => `${d.name} ${d.peak}/${d.slots}`).join(", "),
+        ...(r.approved.length ? [`relocations approved by the sim: ${r.approved.join(", ")}`] : []),
+      ],
+    ),
+  );
+  return r.tally.some((t) => t.errors > 0) || r.docked.some((d) => d.peak > d.slots) ? 1 : 0;
 }
 
 main().then(

@@ -24,6 +24,14 @@ name: fleet-sim
 #   once per order (an obstacle, a minute) with an automatic photo. Run it in
 #   working hours (07:00-19:00 Istanbul) the day after a load.
 # - status: plan runs, assignments, warnings, missions (read only).
+# - network (station network, docs/superpowers/specs/2026-12-05-istasyon-
+#   agi-design.md §10): load, run and status target the separate org "Filo
+#   sim ağ" instead (a depot and four charge stations on a 6 km strip,
+#   approved paths, 8 robots, 40 parcels; the planner and the station network
+#   on for this org only). run: the robots walk transit orders on the network,
+#   dock, charge and take their jobs' dock routes; approve_relocations
+#   approves the planner's relocation proposals through the ops function as
+#   they appear. prep_tanks and camera are not for the network org.
 #
 # SQL goes through psql with the project's database password over the session
 # pooler (GitHub runners have no IPv6), as demo-data does; the robots use the
@@ -53,6 +61,14 @@ on:
         description: "run: the robots report a front camera, answer photo requests with a synthetic JPEG and pause themselves once per order with an automatic photo"
         type: boolean
         default: false
+      network:
+        description: "load, run and status target the station network org \"Filo sim ağ\" (not \"Filo sim\")"
+        type: boolean
+        default: false
+      approve_relocations:
+        description: "run with network: approve the planner's relocation proposals as the sim's ops identity"
+        type: boolean
+        default: false
 
 concurrency:
   # One writer at a time; status reads alongside.
@@ -74,6 +90,8 @@ jobs:
       HOURS: ${{ inputs.hours }}
       PREP_TANKS: ${{ inputs.prep_tanks }}
       CAMERA: ${{ inputs.camera }}
+      NETWORK: ${{ inputs.network }}
+      APPROVE_RELOCATIONS: ${{ inputs.approve_relocations }}
     steps:
       - name: Check the secrets and refuse the pilot
         env:
@@ -142,7 +160,7 @@ jobs:
           echo "FLEET_SIM_DB_URL=$url" >> "$GITHUB_ENV"
           psql --version
 
-      - name: fleet-sim ${{ inputs.action }}
+      - name: fleet-sim ${{ inputs.action }}${{ inputs.network && ' --network' || '' }}
         env:
           PGPASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
@@ -151,7 +169,13 @@ jobs:
           FLEET_SIM_SUMMARY: ${{ github.step_summary }}
         run: |
           args=("$ACTION")
-          if [ "$ACTION" = run ]; then
+          if [ "$NETWORK" = true ]; then
+            args+=(--network)
+            if [ "$ACTION" = run ]; then
+              args+=(--hours "$HOURS")
+              if [ "$APPROVE_RELOCATIONS" = true ]; then args+=(--approve-relocations); fi
+            fi
+          elif [ "$ACTION" = run ]; then
             args+=(--hours "$HOURS" --prep-tanks "${PREP_TANKS:-auto}")
             if [ "$CAMERA" = true ]; then args+=(--camera); fi
           fi

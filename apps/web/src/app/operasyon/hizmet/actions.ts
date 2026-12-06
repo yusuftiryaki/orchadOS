@@ -31,6 +31,7 @@ import { opsHref } from "@/lib/operations/urls";
 import { todayIn } from "@/lib/operations/visits";
 import { ROBOT_ACTIONS, type RobotAction } from "@/lib/robots/protocol";
 import { isUuid } from "@/lib/supabase/query";
+import { opsRobotsText } from "@/lib/i18n/messages/ops-robots";
 import { createClient } from "@/lib/supabase/server";
 
 // Server actions of the service requests screens (IP15). They run as the
@@ -368,6 +369,10 @@ export async function dispatchRobotAction(
     // Left out: maraba's own stripe angle.
     ...(v.angleDeg === null ? {} : { p_angle_deg: v.angleDeg }),
   });
+  // Station network: only at the parcel (the hint "Planlayıcıya bırak ya da
+  // günü kilitle" is in the text).
+  if (error?.message === "not_at_parcel")
+    return { error: opsRobotsText.dispatchErrors.not_at_parcel };
   if (error) return { error: robotErrorText(serviceFailureOf(error), "dispatch", formatDate) };
   done(serviceHref.request(id, "robot_dispatched"));
 }
@@ -390,7 +395,8 @@ export async function robotCommandAction(_prev: BoFormState, form: FormData): Pr
     .select("id, service_request_id")
     .eq("id", missionId)
     .maybeSingle();
-  if (!mission) return notFound;
+  // A transit mission (station network) has no request page.
+  if (!mission?.service_request_id) return notFound;
   const { error } = await supabase.rpc("ops_robot_command", {
     p_mission_id: mission.id,
     p_action: action as RobotAction,
@@ -414,7 +420,8 @@ export async function robotCloseMissionAction(
     .select("id, service_request_id")
     .eq("id", missionId)
     .maybeSingle();
-  if (!mission) return notFound;
+  // A transit mission (station network) has no request page.
+  if (!mission?.service_request_id) return notFound;
   const note = read("note").trim();
   const { error } = await supabase.rpc("ops_close_robot_mission", {
     p_mission_id: mission.id,

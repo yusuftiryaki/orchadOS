@@ -87,6 +87,7 @@ const ICON_PX = 2; // pixel ratio of the drawn images
 
 const SOURCES = [
   "parcels",
+  "network",
   "areas",
   "painted",
   "painted-live",
@@ -229,6 +230,7 @@ export function FleetMapView({
   robots,
   stations,
   parcels,
+  network = [],
   areas,
   painted,
   paintedLive,
@@ -246,6 +248,8 @@ export function FleetMapView({
   stations: readonly MapStation[];
   // Faint: the org's parcels ([lon, lat] rings).
   parcels: readonly [number, number][][];
+  // Station network: the approved paths (empty: the layer is off).
+  network?: readonly LatLon[][];
   // Bold: the open missions' site areas.
   areas: readonly LatLon[][];
   // The stored tracks' painting (changes after a read) and the live tails
@@ -323,6 +327,13 @@ export function FleetMapView({
           type: "line",
           source: "parcels",
           paint: { "line-color": MAP_COLORS.muted, "line-width": 1, "line-opacity": 0.5 },
+        });
+        m.addLayer({
+          id: "network",
+          type: "line",
+          source: "network",
+          layout: { "line-cap": "round", "line-join": "round" },
+          paint: { "line-color": MAP_COLORS.highlight, "line-width": 2, "line-opacity": 0.8 },
         });
         m.addLayer({
           id: "areas",
@@ -446,6 +457,16 @@ export function FleetMapView({
     if (!ready) return;
     set("parcels", collection(parcels.flatMap((ring) => ringOutline(ring).features)));
   }, [ready, set, parcels]);
+
+  useEffect(() => {
+    if (!ready) return;
+    set(
+      "network",
+      collection(
+        network.map((line) => feature({ type: "LineString", coordinates: line.map(pos) }, {})),
+      ),
+    );
+  }, [ready, set, network]);
 
   useEffect(() => {
     if (!ready) return;

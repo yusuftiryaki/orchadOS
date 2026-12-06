@@ -39,7 +39,7 @@ grant execute on all functions in schema pg_temp to authenticated;
 -- robot, a station with storage and one without, a request of 3000 m².
 insert into ids values
   ('svc', '98500000-0000-4000-8000-000000000001'), ('sprayer', '98a00000-0000-4000-8000-000000000001'),
-  ('st', '98b00000-0000-4000-8000-000000000001'), ('st0', '98b00000-0000-4000-8000-000000000002'),
+  ('st', '98b00000-0000-4000-8000-000000000001'), ('st0', '98c00000-0000-4000-8000-000000000002'),
   ('req', '98c00000-0000-4000-8000-000000000001'), ('mow', '98c00000-0000-4000-8000-000000000002');
 insert into public.service_type (id, org_id, code, name, operation_kind, work_mode, notice_name,
   season_start_month, season_start_day, season_end_month, season_end_day)

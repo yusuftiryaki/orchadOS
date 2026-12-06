@@ -2042,6 +2042,8 @@ export const tr = {
       frozen: "Envanter onaylandı: yer kodları ve konumları değiştirilemez.",
       item_closed: "Bu kalem kapatılmış.",
       item_not_open: "Bu kaleme zaten bakılmış ya da kapatılmış.",
+      node_in_use:
+        "Bu giriş noktası istasyon ağında taslak ya da onaylı bir yolun ucu; silinemez, türü değişemez ve 3 metreden fazla taşınamaz. Önce Yol ağı ekranında bu yolları kaldırın.",
       too_few_points: "Sınır en az üç köşe ister.",
       self_intersecting: "Sınırın kenarları kesişiyor.",
       too_small: "Sınır çok küçük.",

@@ -133,6 +133,15 @@ export async function setRobotHomeStationAction(
     p_station_id: (station || null) as string,
   });
   if (error) return { error: fleetErrorText(error) };
+  // Station network on: a vehicle relocation was opened instead of a move.
+  if (station) {
+    const { data } = await supabase
+      .from("robot")
+      .select("home_station_id")
+      .eq("id", id)
+      .maybeSingle();
+    if (data && data.home_station_id !== station) done("home_station_relocation");
+  }
   done("home_station_saved");
 }
 
@@ -161,4 +170,24 @@ export async function setRobotAttachmentAction(
     return { error: fleetErrorText(error) };
   }
   done("attachment_saved");
+}
+
+// Station network: the robot that stalled on its way was brought to a
+// station; it is planned again (ops_set_robot_current_station).
+export async function setRobotCurrentStationAction(
+  _prev: BoFormState,
+  form: FormData,
+): Promise<BoFormState> {
+  await requireSection("operasyon");
+  const supabase = await createClient();
+  const read = formReader(form);
+  const id = read("robot_id");
+  const station = read("station_id");
+  if (!isUuid(id) || !isUuid(station)) return { error: E.generic };
+  const { error } = await supabase.rpc("ops_set_robot_current_station", {
+    p_robot_id: id,
+    p_station_id: station,
+  });
+  if (error) return { error: fleetErrorText(error) };
+  done("current_station_saved");
 }

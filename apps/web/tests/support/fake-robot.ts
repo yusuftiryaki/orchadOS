@@ -23,7 +23,19 @@ import { FAKE_FRONT_JPEG, FAKE_PANO_JPEG } from "./fake-robot-images";
 // spraying coverage drives back to its refill point between tanks and reports
 // the mix applied; per_tree visits the trees and reports each; a rental goes
 // to the entry, waits for the window, is driven by a fake remote control (a
-// few legs) inside it and ends at the window's end. Used
+// few legs) inside it and ends at the window's end. With `transit` (station
+// network, docs/arayuzler.md "İstasyon ağı"): states carry state.transit and
+// state.dock; a transit order walks its site route point by point at
+// travelKmh (from inside the order's area to the route's start first; far
+// from both: refused transit_far), sends its track and, when it docks, ends
+// at order.dock's station and reports state.dock there. With a battery
+// (fleet sim, package D) the robot drains it by the minute as the planner
+// does (work and travel alike), charges at a station at the model's rate,
+// refuses an order with `charging` (and ready_at) while it charges, and in a
+// work order that carries order.dock walks the dock route to that station
+// when the battery runs low (and for the planner's evening pause), charges,
+// and walks the route back reversed. A virtual clock (`clock`) paces it by a
+// simulated day's clock instead of the wall clock. Used
 // by the web integration tests, the Playwright e2e and the fleet sim. Relative
 // imports only: Playwright and the fleet sim CLI load it too.
 
@@ -33,6 +45,7 @@ const AGENT_VERSION = "fake-robot/0.1.0";
 export const SEED_ROBOT_ID = "92000000-0000-4000-8000-000000000001";
 
 const STATE_EVERY = 20; // points between live states
+const CLOCK_POLL_MS = 100; // a virtual clock is checked this often (wall clock)
 const CHUNK_POINTS = 60; // points per track chunk
 const POINT_STEP_M = 0.5;
 const M_PER_DEG = 111_320;
@@ -89,6 +102,28 @@ export interface FakeRobotOptions {
    * before (the fleet sim does not set it).
    */
   camera?: { front?: boolean; pano360?: boolean; live?: boolean };
+  /**
+   * Station network: report state.transit true and state.dock (`dock`: the
+   * station it starts docked at, "ST-…", or null; `at`: where it is); walk
+   * transit orders at travelKmh (default 3) when paced. `battery`: minutes of
+   * work on a full battery and minutes to charge from empty (the robot
+   * model's battery_work_min and charge_min); without it the battery is not
+   * modelled (soc fixed). `mowRateM2H`: a coverage takes area / rate in all
+   * (the planner's work minutes). Default: none, as before.
+   */
+  transit?: {
+    dock?: string | null;
+    travelKmh?: number;
+    at?: { lat: number; lon: number };
+    battery?: { workMin: number; chargeMin: number };
+    mowRateM2H?: number;
+  };
+  /**
+   * The robot's clock (ms): paces driving, stops and charging by it instead
+   * of the wall clock (a simulated day whose clock jumps between planner
+   * runs). Messages keep wall-clock timestamps; the track takes this clock's.
+   */
+  clock?: () => number;
   /** Defaults: the local stack (tests/local-supabase.ts). */
   url?: string;
   anonKey?: string;
@@ -117,6 +152,8 @@ export interface RunOptions {
    * pause command makes it an ops pause, waiting for resume). Default: never.
    */
   selfPause?: { afterPoints?: number; atFraction?: number; ms: number };
+  /** Refuse the order with this order_ack reason (e.g. "charging") instead of running it. */
+  refuse?: string;
 }
 
 type Point = [t: number, lat: number, lon: number, work: boolean];
@@ -139,6 +176,7 @@ interface Instant {
   action_id: string;
   order_id: string;
   action: RobotAction;
+  reason?: string;
 }
 
 // seq is strictly increasing per robot, across restarts and across fake
@@ -189,7 +227,28 @@ export class FakeRobot {
   selfPauses = 0;
   cameraFailures: { requestId: string; message: string }[] = [];
 
-  private readonly opts: Required<Omit<FakeRobotOptions, "url" | "anonKey" | "home" | "camera">>;
+  private readonly opts: Required<
+    Omit<FakeRobotOptions, "url" | "anonKey" | "home" | "camera" | "transit" | "clock">
+  >;
+  /** Station network: transit support, the station it is docked at now. */
+  private readonly transit: Transit | null;
+  dockedAt: string | null = null;
+  /** Station network: where the robot is (its last point, or its station). */
+  private dockedPos: { lat: number; lon: number } | null = null;
+  private readonly clock: (() => number) | null;
+  // A virtual clock's pace: the clock time the robot has driven up to.
+  private due = 0;
+  // Battery minutes left (with a battery), and since when it charges.
+  private batteryMin = 0;
+  private chargeSince: number | null = null;
+  private returning = false;
+  /** Dockings (station, from, to by the robot's clock; to null while docked). */
+  dockLog: { station: string; from: number; to: number | null }[] = [];
+  /** Network: orders refused for charging; dock trips in work orders. */
+  chargingRefusals = 0;
+  dockTrips = 0;
+  /** Network: metres walked on routes (transit orders and dock trips). */
+  routeM = 0;
   private readonly home: { lat: number; lon: number } | null;
   private readonly camera: { front: boolean; live: boolean; pano360: boolean } | null;
   private snapshotPrefix: string | null = null;
@@ -222,6 +281,17 @@ export class FakeRobot {
       heartbeatMs: opts.heartbeatMs ?? 0,
     };
     this.home = opts.home ?? null;
+    this.transit = opts.transit
+      ? {
+          travelKmh: opts.transit.travelKmh ?? 3,
+          battery: opts.transit.battery ?? null,
+          mowRateM2H: opts.transit.mowRateM2H ?? null,
+        }
+      : null;
+    this.clock = opts.clock ?? null;
+    this.dockedPos = opts.transit?.at ?? null;
+    if (this.transit?.battery) this.batteryMin = this.transit.battery.workMin;
+    if (opts.transit?.dock) this.dockAt(opts.transit.dock, this.dockedPos);
     this.camera = opts.camera
       ? {
           front: opts.camera.front ?? false,
@@ -299,14 +369,50 @@ export class FakeRobot {
 
   async runNextOrder(
     opts: RunOptions = {},
-  ): Promise<{ orderId: string; outcome: "done" | "aborted" }> {
+  ): Promise<{ orderId: string; outcome: "done" | "aborted" | "rejected" }> {
     const coverFraction = opts.coverFraction ?? 1;
     const timeoutMs = opts.timeoutMs ?? 30_000;
     this.stopAt = opts.stopAt ?? null;
     const order = await this.awaitOrder(timeoutMs);
     const orderId = order.order_id;
+    // Network, with a battery: charging on the dock (CHARGING, not yet full)
+    // refuses every order, with when it will be full (docs/arayuzler.md
+    // "Uygun olmayan robot"); full on the dock (DOCKED_IDLE) it takes it.
+    const charging = this.chargingLeftMin();
+    const refuse = opts.refuse ?? (charging > 0 ? "charging" : undefined);
+    if (refuse) {
+      await this.rpc("robot_ack_order", {
+        p_ack: this.msg({
+          order_id: orderId,
+          accepted: false,
+          reason: refuse,
+          agent_version: AGENT_VERSION,
+          ...(refuse === "charging" && charging > 0
+            ? { ready_at: new Date(Date.now() + charging * 60_000).toISOString() }
+            : {}),
+        }),
+      });
+      if (refuse === "charging") this.chargingRefusals += 1;
+      this.currentOrder = null;
+      if (!this.stopped) this.phase = "idle";
+      return { orderId, outcome: "rejected" };
+    }
     try {
-      const plan = planMission(order, this.opts.workWidthM, this.opts.pointMs);
+      const plan = planMission(order, this.opts.workWidthM, this.opts.pointMs, this.transit, {
+        from: this.transit ? this.dockedPos : null,
+        clocked: this.clock !== null,
+      });
+      if (plan === "transit_far") {
+        await this.rpc("robot_ack_order", {
+          p_ack: this.msg({
+            order_id: orderId,
+            accepted: false,
+            reason: "transit_far",
+            agent_version: AGENT_VERSION,
+          }),
+        });
+        return { orderId, outcome: "rejected" };
+      }
       if (!plan) {
         await this.rpc("robot_ack_order", {
           p_ack: this.msg({
@@ -338,6 +444,7 @@ export class FakeRobot {
       return { orderId, outcome };
     } finally {
       this.stopAt = null;
+      this.inOrder = false;
       this.currentOrder = null;
       this.progress = { index: 0, total: 0 };
       if (!this.stopped) this.phase = "idle";
@@ -358,8 +465,11 @@ export class FakeRobot {
       1,
       Math.round(plan.points.length * Math.min(1, Math.max(0, coverFraction))),
     );
-    const paced = this.opts.pointMs > 0;
-    let t = Math.floor(Date.now() / 1000);
+    const paced = this.opts.pointMs > 0 || this.clock !== null;
+    let t = Math.floor(this.now() / 1000);
+    this.due = this.now();
+    const net = this.transit !== null;
+    this.inOrder = true;
     let chunkSeq = 0;
     let pending: Point[] = [];
     let last: Point | null = null;
@@ -378,20 +488,22 @@ export class FakeRobot {
         seq: nextSeq(),
         mission_state,
         progress: { index, total, lap: 1 },
-        work: atHome || stopPos ? false : (last?.[3] ?? false),
-        position:
-          atHome && this.home
+        work: atHome || stopPos || this.dockedAt ? false : (last?.[3] ?? false),
+        position: net
+          ? this.positionNow()
+          : atHome && this.home
             ? { lat: this.home.lat, lon: this.home.lon, fix: "rtk_fixed", sigma_m: 0.02 }
             : stopPos
               ? { lat: stopPos.lat, lon: stopPos.lon, fix: "rtk_fixed", sigma_m: 0.02 }
               : last
                 ? { lat: last[1], lon: last[2], fix: "rtk_fixed", sigma_m: 0.02 }
                 : null,
-        heading_deg: atHome || stopPos ? null : heading,
-        battery: { soc: 0.8, supervisor: "ok" },
+        heading_deg: atHome || stopPos || this.dockedAt ? null : heading,
+        battery: this.batteryState(0.8),
         skipped: 0,
         errors: [],
         ...this.cameraState(),
+        ...(this.transit ? { transit: true, dock: this.dockedAt } : {}),
       });
     const flush = async () => {
       if (pending.length === 0) return;
@@ -429,6 +541,12 @@ export class FakeRobot {
           await new Promise((r) => setTimeout(r, 2_000 * attempt));
         }
       }
+      // Docked at the end of a transit: where it is now (state.dock). A work
+      // order ended while the robot charged on its dock trip leaves it there.
+      if (plan.type === "transit" && outcome === "done" && plan.dockAt) {
+        this.dockAt(plan.dockAt.name, { lat: plan.dockAt.lat, lon: plan.dockAt.lon });
+        await this.rpc("robot_report_state", { p_state: this.idleState() });
+      }
       return outcome;
     };
     const over = () => this.stopAt !== null && Date.now() >= this.stopAt;
@@ -436,6 +554,8 @@ export class FakeRobot {
     this.lastResult = null;
     this.lastType = plan.type;
     this.phase = "running";
+    // Out of the station.
+    if (this.transit) this.undock();
     await this.rpc("robot_report_state", { p_state: state("starting", 0) });
     await this.rpc("robot_report_state", { p_state: state("running", 0) });
 
@@ -457,6 +577,13 @@ export class FakeRobot {
         await this.ackAction(c, true);
         this.phase = "paused";
         await flush();
+        // Network: the planner's evening pause walks the order.dock route to
+        // its station, charges there and, resumed, walks back (spec §7.2).
+        if (net && plan.dockRoute && c.reason === "planner_evening") {
+          const why = await away("evening", index);
+          if (why) return why;
+          continue;
+        }
         atHome = this.home !== null;
         await report(state("paused", index));
         for (;;) {
@@ -541,33 +668,157 @@ export class FakeRobot {
         stopPos = stop.position;
         await report(state("running", index));
       }
-      const until = Date.now() + (paced ? (stop.ms ?? 0) : 0);
+      const until = this.now() + (paced ? (stop.ms ?? 0) : 0);
       const at = paced && stop.until !== undefined ? Math.max(until, stop.until) : until;
       for (;;) {
         const why = await commands(index);
         if (why) return why;
         if (over()) return "sim_end";
-        if (Date.now() >= at) break;
+        if (this.now() >= at) break;
         const woke = await this.sleep(
-          Math.min(at - Date.now(), this.opts.pollIntervalMs),
+          this.clock ? CLOCK_POLL_MS : Math.min(at - Date.now(), this.opts.pollIntervalMs),
           () => this.queue.length > 0 || over(),
         );
         await this.beat(() => state("running", index));
-        if (!woke && Date.now() < at) await this.poll();
+        if (!woke && this.now() < at) await this.pollEvery();
       }
       stopPos = null;
+      this.due = Math.max(this.due, this.now());
       return null;
+    };
+
+    // Network: walks the points ([lat, lon]) at the travel pace with the
+    // tool off (track points too); `route`: on a route (counted as route
+    // metres), else inside the parcel, which takes no time or battery, as
+    // the planner counts it (it works and leaves at the entry). True when
+    // the sim ended on the way.
+    const walk = async (
+      pts: [number, number][],
+      ms: MissionState,
+      index: number,
+      route: boolean,
+    ): Promise<boolean> => {
+      for (let k = 1; k < pts.length; k++) {
+        const d = distM(pts[k - 1], pts[k]);
+        const minutes = route ? this.travelMin(d) : 0;
+        if (paced && route) {
+          await this.pace(minutes * 60_000, over);
+          if (over()) return true;
+          t = Math.max(t + 0.01, Math.round(this.trackNow() / 10) / 100);
+        } else t += 1;
+        this.drain(minutes);
+        if (route) this.routeM += d;
+        const [lat, lon] = pts[k];
+        if (last) heading = headingDeg(last, lat, lon);
+        last = [t, lat, lon, false];
+        this.dockedPos = { lat, lon };
+        pending.push(last);
+        if (pending.length >= CHUNK_POINTS) await flush();
+        await this.beat(() => state(ms, index));
+      }
+      return false;
+    };
+
+    // Network, a work order with order.dock: to the dock station (inside the
+    // area to the route's start, then the route), docked and charging until
+    // full (battery) or until resumed (the evening pause; a pause on the way
+    // makes a battery trip wait too), then the route back reversed and on to
+    // where it stopped. Commands apply while docked.
+    const away = async (
+      why: "battery" | "evening",
+      index: number,
+    ): Promise<"aborted" | "sim_end" | null> => {
+      const d = plan.dockRoute as DockRoute;
+      const back: [number, number] = this.dockedPos
+        ? [this.dockedPos.lat, this.dockedPos.lon]
+        : d.route[0];
+      // Walking there the order runs (battery trip; supervisor RETURNING) or
+      // stays paused (evening); docked, a battery trip reports charging
+      // (the report reads the dock intervals from the tracks either way).
+      const ms: MissionState = why === "battery" ? "running" : "paused";
+      let paused = why === "evening";
+      let waited = false;
+      if (why === "battery") this.dockTrips += 1;
+      await flush();
+      this.returning = true;
+      await report(state(ms, index));
+      const out =
+        (await walk(densify(back, d.route[0]), ms, index, false)) ||
+        (await walk(d.route, ms, index, true));
+      this.returning = false;
+      if (out) return "sim_end";
+      await flush();
+      this.dockAt(d.station.name, { lat: d.station.lat, lon: d.station.lon });
+      await report(state(paused ? "paused" : "charging", index));
+      for (;;) {
+        while (this.queue.length > 0) {
+          const c = this.queue.shift()!;
+          if (c.action === "abort") {
+            await this.ackAction(c, true);
+            return "aborted";
+          }
+          if (c.action === "pause") {
+            await this.ackAction(c, true);
+            paused = true;
+            this.phase = "paused";
+            await report(state("paused", index));
+          } else if (paused) {
+            await this.ackAction(c, true);
+            paused = false;
+            this.phase = "running";
+          } else await this.ackAction(c, false, "not_paused");
+        }
+        if (over()) return "sim_end";
+        const left = this.chargingLeftMin();
+        if (!paused && left <= 0) break;
+        // Charging on a virtual clock: on the robot's time line to the minute.
+        if (!paused && this.clock) {
+          this.due = this.batteryNow();
+          await this.pace(left * 60_000, () => this.queue.length > 0 || over());
+          await this.beat(() => state("charging", index));
+          continue;
+        }
+        waited = true;
+        const woke = await this.sleep(
+          this.clock ? CLOCK_POLL_MS : this.opts.pollIntervalMs,
+          () => this.queue.length > 0 || over(),
+        );
+        await this.beat(() => state(paused ? "paused" : "charging", index));
+        if (!woke) await this.pollEvery();
+      }
+      // Resumed by a command (the morning): from the clock's time.
+      if (waited) this.due = Math.max(this.due, this.now());
+      this.undock();
+      this.phase = "running";
+      // Leaving the dock: a point there at this time (the stay in the track).
+      t = Math.max(t + 0.01, paced ? Math.round(this.trackNow() / 10) / 100 : t + 1);
+      last = [t, d.station.lat, d.station.lon, false];
+      pending.push(last);
+      await report(state("running", index));
+      const home =
+        (await walk([...d.route].reverse(), "running", index, true)) ||
+        (await walk(densify(d.route[0], back), "running", index, false));
+      return home ? "sim_end" : null;
     };
 
     for (let i = 0; i < total; i++) {
       const [x, y, work] = plan.points[i];
       const [lat, lon] = plan.toLatLon(x, y);
       if (paced) {
-        await this.sleep(this.opts.pointMs, () => this.queue.length > 0 || over());
+        await this.pace(
+          plan.pointMsAt?.(i) ?? this.opts.pointMs,
+          () => this.queue.length > 0 || over(),
+        );
         if (over()) return finish("aborted", i, "sim_end");
-        t = Math.max(t + 0.01, Math.round(Date.now() / 10) / 100);
+        t = Math.max(t + 0.01, Math.round(this.trackNow() / 10) / 100);
       }
       if (last) heading = headingDeg(last, lat, lon);
+      if (net) {
+        this.drain(plan.minAt?.(i) ?? 0);
+        if (plan.type === "transit" && last && i > 0)
+          this.routeM += distM([last[1], last[2]], [lat, lon]);
+        this.dockedPos = { lat, lon };
+      }
       last = [t, lat, lon, work];
       if (!paced) t += 1;
       pending.push(last);
@@ -596,6 +847,11 @@ export class FakeRobot {
       }
       const why = await commands(index);
       if (why) return ended(why, index);
+      // Network: the battery runs low in a work order with order.dock.
+      if (net && plan.dockRoute && plan.type !== "transit" && this.lowBattery(plan.dockRoute)) {
+        const gone = await away("battery", index);
+        if (gone) return ended(gone, index);
+      }
     }
     return finish("done", total);
   }
@@ -613,7 +869,7 @@ export class FakeRobot {
         return order;
       }
       this.phase = "waiting_order";
-      const left = until - Date.now();
+      const left = Math.min(until, this.stopAt ?? until) - Date.now();
       if (left <= 0) throw new Error("fake robot: no order");
       await this.beat(() => this.idleState());
       await this.sleep(Math.min(left, this.opts.pollIntervalMs), () => this.nudged);
@@ -748,6 +1004,153 @@ export class FakeRobot {
     await this.rpc("robot_report_state", { p_state: state() });
   }
 
+  // --- station network: clock, battery, docking -----------------------------
+
+  /** The robot's clock: the virtual one when given, else the wall clock. */
+  now(): number {
+    return this.clock ? this.clock() : Date.now();
+  }
+
+  /**
+   * A track point's time: on a virtual clock the time the robot has driven
+   * up to (the clock itself jumps between planner runs), else the clock.
+   */
+  private trackNow(): number {
+    return this.clock ? Math.max(this.due, 0) : Date.now();
+  }
+
+  /**
+   * The battery's clock: on a virtual clock the robot's own time line (the
+   * time driven up to, or the clock while it waits), so a charge ends when
+   * it ends, not at the clock's next jump.
+   */
+  private batteryNow(): number {
+    if (!this.clock) return Date.now();
+    return this.inOrder ? this.due : Math.max(this.due, this.clock());
+  }
+  // Driving an order (its time line is `due`), not waiting for one.
+  private inOrder = false;
+
+  /**
+   * The fleet sim's end moves (a simulated day ended): an order still open
+   * then ends as aborted (sim_end), and a robot waiting for an order stops
+   * waiting.
+   */
+  endAt(at: number): void {
+    this.stopAt = at;
+    this.signal();
+  }
+
+  /**
+   * Waits ms of driving: on the wall clock a sleep; on a virtual clock until
+   * the clock passes the time driven so far (it catches up at once when the
+   * clock jumped ahead). Early when cond holds.
+   */
+  private async pace(ms: number, cond: () => boolean): Promise<void> {
+    if (!this.clock) {
+      await this.sleep(ms, cond);
+      return;
+    }
+    this.due += ms;
+    while (this.clock() < this.due && !cond() && !this.stopped) {
+      await this.sleep(CLOCK_POLL_MS, cond);
+    }
+  }
+
+  private lastPoll = 0;
+  /** robot_fetch_order at most every pollIntervalMs (short waits on a virtual clock). */
+  private async pollEvery(): Promise<void> {
+    if (Date.now() - this.lastPoll < this.opts.pollIntervalMs) return;
+    this.lastPoll = Date.now();
+    await this.poll();
+  }
+
+  private travelMin(metres: number): number {
+    return (metres / ((this.transit?.travelKmh ?? 3) * 1000)) * 60;
+  }
+
+  /** Battery minutes used (work or travel), as the planner counts them. */
+  private drain(minutes: number) {
+    const b = this.transit?.battery;
+    if (!b || minutes <= 0) return;
+    this.settleCharge();
+    if (this.batteryMin > 0 && this.batteryMin - minutes <= 0)
+      this.fail(
+        `battery empty (${this.lastType ?? "?"} order ${this.currentOrder?.slice(0, 8) ?? "-"}, ${this.phase}: ${this.batteryMin.toFixed(1)} of ${minutes.toFixed(1)} min)`,
+      );
+    this.batteryMin = Math.max(0, this.batteryMin - minutes);
+  }
+
+  // Charging on the dock up to now: proportional, the model's charge_min
+  // from empty to full; at once when the robot is not paced.
+  private settleCharge() {
+    const b = this.transit?.battery;
+    if (!b || this.chargeSince === null) return;
+    const t = this.batteryNow();
+    const paced = this.opts.pointMs > 0 || this.clock !== null;
+    const gain = paced ? (((t - this.chargeSince) / 60_000) * b.workMin) / b.chargeMin : b.workMin;
+    this.batteryMin = Math.min(b.workMin, this.batteryMin + gain);
+    this.chargeSince = t;
+  }
+
+  /** Minutes until full while charging on the dock; 0 when full or not charging. */
+  chargingLeftMin(): number {
+    const b = this.transit?.battery;
+    if (!b || this.dockedAt === null) return 0;
+    this.settleCharge();
+    const left = ((b.workMin - this.batteryMin) * b.chargeMin) / b.workMin;
+    return left > 0.01 ? left : 0;
+  }
+
+  /** state.battery: the modelled soc and supervisor phase, else a fixed soc. */
+  private batteryState(fixed: number): { soc: number; supervisor: string } {
+    const b = this.transit?.battery;
+    if (!b) return { soc: fixed, supervisor: "ok" };
+    const charging = this.chargingLeftMin() > 0;
+    const soc = Math.round((this.batteryMin / b.workMin) * 1000) / 1000;
+    const supervisor = this.dockedAt
+      ? charging
+        ? "CHARGING"
+        : "DOCKED_IDLE"
+      : this.returning
+        ? "RETURNING"
+        : "NORMAL";
+    return { soc, supervisor };
+  }
+
+  private positionNow(): Record<string, unknown> | null {
+    const p = this.dockedPos ?? this.home;
+    return p ? { lat: p.lat, lon: p.lon, fix: "rtk_fixed", sigma_m: 0.02 } : null;
+  }
+
+  /** Docked at a station (state.dock): charging starts. */
+  private dockAt(name: string, at: { lat: number; lon: number } | null) {
+    this.dockedAt = name;
+    if (at) this.dockedPos = at;
+    this.chargeSince = this.batteryNow();
+    this.dockLog.push({ station: name, from: this.batteryNow(), to: null });
+  }
+
+  /** Off the dock (an order starts, or the dock trip goes back). */
+  private undock() {
+    if (this.dockedAt === null) return;
+    this.settleCharge();
+    this.chargeSince = null;
+    const open = this.dockLog.at(-1);
+    if (open && open.to === null) open.to = this.batteryNow();
+    this.dockedAt = null;
+  }
+
+  // The battery left would only just take the robot to its dock station:
+  // the reserve (15 %) plus the route, as the planner returns a robot to
+  // order.dock (the walk inside the parcel to the route's start is free).
+  private lowBattery(d: DockRoute): boolean {
+    const b = this.transit?.battery;
+    if (!b) return false;
+    const need = 0.15 * b.workMin + Math.ceil(this.travelMin(d.lengthM));
+    return this.batteryMin - need < 1;
+  }
+
   /** The state of a robot without an order, at its station when it has one. */
   private idleState(): Record<string, unknown> {
     return this.msg({
@@ -756,14 +1159,17 @@ export class FakeRobot {
       mission_state: "idle",
       progress: null,
       work: false,
-      position: this.home
-        ? { lat: this.home.lat, lon: this.home.lon, fix: "rtk_fixed", sigma_m: 0.02 }
-        : null,
+      position: this.dockedPos
+        ? { lat: this.dockedPos.lat, lon: this.dockedPos.lon, fix: "rtk_fixed", sigma_m: 0.02 }
+        : this.home
+          ? { lat: this.home.lat, lon: this.home.lon, fix: "rtk_fixed", sigma_m: 0.02 }
+          : null,
       heading_deg: null,
-      battery: { soc: 0.9, supervisor: "ok" },
+      battery: this.batteryState(0.9),
       skipped: 0,
       errors: [],
       ...this.cameraState(),
+      ...(this.transit ? { transit: true, dock: this.dockedAt } : {}),
     });
   }
 
@@ -947,6 +1353,90 @@ export async function joinRobotChannel(
 
 // --- the path ---------------------------------------------------------------
 
+/** Station network support of a fake robot (FakeRobotOptions.transit). */
+interface Transit {
+  travelKmh: number;
+  battery: { workMin: number; chargeMin: number } | null;
+  mowRateM2H: number | null;
+}
+
+/** order.dock of a work order: the station and its route from the entry ([lat, lon]). */
+interface DockRoute {
+  station: { name: string; lat: number; lon: number };
+  route: [number, number][];
+  lengthM: number;
+}
+
+/** Metres between two [lat, lon] points (local plane; short distances). */
+function distM(a: [number, number], b: [number, number]): number {
+  const kx = M_PER_DEG * Math.cos((((a[0] + b[0]) / 2) * Math.PI) / 180);
+  return Math.hypot((b[1] - a[1]) * kx, (b[0] - a[0]) * M_PER_DEG);
+}
+
+/** A straight line from a to b ([lat, lon]) in steps of at most stepM, both ends in. */
+function densify(a: [number, number], b: [number, number], stepM = 5): [number, number][] {
+  const n = Math.max(1, Math.ceil(distM(a, b) / stepM));
+  return Array.from({ length: n + 1 }, (_, s) => [
+    a[0] + ((b[0] - a[0]) * s) / n,
+    a[1] + ((b[1] - a[1]) * s) / n,
+  ]);
+}
+
+const lineLength = (pts: [number, number][]) =>
+  pts.reduce((m, p, i) => (i === 0 ? 0 : m + distM(pts[i - 1], p)), 0);
+
+/** A site route's points ([lat, lon]) by name, or null. */
+function siteRoute(order: Order, name: unknown): [number, number][] | null {
+  const f = (order.site?.features ?? []).find(
+    (x) => x.properties?.kind === "route" && x.properties?.name === name,
+  );
+  if (!f || f.geometry.type !== "LineString") return null;
+  const coords = f.geometry.coordinates as number[][];
+  return coords.length >= 2 ? coords.map(([lon, lat]) => [lat, lon]) : null;
+}
+
+/** A site station's point by name, or null. */
+function siteStation(
+  order: Order,
+  name: unknown,
+): { name: string; lat: number; lon: number } | null {
+  const f = (order.site?.features ?? []).find(
+    (x) =>
+      x.properties?.kind === "station" &&
+      x.properties?.name === name &&
+      x.geometry.type === "Point",
+  );
+  if (!f) return null;
+  const [lon, lat] = f.geometry.coordinates as number[];
+  return { name: name as string, lat, lon };
+}
+
+/** order.dock's station and route, when the order has one the site holds. */
+function dockRouteOf(order: Order): DockRoute | null {
+  const dock = (order as { dock?: { station?: unknown; route?: unknown } | null }).dock;
+  if (!dock) return null;
+  const station = siteStation(order, dock.station);
+  const route = siteRoute(order, dock.route);
+  return station && route ? { station, route, lengthM: lineLength(route) } : null;
+}
+
+/** Is [lat, lon] inside the site area of this name? */
+function inSiteArea(order: Order, name: string, p: [number, number]): boolean {
+  const f = (order.site?.features ?? []).find(
+    (x) => x.properties?.kind === "area" && x.properties?.name === name,
+  );
+  if (!f) return false;
+  const kx = M_PER_DEG * Math.cos((p[0] * Math.PI) / 180);
+  const toXY = ([lon, lat]: number[]): XY => [(lon - p[1]) * kx, (lat - p[0]) * M_PER_DEG];
+  return polygons(f.geometry).some((poly) =>
+    inPoly(
+      poly.map((ring) => ring.map(toXY)),
+      0,
+      0,
+    ),
+  );
+}
+
 interface Plan {
   type: MissionType;
   /** Local metres east (x) and north (y), and whether the tool is on. */
@@ -956,6 +1446,14 @@ interface Plan {
   stops?: Map<number, Stop>;
   /** The result for robot_finish_order after `index` points (done or not). */
   result?: (index: number, done: boolean) => Record<string, unknown> | null;
+  /** Transit: the station it docks at the end (order.dock), if it docks. */
+  dockAt?: { name: string; lat: number; lon: number };
+  /** Paced: ms before point i (transit: by the step's length). */
+  pointMsAt?: (i: number) => number;
+  /** Network: battery minutes point i uses (work or travel). */
+  minAt?: (i: number) => number;
+  /** Network: order.dock of a work order. */
+  dockRoute?: DockRoute | null;
 }
 
 /** A stop of the plan: ms of work (paced only), until a time, somewhere else. */
@@ -973,11 +1471,31 @@ const TREE_WORK_POINTS = 55;
 const REFILL_POINTS = 270;
 const RENTAL_LEGS = 4;
 
-/** The robot's path and stops by the order's mission (coverage without one). */
-function planMission(order: Order, workWidthM: number, pointMs: number): Plan | null {
+/**
+ * The robot's path and stops by the order's mission (coverage without one).
+ * Network (transit given): `from` is where the robot is; a transit starts
+ * there, and a coverage walks from there to its first lane when it is near
+ * (inside the parcel), its points taking the planner's work minutes with a
+ * mow rate; a work order keeps its order.dock.
+ */
+function planMission(
+  order: Order,
+  workWidthM: number,
+  pointMs: number,
+  transit: Transit | null = null,
+  at: { from: { lat: number; lon: number } | null; clocked: boolean } = {
+    from: null,
+    clocked: false,
+  },
+): Plan | null | "transit_far" {
   const mission: Mission | null = order.mission === undefined ? null : parseMission(order.mission);
-  const base = planPath(order, workWidthM);
-  if (!base) return null;
+  if (mission?.type === "transit")
+    return transit ? planTransit(order, mission, pointMs, transit, at) : null;
+  // Network: a point every 2 m, so a large parcel's track (and its coverage
+  // computed when the order ends) stays light.
+  const plain = planPath(order, workWidthM, transit ? NETWORK_STEP_M : POINT_STEP_M);
+  if (!plain) return null;
+  const base = transit ? networkWork(order, plain, transit, at.from) : plain;
   if (!mission || (mission.type === "coverage" && !mission.spray)) return base;
   const toXY = base.toXY;
   const lane = (from: XY, to: XY, work: boolean, out: [number, number, boolean][]) => {
@@ -1135,7 +1653,7 @@ const ringArea = (ring: Ring) =>
     }, 0) / 2,
   );
 
-function planPath(order: Order, workWidthM: number): BasePlan | null {
+function planPath(order: Order, workWidthM: number, stepM = POINT_STEP_M): BasePlan | null {
   const features = order.site?.features ?? [];
   const area = features.filter((f) => f.properties?.kind === "area");
   if (area.length === 0) return null;
@@ -1180,7 +1698,7 @@ function planPath(order: Order, workWidthM: number): BasePlan | null {
   for (let i = 1; i < corners.length; i++) {
     const [ax, ay] = corners[i - 1];
     const [bx, by] = corners[i];
-    const n = Math.max(1, Math.ceil(Math.hypot(bx - ax, by - ay) / POINT_STEP_M));
+    const n = Math.max(1, Math.ceil(Math.hypot(bx - ax, by - ay) / stepM));
     for (let s = 1; s <= n; s++) path.push([ax + ((bx - ax) * s) / n, ay + ((by - ay) * s) / n]);
   }
 
@@ -1201,8 +1719,124 @@ function planPath(order: Order, workWidthM: number): BasePlan | null {
   };
 }
 
+// Network work orders: metres between track points (lanes and the walk in).
+const NETWORK_STEP_M = 2;
+// A transit starts within this of its route's first point (or inside its area).
+const TRANSIT_START_M = 15;
+// A coverage walks from where the robot is to its first lane when that is
+// this near (inside the parcel, from its entry).
+const APPROACH_MAX_M = 300;
+
+/**
+ * A work order on the network: from where the robot is to the first lane
+ * (tool off) when near; with a mow rate the lanes take area / rate minutes
+ * in all (the planner's work minutes), the walk the travel minutes; the
+ * order's order.dock.
+ */
+function networkWork(
+  order: Order,
+  base: BasePlan,
+  transit: Transit,
+  from: { lat: number; lon: number } | null,
+): BasePlan {
+  const lanes = base.points.length;
+  let points = base.points;
+  let lead = 0;
+  if (from) {
+    const start = base.points[0];
+    const [x0, y0] = base.toXY(from);
+    const d = Math.hypot(start[0] - x0, start[1] - y0);
+    if (d > 0.5 && d <= APPROACH_MAX_M) {
+      const n = Math.ceil(d / NETWORK_STEP_M);
+      const walk: [number, number, boolean][] = Array.from({ length: n }, (_, s) => [
+        x0 + ((start[0] - x0) * s) / n,
+        y0 + ((start[1] - y0) * s) / n,
+        false,
+      ]);
+      lead = walk.length;
+      points = [...walk, ...base.points];
+    }
+  }
+  // The walk in from the entry takes no time or battery, as the planner
+  // counts it (the work starts at the entry).
+  const workMin = transit.mowRateM2H ? (base.areaM2 / transit.mowRateM2H) * 60 : null;
+  const minAt =
+    workMin === null ? undefined : (i: number) => (i < lead ? 0 : workMin / Math.max(1, lanes));
+  return {
+    ...base,
+    points,
+    ...(minAt ? { minAt, pointMsAt: (i: number) => minAt(i) * 60_000 } : {}),
+    dockRoute: dockRouteOf(order),
+  };
+}
+
 function headingDeg(from: Point, lat: number, lon: number): number {
   const dn = lat - from[1];
   const de = (lon - from[2]) * Math.cos((lat * Math.PI) / 180);
   return ((Math.atan2(de, dn) * 180) / Math.PI + 360) % 360;
+}
+
+// A transit order (station network): the site route named by the mission,
+// point by point (the server sends them ≤ 5 m apart); paced at travelKmh
+// scaled like the work (pointMs per 0.5 m at the work pace of ~1.6 km/h).
+// Ends docked at order.dock's station when params.dock.
+function planTransit(
+  order: Order,
+  mission: Extract<Mission, { type: "transit" }>,
+  pointMs: number,
+  transit: Transit,
+  at: { from: { lat: number; lon: number } | null; clocked: boolean },
+): Plan | null | "transit_far" {
+  const features = order.site?.features ?? [];
+  const routePts = siteRoute(order, mission.route);
+  if (!routePts) return null;
+  // Where the robot is: at the route's start (15 m), or inside the order's
+  // area and finding the start in it (free driving); else transit_far.
+  let lead: [number, number][] = [];
+  if (at.from) {
+    const from: [number, number] = [at.from.lat, at.from.lon];
+    const far = distM(from, routePts[0]);
+    if (far > TRANSIT_START_M && !(mission.area && inSiteArea(order, mission.area, from)))
+      return "transit_far";
+    if (far > 0.5) lead = densify(from, routePts[0]).slice(0, -1);
+  }
+  const coords = [...lead, ...routePts].map(([lat, lon]) => [lon, lat]);
+  const [lon0, lat0] = coords[0];
+  const kx = M_PER_DEG * Math.cos((lat0 * Math.PI) / 180);
+  const points: [number, number, boolean][] = coords.map(([lon, lat]) => [
+    (lon - lon0) * kx,
+    (lat - lat0) * M_PER_DEG,
+    false,
+  ]);
+  const dock = (order as { dock?: { station?: unknown } }).dock;
+  const station =
+    mission.dock && typeof dock?.station === "string"
+      ? features.find(
+          (f) =>
+            f.properties?.kind === "station" &&
+            f.properties?.name === dock.station &&
+            f.geometry.type === "Point",
+        )
+      : undefined;
+  const spot = station?.geometry.coordinates as number[] | undefined;
+  // The work pace: 0.5 m per pointMs; transit is travelKmh / 1.6 times faster.
+  const speedup = Math.max(0.1, transit.travelKmh / 1.6);
+  const step = (i: number) =>
+    i === 0 ? 0 : Math.hypot(points[i][0] - points[i - 1][0], points[i][1] - points[i - 1][1]);
+  // The lead inside the order's area takes no time or battery (the planner's
+  // walk starts at the route).
+  const minAt = (i: number) => (i < lead.length ? 0 : (step(i) / (transit.travelKmh * 1000)) * 60);
+  const real = transit.battery !== null || at.clocked;
+  const dockAt =
+    station && spot
+      ? { dockAt: { name: station.properties.name as string, lat: spot[1], lon: spot[0] } }
+      : {};
+  return {
+    type: "transit",
+    points,
+    toLatLon: (x, y) => [lat0 + y / M_PER_DEG, lon0 + x / kx],
+    minAt,
+    pointMsAt: (i) => (real ? minAt(i) * 60_000 : (pointMs * step(i)) / POINT_STEP_M / speedup),
+    ...dockAt,
+  };
 }
