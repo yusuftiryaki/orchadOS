@@ -1,13 +1,22 @@
 """OpenUSD export of a scene: ``usd/scene.usda`` (optional extra ``sim``: usd-core).
 
-Written for Isaac Sim but not opened there yet (docs/simulasyon-sahneleri.md §13,
-question 2). Physics uses UsdPhysics: a scene prim, mesh colliders (the ground as
-the triangle mesh itself, crowns as convex hulls), cylinder trunks and one physics
-material per surface class and state, bound to the ground for the scene's state.
-Rolling resistance, roughness and sinkage are custom ``orchados:`` attributes on
-the material: no USD physics engine applies them. Semantic labels follow Isaac's
-``SemanticsAPI:Semantics`` convention (``semanticType`` "class", ``semanticData``
-``ground`` / ``trunk`` / ``crown``). Tree prims are ``/World/Trees/<prim_name(id)>``.
+Written for Isaac Sim (docs/simulasyon-sahneleri.md §13, question 2: checked
+statically and with a CPU UsdPhysics consumer, not yet opened in Isaac Sim; on a
+GPU machine run ``scripts/isaac_check.py``). Stage: Z up, metres, kilograms.
+Physics uses UsdPhysics: a scene prim, static colliders only (the ground as the
+triangle mesh itself, hull crowns as convex hulls, winter branch crowns as their
+triangle mesh, cylinder trunks) and one physics
+material per surface class and state, bound to the ground with purpose
+``physics`` for the scene's state. Rolling resistance, roughness and sinkage are
+custom ``orchados:`` attributes on the material: no USD physics engine applies
+them. Rendering: one UsdPreviewSurface material each for ground, trunks and
+crowns (all-purpose binding), a distant light ``/World/Sun`` along the scene's
+sun direction and a dome light for sky fill. Semantic labels, class ``ground`` /
+``trunk`` / ``crown``, are written twice: as ``SemanticsLabelsAPI:class``
+(``semantics:labels:class``, the UsdSemantics schema Isaac Sim 5 moved to) and
+as the older ``SemanticsAPI:Semantics`` (``semanticType`` "class",
+``semanticData``) that Isaac Sim 4.x and the 5.x segmentation still read.
+Tree prims are ``/World/Trees/<prim_name(id)>``.
 """
 
 from __future__ import annotations
@@ -19,9 +28,23 @@ from .materials import SURFACE_STATES, Materials, SurfaceState
 from .mesh import TriMesh, vertex_normals
 from .scene import SceneManifest
 from .sdf import CROWN_COLOR, GROUND_COLOR, TRUNK_COLOR
+from .sun import sun_direction
 
-SEMANTICS_SCHEMA = "SemanticsAPI:Semantics"
+SEMANTICS_SCHEMA = "SemanticsAPI:Semantics"  # Isaac Sim 4.x, deprecated in 5.0
+LABELS_SCHEMA = "SemanticsLabelsAPI:class"  # UsdSemantics.LabelsAPI, instance "class"
+LABELS_ATTR = "semantics:labels:class"
 PHYSICS_PURPOSE = "physics"  # material binding purpose read by UsdPhysics
+SUN_PATH = "/World/Sun"
+SKY_PATH = "/World/Sky"
+SUN_INTENSITY = 3000.0  # UsdLux distant light; Isaac Sim's own default stage uses 1000-3000
+SKY_INTENSITY = 600.0
+
+
+def crown_approximation(kind: str) -> str:
+    """PhysX collision approximation of a crown mesh: a hull crown is already convex;
+    winter branches stay the triangle mesh they are (static colliders may be, and
+    Gazebo collides with the same mesh), not a solid hull around the whole tree."""
+    return "convexHull" if kind == "hull" else "none"
 
 
 def prim_name(tree_id: str) -> str:
@@ -35,6 +58,8 @@ def prim_name(tree_id: str) -> str:
 def _label(prim, data: str) -> None:
     from pxr import Sdf
 
+    prim.AddAppliedSchema(LABELS_SCHEMA)
+    prim.CreateAttribute(LABELS_ATTR, Sdf.ValueTypeNames.TokenArray, custom=False).Set([data])
     prim.AddAppliedSchema(SEMANTICS_SCHEMA)
     prim.CreateAttribute("semantic:Semantics:params:semanticType", Sdf.ValueTypeNames.String).Set(
         "class"
@@ -60,6 +85,42 @@ def _mesh(stage, path: str, mesh: TriMesh, color):
     return m
 
 
+def _look(stage, path: str, color):
+    """A plain UsdPreviewSurface material (renderers without displayColor support)."""
+    from pxr import Gf, Sdf, UsdShade
+
+    mat = UsdShade.Material.Define(stage, path)
+    sh = UsdShade.Shader.Define(stage, f"{path}/surface")
+    sh.CreateIdAttr("UsdPreviewSurface")
+    sh.CreateInput("diffuseColor", Sdf.ValueTypeNames.Color3f).Set(Gf.Vec3f(*color))
+    sh.CreateInput("roughness", Sdf.ValueTypeNames.Float).Set(0.9)
+    sh.CreateInput("metallic", Sdf.ValueTypeNames.Float).Set(0.0)
+    mat.CreateSurfaceOutput().ConnectToSource(sh.ConnectableAPI(), "surface")
+    return mat
+
+
+def _bind_look(prim, look) -> None:
+    from pxr import UsdShade
+
+    UsdShade.MaterialBindingAPI.Apply(prim).Bind(look)
+
+
+def _lights(stage, scene: SceneManifest) -> None:
+    from pxr import Gf, UsdGeom, UsdLux
+
+    sun = UsdLux.DistantLight.Define(stage, SUN_PATH)
+    sun.CreateIntensityAttr(SUN_INTENSITY)
+    sun.CreateAngleAttr(0.53)
+    sun.CreateColorAttr(Gf.Vec3f(1.0, 0.98, 0.92))
+    d = sun_direction(scene.sun.azimuth_deg, scene.sun.elevation_deg)
+    # A distant light shines along its local -Z.
+    q = Gf.Rotation(Gf.Vec3d(0, 0, -1), Gf.Vec3d(*d)).GetQuat()
+    UsdGeom.Xformable(sun.GetPrim()).AddOrientOp().Set(Gf.Quatf(q))
+    sky = UsdLux.DomeLight.Define(stage, SKY_PATH)
+    sky.CreateIntensityAttr(SKY_INTENSITY)
+    sky.CreateColorAttr(Gf.Vec3f(0.75, 0.85, 1.0))
+
+
 def write_usd(
     scene_dir: Path,
     scene: SceneManifest,
@@ -78,6 +139,7 @@ def write_usd(
     stage = Usd.Stage.CreateNew(str(path))
     UsdGeom.SetStageUpAxis(stage, UsdGeom.Tokens.z)
     UsdGeom.SetStageMetersPerUnit(stage, 1.0)
+    UsdPhysics.SetStageKilogramsPerUnit(stage, 1.0)
     world = UsdGeom.Xform.Define(stage, "/World")
     stage.SetDefaultPrim(world.GetPrim())
     wp = world.GetPrim()
@@ -113,6 +175,11 @@ def write_usd(
         prim.CreateAttribute("orchados:surfaceClass", Sdf.ValueTypeNames.String).Set(surface)
         prim.CreateAttribute("orchados:surfaceState", Sdf.ValueTypeNames.String).Set(st)
         mats[st] = mat
+    looks = {
+        k: _look(stage, f"/World/Materials/look_{k}", c)
+        for k, c in (("ground", GROUND_COLOR), ("trunk", TRUNK_COLOR), ("crown", CROWN_COLOR))
+    }
+    _lights(stage, scene)
 
     g = _mesh(stage, "/World/Ground", ground, GROUND_COLOR)
     gp = g.GetPrim()
@@ -120,6 +187,7 @@ def write_usd(
     UsdPhysics.MeshCollisionAPI.Apply(gp).CreateApproximationAttr(UsdPhysics.Tokens.none)
     binding = UsdShade.MaterialBindingAPI.Apply(gp)
     binding.Bind(mats[state], UsdShade.Tokens.weakerThanDescendants, PHYSICS_PURPOSE)
+    binding.Bind(looks["ground"])
     _label(gp, "ground")
 
     UsdGeom.Scope.Define(stage, "/World/Trees")
@@ -137,8 +205,11 @@ def write_usd(
         cyl.CreateRadiusAttr(t.trunk.radius_m)
         cyl.CreateHeightAttr(t.trunk.height_m)
         cyl.CreateDisplayColorAttr([Gf.Vec3f(*TRUNK_COLOR)])
+        r, h = t.trunk.radius_m, t.trunk.height_m
+        cyl.CreateExtentAttr([Gf.Vec3f(-r, -r, -h / 2), Gf.Vec3f(r, r, h / 2)])
         cyl.AddTranslateOp().Set(Gf.Vec3d(0, 0, t.trunk.height_m / 2))
         UsdPhysics.CollisionAPI.Apply(cyl.GetPrim())
+        _bind_look(cyl.GetPrim(), looks["trunk"])
         _label(cyl.GetPrim(), "trunk")
         _label_tree(cyl.GetPrim(), t.tree_id)
         mesh = crowns.get(t.tree_id)
@@ -147,8 +218,9 @@ def write_usd(
             cp = c.GetPrim()
             UsdPhysics.CollisionAPI.Apply(cp)
             UsdPhysics.MeshCollisionAPI.Apply(cp).CreateApproximationAttr(
-                UsdPhysics.Tokens.convexHull
+                crown_approximation(t.crown.kind)
             )
+            _bind_look(cp, looks["crown"])
             cp.CreateAttribute("orchados:crownKind", Sdf.ValueTypeNames.String).Set(t.crown.kind)
             _label(cp, "crown")
             _label_tree(cp, t.tree_id)
