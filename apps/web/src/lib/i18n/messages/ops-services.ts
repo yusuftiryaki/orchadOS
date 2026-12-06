@@ -259,6 +259,7 @@ export const opsServicesText = {
       "Katalog kaydedildi. Yeni sezon ve öneri kuralı yeni kartlara ve taleplere uygulanır.",
     season_saved: "Türün sezonu kaydedildi.",
     robot_note_saved: "Robot uygunluk notu kaydedildi.",
+    night_setting_saved: "Gece çalışma işaretleri kaydedildi.",
     prescription_approved: "Reçete onaylandı; planlayıcı işi kesinleştirebilir.",
     prescription_rejected: "Reçete gerekçesiyle reddedildi; sahip yeni reçete yükleyebilir.",
     robot_dispatched: "Görev robota gönderildi. Robot kabul edince durumu burada görünür.",
@@ -401,6 +402,18 @@ export const opsServicesText = {
     note: "Not",
     unknown: "Bilinmiyor",
     save: "Notu kaydet",
+    updatedAt: (when: string) => `Son güncelleme: ${when}`,
+  },
+  // workability-v3 (§4.2): parcel night flags; the owner sees them.
+  night: {
+    title: "Gece çalışma",
+    lead: "Robotlar hava uygunsa 07.00–24.00 arası çalışır. Bu işaretler gün batımından sonraki işi kapatır. Sahip görür; işaretlemeden önce sahibine sorun.",
+    sprayingBlocked:
+      "Yanında ev, arılık ya da alçak yerleşim var: gün batımından sonra ilaçlama yok",
+    sprayingBlockedHint: "Rüzgârsız gecede ilaç çukura ve alçak yere iner.",
+    irrigated: "Parsel gece sulanıyor: gün batımından sonra toprak işleme yok",
+    irrigatedHint: "Damla hattı ağaç dibinde; ıslak toprak kesek olur.",
+    save: "İşaretleri kaydet",
     updatedAt: (when: string) => `Son güncelleme: ${when}`,
   },
 } as const;

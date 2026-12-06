@@ -262,11 +262,20 @@ describe("fleet-sim --network", () => {
       result.tally.every((t) => t.errors === 0),
       `${text}\n${log}`,
     ).toBe(true);
-    expect(report.runs.methods).toEqual(["planner-v3"]);
-    // Working hours 07:00-24:00: work after 19:00, every robot docked a
-    // minute before midnight on every day.
+    // workability-v3's hour slots (planner-v3.1): mowing only from 07:00 or
+    // sunrise + 30 minutes to sunset (no mowing at night: the expert
+    // agents' answer); walks and charging go on to midnight.
+    expect(report.runs.methods).toEqual(["planner-v3.1"]);
+    const versions = await psql(
+      DB_URL,
+      `select string_agg(distinct coalesce(workability_version, '-'), ',') from public.plan_run
+       where org_id = '${NET_ORG_ID}' and started_at >= '${result.started.toISOString()}';`,
+    );
+    expect(versions.trim()).toBe("workability-v3");
+    // Working hours 07:00-24:00 (work after 19:00 only where its slots
+    // reach it: report.evening_work), every robot docked a minute before
+    // midnight on every day.
     expect(report.work_hours).toEqual({ start: 7, end: 24 });
-    expect(report.evening_work?.points ?? 0, text).toBeGreaterThan(0);
     // A robot day not docked at its end only when the planner told ops it
     // had no place for the night that day (no_berth: every station within
     // its battery full with its residents' places, a known limit of the

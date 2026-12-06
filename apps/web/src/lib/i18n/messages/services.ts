@@ -335,7 +335,19 @@ export const servicesText = {
       obstacle: "engel",
       trunk_not_found: "gövde bulunamadı",
       soil_hard: "toprak sert",
+      // workability-v3 (docs/uzman-ajan-onerileri.md 14.6).
+      animal: "hayvan",
     } as Record<string, string>,
+  },
+
+  // workability-v3 (§4.2): the parcel's night flags, read-only for the owner.
+  night: {
+    title: "Gece çalışma",
+    lead: "Robotlar hava uygunsa 07.00–24.00 arası çalışır. Bu bahçe için:",
+    sprayingBlocked:
+      "Yanında ev, arılık ya da alçak yerleşim olduğu için gün batımından sonra ilaçlama yapılmaz.",
+    irrigated: "Bahçe gece sulandığı için gün batımından sonra toprak işleme yapılmaz.",
+    change: "Değişmesi gerekiyorsa bize yazın.",
   },
 
   // The robot badge and its card (components/services/robot-badge.tsx).

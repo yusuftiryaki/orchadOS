@@ -10,7 +10,9 @@
 // carry codes only; no parcel, person or position.
 
 import { jwtClaims, isDemoClaims, timingSafeEqual } from "../signup.ts";
-import { sprayDispatchCheck } from "../workability/dispatch.ts";
+import { lightDispatchCheck, sprayDispatchCheck } from "../workability/dispatch.ts";
+import { WORKABILITY_VERSION_V3 } from "../workability/params.ts";
+import { type ParcelFacts, hourSlots } from "../workability/slots.ts";
 import { assessDays } from "../workability/engine.ts";
 import type { CellForecast } from "../workability/types.ts";
 import { plan } from "./engine.ts";
@@ -46,22 +48,11 @@ export interface PlannerDeps {
 }
 
 // workability-v3's functions the planner calls (design
-// 2026-12-06-calisma-saatleri §3; package W, supabase/functions/_shared/
-// workability/slots.ts). The planner's side of the contract, typed here
-// until package W is on the integration branch.
+// 2026-12-06-calisma-saatleri §3; supabase/functions/_shared/workability/
+// slots.ts and dispatch.ts). Injected in tests.
 export interface DaySlots {
-  verdict: Exclude<DayVerdict, null>;
+  verdict: DayVerdict;
   slots: HourSlot[];
-}
-
-export interface ParcelFacts {
-  parcel_id: string;
-  lat: number | null;
-  lon: number | null;
-  cell: string | null;
-  // Parcel marks (package W): no spraying after sunset, irrigated at night.
-  night_spraying_blocked?: boolean;
-  night_irrigated?: boolean;
 }
 
 export interface LightCheck {
@@ -79,12 +70,21 @@ export interface SlotFns {
     opts?: { sprayHours?: Record<string, number> },
   ): Record<string, Record<string, DaySlots>>;
   // Mowing and tillage, when a job goes out or goes back to work: the next
-  // two hours (rain, wind, frost, fog, night dew) on the latest forecast.
-  lightDispatchCheck(cell: CellForecast | null, now: string, activity: JobActivity): LightCheck;
+  // two hours on the latest forecast.
+  lightDispatchCheck(
+    cell: CellForecast | null,
+    now: string,
+    activity: "mowing" | "tillage",
+    lat: number,
+    lon: number,
+  ): LightCheck;
 }
 
-// Until package W is merged: no hour slots (whole working days).
-export const DEFAULT_SLOT_FNS: SlotFns | null = null;
+export const DEFAULT_SLOT_FNS: SlotFns | null = {
+  version: WORKABILITY_VERSION_V3,
+  hourSlots,
+  lightDispatchCheck,
+};
 
 // work_forecast's payload (docs/calisma-takvimi.md §3).
 export interface ForecastPayload {
@@ -93,6 +93,9 @@ export interface ForecastPayload {
     lat: number | null;
     lon: number | null;
     cell: string | null;
+    // Parcel marks (workability-v3, private.work_forecast_payload while on).
+    night_spraying_blocked?: boolean | null;
+    night_irrigated?: boolean | null;
   }[];
   cells?: Record<string, unknown>;
 }
@@ -202,9 +205,13 @@ export function verdictsFrom(
 
 // Verdicts of the other activities and the spraying jobs held at dispatch
 // (workability-v2 11.4: the hours of today's slot and after it).
+// With workability-v3 (`v3`), the spraying check also takes the parcel's
+// place and night flag (G8 inversion, G9 late finish, no spraying after
+// sunset where flagged).
 export function multiServiceInputs(
   input: Omit<PlannerInput, "verdicts">,
   forecast: ForecastPayload | undefined,
+  v3 = false,
 ): Pick<PlannerInput, "verdictsBy" | "sprayHolds"> {
   const by: Partial<Record<JobActivity, Set<string>>> = {};
   for (const r of input.requests) {
@@ -228,7 +235,12 @@ export function multiServiceInputs(
     const end = new Date(
       Date.parse(start) + (Date.parse(slot.end) - Date.parse(slot.start)),
     ).toISOString();
-    const check = sprayDispatchCheck(c?.cell ?? null, input.now, start, end);
+    const entry = forecast?.parcels?.find((x) => x.parcel_id === r.parcelId);
+    const place =
+      v3 && c
+        ? { lat: c.lat, lon: c.lon, nightSprayingBlocked: !!entry?.night_spraying_blocked }
+        : null;
+    const check = sprayDispatchCheck(c?.cell ?? null, input.now, start, end, place);
     if (!check.ok) sprayHolds[r.id] = check.holds;
   }
   return { verdictsBy, sprayHolds };
@@ -256,13 +268,14 @@ export function slotInputs(
   verdicts?: Partial<Record<JobActivity, Record<string, Record<string, DayVerdict>>>>;
 } {
   if (!fns || !forecast) return {};
-  const by = new Map<JobActivity, Set<string>>();
+  const by = new Map<JobActivity, Map<string, string[]>>();
   const hours: Record<string, number> = {};
   for (const r of input.requests) {
     if (r.workMode === "hourly_rental") continue;
     const a = r.activity ?? "mowing";
-    if (!by.has(a)) by.set(a, new Set());
-    (by.get(a) as Set<string>).add(r.parcelId);
+    if (!by.has(a)) by.set(a, new Map());
+    const parcels = by.get(a) as Map<string, string[]>;
+    parcels.set(r.parcelId, [...(parcels.get(r.parcelId) ?? []), r.id]);
     if (a === "spraying") {
       const d = sprayHours(r);
       if (d !== null) hours[r.id] = d;
@@ -271,8 +284,15 @@ export function slotInputs(
   const hourSlotsBy: NonNullable<PlannerInput["hourSlotsBy"]> = {};
   const verdicts: Partial<Record<JobActivity, Record<string, Record<string, DayVerdict>>>> = {};
   for (const activity of [...by.keys()].sort()) {
-    const ids = by.get(activity) as Set<string>;
-    const parcels = (forecast.parcels ?? []).filter((p) => ids.has(p.parcel_id));
+    const ids = by.get(activity) as Map<string, string[]>;
+    const parcels: ParcelFacts[] = (forecast.parcels ?? [])
+      .filter((p) => ids.has(p.parcel_id))
+      .map((p) => ({
+        id: p.parcel_id,
+        requestIds: ids.get(p.parcel_id),
+        nightSprayingBlocked: !!p.night_spraying_blocked,
+        nightIrrigated: !!p.night_irrigated,
+      }));
     let out: Record<string, Record<string, DaySlots>>;
     try {
       out = fns.hourSlots(
@@ -317,7 +337,9 @@ export function slotInputs(
     const activity = r?.activity ?? "mowing";
     if (!r || r.spray || r.workMode === "hourly_rental" || activity === "spraying") continue;
     const c = cellOf(forecast, r.parcelId);
-    const check = fns.lightDispatchCheck(c?.cell ?? null, input.now, activity);
+    const check = c
+      ? fns.lightDispatchCheck(c.cell, input.now, activity, c.lat, c.lon)
+      : { ok: false, holds: ["forecast_missing"] };
     if (!check.ok) lightHolds[r.id] = check.holds;
   }
   return { hourSlotsBy, lightHolds, workabilityVersion: fns.version, verdicts };
@@ -364,16 +386,13 @@ export async function planOrg(
     }
     const runId = claim.run_id;
     try {
+      const fns = deps.slots === undefined ? DEFAULT_SLOT_FNS : deps.slots;
       const base: PlannerInput = {
         ...claim.input,
         verdicts: verdictsFrom(claim.forecast, claim.input.now),
-        ...multiServiceInputs(claim.input, claim.forecast),
+        ...multiServiceInputs(claim.input, claim.forecast, fns !== null),
       };
-      const { verdicts: slotVerdicts, ...slots } = slotInputs(
-        claim.input,
-        claim.forecast,
-        deps.slots === undefined ? DEFAULT_SLOT_FNS : deps.slots,
-      );
+      const { verdicts: slotVerdicts, ...slots } = slotInputs(claim.input, claim.forecast, fns);
       const input: PlannerInput = { ...base, ...slots };
       // The slots' day verdicts replace the older rules' for their parcels.
       for (const [activity, days] of Object.entries(slotVerdicts ?? {}) as [

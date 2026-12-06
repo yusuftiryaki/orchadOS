@@ -1634,6 +1634,17 @@ class Planner {
       if (!ahead.some((s) => s.day === this.today) && ahead.length === 0) {
         this.robotDay(ctx.robot.id, this.today).blocked = true;
         if (ctx.robot.openMission?.requestId === a.requestId) this.overruns.set(ctx.robot.id, p);
+      } else if (this.v3 && ctx.robot.openMission?.requestId === a.requestId) {
+        // planner-v3: out past today's (last) span, paused by the planner
+        // after its slots or still running: the order goes on tomorrow and
+        // the robot sleeps at its dock station, as a job past its days does
+        // (found by the fleet sim at 07:00-24:00: paused at sunset, it waited
+        // at the dock station while the plan gave that place away).
+        const last = p.spans[p.spans.length - 1];
+        if (last && last.day === this.today && this.nowMin >= last.end) {
+          this.robotDay(ctx.robot.id, this.today).blocked = true;
+          this.overruns.set(ctx.robot.id, p);
+        }
       }
       this.placed.set(a.requestId, p);
     }
@@ -2215,9 +2226,19 @@ class Planner {
           const active = m.status === "running" || m.status === "accepted";
           const late =
             last.day === todayStr
-              ? this.nowMin >= this.dayEnd(this.today) - this.pauseLead(robot.id, request)
+              ? this.nowMin >= this.dayEnd(this.today) - this.pauseLead(robot.id, request, true)
               : local < input.workStartHour * 60;
           if (active && late && request?.workMode !== "hourly_rental") {
+            pauseMissionIds.push(m.missionId);
+            continue;
+          }
+          const slotsToday = request ? this.win(request, this.today, "risky") : null;
+          if (
+            last.day < todayStr &&
+            active &&
+            slotsToday !== null &&
+            !this.inSlot(slotsToday, this.nowMin)
+          ) {
             pauseMissionIds.push(m.missionId);
             continue;
           }
@@ -2226,7 +2247,8 @@ class Planner {
             m.status === "paused" &&
             m.pausedBy === "planner" &&
             working &&
-            this.nowMin < this.dayEnd(this.today) - this.pauseLead(robot.id, request)
+            this.nowMin < this.dayEnd(this.today) - this.pauseLead(robot.id, request, true) &&
+            (slotsToday === null || this.inSlot(slotsToday, this.nowMin + RESUME_LEAD_MIN))
           ) {
             const v = request ? this.verdict(request, this.today) : null;
             const holds = this.input.lightHolds?.[own.requestId] ?? [];
@@ -2255,12 +2277,10 @@ class Planner {
           a.dayCount > 1 &&
           (a.slots?.some((s) => s.day < todayStr) ?? false) &&
           this.nowMin < toMin(slot.start);
+        // Out of its hour slots (between two, after the last: no mowing
+        // after sunset): paused, resumed in a slot (today, or the next day).
         const between =
-          gaps !== null &&
-          this.nowMin >= toMin(slot.start) &&
-          this.nowMin < end &&
-          !this.inSlot(gaps, this.nowMin) &&
-          gaps.some((g) => g.start > this.nowMin && g.start < end);
+          gaps !== null && this.nowMin >= toMin(slot.start) && !this.inSlot(gaps, this.nowMin);
         const active = m.status === "running" || m.status === "accepted";
         if (active && a.dayCount > 1 && ((!lastDay && this.nowMin >= end) || overnight)) {
           pauseMissionIds.push(m.missionId);
@@ -2374,11 +2394,22 @@ class Planner {
   // How long before a job's planned end of day its robot is paused: one
   // planner run, and for a home-centred robot its way home (its day's span
   // ends at the station; a network robot's ends at the parcel, the walk to
-  // its night station after it).
-  private pauseLead(robotId: string, request: Request | undefined): number {
+  // its night station after it). toDock (the end of working hours): a
+  // network robot's walk to its dock station too (the farthest of the
+  // parcel's docks: the order's may be any of them).
+  private pauseLead(robotId: string, request: Request | undefined, toDock = false): number {
     const ctx = this.robots.get(robotId);
-    if (!ctx || !request || this.net(ctx) || request.lat === null || request.lon === null)
-      return PAUSE_LEAD_MIN;
+    if (!ctx || !request) return PAUSE_LEAD_MIN;
+    const v3 = this.net(ctx);
+    if (v3) {
+      if (!toDock || !request.entryNodeId || !v3.net.nodes.has(request.entryNodeId))
+        return PAUSE_LEAD_MIN;
+      const docks = request.spray
+        ? [v3.depot(request, ctx.spec)].filter((d) => d !== null)
+        : v3.docks(request.entryNodeId, ctx.spec);
+      return PAUSE_LEAD_MIN + Math.max(0, ...docks.map((d) => Math.ceil(d.minutes)));
+    }
+    if (request.lat === null || request.lon === null) return PAUSE_LEAD_MIN;
     return PAUSE_LEAD_MIN + this.job(ctx, request).travelMin;
   }
 

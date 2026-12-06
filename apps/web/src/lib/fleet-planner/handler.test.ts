@@ -112,7 +112,12 @@ describe("fleet-planner Edge Function", () => {
     // The rerun is an event run.
     expect(calls[3].args).toEqual({ p_org_id: ORG, p_trigger: "event" });
     expect(calls[2].args.p_run_id).toBe("run-1");
-    expect(calls[2].args.p_result).toMatchObject({ methodVersion: "planner-v2", assignments: [] });
+    // workability-v3's hour slots by default: planner-v2.1.
+    expect(calls[2].args.p_result).toMatchObject({
+      methodVersion: "planner-v2.1",
+      assignments: [],
+      stats: { workabilityVersion: "workability-v3" },
+    });
   });
 
   it("stops when the claim is skipped, and closes a run that failed", async () => {
@@ -260,10 +265,10 @@ describe("hour slots and light holds (workability-v3, design 2026-12-06-calisma-
   const fns: SlotFns = {
     version: "workability-v3",
     hourSlots: (_f, _now, activity, parcels, opts) => {
-      calls.push({ activity, parcels: parcels.map((p) => p.parcel_id), opts });
+      calls.push({ activity, parcels: parcels.map((p) => p.id), opts });
       return Object.fromEntries(
         parcels.map((p) => [
-          p.parcel_id,
+          p.id,
           {
             [today]: {
               verdict: "risky",
@@ -280,13 +285,30 @@ describe("hour slots and light holds (workability-v3, design 2026-12-06-calisma-
         ]),
       );
     },
-    lightDispatchCheck: (_cell, _now, activity) =>
+    lightDispatchCheck: (_cell, _now, activity, _lat, _lon) =>
       activity === "mowing" ? { ok: false, holds: ["rain"] } : { ok: true, holds: [] },
   };
 
-  it("nothing without workability-v3's functions (the whole working day)", () => {
+  it("nothing without workability-v3's functions (the whole working day); its own by default", () => {
     expect(slotInputs(input, forecast, null)).toEqual({});
-    expect(DEFAULT_SLOT_FNS).toBeNull();
+    expect(DEFAULT_SLOT_FNS?.version).toBe("workability-v3");
+  });
+
+  it("workability-v3's own functions: slots for the parcels, a light check of today's job", () => {
+    const out = slotInputs(input, forecast, DEFAULT_SLOT_FNS);
+    expect(out.workabilityVersion).toBe("workability-v3");
+    const days = out.hourSlotsBy?.mowing?.["p-a"] ?? {};
+    expect(Object.keys(days).length).toBeGreaterThan(0);
+    // Mowing ends at sunset (about 19:55 local in May at 37° N): every
+    // slot ends by 21:00 local.
+    for (const slots of Object.values(days))
+      for (const sl of slots)
+        expect(
+          new Date(Date.parse(sl.end) + 3 * 3_600_000).toISOString().slice(11, 16) <= "21:00",
+        ).toBe(true);
+    expect(out.verdicts?.mowing?.["p-a"]).toBeDefined();
+    // Today's committed mowing job got the light check (held or not).
+    expect(out.lightHolds).toBeTypeOf("object");
   });
 
   it("slots per activity with their day verdicts, spraying with its hours, holds of today's jobs", () => {

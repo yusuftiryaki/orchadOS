@@ -374,11 +374,15 @@ export const fleetPlannerText = {
         rain: "yağış",
         rain_after: "işten sonra yağış",
         wet_vegetation: "yapraklar ıslak",
+        // workability-v3 (14.8): spraying G8, G9 and the night flag; the
+        // light check of mowing and tillage.
+        night_inversion: "gece terselmesi",
+        late_finish: "iş 23.00'ten sonra biter",
+        night_spraying_blocked: "parselde gece ilaçlama yok",
+        forecast_stale: "tahmin 12 saatten eski",
         frost: "don",
         fog: "sis",
         dew_night: "gece çiyi",
-        night_inversion: "gece terselmesi",
-        forecast_stale: "tahmin eski",
       } as Record<string, string>,
     },
   },

@@ -383,6 +383,13 @@ describe("fleet-sim, every service", () => {
          and not (m.mission -> 'params' ? 'spray');`,
     );
     expect(Number(mowing), log).toBeGreaterThan(0);
+    // workability-v3's hour slots: every run is planner-v2.1 with its version.
+    const methods = await psql(
+      DB_URL,
+      `select string_agg(distinct method_version || '/' || coalesce(workability_version, '-'), ',')
+       from public.plan_run where org_id = '${SIM_ORG_ID}' and status = 'done';`,
+    );
+    expect(methods.trim(), log).toBe("planner-v2.1/workability-v3");
 
     const text = formatReport("fleet-sim run", result.report, result.tally, result.prep);
     expect(text).toContain("tree_tillage: open");

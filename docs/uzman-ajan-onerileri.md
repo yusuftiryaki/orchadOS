@@ -659,6 +659,11 @@ Aşağıdaki her satır bir SVG'ye dönüşür. "Mesafe" ağacın gövdesine ola
 40. (Kök bölgesi, bölüm 13) Damla sulamalı bahçede ince emici kökler ıslak şeridin dışında da var mı? Lateral sayısı ve gövdeye uzaklığı ne? Salma ya da çanak sulamada kök daha mı sığ ve geniş?
 41. (Kök bölgesi, bölüm 13) Gübreyi gövde dibine mi, taç kenarı çevresine mi, sıra arasına mı veriyorsunuz; kaç cm derinliğe ve gövdeden kaç metreye? Sürümde kaç cm'de kök çıkıyor?
 42. (Kök bölgesi, bölüm 13) Eğimli bahçede kökün bir yöne (yukarı ya da aşağı) daha çok gittiğini gördünüz mü?
+43. (Robotlar 07.00–24.00, bölüm 14) Yörede gece ilaçlaması yapılıyor mu; sürüklenme şikâyeti oluyor mu?
+44. (Robotlar 07.00–24.00, bölüm 14) Nisan–Mayıs'ta otta akşam çiyi kaçta başlar?
+45. (Robotlar 07.00–24.00, bölüm 14) Kirpi ve tosbağa bahçede hangi aylarda, hangi saatlerde görülür?
+46. (Robotlar 07.00–24.00, bölüm 14) Mart–Nisan'da akşam ilaçlamasından sonra don beklenirse ilaçlar mısınız?
+47. (Robotlar 07.00–24.00, bölüm 14) Robot gözetmensizken sıcak sınırı neye göre konmalı?
 
 ---
 

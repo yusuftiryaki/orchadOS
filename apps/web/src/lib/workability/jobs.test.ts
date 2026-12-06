@@ -82,9 +82,11 @@ describe("visit jobs", () => {
   });
 });
 
-it("only mowing has rules among the services", () => {
+it("the robot services have rules (workability-v3)", () => {
   expect(serviceActivity("mowing")).toBe("mowing");
-  expect(serviceActivity("spraying")).toBeNull();
+  expect(serviceActivity("spraying")).toBe("spraying");
+  expect(serviceActivity("tillage")).toBe("tillage");
+  expect(serviceActivity("harvest")).toBeNull();
   expect(serviceActivity(undefined)).toBeNull();
 });
 

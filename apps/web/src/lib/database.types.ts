@@ -2504,6 +2504,45 @@ export type Database = {
           },
         ];
       };
+      parcel_night_setting: {
+        Row: {
+          created_at: string;
+          night_irrigated: boolean;
+          night_spraying_blocked: boolean;
+          org_id: string;
+          parcel_id: string;
+          updated_at: string;
+          updated_by: string | null;
+        };
+        ComputedFields: never;
+        Insert: {
+          created_at?: string;
+          night_irrigated?: boolean;
+          night_spraying_blocked?: boolean;
+          org_id: string;
+          parcel_id: string;
+          updated_at?: string;
+          updated_by?: string | null;
+        };
+        Update: {
+          created_at?: string;
+          night_irrigated?: boolean;
+          night_spraying_blocked?: boolean;
+          org_id?: string;
+          parcel_id?: string;
+          updated_at?: string;
+          updated_by?: string | null;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "parcel_night_setting_parcel_id_org_id_fkey";
+            columns: ["parcel_id", "org_id"];
+            isOneToOne: false;
+            referencedRelation: "parcel";
+            referencedColumns: ["id", "org_id"];
+          },
+        ];
+      };
       parcel_robot_note: {
         Row: {
           created_at: string;

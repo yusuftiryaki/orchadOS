@@ -450,6 +450,7 @@ orchadOS bütün meyve bahçelerine hizmet verir; Antep fıstığı pilottur. T�
 | `service_request_event` | Durum tarihçesi, ekleme-yalnız: `from_status`, `to_status`, yapan, `actor_role`, not, `created_at` |
 | `service_request_photo` | İş kanıtı: bir `asset`'i (tür `photo`, içerik hash'iyle adreslenir, ekleme-yalnız) talebe `phase` (`before` ya da `after`) ile bağlar. Fotoğraf ya işin biçme oturumuna yüklenmiş bir asset'tir ya da aynı parselin yayımlanmış bir ziyaretinin medyasına bağlantıdır |
 | `parcel_robot_note` | Parsel başına bir satır robot uygunluk notu: `slope` (`flat`, `gentle`, `steep`), `stoniness` (`low`, `medium`, `high`), `lowest_branch_cm`, not, `updated_by`/`updated_at` |
+| `parcel_night_setting` | `workability-v3` (robotlar 07.00–24.00, [calisma-takvimi.md](calisma-takvimi.md) §9.5): parsel başına bir satır gece işareti; satır yoksa ikisi de kapalı. `night_spraying_blocked` (yanında ev, arılık ya da alçak yerleşim: gün batımından sonra ilaçlama yok), `night_irrigated` (gece sulanıyor: gün batımından sonra toprak işleme yok), `updated_by`/`updated_at` |
 | `metric_definition` | `weed_height`: kategori (`short`, `medium`, `tall`), özne parsel, dönemler ilkbahar ve yaz, karnede gösterilir. Saha sorusu ziyaret başına bir kez sorulur ([metodoloji.md](metodoloji.md)) |
 | `org_billing_setting.services_enabled` | Hizmet katmanının anahtarı. Yalnızca SQL; varsayılanı `true`. Sahip kararıyla (2 Kasım 2026) hizmet katmanı her ortamda açık; gerçek müşteri yok. Avukat incelemesi (T34), fiyat ve diğer açık işler sonra yapılır. |
 | `notification_template` | `service_scheduled`, `service_completed`, `service_cancelled`; `ref_id` talebin kimliğidir. Öneri için mesaj yoktur: yeni hizmet öneren SMS ticari elektronik iletidir ve İYS onayı ister (hukuk/kararlar.md H06); öneri yalnız portalda görünür |
@@ -462,7 +463,8 @@ orchadOS bütün meyve bahçelerine hizmet verir; Antep fıstığı pilottur. T�
 - **Fiyatsız hizmet:** Yürürlükteki listede hizmetin satırı yoksa `service_offers` tutar ve sürüm döndürmez (portal "Fiyat teklifle bildirilir" yazar), talep fiyat sütunları boş açılır ve `ops_schedule_service_request` tutarsız çağrıyı `invalid_input` (ayrıntı `quote_total`) ile reddeder: ops tutarı elle girer. Onaylanmış tutar varsa yeni gün aynı tutarı korur.
 - **Sezon:** Kart, öneri ve ön talep bahçenin meyve türünün penceresini kullanır (`private.service_type_for_species`: `service_type_season` satırı, yoksa varsayılan). Talebin `season_year`'ı bu pencerenin başladığı yıldır.
 - **Öneri:** Yalnız yayımlanmış ziyaretin `weed_height` ölçümüne dayanır; sezon penceresi, eşik (`recommend_from_weed_height`), gözlemin yaşı (`observation_max_age_days`) ve gözlemden sonra biçme yapılıp yapılmadığı denetlenir.
-- **Görünürlük:** Sahip kendi taleplerini ve tarihçesini görür; bağlı fotoğrafların `asset` satırlarını `asset` üzerindeki ek bir okuma politikasıyla okur (biçme oturumu yayımlanmasa da). `ops_note` sahibe gösterilmez. `parcel_robot_note`'u org üyeleri okur, `field_staff` ve `ops` yazar; sahibe gösterilmez.
+- **Görünürlük:** Sahip kendi taleplerini ve tarihçesini görür; bağlı fotoğrafların `asset` satırlarını `asset` üzerindeki ek bir okuma politikasıyla okur (biçme oturumu yayımlanmasa da). `ops_note` sahibe gösterilmez. `parcel_robot_note`'u org üyeleri okur, `field_staff` ve `ops` yazar; sahibe gösterilmez. `parcel_night_setting`'i org üyeleri ve parselin sahipleri (`owner` rolü; izleyici değil) okur, `field_staff` ve `ops` yazar (satır bazlı yetki, doğrudan `upsert`; `org_id` değiştirilemez); demo kilidi var.
+- **Gece işaretleri neden ayrı tablo (`workability-v3` kararı):** `parcel` tablosunu yalnız `ops` günceller (bütün sütunlar), `field_staff` güncelleyemez; işaretleri saha personeli de koymalı ve sahibe gösterilmeli, `parcel_robot_note` ise sahibe kapalı. Ayrı, küçük bir tablo yetkiyi bu iki işarete daraltır ve `parcel`'in yetki kuralına dokunmaz. Planlayıcı ve ops ekranları işaretleri `private.work_forecast_payload`'ın parsel girdisinden alır (yalnız açıkken anahtar yazılır).
 - **Medya değiştirilemez:** Kanıt fotoğrafı güncellenmez; yanlış fotoğraf yerine yenisi bağlanır.
 
 ### Robot köprüsü
@@ -942,7 +944,7 @@ Geçmişi canlandırma ([gecmisi-canlandirma.md](gecmisi-canlandirma.md)) için 
 
 ## Hava tahmini (İP20)
 
-Saha işini planlamak için 9 günlük tahmin; yalnız personel okur. Tahmin ölçüm değildir: `measurement`'a, `weather_daily`'ye ve karneye girmez. Tablolar `private.weather_forecast` (ekleme-yalnız koşu arşivi) ve `private.weather_forecast_fetch` (çekme durumu), fonksiyonlar ve çıktı biçimi: [calisma-takvimi.md](calisma-takvimi.md) §2–3 (sözleşmenin kaynağı orasıdır).
+Saha işini planlamak için 9 günlük tahmin; yalnız personel okur. Tahmin ölçüm değildir: `measurement`'a, `weather_daily`'ye ve karneye girmez. Tablolar `private.weather_forecast` (ekleme-yalnız koşu arşivi) ve `private.weather_forecast_fetch` (çekme durumu), fonksiyonlar ve çıktı biçimi: [calisma-takvimi.md](calisma-takvimi.md) §2–3 (sözleşmenin kaynağı orasıdır). `workability-v3`: adımlar isteğe bağlı bulutluluk `cloud` (%, MET `cloud_area_fraction`) taşır; yeni sütun yoktur (`steps` jsonb), eski koşularda alan yoktur ve motor açık gökyüzü sayar. Parselin gece işaretleri `public.parcel_night_setting`'te (yukarıda, hizmet katmanı).
 
 ## MVP tablolarından geçiş
 

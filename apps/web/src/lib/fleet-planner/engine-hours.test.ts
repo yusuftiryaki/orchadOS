@@ -548,8 +548,30 @@ describe("dispatch with hour slots and light holds (planner-v2.1)", () => {
       expect(out.warnings.map((w) => w.detail.resume_hold)).toContainEqual(["rain"]);
     });
 
-    it("no later slot today: not paused (the robot finishes)", () => {
-      expect(go(at(TODAY, "16:30"), mission("running")).pauseMissionIds).toEqual([]);
+    it("after its last slot (no mowing after sunset) it is paused, and resumed only in a slot the next day", () => {
+      expect(go(at(TODAY, "16:30"), mission("running")).pauseMissionIds).toEqual(["m-1"]);
+      // The next day (the job past its day): slots 09:00-12:00 only.
+      const next = {
+        mowing: { "p-a": { [day(1)]: [slot(day(1), "09:00", "12:00")] } },
+      };
+      const tomorrow = (now: string, rb: Robot) =>
+        plan(
+          input({
+            now,
+            mode: "event",
+            robots: [rb],
+            requests: [r],
+            assignments: [out1],
+            hourSlotsBy: next,
+          }),
+        );
+      expect(tomorrow(at(day(1), "07:30"), mission("paused", "planner")).resumeMissionIds).toEqual(
+        [],
+      );
+      expect(tomorrow(at(day(1), "08:50"), mission("paused", "planner")).resumeMissionIds).toEqual([
+        "m-1",
+      ]);
+      expect(tomorrow(at(day(1), "12:00"), mission("running")).pauseMissionIds).toEqual(["m-1"]);
     });
 
     it("a robot ops paused is never resumed by the planner", () => {
@@ -948,5 +970,57 @@ describe("spraying runs per request (W's slots: ok runs as they are)", () => {
       }),
     );
     expect(only(out, "s5").startDay).toBe(day(2));
+  });
+});
+
+describe("a network robot's job still out at the end of working hours", () => {
+  it("is paused one run and its walk to the dock station before midnight", () => {
+    const r = nrequest("a", { earliest: TODAY, status: "scheduled", scheduledDate: TODAY });
+    const a = assignment({
+      requestId: "a",
+      status: "dispatched",
+      missionId: "m-1",
+      slots: [{ day: TODAY, start: at(TODAY, "15:00"), end: at(TODAY, "21:00") }],
+    });
+    const rb = nrobot("r-1", "a", {
+      openMission: { missionId: "m-1", requestId: "a", status: "running", pausedBy: null },
+    });
+    const run = (now: string) => plan(net([r], { now, robots: [rb], assignments: [a] }));
+    // The dock station is 1 km away (20 minutes): paused from 23:30.
+    expect(run(at(TODAY, "23:25")).pauseMissionIds).toEqual([]);
+    expect(run(at(TODAY, "23:30")).pauseMissionIds).toEqual(["m-1"]);
+  });
+});
+
+describe("a network robot paused after its last slot", () => {
+  it("sleeps at its job's dock station: the night is held there, in the order", () => {
+    const r = nrequest("a", { earliest: TODAY, status: "scheduled", scheduledDate: TODAY });
+    const a = assignment({
+      requestId: "a",
+      status: "dispatched",
+      missionId: "m-1",
+      slots: [{ day: TODAY, start: at(TODAY, "08:00"), end: at(TODAY, "16:00") }],
+      dockStationId: "a",
+    });
+    // Home "h" 2 km behind the job's dock station "a".
+    const rb = nrobot("r-1", "h", {
+      currentStationId: "h",
+      openMission: { missionId: "m-1", requestId: "a", status: "paused", pausedBy: "planner" },
+    });
+    const out = plan(
+      net([r], {
+        now: at(TODAY, "18:00"),
+        robots: [rb],
+        assignments: [a],
+        stations: [nstation("a"), nstation("h")],
+        network: {
+          nodes: [sNode("a"), sNode("h"), eNode("p-a")],
+          edges: [edge("n-a", "e-p-a", 1), edge("n-h", "n-a", 2)],
+        },
+      }),
+    );
+    const night = legsOf(out, TODAY).find((l) => l.kind === "night");
+    expect(night?.stationId).toBe("a");
+    expect(night?.requestId).toBe("a");
   });
 });
