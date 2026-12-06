@@ -1,5 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { formatReport, parseArgs, resolveTarget, type Report } from "./config";
+import {
+  dockPeaks,
+  formatNetworkReport,
+  formatReport,
+  parseArgs,
+  resolveTarget,
+  type NetworkReport,
+  type Report,
+} from "./config";
 
 const TEST = "https://testref0000000000.supabase.co";
 const PILOT = "https://pilotref000000000.supabase.co";
@@ -110,6 +118,112 @@ describe("parseArgs", () => {
     expect(parseArgs(["run", "--prep-tanks", "off"]).prepTanks).toBe("off");
     expect(() => parseArgs(["run", "--prep-tanks", "maybe"])).toThrow(/--prep-tanks/);
     expect(() => parseArgs(["load", "--prep-tanks", "off"])).toThrow(/unknown option/);
+  });
+
+  it("takes --network for every command and --approve-relocations with it for run", () => {
+    expect(parseArgs(["load", "--network"])).toMatchObject({ network: true });
+    expect(parseArgs(["status", "--network"])).toMatchObject({ network: true });
+    expect(parseArgs(["run", "--network", "--approve-relocations", "--fast"])).toMatchObject({
+      network: true,
+      approveRelocations: true,
+      fast: true,
+    });
+    expect(parseArgs(["run"])).toMatchObject({ network: false, approveRelocations: false });
+    expect(() => parseArgs(["run", "--approve-relocations"])).toThrow(/needs --network/);
+    expect(() => parseArgs(["load", "--approve-relocations", "--network"])).toThrow(
+      /unknown option/,
+    );
+    expect(() => parseArgs(["load", "--network", "--parcels", "24"])).toThrow(/not for --network/);
+    expect(() => parseArgs(["run", "--network", "--camera"])).toThrow(/not for --network/);
+  });
+});
+
+describe("dockPeaks", () => {
+  it("counts the robots docked at once per station, an undocking first at the same instant", () => {
+    const peaks = dockPeaks(
+      [
+        { station: "ST-a", from: 0, to: 10 },
+        { station: "ST-a", from: 5, to: 20 },
+        { station: "ST-a", from: 10, to: null },
+        { station: "ST-b", from: 0, to: 1 },
+      ],
+      30,
+    );
+    expect(peaks.get("ST-a")).toBe(2);
+    expect(peaks.get("ST-b")).toBe(1);
+  });
+});
+
+describe("formatNetworkReport", () => {
+  const report: NetworkReport = {
+    since: "2026-12-05T10:00:00Z",
+    now: "2026-12-05T11:00:00Z",
+    clock: { from: "2026-12-06T04:00:00Z", to: "2026-12-06T16:00:00Z" },
+    planner_enabled: true,
+    network_enabled: true,
+    runs: { total: 3, by_status: { done: 3 }, methods: ["planner-v3"], errors: [] },
+    warnings_since: { relocation_proposed: 1 },
+    missions: { "transit:done": 4, "service:done": 2 },
+    refused_charging: 0,
+    robots: [
+      {
+        name: "Ağ robotu 1",
+        home: "Doğu",
+        at_station: "Doğu",
+        jobs_done: 2,
+        transits_done: 4,
+        km: 7.5,
+        transit_km: 6.01,
+        charge_stops: 1,
+        dock_trips: 2,
+        nights: [{ day: "2026-12-06", station: "Batı" }],
+      },
+    ],
+    stations: [
+      { name: "Doğu", kind: "charge", charge_slots: 2, homes: 1, peak_docked: 3, robots_docked: 3 },
+    ],
+    off_route: {
+      transit_missions: 0,
+      transit_points: 0,
+      dock_trip_points: 0,
+      failed_off_route: 0,
+      checked_missions: 6,
+    },
+    relocations: [
+      {
+        proposed_at: "2026-12-05T10:01:00Z",
+        robot: "Ağ robotu 1",
+        from_station: "Batı",
+        to_station: "Doğu",
+        origin: "planner",
+        mode: "self",
+        status: "done",
+        planned_day: "2026-12-06",
+        path_km: 6.01,
+        charge_stops: 1,
+        u_min_target: 900,
+        started_at: "2026-12-06T04:00:00Z",
+        completed_at: "2026-12-05T10:50:00Z",
+      },
+    ],
+    legs: { "transit:done": 4 },
+    transit_with_charge: 1,
+    legs_not_done: [{ kind: "transit", status: "skipped", why: "chain", n: 1 }],
+    regions: [{ station: "Doğu", jobs_done: 2, area_m2: 9000 }],
+    requests: { requested: 1 },
+  };
+
+  it("lists robots, stations over their places, off route and relocations", () => {
+    const text = formatNetworkReport("fleet-sim status --network", report);
+    expect(text).toContain("Ağ robotu 1 (home Doğu, at Doğu): 7.5 km (on transit orders 6.01 km)");
+    expect(text).toContain("nights: 12-06 Batı");
+    expect(text).toContain("Doğu (charge): 3/2 OVER");
+    expect(text).toContain("off route: 0 (");
+    expect(text).toContain(
+      "Ağ robotu 1: Batı → Doğu (planner, self) done, day 2026-12-06, 6.01 km, 1 charging stop(s)",
+    );
+    expect(text).toContain("transit skipped: chain 1");
+    expect(text).toContain("jobs done by region: Doğu 2");
   });
 });
 

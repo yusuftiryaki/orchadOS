@@ -4,7 +4,12 @@ import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
+  dockPeaks,
+  NET_OPS_ID,
+  NET_ORG_ID,
   SIM_ORG_ID,
+  type NetworkReport,
+  type NetworkTally,
   type PrepSummary,
   type PrepTanks,
   type Report,
@@ -88,6 +93,34 @@ export async function loadSim(
     "commit;",
   ].join("\n");
   return JSON.parse(lastLine(await psql(dbUrl, sql))) as LoadResult;
+}
+
+/**
+ * A new random password for each of the org's robot accounts (kept in memory
+ * only; nobody else knows it).
+ */
+async function newPasswords(
+  dbUrl: string,
+  org: string,
+  robots: { user_id: string }[],
+): Promise<Map<string, string>> {
+  const passwords = new Map(robots.map((r) => [r.user_id, randomBytes(24).toString("base64url")]));
+  const values = robots.map((r) => `(${lit(r.user_id)}::uuid, ${lit(passwords.get(r.user_id)!)})`);
+  const changed = lastLine(
+    await psql(
+      dbUrl,
+      `with v(id, pw) as (values ${values.join(", ")}),
+       x as (
+         update auth.users u
+         set encrypted_password = extensions.crypt(v.pw, extensions.gen_salt('bf')), updated_at = now()
+         from v join public.robot rb on rb.auth_user_id = v.id and rb.org_id = ${lit(org)}
+         where u.id = v.id
+         returning u.id)
+       select count(*) from x;`,
+    ),
+  );
+  if (Number(changed) !== robots.length) throw new Error("could not set the sim robots' passwords");
+  return passwords;
 }
 
 export async function simReport(dbUrl: string, since: Date): Promise<Report> {
@@ -257,22 +290,7 @@ export async function runSim(o: RunSimOptions): Promise<RunSimResult> {
     );
   }
 
-  const passwords = new Map(robots.map((r) => [r.user_id, randomBytes(24).toString("base64url")]));
-  const values = robots.map((r) => `(${lit(r.user_id)}::uuid, ${lit(passwords.get(r.user_id)!)})`);
-  const changed = lastLine(
-    await psql(
-      o.dbUrl,
-      `with v(id, pw) as (values ${values.join(", ")}),
-       x as (
-         update auth.users u
-         set encrypted_password = extensions.crypt(v.pw, extensions.gen_salt('bf')), updated_at = now()
-         from v join public.robot rb on rb.auth_user_id = v.id and rb.org_id = ${lit(SIM_ORG_ID)}
-         where u.id = v.id
-         returning u.id)
-       select count(*) from x;`,
-    ),
-  );
-  if (Number(changed) !== robots.length) throw new Error("could not set the sim robots' passwords");
+  const passwords = await newPasswords(o.dbUrl, SIM_ORG_ID, robots);
 
   const units = robots.map((r) => ({
     robot: r,
@@ -358,6 +376,309 @@ export async function runSim(o: RunSimOptions): Promise<RunSimResult> {
     report: await simReport(o.dbUrl, started),
     tally: units.map((u) => u.tally),
     prep,
+    started,
+  };
+}
+
+// --- the station network org (spec 2026-12-05-istasyon-agi-design.md §10) ---
+
+export interface NetworkLoadResult {
+  org_id: string;
+  stations: number;
+  depots: number;
+  charge_slots: number;
+  junctions: number;
+  entries: number;
+  paths: number;
+  one_way: number;
+  taught: number;
+  network_km: number;
+  new_paths: number;
+  parcels: number;
+  robots: number;
+  homes: Record<string, number>;
+  new_requests: number;
+  open_requests: number;
+  planner_enabled: boolean;
+  network_enabled: boolean;
+}
+
+/** The network org "Filo sim ağ" in one transaction (network.sql); re-runnable. */
+export async function loadNetwork(dbUrl: string): Promise<NetworkLoadResult> {
+  const sql = ["begin;", readFileSync(join(here, "network.sql"), "utf8"), "commit;"].join("\n");
+  return JSON.parse(lastLine(await psql(dbUrl, sql))) as NetworkLoadResult;
+}
+
+export async function networkReport(dbUrl: string, since: Date): Promise<NetworkReport> {
+  const sql = [
+    "begin read only;",
+    `select set_config('fleet_sim.since', ${lit(since.toISOString())}, true);`,
+    readFileSync(join(here, "network-report.sql"), "utf8"),
+    "commit;",
+  ].join("\n");
+  return JSON.parse(lastLine(await psql(dbUrl, sql))) as NetworkReport;
+}
+
+/** SQL run as the network org's sim ops identity (its JWT claims, role authenticated). */
+const asNetworkOps = (sql: string) =>
+  [
+    "begin;",
+    `select set_config('request.jwt.claims', ${lit(
+      JSON.stringify({ sub: NET_OPS_ID, role: "authenticated", aud: "authenticated" }),
+    )}, true);`,
+    "set local role authenticated;",
+    sql,
+    "commit;",
+  ].join("\n");
+
+/**
+ * `run --approve-relocations`: the planner's open relocation proposals of the
+ * network org, approved through the ops function (ops_decide_relocation), as
+ * a person does on the plan screen. Returns the robots' names.
+ */
+export async function approveRelocations(dbUrl: string): Promise<string[]> {
+  const out = await psql(
+    dbUrl,
+    asNetworkOps(
+      `select rb.name, public.ops_decide_relocation(r.id, true, 'fleet-sim --approve-relocations') is null
+       from public.robot_relocation r join public.robot rb on rb.id = r.robot_id
+       where r.org_id = ${lit(NET_ORG_ID)} and r.origin = 'planner' and r.status = 'proposed'
+       order by r.proposed_at, rb.name;`,
+    ),
+  );
+  return out
+    .split("\n")
+    .filter((l) => l.includes("|"))
+    .map((l) => l.split("|")[0]);
+}
+
+interface NetRobot {
+  id: string;
+  name: string;
+  user_id: string;
+  email: string;
+  /** The station it is at (current, else home): its dock name and point. */
+  dock: string | null;
+  at: { lat: number; lon: number } | null;
+  travel_kmh: number;
+  battery_work_min: number;
+  charge_min: number;
+  mow_rate_m2_h: number;
+}
+
+export interface RunNetworkOptions {
+  dbUrl: string;
+  url: string;
+  anonKey: string;
+  hours: number;
+  /** Quick polls; with no clock the robots also drive at once. */
+  fast: boolean;
+  /** Tests: ms per 0.5 m of work instead of the real pace (not with fast or clock). */
+  pointMs?: number;
+  /** Approve the planner's relocation proposals (at the start, then every minute; fast: every second). */
+  approveRelocations: boolean;
+  /**
+   * A simulated day: the robots' clock (ms). They drive, charge and wait by
+   * it (the work and walk minutes of the planner) while `day` moves it and
+   * plans; the run ends when `day` ends (or after `hours`).
+   */
+  clock?: () => number;
+  day?: () => Promise<void>;
+  log?: (line: string) => void;
+}
+
+export interface RunNetworkResult {
+  report: NetworkReport;
+  tally: NetworkTally[];
+  /** Most robots docked at once per station by the robots' own dockings. */
+  docked: { station: string; name: string; slots: number; peak: number }[];
+  approved: string[];
+  /** Every docking of the run (robot, station dock name, from, to by the robots' clock). */
+  dockings: { robot: string; station: string; from: number; to: number | null }[];
+  started: Date;
+}
+
+/**
+ * Runs the network org's robots: each one transit-capable with the model's
+ * battery and speeds, starting docked at its station; it takes its orders
+ * (transit legs and jobs with order.dock), walks the routes, docks, charges,
+ * refuses orders while charging, and on a low battery walks its job's dock
+ * route. With approveRelocations, proposals are approved as they appear.
+ */
+export async function runNetworkSim(o: RunNetworkOptions): Promise<RunNetworkResult> {
+  const log = o.log ?? ((line: string) => console.log(line));
+  const started = new Date();
+  let stopAt = started.getTime() + o.hours * 3_600_000;
+
+  const robots = JSON.parse(
+    lastLine(
+      await psql(
+        o.dbUrl,
+        `select coalesce(json_agg(json_build_object('id', rb.id, 'name', rb.name, 'user_id', rb.auth_user_id,
+           'email', u.email, 'dock', case when st.id is not null then private.station_dock_name(st.id) end,
+           'at', case when st.id is not null then json_build_object(
+             'lat', extensions.st_y(st.location), 'lon', extensions.st_x(st.location)) end,
+           'travel_kmh', md.travel_kmh, 'battery_work_min', md.battery_work_min, 'charge_min', md.charge_min,
+           'mow_rate_m2_h', coalesce(sm.area_rate_m2_h, md.mow_rate_m2_h, 600)) order by rb.name), '[]'::json)
+         from public.robot rb join auth.users u on u.id = rb.auth_user_id
+         join public.robot_model md on md.id = rb.robot_model_id
+         left join public.station st on st.id = coalesce(rb.current_station_id, rb.home_station_id) and st.active
+         left join lateral (select x.area_rate_m2_h from public.service_type_robot_model x
+                            where x.robot_model_id = rb.robot_model_id and x.org_id = rb.org_id
+                            order by x.sort_order limit 1) sm on true
+         where rb.org_id = ${lit(NET_ORG_ID)} and rb.active;`,
+      ),
+    ),
+  ) as NetRobot[];
+  if (robots.length === 0)
+    throw new Error("no network sim robots: run `fleet-sim load --network` first");
+  const stations = JSON.parse(
+    lastLine(
+      await psql(
+        o.dbUrl,
+        `select coalesce(json_agg(json_build_object('dock', private.station_dock_name(s.id), 'name', s.name,
+           'slots', s.charge_slots) order by s.name), '[]'::json)
+         from public.station s where s.org_id = ${lit(NET_ORG_ID)} and s.active;`,
+      ),
+    ),
+  ) as { dock: string; name: string; slots: number }[];
+
+  const passwords = await newPasswords(o.dbUrl, NET_ORG_ID, robots);
+  const units = robots.map((r) => ({
+    robot: r,
+    tally: {
+      name: r.name,
+      done: 0,
+      aborted: 0,
+      refused: 0,
+      errors: 0,
+      routeKm: 0,
+      dockTrips: 0,
+    } as NetworkTally,
+    fake: new FakeRobot({
+      email: r.email,
+      password: passwords.get(r.user_id)!,
+      robotId: r.id,
+      url: o.url,
+      anonKey: o.anonKey,
+      live: true,
+      workWidthM: WORK_WIDTH_M.maraba_i,
+      // Paced: the model's minutes (transit.mowRateM2H, travelKmh); the
+      // point pace only says "paced" on the wall clock.
+      pointMs: o.clock ? 0 : o.fast ? 0 : (o.pointMs ?? REAL_POINT_MS),
+      pollIntervalMs: o.fast ? 1_000 : 15_000,
+      // A simulated day's clock runs some hundred times the wall clock: a
+      // state every half second keeps the battery the planner reads current.
+      heartbeatMs: o.clock ? 500 : o.fast ? 5_000 : 60_000,
+      ...(o.clock ? { clock: o.clock } : {}),
+      transit: {
+        dock: r.dock,
+        ...(r.at ? { at: r.at } : {}),
+        travelKmh: Number(r.travel_kmh),
+        battery: { workMin: Number(r.battery_work_min), chargeMin: Number(r.charge_min) },
+        mowRateM2H: Number(r.mow_rate_m2_h),
+      },
+    }),
+  }));
+  passwords.clear();
+
+  const approved: string[] = [];
+  let approving = o.approveRelocations;
+  const approve = async () => {
+    try {
+      for (const name of await approveRelocations(o.dbUrl)) {
+        approved.push(name);
+        log(`relocation of ${name} approved (fleet-sim --approve-relocations)`);
+      }
+    } catch (e) {
+      log(`approving relocations: ${String(e).slice(0, 200)}`);
+    }
+  };
+  let approvals: Promise<void> = Promise.resolve();
+
+  try {
+    for (const u of units) {
+      await u.fake.start();
+      await u.fake.reportIdle();
+    }
+    log(
+      `${units.length} network robots online until ${new Date(stopAt).toISOString()}` +
+        (o.clock ? " (simulated day)" : o.fast ? " (fast)" : ""),
+    );
+    if (approving) {
+      await approve();
+      approvals = (async () => {
+        while (approving) {
+          await new Promise((r) => setTimeout(r, o.fast || o.clock ? 1_000 : 60_000));
+          if (approving) await approve();
+        }
+      })();
+    }
+    // The simulated day: its end ends the run (a short grace for the last orders).
+    const dayDone = o.day
+      ? o.day().then(
+          () => {
+            stopAt = Math.min(stopAt, Date.now() + 2_000);
+            for (const u of units) u.fake.endAt(stopAt);
+          },
+          (e: unknown) => {
+            stopAt = Date.now();
+            for (const u of units) u.fake.endAt(stopAt);
+            throw e;
+          },
+        )
+      : Promise.resolve();
+
+    await Promise.all([
+      dayDone,
+      ...units.map(async (u) => {
+        while (Date.now() < stopAt - 1_000) {
+          try {
+            const r = await u.fake.runNextOrder({ timeoutMs: stopAt - Date.now(), stopAt });
+            if (r.outcome === "done") u.tally.done += 1;
+            else if (r.outcome === "rejected") u.tally.refused += 1;
+            else u.tally.aborted += 1;
+            log(
+              `${u.robot.name}: order ${r.orderId.slice(0, 8)} ${u.fake.lastType ?? ""} ${r.outcome}` +
+                (u.fake.dockedAt ? ` (docked ${u.fake.dockedAt})` : ""),
+            );
+          } catch (e) {
+            const message = e instanceof Error ? e.message : String(e);
+            if (Date.now() >= stopAt - 1_000 || message === "fake robot: no order") break;
+            u.tally.errors += 1;
+            log(`${u.robot.name}: ${message.slice(0, 200)}`);
+            await new Promise((r) => setTimeout(r, o.fast || o.clock ? 1_000 : 30_000));
+          }
+        }
+      }),
+    ]);
+  } finally {
+    approving = false;
+    await approvals;
+    for (const u of units) await u.fake.stop().catch(() => undefined);
+  }
+  for (const u of units) {
+    for (const e of u.fake.errors) log(`${u.robot.name}: ${e.slice(0, 200)}`);
+    u.tally.errors += u.fake.errors.length;
+    u.tally.routeKm = Math.round(u.fake.routeM) / 1000;
+    u.tally.dockTrips = u.fake.dockTrips;
+  }
+  const end = o.clock ? o.clock() : Date.now();
+  const peaks = dockPeaks(
+    units.flatMap((u) => u.fake.dockLog),
+    end,
+  );
+  return {
+    report: await networkReport(o.dbUrl, started),
+    tally: units.map((u) => u.tally),
+    docked: stations.map((s) => ({
+      station: s.dock,
+      name: s.name,
+      slots: s.slots,
+      peak: peaks.get(s.dock) ?? 0,
+    })),
+    approved,
+    dockings: units.flatMap((u) => u.fake.dockLog.map((d) => ({ robot: u.robot.name, ...d }))),
     started,
   };
 }

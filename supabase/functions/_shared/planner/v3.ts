@@ -54,6 +54,8 @@ export const RELOCATION_U_MIN = 480;
 export const RELOCATION_UTIL_MAX = 0.25;
 export const RELOCATION_WINDOW_DAYS = 7;
 export const RELOCATION_PROPOSAL_TTL_MIN = 2 * 1440;
+// A kept job's other dock station: at most this much further than its own.
+export const FROZEN_DOCK_SLACK_M = 250;
 
 export interface NetRobotCtx {
   robot: Robot;
@@ -130,6 +132,8 @@ export interface DayJob {
   // A kept span that is not laid out again.
   frozen: Span | null;
   dispatched: boolean;
+  // A kept job's dock station (Assignment.dockStationId).
+  dock?: string | null;
 }
 
 export interface Window {
@@ -297,7 +301,21 @@ export class NetworkPlanning {
   private presenceAt(stationId: string, day: number, robotId: string): Presence[] {
     const out: Presence[] = [];
     for (const id of [...this.robots.keys()].sort()) {
-      if (id === robotId || this.computing.has(this.key(id, day))) continue;
+      if (id === robotId) continue;
+      // A robot's place at its home is its own all day, away or not (found by
+      // the fleet sim, package D): it may come back at any time (a job done
+      // early, a failed walk, a day laid out again), and its home is always
+      // free to it (berth, nightAnyway). Other robots dock at its home only
+      // in the places its residents leave.
+      if (this.home(id, day) === stationId)
+        out.push({
+          robotId: id,
+          stationId,
+          start: dayStartMin(day),
+          end: dayStartMin(day + 1),
+          own: true,
+        });
+      if (this.computing.has(this.key(id, day))) continue;
       for (const p of this.plan(id, day).presence) if (p.stationId === stationId) out.push(p);
     }
     for (const p of this.host.homeCentredPresence(stationId, day))
@@ -441,8 +459,11 @@ export class NetworkPlanning {
         sim.stayOrNearest(here);
       }
     } else if (here !== home) {
+      // Home within working hours (design §6.3.6; found by the fleet sim,
+      // package D: a robot that stopped to charge late was sent home after
+      // the day's end), else it stays where it is (or the nearest place).
       const go = sim.goStation(home, null);
-      if (go) {
+      if (go || sim.t > this.host.dayEnd(day)) {
         sim.restore(snap);
         sim.stayOrNearest(here);
       } else sim.night(home);
@@ -467,9 +488,12 @@ export class NetworkPlanning {
     for (const j of frozen) {
       const span = j.frozen as Span;
       if (j.dispatched) {
-        // The dispatched chain ends at the anchor: nothing to lay out.
-        // Without one (dispatched by hand), the robot is at the parcel.
+        // The dispatched chain ends at the anchor: nothing to lay out, but
+        // the job still holds its dock station until its end (found by the
+        // fleet sim, package D). Without one (dispatched by hand), the robot
+        // is at the parcel.
         if (day === this.host.today && !ctx.robot.anchor) sim.atJob(j, span);
+        else if (day === this.host.today) sim.holdDispatched(j, span);
         continue;
       }
       sim.frozenJob(j, span);
@@ -598,24 +622,47 @@ export class NetworkPlanning {
   // no_berth. Dispatched: today the robot is at the parcel (or at the
   // station of its anchor); the evening return and the morning walk are in
   // its order (order.dock).
-  frozenMulti(ctx: NetRobotCtx, job: DayJob, spans: Span[]): Issue[] {
+  // `continues`: the order goes on after the last span (a job past its
+  // planned days): that day ends at the dock station too.
+  frozenMulti(ctx: NetRobotCtx, job: DayJob, spans: Span[], continues = false): Issue[] {
     const entry = job.request.entryNodeId;
     if (!entry || !this.net.nodes.has(entry)) return [];
     const docks = job.request.spray
       ? [this.depot(job.request, ctx.spec)].filter((d) => d !== null)
       : this.docks(entry, ctx.spec);
     const ahead = spans.filter((s) => s.day <= this.host.lastDay);
-    const candidates = (docks as { stationId: string }[]).map((d) => d.stationId);
+    let candidates = (docks as { stationId: string; path: { lengthM: number } }[]).map((d) => d.stationId);
+    // Its own dock station first (the plan's choice); out on its order, only
+    // the order's (order.dock). Another only as near as its own (its days
+    // were laid out with its own dock trips: a station 1 km further took a
+    // robot many hours past its days, found by the fleet sim, package D).
+    const own = job.dock
+      ? (docks as { stationId: string; path: { lengthM: number } }[]).find((d) => d.stationId === job.dock)
+      : undefined;
+    if (own) {
+      if (job.dispatched) candidates = [own.stationId];
+      else
+        candidates = [
+          own.stationId,
+          ...(docks as { stationId: string; path: { lengthM: number } }[])
+            .filter(
+              (d) =>
+                d.stationId !== own.stationId &&
+                d.path.lengthM <= own.path.lengthM + FROZEN_DOCK_SLACK_M,
+            )
+            .map((d) => d.stationId),
+        ];
+    }
     for (const [i, dock] of candidates.entries()) {
       const last = i === candidates.length - 1;
-      const plans = this.frozenDays(ctx, job, ahead, dock, !last);
+      const plans = this.frozenDays(ctx, job, ahead, dock, !last, continues);
       if (plans) {
         for (const p of plans) this.setPlan(p);
         return plans.flatMap((p) => p.issues);
       }
     }
     // No dock station at all: the job's days as work only.
-    const plans = this.frozenDays(ctx, job, ahead, null, false) ?? [];
+    const plans = this.frozenDays(ctx, job, ahead, null, false, continues) ?? [];
     for (const p of plans) this.setPlan(p);
     return plans.flatMap((p) => p.issues);
   }
@@ -628,13 +675,14 @@ export class NetworkPlanning {
     spans: Span[],
     dock: string | null,
     strict: boolean,
+    continues = false,
   ): DayPlan[] | null {
     const entry = job.request.entryNodeId as string;
     const plans: DayPlan[] = [];
     const saved = new Map<number, DayPlan | undefined>();
     try {
       for (const [i, span] of spans.entries()) {
-        const lastDay = i === spans.length - 1;
+        const lastDay = i === spans.length - 1 && !continues;
         if (span.day < this.host.today) continue;
         const sim = this.sim(ctx, span.day, this.start(ctx.robot.id, span.day));
         const first = i === 0;
@@ -645,10 +693,12 @@ export class NetworkPlanning {
           const docked = a
             ? this.net.nodeStation.has(a.nodeId)
             : !first && this.host.nowMin < span.start;
-          if (docked) sim.resumeJob(job, span);
-          else sim.atJob(job, span);
-        } else if (first) sim.frozenJob(job, span);
-        else sim.resumeJob(job, span);
+          if (docked) sim.resumeJob(job, span, dock);
+          else sim.atJob(job, span, dock);
+        } else if (first) sim.frozenJob(job, span, dock);
+        else sim.resumeJob(job, span, dock);
+        // Its dock station has no place over the day's work: the next one.
+        if (strict && sim.keptHoldFull) return null;
         const home = this.home(ctx.robot.id, span.day);
         if (!lastDay && dock) {
           const n = sim.nightInOrder(job, dock);
@@ -1121,7 +1171,7 @@ class Sim {
   // A job over days resumed in the morning from its night station: the
   // order.dock route back to the entry (inside the order), then work to the
   // end of its kept slot.
-  resumeJob(job: DayJob, span: Span) {
+  resumeJob(job: DayJob, span: Span, dock: string | null = null) {
     const entry = job.request.entryNodeId as string;
     this.t = Math.max(this.t, span.start);
     const path = this.np.net.path(this.node, entry, true) ?? this.np.net.path(this.node, entry);
@@ -1138,16 +1188,38 @@ class Sim {
       this.t += minutes;
     }
     this.node = entry;
-    this.setFrozenWay(job, path?.lengthM ?? 0);
+    this.setFrozenWay(job, path?.lengthM ?? 0, dock, [Math.min(this.t, span.end), span.end]);
     this.leave();
     this.legs.push(workLeg(job.request.id, entry, Math.min(this.t, span.end), span.end));
+    this.holdKept(job, Math.min(this.t, span.end), span.end);
     this.t = Math.max(this.t, span.end);
     this.battery = this.full / 2;
   }
 
+  // A dispatched job whose chain ends at the robot's anchor: only its dock
+  // station's place from now to its end (the robot is out on it).
+  holdDispatched(job: DayJob, span: Span) {
+    const entry = job.request.entryNodeId;
+    if (!entry || !this.np.net.nodes.has(entry)) return;
+    this.setFrozenWay(job, 0);
+    this.holdKept(job, Math.max(this.np.host.nowMin, span.start), span.end);
+  }
+
+  // A kept job's day holds its dock station's place over its work, as a new
+  // job does (design §6.3.4): the robot's dock trips charge there at times
+  // the plan does not lay out. Held even when full (the job is kept);
+  // keptHoldFull tells a caller that may choose another dock station.
+  keptHoldFull = false;
+  private holdKept(job: DayJob, start: number, end: number) {
+    const station = this.ways.get(job.request.id)?.dockId ?? null;
+    if (!station || end <= start) return;
+    if (!this.isFree(station, start, end)) this.keptHoldFull = true;
+    this.presence.push({ robotId: this.robotId, stationId: station, start, end, own: true });
+  }
+
   // A dispatched job without an anchor (or with the anchor at its parcel):
   // the robot is at the parcel, working to the end of today's slot.
-  atJob(job: DayJob, span: Span) {
+  atJob(job: DayJob, span: Span, dock: string | null = null) {
     const entry = job.request.entryNodeId;
     if (!entry || !this.np.net.nodes.has(entry)) return;
     if (this.stayEnd === null)
@@ -1155,18 +1227,43 @@ class Sim {
     const from = this.node;
     this.node = entry;
     const path = this.np.net.path(from, entry);
-    this.setFrozenWay(job, path?.lengthM ?? 0);
+    this.setFrozenWay(job, path?.lengthM ?? 0, dock, [Math.min(this.t, span.end), span.end]);
     this.legs.push(workLeg(job.request.id, entry, Math.min(this.t, span.end), span.end));
+    this.holdKept(job, Math.min(this.t, span.end), span.end);
     this.t = Math.max(this.t, span.end);
     this.battery = this.full / 2;
   }
 
-  private setFrozenWay(job: DayJob, lengthM: number) {
+  // A kept job's way and dock station. A job over days docks at its night
+  // station (`chosen`; order.dock is its way's); a dispatched one keeps its
+  // order's; else (found by the fleet sim, package D: chosen again as the
+  // nearest, it may have no place) its own dock station when it still has a
+  // place over [span), else the nearest that has one and is not further
+  // (FROZEN_DOCK_SLACK_M), else its own or the nearest.
+  private setFrozenWay(
+    job: DayJob,
+    lengthM: number,
+    chosen: string | null = null,
+    span: [number, number] | null = null,
+  ) {
     if (this.ways.has(job.request.id)) return;
     const entry = job.request.entryNodeId as string;
+    const docks = job.request.spray ? [] : this.np.docks(entry, this.ctx.spec);
+    let pick = chosen ?? (job.dispatched ? (job.dock ?? null) : null);
+    if (!pick && span && docks.length > 0) {
+      const ownDock = (job.dock ? docks.find((d) => d.stationId === job.dock) : undefined) ?? docks[0];
+      // Only as near as its own: the job's hours were laid out with its
+      // dock trips, and order.dock is the way back on a low battery (a
+      // station 2 km further took the robot hours past its slot and its
+      // battery out, found by the fleet sim, package D).
+      const near = docks.filter((d) => d.path.lengthM <= ownDock.path.lengthM + FROZEN_DOCK_SLACK_M);
+      const order = [ownDock, ...near.filter((d) => d !== ownDock)];
+      pick = order.find((d) => this.isFree(d.stationId, span[0], span[1]))?.stationId ?? null;
+    }
+    pick = pick ?? job.dock ?? null;
     const dock = job.request.spray
       ? this.np.depot(job.request, this.ctx.spec)
-      : (this.np.docks(entry, this.ctx.spec)[0] ?? null);
+      : ((pick ? docks.find((d) => d.stationId === pick) : undefined) ?? docks[0] ?? null);
     this.ways.set(job.request.id, {
       km: lengthM / 1000,
       chargeStops: 0,
@@ -1253,15 +1350,16 @@ class Sim {
   }
 
   // A kept span (not laid out again): out to the parcel, work to its end.
-  frozenJob(job: DayJob, span: Span) {
+  frozenJob(job: DayJob, span: Span, dock: string | null = null) {
     const entry = job.request.entryNodeId;
     if (!entry || !this.np.net.nodes.has(entry)) return;
     this.t = Math.max(this.t, span.start);
     const path = this.np.net.path(this.node, entry);
     if (path) this.walk(path, travelMin(path.lengthM, this.motion), null, null);
     this.node = entry;
-    this.setFrozenWay(job, path?.lengthM ?? 0);
+    this.setFrozenWay(job, path?.lengthM ?? 0, dock, [Math.min(this.t, span.end), span.end]);
     this.legs.push(workLeg(job.request.id, entry, Math.min(this.t, span.end), span.end));
+    this.holdKept(job, Math.min(this.t, span.end), span.end);
     this.t = Math.max(this.t, span.end);
     this.battery = this.full / 2;
   }

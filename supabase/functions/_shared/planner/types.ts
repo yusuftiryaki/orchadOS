@@ -32,6 +32,9 @@
 //                                        status: "proposed"|"approved"|"in_progress",
 //                                        plannedDay: day|null, proposedAt } | null }
 //   input.requests[i] += { entryNodeId: node id|null }   -- the parcel's entry node
+//   input.assignments[i] += { dockStationId: uuid|null } -- its order's station
+//                                                   (order.dock) once dispatched, else
+//                                                   reason.path.dock_station_id
 //   input.openRelocations = [RelocationRecord]   -- status proposed|approved|in_progress
 //   input.relocationHistory = [RelocationRecord] -- other statuses, decided or completed
 //                                                   in the last 7 days
@@ -290,6 +293,10 @@ export interface Assignment {
   status: AssignmentStatus;
   locked: boolean;
   missionId: string | null;
+  // planner-v3: the job's dock station (its order's once dispatched, else
+  // the plan's last choice); a kept job keeps it while it is still a dock
+  // station of the parcel.
+  dockStationId?: string | null;
 }
 
 export interface PlannerInput {

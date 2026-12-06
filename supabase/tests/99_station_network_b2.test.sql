@@ -10,7 +10,7 @@
 -- One transaction.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(108);
+select plan(133);
 
 select testing.reset_to_seed();
 
@@ -555,7 +555,10 @@ select is((select (r -> 'anchor' ->> 'batteryMin')::numeric from jsonb_array_ele
   60::numeric, 'anchor: batteryMin from state.battery.soc');
 select pg_temp.apply('b1', '{}'::jsonb);
 
--- A transit refused for charging waits (no failure, backed off).
+-- A transit refused for charging waits (no failure, backed off). The robot
+-- is full on the dock (a robot still CHARGING gets no transit).
+select pg_temp.robot_state(jsonb_build_object('transit', true, 'dock', 'ST-' || left(pg_temp.id('H')::text, 8),
+  'battery', jsonb_build_object('soc', 1.0, 'supervisor', 'DOCKED_IDLE')));
 select pg_temp.claim('c1', pg_temp.at(1, '13:10'));
 select pg_temp.apply('c1', jsonb_build_object('legs', jsonb_build_array(
   pg_temp.leg(1, 'transit', null, null, 'nH', 'nE', array['e1'], array[true], '13:10', '13:15'))));
@@ -602,11 +605,19 @@ select pg_temp.robot_state(jsonb_build_object('transit', true, 'dock', 'ST-' || 
 select pg_temp.apply('s2', jsonb_build_object('legs', jsonb_build_array(
   pg_temp.leg(1, 'transit', null, null, 'nD', 'nE', array['e2'], array[false], '14:40', '14:45'))));
 select is((pg_temp.open_mission()).id, null, 'charging_stop: not out with too little battery');
+-- Enough battery but still charging (the fleet sim, package D): the agent
+-- refuses every order while CHARGING, so the leg waits for the end of it.
 select pg_temp.robot_state(jsonb_build_object('transit', true, 'dock', 'ST-' || left(pg_temp.id('D')::text, 8),
   'battery', jsonb_build_object('soc', 0.95, 'supervisor', 'CHARGING')));
 select pg_temp.claim('s3', pg_temp.at(1, '14:50'));
 select pg_temp.apply('s3', jsonb_build_object('legs', jsonb_build_array(
   pg_temp.leg(1, 'transit', null, null, 'nD', 'nE', array['e2'], array[false], '14:50', '14:55'))));
+select is((pg_temp.open_mission()).id, null, 'charging_stop: not out while the robot still charges');
+select pg_temp.robot_state(jsonb_build_object('transit', true, 'dock', 'ST-' || left(pg_temp.id('D')::text, 8),
+  'battery', jsonb_build_object('soc', 1.0, 'supervisor', 'DOCKED_IDLE')));
+select pg_temp.claim('s3', pg_temp.at(1, '14:52'));
+select pg_temp.apply('s3', jsonb_build_object('legs', jsonb_build_array(
+  pg_temp.leg(1, 'transit', null, null, 'nD', 'nE', array['e2'], array[false], '14:52', '14:57'))));
 select is((pg_temp.open_mission()).kind, 'transit', 'charging_stop: out once charged and due');
 select is((select status from public.plan_leg where robot_id = pg_temp.id('robot') and day = pg_temp.d1() and kind = 'charge'
   and station_id = pg_temp.id('D') order by seq desc limit 1), 'done', 'charging_stop: done when the next leg goes');
@@ -732,6 +743,140 @@ select is((select detail ->> 'detail' from public.plan_warning where run_id = (p
   and code = 'dispatch_failed'), 'not_at_parcel', 'work_guard: warned');
 select is((pg_temp.open_of('r1')).status::text, 'committed', 'work_guard: the job stays committed');
 
+
+-- ---------------------------------------------------------------------------
+-- 9. Found by the fleet sim (package D): a transit waits while the robot
+-- charges; a robot that finished its job at the parcel starts its next day
+-- there, not at its last station
+-- ---------------------------------------------------------------------------
+
+-- The robot's last order: a job done at the parcel (not docked since).
+update public.robot_mission set finished_at = clock_timestamp()
+where id = (select id from public.robot_mission where robot_id = pg_temp.id('robot') and kind = 'service'
+            and status = 'done' order by finished_at desc limit 1);
+select pg_temp.robot_state('{"transit": true, "dock": null, "battery": {"soc": 0.5, "supervisor": "NORMAL"}}');
+select is(private.fleet_robot_anchor(pg_temp.id('robot'), pg_temp.d1() + 5, now()) ->> 'nodeId',
+  pg_temp.id('nE')::text, 'anchor_parcel: no leg out that day, the job ended at the parcel: its entry');
+select is((private.fleet_robot_anchor(pg_temp.id('robot'), pg_temp.d1() + 5, now()) ->> 'batteryMin')::numeric,
+  60::numeric, 'anchor_parcel: with the battery it reports');
+select pg_temp.robot_state(jsonb_build_object('transit', true, 'dock', 'ST-' || left(pg_temp.id('H')::text, 8),
+  'battery', jsonb_build_object('soc', 0.5, 'supervisor', 'CHARGING')));
+select is(private.fleet_robot_anchor(pg_temp.id('robot'), pg_temp.d1() + 5, now()), null,
+  'anchor_parcel: docked since: its station (no anchor)');
+
+-- Right after a transit that docked: no charging stop planned, but the robot
+-- charges (any docking does); the next transit waits for a state reported
+-- after that order, and until the robot is full.
+insert into ids select 'dockm', id from public.robot_mission where robot_id = pg_temp.id('robot') and kind = 'transit'
+  and status = 'done' order by finished_at desc limit 1;
+update public.robot_mission set finished_at = clock_timestamp() where id = pg_temp.id('dockm');
+insert into public.plan_leg (org_id, robot_id, day, seq, kind, from_node, to_node, edge_ids, edge_dirs, start_at,
+  end_at, status, station_id, mission_id)
+values ('b0000000-0000-4000-8000-000000000001', pg_temp.id('robot'), pg_temp.d1() + 5, 1, 'transit',
+  pg_temp.id('nE'), pg_temp.id('nH'), array[pg_temp.id('e1')], array[false], pg_temp.at(6, '08:00'),
+  pg_temp.at(6, '08:05'), 'done', pg_temp.id('H'), pg_temp.id('dockm')),
+  ('b0000000-0000-4000-8000-000000000001', pg_temp.id('robot'), pg_temp.d1() + 5, 2, 'transit',
+  pg_temp.id('nH'), pg_temp.id('nE'), array[pg_temp.id('e1')], array[true], pg_temp.at(6, '08:05'),
+  pg_temp.at(6, '08:10'), 'committed', null, null);
+create function pg_temp.ready2() returns boolean language sql stable
+as $$ select private.fleet_leg_ready((select l from public.plan_leg l where l.robot_id = pg_temp.id('robot')
+  and l.day = pg_temp.d1() + 5 and l.seq = 2), pg_temp.at(6, '08:30')) $$;
+-- The state at hand is from before the order's end (received_at: now()).
+select pg_temp.robot_state(jsonb_build_object('transit', true, 'dock', null,
+  'battery', jsonb_build_object('soc', 1.0, 'supervisor', 'NORMAL')));
+select ok(not pg_temp.ready2(), 'charging_ready: after a docking, not on a state from before it');
+update public.robot_mission set finished_at = now() - interval '1 minute' where id = pg_temp.id('dockm');
+select pg_temp.robot_state(jsonb_build_object('transit', true, 'dock', 'ST-' || left(pg_temp.id('H')::text, 8),
+  'battery', jsonb_build_object('soc', 0.5, 'supervisor', 'CHARGING')));
+select ok(not pg_temp.ready2(), 'charging_ready: not while CHARGING');
+select pg_temp.robot_state(jsonb_build_object('transit', true, 'dock', 'ST-' || left(pg_temp.id('H')::text, 8),
+  'battery', jsonb_build_object('soc', 1.0, 'supervisor', 'DOCKED_IDLE')));
+select ok(pg_temp.ready2(), 'charging_ready: full on the dock');
+select pg_temp.robot_state('{"transit": true, "dock": "ST-00000000"}');
+select ok(pg_temp.ready2(), 'charging_ready: no battery reported: at once');
+
+-- Right after a job (or any order): the battery the leg needs (5 minutes of
+-- 120 plus the 15 % reserve), else it waits for the planner's new way.
+update public.plan_leg set station_id = null where robot_id = pg_temp.id('robot') and day = pg_temp.d1() + 5 and seq = 1;
+select pg_temp.robot_state('{"transit": true, "dock": null, "battery": {"soc": 0.1, "supervisor": "NORMAL"}}');
+select ok(not pg_temp.ready2(), 'battery_ready: not with too little battery for the walk');
+select pg_temp.robot_state('{"transit": true, "dock": null, "battery": {"soc": 0.3, "supervisor": "NORMAL"}}');
+select ok(pg_temp.ready2(), 'battery_ready: with enough');
+
+-- A walk that docks away from home waits for its planned time (15 minutes
+-- early at most); home is its own place: at once.
+update public.plan_leg set station_id = pg_temp.id('H'), to_node = pg_temp.id('nH'), edge_dirs = array[false],
+  from_node = pg_temp.id('nE')
+where robot_id = pg_temp.id('robot') and day = pg_temp.d1() + 5 and seq = 2;
+select ok(private.fleet_leg_ready((select l from public.plan_leg l where l.robot_id = pg_temp.id('robot')
+  and l.day = pg_temp.d1() + 5 and l.seq = 2), pg_temp.at(6, '07:30')), 'dock_time: home at once');
+update public.robot set home_station_id = pg_temp.id('D') where id = pg_temp.id('robot');
+select ok(not private.fleet_leg_ready((select l from public.plan_leg l where l.robot_id = pg_temp.id('robot')
+  and l.day = pg_temp.d1() + 5 and l.seq = 2), pg_temp.at(6, '07:30')), 'dock_time: not hours before its place');
+select ok(private.fleet_leg_ready((select l from public.plan_leg l where l.robot_id = pg_temp.id('robot')
+  and l.day = pg_temp.d1() + 5 and l.seq = 2), pg_temp.at(6, '07:55')), 'dock_time: from 15 minutes before');
+update public.robot set home_station_id = pg_temp.id('H') where id = pg_temp.id('robot');
+
+-- ... and while that station is full now, counted as the planner holds
+-- places: the robots docked there and the residents on its plan.
+update public.plan_leg set station_id = pg_temp.id('D'), to_node = pg_temp.id('nD')
+where robot_id = pg_temp.id('robot') and day = pg_temp.d1() + 5 and seq = 2;
+create function pg_temp.ready_at_d() returns boolean language sql stable
+as $$ select private.fleet_leg_ready((select l from public.plan_leg l where l.robot_id = pg_temp.id('robot')
+  and l.day = pg_temp.d1() + 5 and l.seq = 2), pg_temp.at(6, '07:55')) $$;
+insert into auth.users (id, email) values ('a9900000-0000-4000-8000-0000000000d1', 'robot-b2-other@example.com');
+insert into public.device (id, org_id, kind, name, manufacturer, model, serial_number)
+values ('d9900000-0000-4000-8000-0000000000d1', 'b0000000-0000-4000-8000-000000000001', 'robot', 'B2 other',
+  'orchadOS', 'maraba_i', 'SIM-B2-D1');
+insert into public.robot (id, org_id, device_id, robot_model_id, auth_user_id, name, home_station_id)
+values ('92900000-0000-4000-8000-0000000000d1', 'b0000000-0000-4000-8000-000000000001',
+  'd9900000-0000-4000-8000-0000000000d1', '91600000-0000-4000-8000-000000000001',
+  'a9900000-0000-4000-8000-0000000000d1', 'B2 other', pg_temp.id('D'));
+insert into public.robot_state (robot_id, org_id, seq, mission_state, state, reported_at)
+values ('92900000-0000-4000-8000-0000000000d1', 'b0000000-0000-4000-8000-000000000001', 1, 'running',
+  jsonb_build_object('transit', true, 'dock', null), now());
+select ok(pg_temp.ready_at_d(), 'dock_full: a resident away, a place left: it goes');
+update public.station set charge_slots = 1 where id = pg_temp.id('D');
+select ok(not pg_temp.ready_at_d(), 'dock_full: not into the place of a resident on the plan');
+update public.robot set transit_failed_at = now() where id = '92900000-0000-4000-8000-0000000000d1';
+select ok(pg_temp.ready_at_d(), 'dock_full: a resident off the plan does not hold its place');
+update public.robot set transit_failed_at = null, home_station_id = pg_temp.id('H')
+where id = '92900000-0000-4000-8000-0000000000d1';
+update public.robot_state set mission_state = 'charging',
+  state = jsonb_build_object('transit', true, 'dock', 'ST-' || left(pg_temp.id('D')::text, 8))
+where robot_id = '92900000-0000-4000-8000-0000000000d1';
+select ok(not pg_temp.ready_at_d(), 'dock_full: not while another robot is docked in its one place');
+select is(private.fleet_leg_wait_why((select l from public.plan_leg l where l.robot_id = pg_temp.id('robot')
+  and l.day = pg_temp.d1() + 5 and l.seq = 2)), 'station_full', 'leg_waiting: why station_full');
+update public.station set charge_slots = 2 where id = pg_temp.id('D');
+select ok(pg_temp.ready_at_d(), 'dock_full: with a place left beside it');
+
+-- A walk that ends docked needs its minutes plus 5 % (a robot at a parcel
+-- below its reserve still gets to a charger); other legs plus 15 %.
+select pg_temp.robot_state('{"transit": true, "dock": null, "battery": {"soc": 0.1, "supervisor": "NORMAL"}}');
+select ok(pg_temp.ready_at_d(), 'battery_dock: to a station with its minutes plus 5 %');
+select pg_temp.robot_state('{"transit": true, "dock": null, "battery": {"soc": 0.05, "supervisor": "NORMAL"}}');
+select ok(not pg_temp.ready_at_d(), 'battery_dock: not below that');
+
+-- Still waiting 30 minutes after its start for battery it cannot charge
+-- where it is (not docked): ops is told once (dispatch_failed / leg_waiting
+-- on the latest done run's list).
+update public.robot_mission set status = 'done', finished_at = coalesce(finished_at, now())
+where robot_id = pg_temp.id('robot') and status in ('dispatched', 'accepted', 'running', 'paused');
+select is(private.fleet_next_leg(pg_temp.id('robot'), pg_temp.d1() + 5, pg_temp.at(6, '08:20'), null), null,
+  'leg_waiting: too little battery holds the leg');
+select is((select count(*)::int from public.plan_warning where detail ->> 'detail' = 'leg_waiting'), 0,
+  'leg_waiting: not warned before 30 minutes');
+select private.fleet_next_leg(pg_temp.id('robot'), pg_temp.d1() + 5, pg_temp.at(6, '08:40'), null);
+select private.fleet_next_leg(pg_temp.id('robot'), pg_temp.d1() + 5, pg_temp.at(6, '08:41'), null);
+select is((select count(*)::int from public.plan_warning where detail ->> 'detail' = 'leg_waiting'
+           and detail ->> 'why' = 'battery' and robot_id = pg_temp.id('robot')), 1,
+  'leg_waiting: warned once after 30 minutes, why battery');
+-- Docked, it charges: no warning for that.
+select pg_temp.robot_state(jsonb_build_object('transit', true, 'dock', 'ST-' || left(pg_temp.id('H')::text, 8),
+  'battery', jsonb_build_object('soc', 0.05, 'supervisor', 'NORMAL')));
+select is(private.fleet_leg_wait_why((select l from public.plan_leg l where l.robot_id = pg_temp.id('robot')
+  and l.day = pg_temp.d1() + 5 and l.seq = 2)), null, 'leg_waiting: not while docked');
 
 select * from finish();
 rollback;
