@@ -678,6 +678,29 @@ Okuma: dört yeni tabloyu ve `transit_node_point`'i org'un `ops` ve `field_staff
 - `ops_complete_vehicle_relocation` (B2'de yeniden): robotu plana geri alır (`transit_failed_at` boşalır).
 - Denetim kaydı: `robot_relocation.start`, `.fail` (`system`), `robot.transit_failed`; planlayıcının önerisi `robot_relocation.propose` (`system`).
 
+### Robot çalışma saatleri: sahibe akşam haberi, sabah özeti, sessiz saatler (paket N)
+
+Tasarım: [superpowers/specs/2026-12-06-calisma-saatleri-design.md](superpowers/specs/2026-12-06-calisma-saatleri-design.md) §6; bahçe sahibinin cevabı [uzman-ajan-onerileri.md](uzman-ajan-onerileri.md) §14.10. Migration'lar `20261211100200_owner_robot_notice_enum_values.sql` (şablonlar) ve `20261211100201_owner_robot_notices.sql`. Yeni tablo yok.
+
+| Nesne | Ne yapar |
+| --- | --- |
+| `notification_template` | `robot_evening_notice` (akşam haberi), `robot_morning_summary` (sabah özeti). İkisi de sahip başına (org, kullanıcı) ve gün başına bir mesajdır; `ref_id` şablon, org, kullanıcı ve günden türetilir (`private.robot_notice_ref`, md5), `notification_ref_once` ikinciyi atlar. Birden çok parsel varsa `parcel_id` boştur |
+| `notification.vars.items`, `.more` | Robot mesajlarının listesi: en çok 5 öğe; akşamda `{parcel, service?, from, to}` (yerel `HH:MM`, gece yarısı `24:00`), sabahta `{parcel, service?, outcome}` (`done`, `continues`, `not_done`, `problem`); `more` dışarıda kalan iş sayısı (1–99). Kişisel veri, robot iç bilgisi (batarya, hata kodu, konum) yok |
+| `private.sunset_at(gün, enlem, boylam)` | `supabase/functions/_shared/workability/sun.ts`'in gün batımı denkleminin satır satır SQL karşılığı (üst kenar, kırılma −0,833°; Türkiye'de ~2 dk). pgTAP üç günü `sun.ts`'in değerleriyle karşılaştırır |
+| `private.parcel_sunset(parsel, gün)` | Parselin hava noktasında (`weather_parcel_point`: son sınırın merkezi, yoksa konum; ikisi de yoksa Gaziantep merkezi 37,066 K, 37,383 D) gün batımı |
+| `private.robot_evening_work(gün, her_durum)` | Bir günün akşam kümesi: talep başına o günün `slots` aralığı (ilk başlangıç–son bitiş), bitişi gün batımından ve 18.00'den sonra, ataması 18.00'e kadar kesinleşmiş (`coalesce(committed_at, created_at)`); akşamda yalnız `committed`/`dispatched`, sabahta `proposed` dışında hepsi. `slots` boşsa (ops'un elle verdiği gün) atlanır. Demo org'u yok |
+| `private.enqueue_robot_evening_notices(şimdi)` | Yalnız yerel 18.00–22.00 arası; o günün akşam kümesinden sahip başına bir `robot_evening_notice` (`date`, `path` `/portal/hizmetler`, `items` başlangıca göre). 18.00'den sonra kesinleşen iş girmez |
+| `private.enqueue_robot_morning_summaries(şimdi)` | Yalnız yerel 08.00–12.00 arası; dünkü akşam kümesi ile dün gün batımından bu sabah 07.00'ye kadar `running` durumu bildirmiş görevlerin talepleri. Talep başına sonuç: `done` (talep bitti), `problem` (dün öğleden beri `failed` atama ya da son görev `failed`/`aborted`/`rejected`), `continues` (talep `scheduled`, açık görev, `dispatched` atama), `not_done` (geri kalan: ertelendi, gönderilmedi, iptal). Sıra: sorun, yapılamayan, süren, biten |
+| `private.notification_quiet_templates()` | Sessiz saatlerde bekletilen şablonlar: `service_scheduled`, `service_postponed`, `service_unavailable`, `service_completed`, `service_cancelled`, `robot_evening_notice`, `robot_morning_summary` |
+| `private.notification_emergency_templates()` | Acil sınıfı: sessiz saatin istisnası. Bilerek **boş**; yangın ya da duman, robotu biri götürdü ya da kurcaladı, robot bahçeden çıktı, ilaç döküldü olayları robot bildirmeye başlayınca buraya şablon olarak eklenir |
+| `private.notification_quiet_release(şablon, an)` + tetikleyici `notification_quiet_hours` | `pending` bir mesajın `next_attempt_at`'i bekletilen şablonda yerel 22.00–08.00 arasına düşerse sabah 08.00'e alınır: ekleme, `notification_report` tekrar denemesi ve `ops_retry_notification` aynı yoldan geçer. Rapor, ziyaret, hesap ve giriş kodu mesajları etkilenmez |
+| `public.service_request_plan(talep)` | Sahip portalı: `scheduled` talebin `committed`/`dispatched` atamasının gün başına aralığı (`day`, `starts_at`, `ends_at`), parselin gün batımı (`sunset_at`) ve `evening` (`ends_at > sunset_at`). Talebi göremeyen (sahip ya da org üyesi olmayan) ve önerilmiş atama için boş. `authenticated` |
+
+**Zamanlama (pg_cron, UTC; Türkiye yıl boyu UTC+3):** `robot-evening-notice` `*/10 15-16 * * *` (yerel 18.00–19.50), `robot-morning-summary` `*/10 5-6 * * *` (yerel 08.00–09.50). İlk çalıştırma mesajı yazar; sonrakiler yalnız kaçan bir çalıştırmayı telafi eder (gün başına bir mesaj). Gönderim her zamanki `dispatch-notifications` → `send-notifications` yolundandır; metinler `supabase/functions/_shared/messaging.ts`'te.
+
+**Demo:** `private.is_demo_org` ve `authz.is_demo_account` her iki kuyruğa yazmada da atlanır (diğer bildirimler gibi).
+
+
 ## Zamansal durum: kavram eşlemesi
 
 Kasım 2026'da bir "Zamansal Canlı Durum Modeli" (Temporal State Model) önerisi geldi: ağacın biyolojik durumunu çevresel veri, gözlem ve müdahalelerden zaman içinde tahmin eden bir katman. Önerinin kavramlarının çoğu bu modelde zaten var. Bu bölüm eşlemeyi, benimsenen kuralları ve bilinen boşlukları kayda geçirir. Paralel bir şema (ayrı `StateSnapshot` / `StateEstimate` tabloları) kurulmaz.

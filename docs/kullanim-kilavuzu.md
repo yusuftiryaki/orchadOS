@@ -514,6 +514,23 @@ Ot biçmenin yanında üç hizmet daha var; hepsini robot filosu yapar ve filo p
 | Reçete onayı, aparat takma, istasyon deposu, istasyon ekranı (ops, istasyon sorumlusu) | 🟡 Yazıldı; yalnız simülasyonla sınandı |
 | Gerçek robotta ağaç başına görev, kiralık oturum, kumanda penceresi, ilaçlama aparatı | ⬜ maraba'da sonraki iş |
 
+## 4c. Akşam ve gece robot işi: sahibe haberler
+
+**Kim:** Sahip · **Tasarım:** [superpowers/specs/2026-12-06-calisma-saatleri-design.md](superpowers/specs/2026-12-06-calisma-saatleri-design.md) §6 · **Veri:** [veri-modeli.md](veri-modeli.md) "Robot çalışma saatleri: sahibe akşam haberi, sabah özeti, sessiz saatler"
+
+Robotlar hava uygunsa 07.00–24.00 arasında çalışır; bazı işler hava karardıktan sonra da sürer (gece biçme yok; ilaçlama en geç 23.00'te biter). Bahçe sahibi gece mesaj istemez; akşam üstü kısa bir haber ve sabah bir özet ister.
+
+1. **Talep sayfası:** İş planlanınca **Hizmetlerim**'deki talep sayfasında iş gününün yanında planlanan saat aralığı görünür ("21 Haziran 2026, 19.30–23.00"). Aralık gün batımından sonraya uzanıyorsa yanında "akşam, hava karardıktan sonra da" yazar ve sayfanın üstünde bir not çıkar: o akşam haber, ertesi sabah özet gelir; bekçiye ve komşuya haber vermeniz rica edilir. Günü ekibimiz elle verdiyse (planlayıcı saat dağıtmadıysa) yalnız gün görünür.
+2. **Akşam haberi (18.00):** O akşam bahçelerinizden birinde gün batımından sonraya uzanan robot işi varsa saat 18.00'de tek bir mesaj gelir; birden çok bahçe varsa hepsi aynı mesajdadır: "orchadOS: Bu akşam 19.30–23.00 arası Şark Kıraç parselinde ilaçlama var; robot hava karardıktan sonra da çalışacak. Bekçinize ve komşularınıza haber vermenizi rica ederiz." 18.00'den sonra o akşama eklenen iş için akşam haberi gitmez.
+3. **Sabah özeti (08.00):** Dün akşam gün batımından sonra çalışılan (ya da çalışılması planlanan) bahçelerin sahibine 08.00'de tek mesaj: her iş için bitti, sürüyor (bugün devam edecek), yapılamadı (yeni günü bildireceğiz) ya da tamamlanamadı (bir sorun oldu; ekibimiz ilgileniyor). Hepsi yolundaysa "Sorun olmadı." yazar. Robotun iç bilgileri (batarya, hata kodu, konum) mesajda yer almaz.
+4. **Sessiz saatler (22.00–08.00):** Robot ve iş planı mesajları (iş planlandı, ertelendi, tamamlandı, iptal, robot sağlanamadı, akşam haberi, sabah özeti) gece 22.00 ile sabah 08.00 arasına düşerse bekletilir ve 08.00'de gönderilir. İş gününün akşam 20.00'deki bildirimi bundan etkilenmez. Denetim raporu, ziyaret ve hesap mesajları bu kurala girmez. Gerçek acil durumlar (yangın ya da duman, robotu biri götürdü ya da kurcaladı, robot bahçeden çıktı, ilaç döküldü) için gece de mesaj gönderilmesi tasarımda ayrıldı; robot bu olayları bildirmeye başlayınca eklenecek.
+
+| Adım | Durum |
+| --- | --- |
+| Talep sayfasında saat aralığı ve akşam notu | 🟡 Yazıldı; yalnız simülasyonla sınandı |
+| Akşam haberi, sabah özeti, sessiz saatler | 🟡 Yazıldı; yalnız test verisiyle sınandı |
+| Gece acil mesajları | ⬜ Robot o olayları bildirmeye başlayınca |
+
 ## Kişisel veri başvuruları ve görüntü gizleme
 
 **Kim:** Operasyon, geliştirici · **Tasarım:** [hukuk/kvkk-basvuru-proseduru.md](hukuk/kvkk-basvuru-proseduru.md)

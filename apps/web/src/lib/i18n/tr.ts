@@ -2495,6 +2495,8 @@ export const tr = {
       service_cancelled: "Hizmet talebi iptal edildi",
       service_postponed: "Hizmet işi ertelendi",
       service_unavailable: "Kiralama için robot sağlanamadı",
+      robot_evening_notice: "Akşam robot işi haberi",
+      robot_morning_summary: "Gece robot işi sabah özeti",
     } as Record<string, string>,
     channel: {
       sms: "SMS",

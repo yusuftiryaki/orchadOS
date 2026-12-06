@@ -34,8 +34,13 @@ import { servicesText as S } from "@/lib/i18n/messages/services";
 import { createMediaSigner } from "@/lib/media/signer";
 import { istanbulToday } from "@/lib/portal-billing/gardens";
 import { coveragePercent, outerRing } from "@/lib/services/coverage";
-import { getOwnerCoverage, getServiceRequest, type ProofPhoto } from "@/lib/services/data";
-import { formatTl, longDate, vatPercent } from "@/lib/services/format";
+import {
+  getOwnerCoverage,
+  getServicePlan,
+  getServiceRequest,
+  type ProofPhoto,
+} from "@/lib/services/data";
+import { formatTl, longDate, planRanges, vatPercent } from "@/lib/services/format";
 import { getMultiServiceDetail } from "@/lib/services/job";
 import {
   REASON_MAX,
@@ -72,12 +77,17 @@ export default async function ServiceRequestPage({
     scope: user.id,
     ...(await demoMediaOptions(user)),
   });
-  const [detail, multi] = await Promise.all([
+  const [detail, multi, plan] = await Promise.all([
     getServiceRequest(supabase, id, signer),
     getMultiServiceDetail(supabase, id),
+    getServicePlan(supabase, id),
   ]);
   if (!detail) notFound();
   const { request: r, events, photos } = detail;
+  // The planner's time ranges of a scheduled job (empty when ops dated it by
+  // hand); work past sunset gets the evening note.
+  const ranges = r.status === "scheduled" ? planRanges(plan) : [];
+  const evening = ranges.some((p) => p.evening);
   const today = istanbulToday();
   const name = S.shortName[r.serviceCode] ?? r.serviceName;
   const notice = serviceNoticeText(query.bilgi);
@@ -111,6 +121,12 @@ export default async function ServiceRequestPage({
       {error && (
         <Alert tone="danger" role="alert" testId="service-request-error">
           <p>{error}</p>
+        </Alert>
+      )}
+      {evening && (
+        <Alert tone="info" testId="service-request-evening">
+          <p>{D.eveningNotice}</p>
+          <p>{D.quietHours}</p>
         </Alert>
       )}
 
@@ -167,6 +183,19 @@ export default async function ServiceRequestPage({
                 <div className={factsClass.fact}>
                   <dt>{D.scheduled}</dt>
                   <dd>{longDate(r.scheduled_date)}</dd>
+                </div>
+              )}
+              {ranges.length > 0 && (
+                <div className={factsClass.fact} data-testid="service-request-plan">
+                  <dt>{D.plannedHours}</dt>
+                  <dd>
+                    {ranges.map((p) => (
+                      <span key={p.day} className={styles.planRange} data-evening={p.evening}>
+                        {D.planRange(longDate(p.day), p.from, p.to)}
+                        {p.evening ? ` (${D.eveningMark})` : ""}
+                      </span>
+                    ))}
+                  </dd>
                 </div>
               )}
               {r.completed_on && (
