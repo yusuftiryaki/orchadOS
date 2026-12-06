@@ -8,6 +8,11 @@ writes the run. It talks to Gazebo through the gz Python bindings
 (``gz.transport13``, ``gz.msgs10``): in this interpreter when importable, else in a
 small bridge process run by an interpreter that has them (the Ubuntu packages are
 built for the system Python 3.12), else through ``gz topic`` subprocesses (slow).
+
+With a scenario (``sim drive --scenario``) the run is that scenario's: its world by
+default, its ``scenario_id``, its task time limit as a cap on run time, and its GNSS
+and link conditions applied by ``conditions`` (``gnss-sim-v1``, ``ProbePolicy``):
+the controller steers on the estimated position, the samples keep the true one.
 """
 
 from __future__ import annotations
@@ -29,6 +34,7 @@ import numpy as np
 
 from ..hashing import hash_object
 from . import GAZEBO_DIR, PROBE_MODEL, TREES_MODEL, WORLD_FILE
+from .conditions import GnssModel, Policy, ProbePolicy, link_up, scenario_seed
 from .run_log import RunEvent, RunSamples, SimRun, write_run
 from .scene import SceneManifest, read_scene
 from .sdf import CMD_TOPIC, CONTACT_TOPIC, MODELS_DIR, POSE_TOPIC
@@ -493,6 +499,12 @@ def _replay_commands(run: SimRun) -> list[tuple[float, float, float]]:
     return [(float(a), float(b), float(c)) for a, b, c in zip(t, v, w, strict=True)]
 
 
+def scenario_world(scenario_file: Path, scenario_id: str) -> Path:
+    """The world ``scenario generate`` wrote next to a scenario file:
+    ``<out>/scenarios/<id>.json`` -> ``<out>/worlds/<id>/world.sdf``."""
+    return Path(scenario_file).resolve().parent.parent / "worlds" / scenario_id / WORLD_FILE
+
+
 def drive_gazebo(
     scene_dir: Path,
     out: Path,
@@ -501,13 +513,37 @@ def drive_gazebo(
     timeout_s: float = 900,
     replay: SimRun | None = None,
     log=None,
+    scenario=None,
+    gnss_policy: Policy = "stop",
+    link_policy: Policy = "stop",
+    gnss_model: GnssModel | None = None,
 ) -> SimRun:
     """Drive the probe robot (corridor path with pure pursuit, or a replayed run's
-    commands) and write the run to ``out``. ``timeout_s`` bounds the wall time."""
+    commands) and write the run to ``out``. ``timeout_s`` bounds the wall time.
+
+    ``scenario`` (a ``Scenario`` of this scene) sets the run's ``scenario_id``, caps
+    the run time at the task's ``time_limit_s`` and applies its GNSS and link
+    conditions with ``gnss_policy`` and ``link_policy`` (module ``conditions``);
+    ``world`` must then be given (the CLI defaults it to the scenario's world).
+    ``gnss_model`` overrides the scenario's ``gnss-sim-v1`` model (tests)."""
     log = log or (lambda _m: None)
     scene_dir = Path(scene_dir)
     scene = read_scene(scene_dir)
     world = Path(world) if world else scene_dir / GAZEBO_DIR / WORLD_FILE
+    if scenario is not None:
+        if replay is not None:
+            raise ValueError("a replay cannot be combined with a scenario")
+        if scenario.scene_id != scene.scene_id:
+            raise ValueError(
+                f"scenario {scenario.scenario_id} is for scene {scenario.scene_id}, "
+                f"not {scene.scene_id}"
+            )
+        gnss = gnss_model or GnssModel.for_scenario(scenario, scene)
+        policy: ProbePolicy | None = ProbePolicy(link_policy=link_policy, gnss_policy=gnss_policy)
+        drops = list(scenario.variation.link_drops)
+        time_cap = float(scenario.task.time_limit_s)
+    else:
+        gnss, policy, drops, time_cap = None, None, [], math.inf
     if shutil.which("gz") is None:
         raise RuntimeError("gz (Gazebo Harmonic) is not on PATH")
     env = gz_env(scene_dir)
@@ -523,6 +559,10 @@ def drive_gazebo(
     commands = _replay_commands(replay) if replay is not None else []
     t_rows: list[float] = []
     cols: dict[str, list[float]] = {k: [] for k in ("x", "y", "z", "yaw", "vg", "vw")}
+    est_x: list[float] = []
+    est_y: list[float] = []
+    quality: list[str] = []
+    capped = False
     events: list[RunEvent] = []
     last_contact: dict[str, float] = {}
     t0: float | None = None
@@ -558,6 +598,10 @@ def drive_gazebo(
                 t0 = t_sim
             if t_sim - t_last_sample < SAMPLE_DT_S - 1e-6:
                 continue
+            t_run = t_sim - t0
+            if t_run > time_cap + 1e-9:
+                capped = done = True
+                break
             yaw = yaw_of(qx, qy, qz, qw)
             if t_rows:
                 dt = t_sim - t0 - t_rows[-1]
@@ -565,7 +609,20 @@ def drive_gazebo(
             else:
                 vg = 0.0
             t_last_sample = t_sim
-            if replay is None:
+            if gnss is not None and policy is not None:
+                # The controller sees the GNSS estimate; heading stays true (IMU).
+                ex, ey, q = gnss.step(t_run, x, y)
+                est_x.append(round(ex, 5))
+                est_y.append(round(ey, 5))
+                quality.append(q)
+                if not t_rows:
+                    path = [(ex, ey), *path]
+                v_pp, w_pp, nxt = pure_pursuit((ex, ey, yaw), path, v_mps=v_mps, index=idx)
+                cmd_v, cmd_w = policy.command(t_run, v_pp, w_pp, link_up(t_run, drops), q)
+                if policy.holding is None:  # a held robot keeps its place on the path
+                    idx = nxt
+                    done = idx >= len(path)
+            elif replay is None:
                 if not t_rows:
                     # Drive from where the robot stands straight to the first corridor.
                     path = [(x, y), *path]
@@ -582,7 +639,9 @@ def drive_gazebo(
             for key, val in (("x", x), ("y", y), ("z", z), ("yaw", yaw), ("vg", vg), ("vw", cmd_v)):
                 cols[key].append(round(float(val), 5))
         link.send(0.0, 0.0)
-        if not done:
+        if capped:
+            log(f"sim drive: stopped at the task's time limit ({time_cap:.0f} s run time)")
+        elif not done:
             log(f"sim drive: stopped by the {timeout_s:.0f} s timeout")
     finally:
         link.close()
@@ -593,14 +652,26 @@ def drive_gazebo(
             os.killpg(server.pid, signal.SIGKILL)
     if not t_rows:
         raise RuntimeError("no pose from the probe robot (did the world load?)")
-    notes = [f"transport: {link.mode}", f"completed: {done}"]
+    notes = [f"transport: {link.mode}", f"completed: {done and not capped}"]
     if replay is not None:
         notes.append(f"replay of run {replay.run_id}")
+    if scenario is not None and gnss is not None:
+        notes.append(f"scenario {scenario.scenario_id}: gnss {gnss.mode}, link drops {drops}")
+        notes.append(
+            f"conditions: {gnss.p.version} seed {scenario_seed(scenario.scenario_id)}; "
+            f"policies gnss {gnss_policy}, link {link_policy}"
+        )
+        if capped:
+            notes.append(f"stopped at the task time limit {time_cap:g} s")
+    if policy is not None:
+        events.extend(policy.events)
+        events.sort(key=lambda e: e.t_s)
     run = SimRun(
         run_id=hash_object({"scene": scene.scene_id, "t": time.time_ns(), "pid": os.getpid()})[:16],
         source="gazebo",
         robot_model=PROBE_MODEL,
         scene_id=scene.scene_id,
+        scenario_id=scenario.scenario_id if scenario is not None else None,
         samples=RunSamples(
             t_s=t_rows,
             x=cols["x"],
@@ -609,6 +680,9 @@ def drive_gazebo(
             yaw_rad=cols["yaw"],
             v_ground_mps=cols["vg"],
             v_wheel_mps=cols["vw"],
+            est_x=est_x if gnss is not None else None,
+            est_y=est_y if gnss is not None else None,
+            gnss_quality=quality if gnss is not None else None,  # type: ignore[arg-type]
         ),
         events=events,
         notes=notes,

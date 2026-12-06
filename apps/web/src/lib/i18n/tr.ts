@@ -1800,45 +1800,77 @@ export const tr = {
     measures:
       "Sarı çizgiler bu denetimin LiDAR ölçüleridir: ağaç boyu, taç çapı halkası ve kesikli taç tabanı.",
     noMeasures: "Bu denetimde ağacın LiDAR ölçüsü yok; çizgi gösterilmiyor.",
-    // Soil block and schematic root zone (docs/3d-dunya.md §13). Verbatim
-    // from docs/uzman-ajan-onerileri.md 13.6 as amended by 13.11; none of
-    // the 13.7 claims may appear here.
+    // Soil block and schematic root zone (docs/3d-dunya.md §13). Keys and
+    // texts verbatim from the root-zone-v2 list at the end of
+    // docs/uzman-ajan-onerileri.md 13.13.8; none of the 13.7 or 13.13.9
+    // claims may appear here. `{species_name}` is SPECIES_NAMES[code].
     rootZone: {
-      toggle: "Toprak ve kök bölgesi (şematik)",
-      label: "Kök bölgesi · şematik, ölçülmedi",
-      fromHeight: " · taç ölçüsü yok, ağacın boyundan çizildi",
-      fromVisit: (date: string) => ` · taç ölçüsü ${date} taramasından`,
-      irrigationUnknown: " · sulama bilinmiyor",
-      soil: "Toprak görseldir.",
-      noCrown: "Bu ağacın taç ölçüsü yok; kök bölgesi çizilmedi.",
-      deadOrMissing: "Bu ziyarette ağaç kuru ya da yok olarak sınıflandı; kök bölgesi çizilmedi.",
-      shapeChanged: "Şekil taç ölçüsüyle birlikte değişir; köklerin değiştiğini göstermez.",
+      toggle_label: "Toprak ve kök bölgesi (şematik)",
+      label_title: "Kök bölgesi · şematik, ölçülmedi",
+      label_version_species: (speciesName: string) => `root-zone-v2 · ${speciesName}`,
+      label_version_generic: "root-zone-v2 · genel meyve ağacı",
+      label_suffix_height: " · taç ölçüsü yok, ağacın boyundan çizildi",
+      label_suffix_fallback_crown: (date: string) => ` · taç ölçüsü ${date} taramasından`,
+      label_suffix_irrigation_unknown: " · sulama bilinmiyor",
+      soil_note: "Toprak görseldir.",
+      no_crown_note: "Bu ağacın taç ölçüsü yok; kök bölgesi çizilmedi.",
+      // Not in 13.13.8's list (13.3 only says "not drawn"); kept from v1.
+      dead_or_missing_note:
+        "Bu ziyarette ağaç kuru ya da yok olarak sınıflandı; kök bölgesi çizilmedi.",
+      shape_changes_note: "Şekil taç ölçüsüyle birlikte değişir; köklerin değiştiğini göstermez.",
       // The one message, under the viewer while the drawing is on, and the
       // legend (13.12); the words in the scene carry no numbers (13.4).
-      takeaway:
+      caption_message:
         "Ağacı besleyen ince köklerin çoğu taç kenarının altında ve toprağın üst kısmındadır; gövde dibinde değil.",
-      legendZone: "Kök bölgesi (şematik, ölçülmedi)",
-      legendCrown: "Taç kenarı (ölçüldü)",
+      legend_root_zone: "Kök bölgesi (şematik, ölçülmedi)",
+      legend_crown_edge: "Taç kenarı (ölçüldü)",
       // The crown edge taken from another visit's crown (the 18-month
       // fallback, 13.3), its day formatted like the label's suffix.
-      legendCrownFrom: (date: string) => `Taç kenarı (${date} taramasında ölçüldü)`,
-      scene: {
-        upper: "Emici kökler",
-        deep: "Seyrek derin kökler",
-        crown: "Taç kenarı",
-      },
+      legend_crown_edge_dated: (date: string) => `Taç kenarı (${date} taramasında ölçüldü)`,
+      scene_label_upper: "Emici kökler",
+      scene_label_deep: "Seyrek derin kökler",
+      scene_label_crown_edge: "Taç kenarı",
       what: "Bu nedir?",
-      explanation: [
+      // "Bu nedir?": the first paragraph (with the rootstock sentence after a
+      // space when the species has one), then explanation_soil.
+      explanation_pistachio:
         "Bu şekil bir çizimdir, ölçüm değildir. Fıstık ağaçlarında köklerin genelde nerede yoğunlaştığını gösterir; bu ağacın kökleri ölçülmedi. Şeklin büyüklüğü yalnız ağacın taç genişliğinden ve bahçenizin sulu ya da kıraç oluşundan çizildi. Gerçek kökler toprağın derinliğine, taşa, anaca ve sulamaya göre bundan çok farklı olabilir; daha derine de, daha sığa da gidebilir.",
+      explanation_species: (speciesName: string) =>
+        `Bu şekil bir çizimdir, ölçüm değildir. ${speciesName} ağaçlarında köklerin genelde nerede yoğunlaştığını gösterir; bu ağacın kökleri ölçülmedi. Şeklin büyüklüğü yalnız ağacın taç genişliğinden ve bahçenizin sulu ya da kıraç oluşundan çizildi. Gerçek kökler toprağın derinliğine, taşa, anaca ve sulamaya göre bundan çok farklı olabilir; daha derine de, daha sığa da gidebilir.`,
+      explanation_generic:
+        "Bu şekil bir çizimdir, ölçüm değildir. Bu ağacın türü bilinmediği ya da listemizde olmadığı için genel bir meyve ağacı çizimi kullanıldı: meyve ağaçlarında köklerin genelde nerede yoğunlaştığını gösterir; bu ağacın kökleri ölçülmedi. Şeklin büyüklüğü yalnız ağacın taç genişliğinden ve bahçenizin sulu ya da kıraç oluşundan çizildi. Gerçek kökler türe, toprağın derinliğine, taşa, anaca ve sulamaya göre bundan çok farklı olabilir; daha derine de, daha sığa da gidebilir.",
+      explanation_rootstock:
+        "Bu türde kökün derinliği ve genişliği ağacın anacına göre çok değişir; çizim yaygın kullanılan bir anaca göredir.",
+      explanation_rootstock_dwarf:
+        "Bu türde kökün derinliği ve genişliği ağacın anacına göre çok değişir; çizim yaygın kullanılan bir anaca göredir (bodur anaçta kökler çok daha sığ ve dardır).",
+      explanation_rootstock_if_grafted:
+        "Ağaç aşılıysa kökün derinliği ve genişliği anaca göre çok değişir.",
+      explanation_soil:
         "Toprak da görseldir: toprağınızın derinliği ve katmanları ölçülmedi. Yalnız üstteki zemin yüzeyi taramada ölçüldü.",
-      ],
-      generalInfo: "Genel bilgi:",
-      practical: {
-        rainfed:
-          "Fıstıkta suyu ve besini alan ince köklerin çoğu toprağın üst yarım metresinde, taç kenarının altında ve biraz dışındadır. Bu yüzden gübre genelde gövdenin dibine değil, taç kenarının içinden dışına uzanan geniş bir banda verilir. Kıraç bahçede kökler suya ulaşmak için daha geniş ve derine gidebilir. Ne ve ne kadar verileceğine kendi ziraat mühendisinizle karar verin.",
-        irrigated:
-          "Damla sulamalı bahçede ince köklerin çoğu damlatıcıların ıslattığı şeritte toplanır; suyla verilen gübre de oraya gider. Bu çizim damlatıcılarınızın yerini bilmez. Salma ya da çanakla sulanan bahçede ve sonradan sulamaya geçen eski ağaçlarda kökler kıraçtaki gibi geniş kalabilir. Ne ve ne kadar verileceğine kendi ziraat mühendisinizle karar verin.",
-      },
+      // The practical note: base + at most one extra + closing, with spaces.
+      // Every base starts with the italic "Genel bilgi:" (note_general_info,
+      // drawn in <em>); the note_base_* texts below are what follows it.
+      note_general_info: "Genel bilgi:",
+      note_base_pistachio_rainfed:
+        "Fıstıkta suyu ve besini alan ince köklerin çoğu toprağın üst yarım metresinde, taç kenarının altında ve biraz dışındadır. Bu yüzden gübre genelde gövdenin dibine değil, dalların uçlarının altına denk gelen geniş bir halkaya verilir. Kıraç bahçede kökler suya ulaşmak için daha geniş ve derine gidebilir.",
+      note_base_pistachio_irrigated:
+        "Damla sulamalı bahçede ince köklerin çoğu damlatıcıların ıslattığı şeritte toplanır; suyla verilen gübre de oraya gider. Bu çizim damlatıcılarınızın yerini bilmez. Salma ya da çanakla sulanan bahçede ve sonradan sulamaya geçen eski ağaçlarda kökler kıraçtaki gibi geniş kalabilir.",
+      note_base_species_rainfed: (speciesName: string) =>
+        `${speciesName} ağaçlarında suyu ve besini alan ince köklerin çoğu toprağın üst kısmında, taç kenarının altında ve biraz dışındadır. Bu yüzden gübre genelde gövdenin dibine değil, dalların uçlarının altına denk gelen geniş bir halkaya verilir. Kıraç bahçede kökler suya ulaşmak için daha geniş ve derine gidebilir.`,
+      note_base_generic_rainfed:
+        "Meyve ağaçlarında suyu ve besini alan ince köklerin çoğu toprağın üst kısmında, taç kenarının altında ve biraz dışındadır. Bu yüzden gübre genelde gövdenin dibine değil, dalların uçlarının altına denk gelen geniş bir halkaya verilir. Kıraç bahçede kökler suya ulaşmak için daha geniş ve derine gidebilir.",
+      note_base_irrigated:
+        "Damla sulamalı bahçede ince köklerin çoğu damlatıcıların ıslattığı şeritte toplanır; suyla verilen gübre de oraya gider. Bu çizim damlatıcılarınızın yerini bilmez. Salma ya da çanakla sulanan bahçede ve sonradan sulamaya geçen eski ağaçlarda kökler daha geniş kalabilir.",
+      note_extra_mixed_rainfed:
+        "Bu çizim bahçenin kıraç kaydına göre yapıldı. Bu ağaç ayrıca sulanıyorsa kökleri daha dar ve sığ olabilir.",
+      note_extra_citrus_record:
+        "Kayıtlarımızda bu bahçe kıraç görünüyor; sulanıyorsa bize söyleyin, düzeltelim.",
+      note_extra_generic: "Bu genel bir çizimdir; ağacınızın türünde kökler farklı olabilir.",
+      note_extra_walnut: "Ceviz büyük bir ağaçtır; kökleri taçla birlikte geniş bir alana yayılır.",
+      note_extra_fig_rainfed: "İncirin kökleri taç kenarının epey dışına yayılabilir.",
+      note_extra_citrus_shallow: "Turunçgillerde ince köklerin çoğu toprağın çok üst kısmındadır.",
+      note_closing:
+        "Ne ve ne kadar verileceğine bir ziraat mühendisine ya da ilçe tarım müdürlüğüne danışın.",
     },
   },
   // The 3D world and the LiDAR size class suggestion on the staff screens

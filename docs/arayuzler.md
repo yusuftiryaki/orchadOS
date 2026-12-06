@@ -1222,10 +1222,15 @@ Kavram: [simulasyon-sahneleri.md](simulasyon-sahneleri.md). Modeller `services/p
 
 - **Çerçeve:** metre, x doğu, y kuzey, z yukarı; bulutun başlangıç noktasına göre. Coğrafi konum `scene.json`'da yalnız `--georef` ile bulunur. Onsuz `sun.time_utc` en yakın tam saate, `sun.azimuth_deg` ve `sun.elevation_deg` tam dereceye yuvarlanır; kesin zaman ve açı birlikte yaklaşık enlem ve boylamı verir.
 - **Gazebo adları sözleşmedir:** dünya `orchard`, zemin modelleri `orchard_ground_dry` ve `orchard_ground_wet` (`world.sdf` sahnenin durumundakini `model://` ile içerir; diğerine geçmek için yalnız URI değişir), ağaçlar `orchard_trees` (link adı `tree_<tree_id>`, gövde çarpışması `trunk`, taç çarpışması `crown`), robot `probe_robot` (hız komutu `/model/probe_robot/cmd_vel`, gerçek konum `/model/probe_robot/pose`), güneş ışığı `sun`. Modeller `GZ_SIM_RESOURCE_PATH=<sahne>/gazebo/models` ile bulunur.
+- **USD adları sözleşmedir** (`usd/scene.usda`): `defaultPrim` `/World` (öznitelikler `orchados:sceneId`, `orchados:method`, `orchados:materialsVersion`, `orchados:surfaceState`), fizik sahnesi `/World/physicsScene`, zemin `/World/Ground`, fizik malzemeleri `/World/Materials/<sınıf>_<dry|wet>`, görüntü malzemeleri `/World/Materials/look_<ground|trunk|crown>`, ışıklar `/World/Sun` ve `/World/Sky`, ağaçlar `/World/Trees/tree_<kimlik>` (geçersiz karakterler `_`; asıl kimlik `orchados:treeId`) ve altında `trunk` (silindir) ve `crown` (ağ; `orchados:crownKind` `hull` ya da `branches`). Etiketler `semantics:labels:class` ve `semantic:Semantics:params:semanticData`: `ground`, `trunk`, `crown`. Z yukarı, metre, kilogram. Ayrıntı `services/pipeline/README.md` "Simülasyon sahneleri".
 - **Zemin durumu:** `scene.json`'da `ground.state` (`dry` ya da `wet`), `world.sdf`'in içerdiği zemin modelidir. İsteğe bağlıdır: bu alandan önce yazılmış sahnelerde yoktur, okuyan `<include>` URI'sinden çıkarır. İkisi uyuşmazsa senaryo dünyası yazılmaz.
 - **Malzeme:** zemin sınıfları `kirac_tasli`, `surulmus`, `otlu`, `yol`, `set_kenari`; her biri kuru ve ıslak için `mu`, `mu2`, `rolling_resistance`, `roughness_rms_m`, `sinkage_m`. `materials-v0` tahmindir; her değerin kaynağı `provenance`'ta (`default` ya da `field`). Gazebo yalnız sürtünmeyi uygular; yuvarlanma direnci ve batma `scene.json` ve USD'de bilgi olarak taşınır.
 
-**Koşu kaydı** (`orchados.sim_run/1`): bir sahnede ya da sahada bir robot koşusu. Sütunlu örnekler tek zaman tabanında (`t_s`, artan): `x`, `y`, isteğe bağlı `z`, `yaw_rad` (doğudan saat yönünün tersine), `v_ground_mps`, `v_wheel_mps`, `power_w`, `accel_z_mps2`, `tool_on`. Olaylar: `contact` (`with`: `trunk:<id>`, `crown:<id>`, `obstacle:<id>`), `jam` (`start`, `end`), `estop`, `link_lost`, `link_restored`, `stop`. Puanlama (`scenario score`) ve doğrulama (`field validate`) yalnız bu biçimi okur.
+**Koşu kaydı** (`orchados.sim_run/1`): bir sahnede ya da sahada bir robot koşusu. Sütunlu örnekler tek zaman tabanında (`t_s`, artan): `x`, `y`, isteğe bağlı `z`, `yaw_rad` (doğudan saat yönünün tersine), `v_ground_mps`, `v_wheel_mps`, `power_w`, `accel_z_mps2`, `tool_on`, `est_x`, `est_y`, `gnss_quality`. Olaylar: `contact` (`with`: `trunk:<id>`, `crown:<id>`, `obstacle:<id>`), `jam` (`start`, `end`), `estop`, `link_lost`, `link_restored`, `stop` (`reason`), `gnss_degraded` (`quality`: `float` ya da `degraded`), `gnss_restored`. Puanlama (`scenario score`) ve doğrulama (`field validate`) yalnız bu biçimi okur.
+
+- **Gerçek ve tahmini konum:** `x`, `y` her zaman gerçek konumdur (simülasyonda Gazebo'nun konumu, sahada PPK). Senaryonun GNSS koşullarını uygulayan düzenek, robotun denetleyicisinin gördüğü konumu `est_x`, `est_y`'ye, konum kalitesini `gnss_quality`'ye (dizgi: `fixed`, `float`, `degraded`) yazar. Puanlama ihlalleri gerçek konumdan sayar.
+- **Bağlantı ve GNSS olayları:** `link_lost` ve `link_restored` senaryonun kopma pencerelerinin kenarlarında, `gnss_degraded` ve `gnss_restored` kalite `fixed`'den çıkınca ve geri dönünce yazılır (robotun ne yaptığından bağımsız). Robotun durma kararı `stop` olayıdır: `reason` `link_lost`, `gnss_float` ya da `gnss_degraded`.
+- **Geriye uyum:** `est_x`, `est_y`, `gnss_quality` ve iki GNSS olayı 6 Aralık 2026'da eklendi; şema adı `orchados.sim_run/1` kaldı. Eski koşu dosyaları değişmeden okunur, bu alanları olmayan koşu da puanlanır.
 
 **Senaryo** (`orchados.sim_scenario/1`, `orchados-pipeline scenario generate`): bir sahne, bir değişken ve bir görev. Modeller `services/pipeline/src/orchados_pipeline/scenario/` altında (`models.py`, `score.py`, `derive.py`).
 
@@ -1245,6 +1250,124 @@ Kavram: [simulasyon-sahneleri.md](simulasyon-sahneleri.md). Modeller `services/p
 **Puan raporu** (`orchados.sim_score/1`, `scenario score`): `scenario_id`, `run_id`, `scene_id`, `scoring_version`, `metrics` (`coverage_ratio`, `boundary_violations`, `max_overshoot_m`, `no_go_violations`, `contacts` önek başına, `jams`, `jams_self_recovered`, `duration_s`, `path_length_m`, `energy_wh`, `energy_wh_per_m`, `energy_wh_per_decare`, `min_clearance_person_m`, `min_clearance_animal_m`, `link_behaviour`: kopma başına `stopped`, `continued` ya da `not_reached`, `trees_visited`, `final_distance_to_station_m`), `passed`, `failures` ve kullanılan eşikler (`thresholds`). Girişten (`labels.entry`) 3 m içindeki örnekler sınır ihlali sayılmaz.
 
 **Türetilmiş oturum** (`scenario derive`): bir tarama oturumu gibi `lidar/cloud.ply`, `lidar/cloud.json` (`registration_method = "derived"`, `registration_version` dağılım sürümü), `trees.json`, `parcel.geojson` (sınır ve giriş), ayrıca `derived.json` (`{"seed", "distributions_version"}`; sahne dışa aktarımı `scene.json`'un `source`'una yazar) ve `derived_layout.json` (`orchados.derived_layout/1`: çekilen aralıklar, sıra yönü, set çizgileri, hendek). Dağılım dosyası `orchados.orchard_distributions/1`; `distributions-v0` tahmindir, `scenario stats` gerçek oturumlardan `distributions-<hash8>` üretir.
+
+### Simülasyon: kendi robotun
+
+Alıcının kendi ROS 2 robotunu (URDF, xacro ya da SDF; Gazebo Harmonic eklentileri ya da `gz_ros2_control`) ve kendi gezinme yığınını bir sahneye ya da senaryo dünyasına koyup puanlanabilir bir koşu almasının sözleşmesi. Paket `services/sim-ros/orchados_sim/` (ROS 2 Jazzy, `ament_python`; boru hattını içe aktarmaz, yalnız ROS 2 Jazzy, `ros-jazzy-ros-gz` ve numpy ister). Alıcıya dönük İngilizce kılavuz paketin `README.md`'sinde; sözleşmenin adı `orchados.sim_ros/1` (`orchados_sim/contract.py`).
+
+```
+ros2 launch orchados_sim scene.launch.py scene:=<sahne> robot:=<urdf|xacro|sdf> \
+    [scenario:=<çıktı>/scenarios/<id>.json] [robot_name:=robot] [cmd_vel_topic:=/cmd_vel] \
+    [bridge:=<ros_gz_bridge yaml>] [headless:=true] [max_run_s:=0] [rtf:=] [bag:=<klasör>] [out:=kosu.json]
+orchados-pipeline sim run-from-bag <bag> --scene <sahne> [--scenario <senaryo.json>] --out kosu.json
+```
+
+- **Koşu dünyası:** sahnenin (senaryo verilmişse senaryonun) `world.sdf`'inin kopyası, kayıt klasörünün yanında (`<bag>-world/`): `probe_robot` `<include>`'u çıkarılır; her ağaç linkine (`trunk`, `crown`) ve her engel linkine `/orchados/contacts`'a yayımlayan bir temas sensörü eklenir (ağaç modeli mutlak ağ yollarıyla `<bag>-world/models/orchard_trees`'e kopyalanır, `GZ_SIM_RESOURCE_PATH`'te önce gelir); eksikse IMU sistemi (`systems:=imu,sensors` ile işleme sistemi) eklenir. Sahne klasörü değişmez.
+- **Çerçeve:** `orchard`: sahnenin yerel çerçevesi (metre, x doğu, y kuzey, z yukarı), `scene.json`, senaryo ve koşu dosyasıyla aynı. Sapma doğudan saat yönünün tersine.
+- **Başlangıç konumu:** `labels.entry` (yoksa kapsamın en küçük köşesi + 1 m); z o noktada zemin ağının yüksekliği + `spawn_z_offset` (vars. 0,05 m); yön sıra boyunca (`labels.row_azimuth_deg`), parsel merkezine (sınır köşelerinin ortalaması) bakan yönde; sıra yönü yoksa doğrudan merkeze. `/orchados/info`'da `spawn` olarak yayımlanır.
+- **Gerçek konum:** Gazebo'nun PosePublisher sistemi robot modeline çalışırken eklenir (`/world/orchard/entity/system/add`, alıcının dosyaları değişmez), konusu `/orchados/truth/pose`'a (`geometry_msgs/PoseStamped`) köprülenir. Robotun odometrisi hiçbir zaman gerçek konum yerine kullanılmaz.
+- **Koşunun başı ve sonu:** koşu, düzenek modelin ilk gerçek konumunu aldığında ve kaydedici bağlandığında başlar (`t_s = 0`); senaryonun pencereleri bu zamana göredir. Görevin `time_limit_s`'inde (ya da daha küçükse `max_run_s`'te), robot `task_complete` bildirdiğinde ya da gerçek konum gelmezse (`pose_timeout_s`) biter; başlatma dosyası kaydediciyi durdurur, `out:=` verilmişse dönüştürücüyü çalıştırır, sonra hepsini kapatır.
+
+**Düzeneğin robota yayımladığı konular** (10 Hz, simülasyon zamanı damgalı):
+
+| Konu | Tür | İçerik |
+| --- | --- | --- |
+| `/orchados/info` | `std_msgs/String` JSON, kalıcı (transient local) | `scene_id`, `scenario_id`, `task`, `spawn`, `frame`, çerçevenin coğrafi başlangıcı `origin` (sahnede `georef` yoksa 37,07 K, 37,38 D), `entry`, `row_azimuth_deg`, `time_cap_s`. Koşul pencereleri içinde yoktur |
+| `/orchados/gnss/fix` | `sensor_msgs/NavSatFix` | `gnss-sim-v1` tahmini konum, enlem ve boylam olarak (`origin`'deki teğet düzlem); `status` 2 (GBAS_FIX) `fixed`'de, 0 (FIX) `float` ve `degraded`'de; kaliteden köşegen kovaryans |
+| `/orchados/gnss/pose` | `geometry_msgs/PoseWithCovarianceStamped` | aynı konum `orchard` çerçevesinde; yön ölçülmez (birim dördey, dönme varyansı 1e6) |
+| `/orchados/gnss/quality` | `std_msgs/String` | `fixed`, `float`, `degraded` |
+| `/orchados/link` | `std_msgs/Bool` | `true` bağlantı var; kopma penceresinde `false` |
+| `/orchados/events` | `std_msgs/String` JSON | koşul olayları `{"t_s", "type", "data"}`: `link_lost`, `link_restored`, `gnss_degraded` (`data.quality`), `gnss_restored` |
+
+Senaryo yoksa konum gerçek konumdur (`fixed`), bağlantı hep vardır. `gnss-sim-v1`'in kopyası pakette `orchados_sim/gnss_sim.py` ve `data/gnss-sim-v1.json`; boru hattının `tests/sim/test_sim_ros_parity.py`'si ikisini aynı tohumlarla karşılaştırır.
+
+**Robotun isteğe bağlı konuları:** `/orchados/robot/events` (`std_msgs/String`; JSON `{"type": "stop", "data": {"reason": ...}}`, `estop`, `jam` (`data.state`), ya da koşuyu bitiren `task_complete`), `/orchados/robot/wheel_speed_mps` ve `/orchados/robot/power_w` (`std_msgs/Float64`). Hız komutu `cmd_vel_topic`'ten (`Twist` ya da `TwistStamped`, kendiliğinden tanınır).
+
+**Davranış kuralı:** bağlantı kopunca robot kendisi durmalıdır; düzenek durdurmaz. Puanlama bunu `link_behaviour` ile denetler (kopmanın başından 2 sn sonra pencere sonuna kadar gerçek hız en çok 0,05 m/sn). RTK kaybında durmak ya da sürmek robotun kararıdır (`gnss_behaviour`, bilgi amaçlı).
+
+**Kayıt** (`ros2 bag record -s mcap`): sözleşme konuları, `cmd_vel_topic`, `/orchados/truth/pose` ve düzeneğin üç JSON konusu (`std_msgs/String`). `/clock` ve ham temas konusu (`/orchados/truth/contacts`, 1 kHz'e kadar) kaydedilmez (`record_topics:=` ile eklenir).
+
+| Kayıt konusu | İçerik |
+| --- | --- |
+| `/orchados/harness/meta` | kalıcı; sonda `end` ile yeniden: `contract`, `scene_id`, `scenario_id`, `robot_name`, `robot_file`, `t0_sim_s`, `time_cap_s`, `link_drops`, `gnss` (`version`, `mode`, `window_s`, `seed`), `cmd_vel_topic`, `cmd_vel_type`, `end` (`time_limit_s`, `max_run_s`, `task_complete`, `no_pose`) |
+| `/orchados/harness/sample` | 10 Hz adım başına: `t_s`, `t_sim`, gerçek `x`, `y`, `z`, `yaw`, robotun son komutu `cmd_v`, `cmd_w`, varsa `wheel_mps`, `power_w`; senaryoda ayrıca `est_x`, `est_y`, `gnss_quality`, `link` |
+| `/orchados/harness/event` | koşu olayları, koşu saniyesiyle: koşul olayları, `contact` (`data.with`: `trunk:<tree_id>`, `crown:<tree_id>`, `obstacle:<id>`; aynı şeyle 0,5 sn'den uzun aradan sonraki temas yeni olay), robotun `stop`, `estop`, `jam`'i |
+
+**Koşu dosyasına eşleme** (`sim run-from-bag`, `sim/from_bag.py`; ROS gerekmez, `mcap` okuyucusu):
+
+| `orchados.sim_run/1` | Kaynak |
+| --- | --- |
+| `source`, `robot_model` | `gazebo`; meta'nın `robot_name`'i (`--robot-model` ile değişir) |
+| `scene_id`, `scenario_id` | `--scene` (meta'yla aynı olmalı); `--scenario` (meta'yla aynı olmalı), yoksa meta'nınki |
+| `samples.t_s`, `x`, `y`, `z`, `yaw_rad` | örneğin `t_s`, `x`, `y`, `z`, `yaw` (artmayan zamanlı örnek atlanır) |
+| `samples.v_ground_mps` | ardışık gerçek konumlardan (`sim drive` gibi; ilki 0) |
+| `samples.v_wheel_mps` | her adımda varsa `wheel_mps`, yoksa komut hızı `cmd_v` (`sim drive` da komutu yazar) |
+| `samples.power_w` | her adımda varsa `power_w` |
+| `samples.est_x`, `est_y`, `gnss_quality` | senaryolu koşuda örnekten, `sim drive`'ın yazdığı biçimde |
+| `events` | `/orchados/harness/event`'ten, `EventType`'taki türler; öteki türler atlanır |
+| `notes` | aktarım, bitiş nedeni, hız kaynağı, robot dosyası, koşullar ve tohum |
+| `run_id` | sahne, senaryo, `t0_sim_s`, kayıt yolu ve ilk ve son örneğin özeti |
+
+## Simülasyon paketi
+
+Alıcıya giden tek arşiv: bir parselin bir taramasından (yaz ve kış taramaları ayrı paket) ya da bir türetilmiş sahneden. Kod `services/pipeline/src/orchados_pipeline/sim/package.py` (yerleşim, manifest, doğrulama, gizlilik) ve `sim/truth.py` (doğru cevap dosyaları); kavram [simulasyon-sahneleri.md](simulasyon-sahneleri.md) §3.1. Komutlar: `sim package <sahne> --out <paket.zip|klasör> [--scenarios <klasör>] [--session <oturum>] [--include-raw] [--georef] [--tools <bağlam>] [--version 1.0.0] [--supersedes <eski paket>] [--change <satır>]`, `sim package verify|info|scenario <paket>`.
+
+```
+<paket>/                          zip'te tek kök klasör: orchados-sim-<scene_id>-v<sürüm>/
+  manifest.json                   orchados.sim_package/1
+  README.md                       alıcı için (İngilizce): içerik, çerçeve ve birimler, çalıştırma, tahmin olan değerler
+  CHANGELOG.md                    bu sürümün kaydı (ve yerini aldığı paket)
+  world/                          parça 1: sim export'un sahne klasörü (scene.json, materials.json, gazebo/, usd/)
+  world/validation.json           parça 5: doğrulama karnesi (varsa; scene.json onu gösterdiği için world/ içinde)
+  sensor/                         parça 2 (isteğe bağlı, --include-raw, --georef ister)
+    mcap/                         lidar/raw/ olduğu gibi (bag*/…mcap, metadata.yaml), recording.json kimlikleri gizli
+    gnss/gnss.ubx, gnss/events.csv
+    ppk/trajectory.json           işlenmiş kökteki en yeni yörünge
+    panoramas/*.jpg
+    sensor.json                   orchados.sim_sensor/1: içerik ve çerçeveler
+  ground_truth/                   parça 3
+    trees.json                    orchados.sim_truth_trees/1
+    labels.geojson                orchados.sim_truth_labels/1 (GeoJSON geometrisi, yerel metre)
+    cloud_labelled.ply            sınıf ve ağaç indisli bulut (truth-labels-v1)
+    cloud_labelled.json           orchados.sim_truth_cloud/1: öznitelikler, sınıf sayıları, kural
+    georef.json                   yalnız --georef: yerel çerçevenin WGS84 başlangıcı
+  scenarios/                      parça 4: scenario generate çıktısı (catalog.json, scenarios/<id>.json, worlds/<id>/world.sdf)
+  tools/                          isteğe bağlı: çalışma imajının Docker bağlamı (deploy/sim/stage.sh; orchados_sim/ dahil)
+```
+
+**`manifest.json`** (`orchados.sim_package/1`):
+
+| Alan | Anlamı |
+| --- | --- |
+| `package_id` | `scene_id`, `package_version` ve dosya listesinin (README ve CHANGELOG hariç; onlar kimliği yazar) özetinin ilk 16 onaltılık hanesi |
+| `package_version` | Sahnenin paket çizgisinde `MAJOR.MINOR.PATCH`; `supersedes` önceki paketin kimliği, sürümü ve değişen ürün sürümleri |
+| `created_utc`, `producer` | Oluşturma zamanı (kimliğe girmez), hat adı ve sürümü |
+| `georef` | Pakette coğrafi koordinat var mı (`--georef`) |
+| `scene` | `scene_id`, `kind` (`scan`, `derived`), `season`, `scan_date`, `method`, `materials_version`, `materials_calibrated`, `formats`, `surface_class`, `ground_state`, `trees`, `validated` |
+| `parts` | `world`, `sensor`, `ground_truth`, `scenarios`, `validation` (zorunlu anahtarlar) ve `tools`: `present`, `path`, `files`, yoksa ya da eksikse `reason`, `notes` |
+| `products` | Her ürünün `product`, `method`, `version` üçlüsü: paket, sahne, malzeme, bulut (kayıt yöntemi), senaryolar, `gnss-sim-v1`, puanlama, dağılımlar, karne, doğru cevap ve etiketler, LiDAR taç ölçümü |
+| `guesses` | Tahmin olan değer kümeleri (`materials-v0`, `gnss-sim-v1`, `scoring-v1`, `distributions-v0`, sentetik bulut) ve doğrulanıp doğrulanmadığı |
+| `empty_fields` | Doğru cevapta bu paketin dolduramadığı alanlar ve nedeni |
+| `quickstart` | Hızlı başlangıç senaryosu: ilk kuru, engelsiz, RTK sabit biçme senaryosu (`scenario_id`, `name`, `reason`) |
+| `files` | `manifest.json` dışındaki her dosya: `path`, `sha256`, `size` |
+
+**Doğru cevap dosyaları:**
+
+- **Çerçeve:** her şey sahnenin yerel çerçevesinde (`scene_local_enu_m`: metre, x doğu, y kuzey, z yukarı, bulutun başlangıcından); Gazebo, USD ve `scene.json` ile aynı. `labels.geojson` GeoJSON geometri türlerini yerel metreyle kullanır (RFC 7946'nın WGS84'ü değil); `orchados:frame` bunu söyler.
+- **`trees.json`:** ağaç başına `index` (bulutun `tree_index`'i), `tree_id`, `slot_code`, `row` ve `place_in_row` (slot kodundan `S<sıra>-<yer>`, okunamazsa sıra yönüne dik konumdan, 2 m boşluk yeni sıra), `position_m` (sahnenin buluttan oturttuğu gövde tabanı), `inventory_position_m` (oturumun `trees.json`'u: üçgenleme; sentetik ve türetilmiş oturumda üreticinin konumu), `size_class` (türetilmişte), `trunk` (`diameter_m`, `height_m`, `measured`: varsayılan çapta `false`, `lean_deg`: ölçülmez, hep boş), `crown` (`diameter_m`, `height_m`, `kind`, `mesh`; az noktada boş), `lidar_crown` (oturumun `crown.json`'u varsa metrik başına değer, birim, belirsizlik).
+- **`labels.geojson`:** `role` özelliğiyle `boundary`, `no_go`, `entry`, `row` (sıradaki ağaçlardan en küçük kareler doğrusu, uçları en dıştaki ağaçlarda; `tree_ids` sıralı), `surface` (oturumda `surfaces.geojson` varsa ondan, `source: session`; yoksa sınırın tamamı sahnenin tek sınıfıyla, `source: scene_default`), `tree` (nokta, `trunk_diameter_m`).
+- **`cloud_labelled.ply`:** ikili little-endian; `float x, y, z` (yerel metre), varsa `float intensity`, `uchar class` (0 etiketsiz, 1 zemin, 2 gövde, 3 taç), `int tree_index` (`trees.json` indisi, yoksa -1). Kural `truth-labels-v1`: zemin yüzeyi sahne dışa aktarımındaki gibi buluttan yeniden kurulur; yüzeyden ±0,15 m zemin; üstünde, gövde yüksekliğine kadar ve oturtulan yarıçap + 0,10 m içinde gövde; taç yarıçapı + 0,25 m içinde taç. Elle etiketleme değildir.
+
+**Gizlilik kuralları** (paket yazılırken uygulanır, `verify` yeniden tarar):
+
+- Sahip kimliği hiçbir pakete girmez: JSON'da `owner*`, `phone`, `email`, `parcel_name`, `org_id`, `org_name`, `lead_user_id`, `crew_user_ids`, `user_id` dolu olamaz. Oturumun kök `session.json`'u (org ve personel kimlikleri) hiç kopyalanmaz.
+- Veritabanı kimlikleri (`session_id`, `parcel_id`) `scene.json`'da, karnede ve `recording.json`'da `"withheld"` yazılır. Ağaç kimlikleri (`tree_id`, opak UUID) kalır: SDF link adlarında ve ağ dosyalarında geçer.
+- `--georef` olmadan coğrafi koordinat yok: `lat`, `lon`, `latitude`, `longitude`, `origin_*` dolu olamaz, `georef` boş olmalı, her `.geojson` `orchados:frame` taşımalı, SDF ve USD'de `spherical_coordinates` ya da enlem ve boylam etiketi olamaz. `--georef` ile dışa aktarılmış sahne (`scene.georef` dolu; kesin güneş açıları da yeri verir) `--georef`'siz paketlenmez. `sensor/` yalnız `--georef` ile: ham GNSS, PPK yörüngesi ve MCAP doğası gereği koordinattır.
+- `catalog.json`'un `scene_dir`'i derleme makinesinin yolu yerine `../world` olur.
+
+**`verify`:** manifest şeması; her dosyanın varlığı, boyutu ve sha256'sı; listede olmayan dosya; `package_id`; parçaların yolları; `scene.json`'un gösterdiği ağlar ve karne; `world.sdf`, her model ve her senaryo dünyasındaki `model://` URI'lerinin `world/gazebo/models/` altında `model.config` ve `model.sdf`'i olan bir modele, göreli ağ URI'lerinin dosyaya çıkması; USD'nin `@…@` varlıkları; katalog şeması, `scene_id`, sayı, her senaryonun dosyası, dünyası ve içerik kimliği; doğru cevabın şeması ve bulutun nokta sayısı ve ağaç indisleri; gizlilik. Bir sorun bile çıkış kodu 1.
+
+**Zip:** sıralı girdiler, sabit zaman damgası (1980-01-01), deflate; aynı girdiden aynı bayt. Paketler üzerine yazılmaz: dolu klasöre ya da var olan zip'e yazmak reddedilir.
 
 ## Açık noktalar
 

@@ -475,6 +475,7 @@ uv run orchados-pipeline sim export /tmp/demo-a --out /tmp/sahne-a [--format sdf
     [--parcel parsel.geojson] [--skeleton skeleton.json] [--georef] [--time 2026-07-14T09:00:00Z] [--derived]
 GZ_SIM_RESOURCE_PATH=/tmp/sahne-a/gazebo/models gz sim /tmp/sahne-a/gazebo/world.sdf
 uv run orchados-pipeline sim drive /tmp/sahne-a --out /tmp/kosu.json [--speed 0.5] [--timeout 900] [--world varyant.sdf] [--replay saha_kosusu.json]
+uv run orchados-pipeline sim drive /tmp/sahne-a --scenario /tmp/senaryolar/scenarios/<id>.json --out /tmp/kosu.json [--gnss-policy stop|continue] [--link-policy stop|continue]
 ```
 
 | Katman | Nasıl üretilir |
@@ -489,11 +490,44 @@ uv run orchados-pipeline sim drive /tmp/sahne-a --out /tmp/kosu.json [--speed 0.
 - **Zemin alanı:** sınır verilmişse sınırın kutusu + 5 m, yoksa bulutun kutusu.
 - **Sürüm:** `scene_id` girdilerin (bulut, ağaçlar, parsel, iskelet, malzeme) ve parametrelerin hash'idir. Aynı klasöre aynı sahne yeniden yazılabilir; başka bir sahne reddedilir (yeni klasör).
 - **Coğrafi konum:** yalnız `--georef` ile `scene.json`'a yazılır. Onsuz güneşin zamanı saate, açıları dereceye yuvarlanır.
-- **USD:** Isaac Sim'de henüz açılıp denenmedi. Ağaç prim adı `tree_<kimlik>` (USD'nin kabul etmediği karakterler `_`), asıl kimlik `orchados:treeId`.
+- **USD (`usd/scene.usda`):** Z yukarı, metre ve kilogram (`metersPerUnit`, `kilogramsPerUnit` 1), `defaultPrim` `/World`. Bir `UsdPhysics.Scene` (yerçekimi −Z 9,81), yalnız statik çarpıştırıcılar: zemin üçgen ağın kendisi (`approximation = none`), yapraklı taç dış bükey kabuk (`convexHull`), kış dalları üçgen ağ (`none`; Gazebo da aynı ağla çarpışır), gövde silindir (`extent` yazılı). Zemine sahnenin durumundaki fizik malzemesi `physics` amacıyla bağlı (statik ve dinamik sürtünme `mu`, sekme 0; yuvarlanma direnci, pürüz ve batma `orchados:` öznitelikleri, motor uygulamaz). Görüntü için zemin, gövde ve taça birer `UsdPreviewSurface` malzemesi, güneş yönünde `/World/Sun` (DistantLight) ve gök dolgusu `/World/Sky` (DomeLight). Anlamsal etiketler (`ground`, `trunk`, `crown`) iki biçimde: `SemanticsLabelsAPI:class` (`semantics:labels:class`, Isaac Sim 5'in UsdSemantics şeması) ve eski `SemanticsAPI:Semantics` (`semanticType` `class`, `semanticData`); alıcı Replicator ile bölütleme doğru cevabı üretebilir. Ağaç prim adı `tree_<kimlik>` (USD'nin kabul etmediği karakterler `_`), asıl kimlik `orchados:treeId`. Dosya ASCII'dir (okunur, fark alınır); NVIDIA'nın doğrulayıcısı büyük diziler için ikili biçimi önerir: `usdcat scene.usda -o scene.usdc`.
+- **Isaac Sim denetimi:** dosya Isaac Sim'de henüz açılmadı (GPU yok). Yapılanlar ve sınırları [docs/simulasyon-sahneleri.md](../../docs/simulasyon-sahneleri.md) §14.6'da. GPU'lu makinede: `scripts/isaac_check.py` (aşağıda). GPU'suz fizik denemesi: `scripts/newton_check.py` (NVIDIA Newton, CPU).
+
+**Isaac Sim ve Newton denetim betikleri (`scripts/`):** hattın ortamında değil, kendi ortamlarında çalışır.
+
+```bash
+# RTX GPU'lu makine, Isaac Sim 5.x (pip, Python 3.11; ilk açılışta NVIDIA EULA'sını kendiniz kabul edin)
+python3.11 -m venv ~/isaac && ~/isaac/bin/pip install "isaacsim[all,extscache]==5.1.0" --extra-index-url https://pypi.nvidia.com
+~/isaac/bin/python scripts/isaac_check.py /tmp/sahne-a/usd/scene.usda [--seconds 5] [--vehicle] [--out isaac-check]
+
+# GPU'suz: NVIDIA Newton (Warp, CPU), Python 3.12
+uv venv -p 3.12 /tmp/newton && VIRTUAL_ENV=/tmp/newton uv pip install "newton[importers]==1.8.0" usd-core scipy
+/tmp/newton/bin/python scripts/newton_check.py /tmp/sahne-a/usd/scene.usda [--seconds 5]
+```
+
+- **`isaac_check.py`:** sahneyi `SimulationApp` ile başsız açar; prim ve çarpıştırıcı sayar; açık zemine altı kutu bırakır, birini 3 m/sn ile bir gövdeye kaydırır (`--vehicle`: dört küresel tekerli basit bir gövde +x'e sürer); fiziği N saniye oynatır; kutuların alt yüzü ile altlarındaki zemin üçgeni arasındaki farkı (en çok 5 cm), hızlarını (5 cm/sn'den az), gövdedeki kutunun orada durduğunu ve PhysX temas raporlarını (kutu başına çarpıştırıcı sınıfı) yazar; yüksekten bir kamerayla RGB ve anlamsal bölütleme kaydeder (Replicator `BasicWriter`) ve `ground`, `trunk`, `crown` etiketlerinin görüntüde olduğunu denetler. Rapor `<out>/report.json`, görüntüler `<out>/render/`; sonunda `PASS` ya da `FAIL` (çıkış 0 ya da 1). Deneme gövdeleri oturum katmanına yazılır, sahne dosyası değişmez. Bu betik GPU olmadığı için hiç çalıştırılmadı; ilk koşuda Isaac Sim API'lerinden kaynaklı düzeltme gerekebilir.
+- **`newton_check.py`:** aynı kutu denemesi Newton'un USD içe aktarıcısı ve XPBD çözücüsüyle (600 Hz, CPU); ikinci koşu gövde çıkarılmış hâlde kutunun aynı noktayı geçtiğini gösterir (kontrol). Newton UsdPhysics'i okur ama PhysX değildir: dosyanın bir UsdPhysics tüketicisince doğru okunduğunu gösterir, Isaac Sim'de aynı davrandığını göstermez.
 
 **Sürüş (`sim drive`):** `gz sim` başsız açılır; `probe_robot` sıralar arası koridorların orta çizgisinden (tek sıra: iki yanından 1,5 m) yılan biçiminde, girişe en yakın uçtan başlayarak, saf takip (pure pursuit, 1 m ileri bakış) ile gider. `--replay` başka bir koşunun komut hızlarını (`v_wheel_mps`, sapma hızı) aynı zamanlarda yeniden gönderir. Gerçek konum `/model/probe_robot/pose`'tan, temaslar `/model/probe_robot/contact`'tan (gövde ve taç: `trunk:<kimlik>`, `crown:<kimlik>`); koşu `orchados.sim_run/1` olarak 10 Hz örnekle yazılır. Gazebo ile gz Python bağları (`gz.transport13`) üzerinden konuşur; Ubuntu paketleri sistem Python 3.12'si için derlendiği için bağlar bu ortamda yoksa küçük bir köprü süreci `python3.12` ile çalışır, o da yoksa `gz topic` (yavaş). Temas sensörü yalnız gövdededir (şasi); tekerin dokunduğu bir şey olay olarak yazılmaz. Gazebo gerektiren testler `gazebo` işaretlidir ve `gz` yoksa atlanır.
 
+**Senaryolu sürüş (`sim drive --scenario`):** koşu senaryonundur: dünya varsayılan olarak `scenario generate`'in yazdığı `<çıktı>/worlds/<id>/world.sdf` (`--world` ile değişir), `scenario_id` yazılır, görevin `time_limit_s`'i koşu süresini keser (`--timeout` duvar saati sınırı olarak kalır), GNSS ve bağlantı koşulları uygulanır (`sim/conditions.py`). Denetleyici gerçek konum + GNSS hatasıyla (`gnss-sim-v1`, parametreler `sim/data/gnss-sim-v1.json`, tohum senaryo kimliğinden) sürer; yön gerçek kalır (IMU varsayımı). Örneklerde `x`, `y` gerçek konum, `est_x`, `est_y` tahmin, `gnss_quality` kalite. `--link-policy stop` (varsayılan): kopmanın başladığı ilk adımda (10 Hz) sıfır hız, bağlantı dönünce kaldığı yerden devam; `--gnss-policy stop` (varsayılan): kalite `fixed` değilken aynısı. `continue` koşulu yok sayar (kalan bir koşuyu göstermek için). `--replay` ile birleşmez: açık döngüde komut oynatmanın uygulanacak bir denetleyicisi yoktur.
+
 Demo parseli A (test profili, 4 çekirdek): `demo-session` ~17 s; `export --format sdf,usd` ~4,5 s; 70 ağaç (69 gövde buluttan, 1 varsayılan: veri kümesinde `absent` ağaç), 245 x 211 hücre; sahne 25 MB (Gazebo 16 MB, USD 8 MB).
+
+### Kendi robotun: `sim run-from-bag`
+
+Alıcının kendi ROS 2 robotunun koşusu ROS paketi `services/sim-ros/orchados_sim/` ile kaydedilir (`ros2 launch orchados_sim scene.launch.py ...`; kılavuz paketin `README.md`'sinde, sözleşme [docs/arayuzler.md](../../docs/arayuzler.md) "Simülasyon: kendi robotun"). Kayıt bir MCAP'tir; bu komut onu `scenario score`'un değiştirmeden puanladığı `orchados.sim_run/1`'e çevirir:
+
+```bash
+uv run orchados-pipeline sim run-from-bag <bag klasörü ya da .mcap> --scene <sahne> \
+    [--scenario <çıktı>/scenarios/<id>.json] --out kosu.json [--robot-model <ad>]
+uv run orchados-pipeline scenario score <çıktı>/scenarios/<id>.json kosu.json --scene <sahne>
+```
+
+- **Girdi:** düzeneğin üç JSON konusu (`/orchados/harness/meta`, `/orchados/harness/sample`, `/orchados/harness/event`; `std_msgs/String`), `mcap` ve `mcap-ros2-support` ile okunur; ROS kurulumu gerekmez.
+- **Sütunlar `sim drive`'daki gibi:** `x`, `y`, `z`, `yaw_rad` Gazebo'nun gerçek konumu; `v_ground_mps` ardışık gerçek konumlardan; `v_wheel_mps` robot her adımda `/orchados/robot/wheel_speed_mps` yayımladıysa o, yoksa komut hızı; senaryolu koşuda `est_x`, `est_y`, `gnss_quality`. Olaylar: temaslar, koşul olayları, robotun `stop`, `estop`, `jam`'i.
+- **Denetim:** kaydın `scene_id`'si `--scene`'inkiyle, `scenario_id`'si `--scenario`'nunkiyle aynı olmalı; değilse reddeder. Örneği olmayan kayıt da reddedilir.
+- **Paketle uyum:** paket `gnss-sim-v1`'in, temas etiketlerinin, zemin yüksekliğinin ve koridor planının kopyasını taşır (boru hattını içe aktarmaz); `tests/sim/test_sim_ros_parity.py` ikisinin aynı kaldığını sınar.
 
 ## Saha fiziği
 
@@ -532,11 +566,31 @@ uv run orchados-pipeline scenario stats <oturum>... --out dagilim.json
 ```
 
 - **`generate`:** Sahne × değişken × görev. Paketteki matris (`scenario/data/matrix-default.json`) sahne başına 200 senaryo verir: 2 zemin durumu (kuru, ıslak) × 2 saat (09.00, 17.00) × 5 engel kümesi × 2 konum durumu (RTK sabit, 300–480 s arası RTK kayıp) × 1 bağlantı deseni (120–150 s arası LTE kopması) × 5 görev (biçme 0,5 m, ilaçlama 2 m, ağaç başına iş, en uzak ağaca gitme, istasyona dönüş). Çıktı: `scenarios/<id>.json` (`orchados.sim_scenario/1`), `worlds/<id>/world.sdf` ve `catalog.json`. Dünyayı açarken modeller sahneden bulunur: `GZ_SIM_RESOURCE_PATH=<sahne>/gazebo/models`. Engeller tohumla yerleşir (aynı tohum, aynı senaryolar); gövdeye, istasyona ve birbirine yakın ya da görev alanı dışındaki yer reddedilir, yer bulunamazsa engel kümesinin adıyla hata verir. Taranmış sahnenin mevsimi değişmez; başka mevsim yalnız türetilmiş sahnede.
-- **`score`:** Bir koşu kaydını (`orchados.sim_run/1`, Gazebo ya da saha) senaryosuna göre `scoring-v1` ile puanlar: kapsama, sınır ve geçilmez bölge ihlali, çarpma, takılma, süre ve enerji, insan ve hayvana en yakın mesafe, bağlantı kopunca davranış, gidilen ağaçlar, istasyona varış. Eşikler `scenario/data/scoring-v1.json`'da. Çıkış kodu: 0 geçti, 2 kaldı. Konum robotun merkezidir; robotun ayak izi hesaba katılmaz.
+- **`score`:** Bir koşu kaydını (`orchados.sim_run/1`, Gazebo ya da saha) senaryosuna göre `scoring-v1` ile puanlar: kapsama, sınır ve geçilmez bölge ihlali, çarpma, takılma, süre ve enerji, insan ve hayvana en yakın mesafe, bağlantı kopunca davranış, gidilen ağaçlar, istasyona varış. Eşikler `scenario/data/scoring-v1.json`'da. Çıkış kodu: 0 geçti, 2 kaldı. Konum robotun merkezidir; robotun ayak izi hesaba katılmaz. Bilgi amaçlı, kalma nedeni olmayan iki ölçüt daha yazılır: `gnss_behaviour` (RTK kayıp penceresinde bağlantı kuralıyla aynı biçimde `stopped`, `continued`, `not_reached`) ve koşu `est_x`, `est_y` taşıyorsa tahmini konumun gerçekten uzaklığının `position_error_p50_m`, `position_error_p95_m`'si.
 - **`derive`:** Dağılımdan prosedürel bir bahçe oturumu (`lidar/cloud.ply`, `trees.json`, `parcel.geojson`, `derived.json`, `derived_layout.json`); `sim export --derived` bunu sahneye çevirir. `distributions-v0` tahmindir, taramalardan ölçülmedi.
 - **`stats`:** Gerçek oturumlardan ağaç aralığı, sıra sayısı, sıradaki ağaç sayısı ve sıra yönü; `crown.json` varsa büyüklük sınıfı oranları. Eğim, set, hendek ve eksik ağaç temel dağılımdan kalır.
 
 1 ha'lık bir sahnede 200 senaryo ve dünyaları yaklaşık 1 s'de yazılır; 1 saatlik bir koşunun (10 Hz) puanı 0,5 m'lik aletle yaklaşık 1 s, 2 m'lik aletle yaklaşık 7 s sürer (4 çekirdek).
+
+## Simülasyon paketi
+
+Alıcıya giden tek arşiv: parsel başına tarama başına bir paket (`orchados_pipeline/sim/package.py`, `sim/truth.py`). Kavram: [docs/simulasyon-sahneleri.md](../../docs/simulasyon-sahneleri.md) §3.1 ve §14.8; yerleşim ve manifest [docs/arayuzler.md](../../docs/arayuzler.md) "Simülasyon paketi"; çalışma imajı [deploy/sim/README.md](../../deploy/sim/README.md).
+
+```bash
+../../deploy/sim/stage.sh /tmp/baglam          # imajın Docker bağlamı -> paketin tools/'u
+uv run orchados-pipeline sim package <sahne> --out /tmp/paket.zip \
+  [--scenarios <senaryolar>] [--session <oturum>] [--tools /tmp/baglam] \
+  [--include-raw --georef] [--version 1.0.0] [--supersedes <eski paket>] [--change "..."]
+uv run orchados-pipeline sim package verify /tmp/paket.zip      # çıkış 1: sorun var
+uv run orchados-pipeline sim package info /tmp/paket.zip
+uv run orchados-pipeline sim package scenario <paket klasörü> [id|ad|indis] [--list]
+```
+
+- **Parçalar:** `world/` (sahne klasörü; karne varsa `world/validation.json`), `sensor/` (`--include-raw`: MCAP, `gnss.ubx`, PPK yörüngesi, panoramalar), `ground_truth/` (`trees.json`, `labels.geojson`, `cloud_labelled.ply` + `.json`; bulut yalnız `--session` ile), `scenarios/` (katalogdaki senaryolar ve dünyaları; `scene_dir` `../world` olur), isteğe bağlı `tools/`. Manifest her dosyanın sha256'sını, her ürünün yöntem ve sürümünü, olmayan parçanın nedenini, tahmin olan değerleri ve doğru cevabın boş alanlarını yazar.
+- **Gizlilik:** sahip kimliği hiç girmez; `session_id`, `parcel_id` `"withheld"` olur; `--georef` olmadan koordinat yok (`--georef`'li sahne reddedilir, `--include-raw` `--georef` ister). Paket yazılmadan önce ve `verify`'da bütün metin dosyaları taranır.
+- **Doğru cevap:** yerel metre; gövde konumu ve çapı sahnenin buluttan oturttuğu, envanter konumu oturumun `trees.json`'undan (sentetikte üreticinin konumu); bulut etiketleri `truth-labels-v1` kuralıyla (elle değil).
+- **Paket yazılır, üzerine yazılmaz:** dolu klasör ya da var olan zip reddedilir; zip aynı girdiden aynı bayttır.
+- **Süre:** sentetik demo sahnesi (70 ağaç, 480 bin nokta, 200 senaryo) klasör olarak yaklaşık 2 s.
 
 ## Hava verisi
 

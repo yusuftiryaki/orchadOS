@@ -1,0 +1,20 @@
+{
+  "version": "gnss-sim-v1",
+  "notes": [
+    "GNSS error model of the reference harness (sim drive --scenario), docs/simulasyon-sahneleri.md §8 and §14.",
+    "Every value here is a starting guess, not measured: no field run has recorded RTK loss or canopy multipath yet.",
+    "The controller steers on truth + error; the run's x, y stay ground truth, est_x, est_y carry the estimate.",
+    "rtk_lost applies inside the scenario's gnss_window_s (run time): quality float, a bounded random-walk bias plus white noise.",
+    "canopy_degraded applies while the robot is within a crown radius of a trunk (crown diameter / 2, else default_crown_radius_m): quality degraded, white noise plus occasional multipath jumps."
+  ],
+  "fixed_sigma_m": 0.02,
+  "float_sigma_m": 0.3,
+  "float_drift_mps": 0.1,
+  "float_drift_turn_rad_per_sqrt_s": 0.5,
+  "float_cap_m": 1.5,
+  "canopy_sigma_m": 0.3,
+  "default_crown_radius_m": 2.0,
+  "multipath_rate_per_s": 0.05,
+  "multipath_jump_m": 1.0,
+  "multipath_duration_s": 2.0
+}

@@ -14,7 +14,8 @@ import {
   UPPER_MAX_OPACITY,
 } from "./root-zone-display";
 
-// The cross-section display of root-zone-v1 (docs/uzman-ajan-onerileri.md 13.12).
+// The cross-section display of the schematic root zone (docs/uzman-ajan-onerileri.md 13.12; sizes per species,
+// 13.13).
 
 const z = { R1: 3, D1: 0.6, R2: 2, D2: 2 };
 const zone = rootZone({
@@ -35,7 +36,7 @@ const fromHeight = rootZone({
 describe("display constants (13.12)", () => {
   it("are the readable ones", () => {
     expect(UPPER_MAX_OPACITY).toBe(0.85);
-    expect(DEEP_MAX_OPACITY).toBe(0.6);
+    expect(DEEP_MAX_OPACITY).toBe(0.8);
   });
 });
 

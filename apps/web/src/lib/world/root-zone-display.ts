@@ -1,4 +1,4 @@
-// How the schematic root zone (`root-zone-v1`, root-zone.ts) is painted on
+// How the schematic root zone (`root-zone-v2`, root-zone.ts) is painted on
 // the soil block's two cut faces in the tree card's 3D: the readability
 // revision of docs/uzman-ajan-onerileri.md 13.12 (supersedes the faint
 // volume of 13.4). The sizes and the shape rule are root-zone.ts rootZone()
@@ -16,7 +16,7 @@ type Zone = Extract<RootZone, { kind: "zone" }>;
 
 // 13.12: strong enough to read as a shape, still not a hard contour.
 export const UPPER_MAX_OPACITY = 0.85;
-export const DEEP_MAX_OPACITY = 0.6;
+export const DEEP_MAX_OPACITY = 0.8;
 // The outer share of both layers fading to nothing.
 export const EDGE_FADE_FRACTION = 0.15;
 // Between the hair-root strokes the zone is tinted at this share of its
