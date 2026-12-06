@@ -2202,6 +2202,42 @@ class Planner {
         .sort((a, b) => (a.seq ?? 0) - (b.seq ?? 0));
       const m = robot.openMission;
       if (m) {
+        // A job on (or past) its last day still out at the end of working
+        // hours (the robot slower than planned): paused so that the robot is
+        // docked by the end, resumed at the start of the next day (found by
+        // the fleet sim, package D: a job ran past midnight).
+        const own = assignments.find(
+          (x) => x.requestId === m.requestId && x.robotId === robot.id && x.status === "dispatched",
+        );
+        const last = own?.slots?.[own.slots.length - 1];
+        if (own && last && last.day <= todayStr) {
+          const request = byId.get(own.requestId);
+          const active = m.status === "running" || m.status === "accepted";
+          const late =
+            last.day === todayStr
+              ? this.nowMin >= this.dayEnd(this.today) - this.pauseLead(robot.id, request)
+              : local < input.workStartHour * 60;
+          if (active && late && request?.workMode !== "hourly_rental") {
+            pauseMissionIds.push(m.missionId);
+            continue;
+          }
+          if (
+            last.day < todayStr &&
+            m.status === "paused" &&
+            m.pausedBy === "planner" &&
+            working &&
+            this.nowMin < this.dayEnd(this.today) - this.pauseLead(robot.id, request)
+          ) {
+            const v = request ? this.verdict(request, this.today) : null;
+            const holds = this.input.lightHolds?.[own.requestId] ?? [];
+            if (holds.length > 0 && !request?.spray)
+              this.warn("weather", own.requestId, robot.id, { day: todayStr, resume_hold: holds });
+            else if (v === "suitable" || v === "risky") resumeMissionIds.push(m.missionId);
+            else if (v === null)
+              this.warn("weather_unknown", own.requestId, robot.id, { day: todayStr, resume: true });
+            continue;
+          }
+        }
         const a = mine.find((x) => x.requestId === m.requestId && x.status === "dispatched");
         const slot = a?.slots?.find((s) => s.day === todayStr);
         if (!a || !slot) continue;

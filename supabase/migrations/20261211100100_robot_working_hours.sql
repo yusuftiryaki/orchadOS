@@ -20,6 +20,9 @@
 --    (public.customer_request_service; was 07:00-19:00), and a time
 --    parameter (orchados.params/1) may be 24:00, the end of the day
 --    (private.service_params_check; the web form and checkParams the same).
+-- 5. private.fleet_robot_anchor: a robot whose job's order ended at the
+--    parcel starts its day there also when today's last leg is of that
+--    order (found by the fleet sim at 07:00-24:00).
 
 -- ---------------------------------------------------------------------------
 -- 1. Working hours
@@ -672,3 +675,77 @@ begin
     'forecast', v_forecast);
 end;
 $$;
+
+-- ---------------------------------------------------------------------------
+-- 5. The anchor after a job that ended at the parcel (as
+--    20261210100200_station_network_charging_ready.sql)
+-- ---------------------------------------------------------------------------
+
+
+-- Today's start of a robot in an intraday replan (types.ts Anchor): the end
+-- node of its last dispatched or done leg today; at its planned end while
+-- dispatched (not before now), now when done. No leg today went out: the
+-- entry of the parcel of its last order when that was a job (done, aborted or
+-- failed) and the robot is not docked now (it stayed at the parcel), now. Else null (the day starts at its current station).
+-- Package P: the same entry when today's last leg belongs to that job's order
+-- (its work leg, or the night leg of a job over days or past its day that
+-- ended early in the morning): the robot is at the parcel, not at the leg's
+-- night station (found by the fleet sim at 07:00-24:00: a job paused at the
+-- end of the day finished the next morning, and the next walk from its night
+-- station was refused transit_far).
+create or replace function private.fleet_robot_anchor(p_robot_id uuid, p_day date, p_now timestamptz)
+returns jsonb
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  with battery as (
+    select round(least(1, greatest(0, (rs.state #>> '{battery,soc}')::numeric)) * m.battery_work_min) as minutes
+    from public.robot_state rs
+    join public.robot rb on rb.id = rs.robot_id
+    join public.robot_model m on m.id = rb.robot_model_id
+    where rs.robot_id = p_robot_id and jsonb_typeof(rs.state #> '{battery,soc}') = 'number'
+      and m.battery_work_min is not null
+  ),
+  leg as (
+    select jsonb_build_object('nodeId', l.to_node,
+      'at', private.robot_ts(case when l.status = 'dispatched' then greatest(l.end_at, p_now) else p_now end),
+      -- Where the robot is now (its last leg done): its battery as it reports
+      -- it (state.battery.soc × the model's work minutes). A charging stop or
+      -- an order still under way: the engine's own (full at a station at the
+      -- stop's end, half at a parcel entry).
+      'batteryMin', case when l.status = 'done' then (select minutes from battery) end) as anchor,
+      coalesce(l.mission_id, (select a.mission_id from public.plan_assignment a where a.id = l.assignment_id))
+        as mission_id
+    from public.plan_leg l
+    join public.transit_node n on n.id = l.to_node and n.active
+    where l.robot_id = p_robot_id and l.day = p_day and l.status in ('dispatched', 'done')
+    order by l.seq desc
+    limit 1
+  ),
+  last_order as (
+    select m.* from public.robot_mission m
+    where m.robot_id = p_robot_id and m.finished_at is not null and m.status <> 'rejected'
+    order by m.finished_at desc
+    limit 1
+  ),
+  at_parcel as (
+    select jsonb_build_object('nodeId', n.id, 'at', private.robot_ts(p_now),
+      'batteryMin', (select minutes from battery)) as anchor
+    from last_order m
+    join public.service_request r on r.id = m.service_request_id
+    join public.transit_node n on n.parcel_id = r.parcel_id and n.kind = 'parcel_entry' and n.active
+    where m.kind = 'service' and m.status in ('done', 'aborted', 'failed')
+      -- Not docked now (a docking after the job reports state.dock).
+      and not exists (select 1 from public.robot_state rs
+                      where rs.robot_id = p_robot_id and jsonb_typeof(rs.state -> 'dock') = 'string')
+    order by n.id
+    limit 1
+  )
+  select case
+    when (select anchor from at_parcel) is not null
+         and (select mission_id from leg) = (select id from last_order) then (select anchor from at_parcel)
+    else coalesce((select anchor from leg), (select anchor from at_parcel)) end;
+$$;
+revoke all on function private.fleet_robot_anchor(uuid, date, timestamptz) from public, anon, authenticated;

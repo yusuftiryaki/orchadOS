@@ -835,3 +835,47 @@ describe("the nightly plan at 20:00 while robots work (planner-v3)", () => {
     expect(legsOf(nightly, TODAY).some((l) => l.requestId === "fresh")).toBe(false);
   });
 });
+
+describe("a job still out at the end of working hours (found by the fleet sim, package D)", () => {
+  // A single-day job planned to 21:00; the robot is slower than planned.
+  const r = request("a", { earliest: TODAY, status: "scheduled", scheduledDate: TODAY });
+  const a = assignment({
+    requestId: "a",
+    status: "dispatched",
+    missionId: "m-1",
+    slots: [{ day: TODAY, start: at(TODAY, "15:00"), end: at(TODAY, "21:00") }],
+  });
+  const mission = (status: "running" | "paused", pausedBy: "planner" | null = null) =>
+    robot("r-1", { openMission: { missionId: "m-1", requestId: "a", status, pausedBy } });
+  const run = (now: string, rb: Robot) =>
+    plan(input({ now, mode: "event", robots: [rb], requests: [r], assignments: [a] }));
+
+  it("runs on in the evening, and is paused before midnight (one run and the way home)", () => {
+    expect(run(at(TODAY, "23:00"), mission("running")).pauseMissionIds).toEqual([]);
+    expect(run(at(TODAY, "23:22"), mission("running")).pauseMissionIds).toEqual(["m-1"]);
+  });
+
+  it("is paused after midnight when the pause did not come, and resumed at 07:00", () => {
+    expect(run(at(day(1), "01:00"), mission("running")).pauseMissionIds).toEqual(["m-1"]);
+    expect(run(at(day(1), "06:50"), mission("paused", "planner")).resumeMissionIds).toEqual([]);
+    expect(run(at(day(1), "07:00"), mission("paused", "planner")).resumeMissionIds).toEqual([
+      "m-1",
+    ]);
+    // ops' pause stays.
+    expect(run(at(day(1), "07:00"), mission("paused")).resumeMissionIds).toEqual([]);
+  });
+
+  it("with workEndHour 19 the same at 19:00 (the old day's end)", () => {
+    const out = plan(
+      input({
+        now: at(TODAY, "18:30"),
+        mode: "event",
+        workEndHour: 19,
+        robots: [mission("running")],
+        requests: [r],
+        assignments: [a],
+      }),
+    );
+    expect(out.pauseMissionIds).toEqual(["m-1"]);
+  });
+});

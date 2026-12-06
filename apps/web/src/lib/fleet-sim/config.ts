@@ -345,6 +345,8 @@ export interface NetworkReport {
   work_hours?: { start: number; end: number };
   /** Work done after 19:00 local (track points with the tool on). */
   evening_work?: { robots: number; points: number };
+  /** Work outside working hours (track points with the tool on). */
+  off_hours_work?: { robots: number; points: number };
   /** Robot days not docked a minute before the end of working hours. */
   day_end_undocked?: { robot: string; day: string }[];
   runs: { total: number; by_status: Record<string, number>; methods: string[]; errors: string[] };
@@ -472,6 +474,7 @@ export function formatNetworkReport(
       ? [
           `working hours ${String(r.work_hours.start).padStart(2, "0")}:00-${r.work_hours.end}:00; ` +
             `work after 19:00: ${r.evening_work?.robots ?? 0} robot(s), ${r.evening_work?.points ?? 0} points; ` +
+            `outside working hours: ${r.off_hours_work?.points ?? 0} points; ` +
             `not docked at the end of a day: ${
               r.day_end_undocked?.length
                 ? r.day_end_undocked.map((u) => `${u.robot} ${u.day}`).join(", ")

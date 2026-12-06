@@ -267,7 +267,23 @@ describe("fleet-sim --network", () => {
     // minute before midnight on every day.
     expect(report.work_hours).toEqual({ start: 7, end: 24 });
     expect(report.evening_work?.points ?? 0, text).toBeGreaterThan(0);
-    expect(report.day_end_undocked, `${text}\n${log}`).toEqual([]);
+    // A robot day not docked at its end only when the planner told ops it
+    // had no place for the night that day (no_berth: every station within
+    // its battery full with its residents' places, a known limit of the
+    // station network's rules; see the PR). Any other (a job past midnight,
+    // a walk refused after a job ended at the parcel) fails.
+    for (const u of report.day_end_undocked ?? []) {
+      const warned = await psql(
+        DB_URL,
+        `select count(*) from public.plan_warning w join public.robot rb on rb.id = w.robot_id
+         where w.org_id = '${NET_ORG_ID}' and rb.name = '${u.robot}' and w.code = 'no_berth'
+           and w.detail ->> 'day' = '${u.day}';`,
+      );
+      expect(Number(warned), `${u.robot} ${u.day} not docked\n${text}`).toBeGreaterThan(0);
+    }
+    // No job runs past midnight (a robot slower than planned is paused at
+    // the end of the day and resumed in the morning).
+    expect(report.off_hours_work?.points, text).toBe(0);
     // No station over its charge slots at any instant: by the robots' own
     // dockings and by their tracks.
     for (const d of result.docked)

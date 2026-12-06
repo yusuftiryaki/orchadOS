@@ -16,7 +16,8 @@
 -- fleet_planner_org.work_start_hour to work_end_hour, 07:00-24:00) and night
 -- stations (docked at 03:00); the robot days not docked a minute before the
 -- end of working hours (day_end_undocked: none expected) and the work done
--- after 19:00 (evening_work: the robots work into the evening). Off the route: a transit's points farther than 3 m
+-- after 19:00 (evening_work: the robots work into the evening) and outside
+-- working hours (off_hours_work: none expected). Off the route: a transit's points farther than 3 m
 -- from its route (but inside its area, or within 15 m of the route's start,
 -- where the robot drives freely), a work order's points with the tool off
 -- outside its area and farther than 3 m from its order.dock route, and
@@ -127,6 +128,17 @@ day_end_undocked as (
   where e.t > b.t0 and e.t < b.t1
     and not exists (select 1 from stays y where y.robot_id = r.robot_id and y.t_from <= e.t and y.t_to > e.t)
 ),
+-- Work outside working hours (the tool on before the start or after the
+-- end): none expected.
+off_hours as (
+  select p.robot_id, count(*) as points from pts p, hours h
+  where p.work and (
+    (to_timestamp(p.t) at time zone 'Europe/Istanbul') - date_trunc('day', to_timestamp(p.t) at time zone 'Europe/Istanbul')
+      < make_interval(hours => h.s)
+    or (to_timestamp(p.t) at time zone 'Europe/Istanbul') - date_trunc('day', to_timestamp(p.t) at time zone 'Europe/Istanbul')
+      >= make_interval(hours => h.e))
+  group by p.robot_id
+),
 evening as (
   select p.robot_id, count(*) as points from pts p
   where p.work and (to_timestamp(p.t) at time zone 'Europe/Istanbul')::time >= time '19:00'
@@ -183,6 +195,9 @@ select jsonb_build_object(
   'evening_work', json_build_object(
     'robots', (select count(*) from evening),
     'points', (select coalesce(sum(points), 0) from evening)),
+  'off_hours_work', json_build_object(
+    'robots', (select count(*) from off_hours),
+    'points', (select coalesce(sum(points), 0) from off_hours)),
   'day_end_undocked', (select coalesce(json_agg(json_build_object('robot', rb.name, 'day', u.day)
       order by u.day, rb.name), '[]'::json)
     from day_end_undocked u join public.robot rb on rb.id = u.robot_id),
