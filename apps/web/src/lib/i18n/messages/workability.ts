@@ -26,6 +26,17 @@ export const workabilityText = {
     loading: "Tahmin yükleniyor…",
     chooseParcel: "Tahmin için parsel seçin.",
   },
+  // workability-v3: hour slots of the robot activities (07.00–24.00).
+  slots: {
+    title: "Çalışılabilir saatler",
+    item: (range: string, risky: boolean, night: boolean) =>
+      risky || night
+        ? `${range} (${[risky ? "riskli" : null, night ? "gece" : null].filter(Boolean).join(", ")})`
+        : range,
+    none: "Çalışılabilir saat yok.",
+    sunset: (time: string) => `Gün batımı ${time}; sonrası gece.`,
+    robotHours: "Robotlar hava uygunsa 07.00–24.00 arası çalışır; ilaçlama en geç 23.00'te biter.",
+  },
   none: "Tahmin yok",
   noneHint: "Hava tahmini alınamadı. Planlama etkilenmez.",
   verdict: {
@@ -75,6 +86,17 @@ export const workabilityText = {
     rain_after: (v) =>
       `Uygulamadan sonraki ${v.hours} saatte yağmur bekleniyor (${v.mm} mm); ilaç yıkanabilir.`,
     cold: (v) => `Hava soğuk (${v.t} °C); bazı ürünlerin etkisi düşer, etikete bakın.`,
+    // workability-v3, robots 07.00–24.00 (docs/uzman-ajan-onerileri.md §14).
+    dew_night: () => "Gece çiyi: ot ve yaprak ıslak; gün batımından sonra kurumaz.",
+    night_inversion: () =>
+      "Gece hava sakin ve açık: ilaç yere yakın bir bulut gibi asılı kalıp uzağa gidebilir.",
+    evening_frost: (v) => `Açık ve sakin akşam, hava ${v.t} °C: otta kırağı olabilir.`,
+    frost_after: (v) =>
+      `İlaçlamadan sonraki ${v.hours} saatte don bekleniyor; ıslak sürgün ve tomurcuk zarar görebilir.`,
+    night_spraying_blocked: () =>
+      "Parselin yanında ev, arılık ya da alçak yerleşim var: gün batımından sonra ilaçlama yapılmaz.",
+    night_irrigated: () =>
+      "Parsel gece sulanıyor: gün batımından sonra toprak işleme ve biçme yapılmaz.",
   } satisfies Record<ReasonCode, (v: Record<string, string | null>) => string>,
   // 9, general principle; on every screen.
   note: "Tahmin yaklaşık 9 km'lik bir alan içindir. Son karar sahada verilir.",

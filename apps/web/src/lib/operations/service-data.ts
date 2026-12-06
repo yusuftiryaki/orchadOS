@@ -15,6 +15,7 @@ export type ServiceDemandRow = Fns["ops_service_demand"]["Returns"][number];
 export type ServiceTypeRow = Database["public"]["Tables"]["service_type"]["Row"];
 export type ServiceEventRow = Database["public"]["Tables"]["service_request_event"]["Row"];
 export type RobotNoteRow = Database["public"]["Tables"]["parcel_robot_note"]["Row"];
+export type NightSettingRow = Database["public"]["Tables"]["parcel_night_setting"]["Row"];
 
 export async function listServiceRequests(
   supabase: Client,
@@ -278,6 +279,21 @@ export async function getRobotNote(
 ): Promise<RobotNoteRow | null> {
   const { data, error } = await supabase
     .from("parcel_robot_note")
+    .select("*")
+    .eq("parcel_id", parcelId)
+    .maybeSingle();
+  if (error) throw error;
+  return data;
+}
+
+// workability-v3: the parcel's night flags (public.parcel_night_setting); null
+// when never set (both off). Org members and the parcel's owners read.
+export async function getNightSetting(
+  supabase: Client,
+  parcelId: string,
+): Promise<NightSettingRow | null> {
+  const { data, error } = await supabase
+    .from("parcel_night_setting")
     .select("*")
     .eq("parcel_id", parcelId)
     .maybeSingle();

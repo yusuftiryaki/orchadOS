@@ -7,7 +7,7 @@
 -- a0..05, robot 92..01 (MARABA-I), weed_mowing 91500000-..01.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(45);
+select plan(47);
 
 select testing.reset_to_seed();
 
@@ -207,7 +207,23 @@ select is(pg_temp.error_of(format($$select public.customer_request_service('c000
 select is(pg_temp.error_of(format($$select public.customer_request_service('c0000000-0000-4000-8000-000000000001',
   '97500000-0000-4000-8000-000000000002', 'flexible', null, 'bakim-v2-taslak', true, null,
   '{"date": "%s", "start": "06:00", "end": "09:00"}')$$, pg_temp.today() + 1)),
-  '22023 invalid_input / params.start : hours', 'rental: within 07:00-19:00');
+  '22023 invalid_input / params.start : hours', 'rental: within 07:00-24:00');
+-- Robot working hours 07:00-24:00 (20261211100300): an evening to midnight.
+insert into ids select 'late', public.customer_request_service('c0000000-0000-4000-8000-000000000001',
+  '97500000-0000-4000-8000-000000000002', 'flexible', null, 'bakim-v2-taslak', true, null,
+  format('{"date": "%s", "start": "20:00", "end": "24:00"}', pg_temp.today() + 1)::jsonb);
+select is((select row((rental_start at time zone 'Europe/Istanbul')::time, rental_end at time zone 'Europe/Istanbul',
+    estimate_subtotal_kurus)::text from public.service_request where id = pg_temp.id('late')),
+  format('(20:00:00,"%s 00:00:00",240000)', pg_temp.today() + 2),
+  'rental: an evening window to 24:00 ends at midnight (4 hours)');
+select is(pg_temp.error_of(format($$select public.customer_request_service('c0000000-0000-4000-8000-000000000001',
+  '97500000-0000-4000-8000-000000000002', 'flexible', null, 'bakim-v2-taslak', true, null,
+  '{"date": "%s", "start": "21:00", "end": "24:30"}')$$, pg_temp.today() + 1)),
+  '22023 invalid_input / params.end : type', 'rental: nothing past 24:00');
+reset role;
+update public.service_request set status = 'cancelled', cancelled_at = now(), cancelled_by_role = 'owner'
+where id = pg_temp.id('late');
+set local role authenticated;
 select is(pg_temp.error_of(format($$select public.customer_request_service('c0000000-0000-4000-8000-000000000001',
   '97500000-0000-4000-8000-000000000002', 'flexible', null, 'bakim-v2-taslak', true, null,
   '{"date": "%s", "start": "09:00", "end": "13:00"}')$$, pg_temp.today() + 91)),

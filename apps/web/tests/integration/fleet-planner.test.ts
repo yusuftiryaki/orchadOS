@@ -15,6 +15,8 @@ import { PASSWORD, serviceClient } from "./fixtures";
 // the day; charging, with and without ready_at: off until ready), a rainy day,
 // and a multi-day job paused in the evening and resumed in the morning with
 // the planner's reasons (planner_evening, planner_morning).
+// The org works 07:00-19:00 (fleet_planner_org.work_end_hour 19, set by
+// testing.seed_fleet_sim): the planner takes the org's own hours.
 // The numbers (unplanned, past their last day, robot use, replanning time)
 // are logged for the record.
 
@@ -224,6 +226,11 @@ async function runPlanner(trigger: "tick" | "event") {
       },
       now: () => new Date(clock),
       log: () => undefined,
+      // The whole working day, without workability-v3's hour slots: this
+      // suite pins its package's dispatch rules at fixed hours (07:00
+      // dispatch, an evening job); the slotted path (planner-v2.1 /
+      // planner-v3.1) runs in fleet-sim.test.ts and fleet-sim-network.test.ts.
+      slots: null,
     },
     SIM_ORG,
     trigger,

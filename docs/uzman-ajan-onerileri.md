@@ -663,6 +663,11 @@ Aşağıdaki her satır bir SVG'ye dönüşür. "Mesafe" ağacın gövdesine ola
 43. (Kök bölgesi türleri, 13.13) Gaziantep'in sığ, kireçli kıraç topraklarında zeytin, badem ve incir kökleri fıstıktan sığ mı, derin mi? Kıraç satırlarındaki 1,8 / 2,0 / 1,6 m sıralaması savunulabilir mi?
 44. (Kök bölgesi türleri, 13.13) Nar ve incirin kök yayılışı için güvendiğiniz bir kaynak ya da gözlem var mı? Gaziantep'te kayısı ağaçlarının çoğu sulanıyor mu, kıraç mı? (Nar ve ceviz için bahçe sahibi ajanı cevap verdi, 13.13.13.)
 45. (Kök bölgesi türleri, 13.13) Anaç bilinmeden turunçgil, elma, kiraz ve kayısıda tek kural göstermek sahibi yanıltır mı? Yörede bu türlerde hangi anaçlar yaygın; bodur elma ve kiraz bahçesi var mı?
+46. (Robotlar 07.00–24.00, bölüm 14) Yörede gece ilaçlaması yapılıyor mu; sürüklenme şikâyeti oluyor mu?
+47. (Robotlar 07.00–24.00, bölüm 14) Nisan–Mayıs'ta otta akşam çiyi kaçta başlar?
+48. (Robotlar 07.00–24.00, bölüm 14) Kirpi ve tosbağa bahçede hangi aylarda, hangi saatlerde görülür?
+49. (Robotlar 07.00–24.00, bölüm 14) Mart–Nisan'da akşam ilaçlamasından sonra don beklenirse ilaçlar mısınız?
+50. (Robotlar 07.00–24.00, bölüm 14) Robot gözetmensizken sıcak sınırı neye göre konmalı?
 
 ---
 
@@ -2357,3 +2362,67 @@ Fıstıkta `root-zone-v2 · Antep fıstığı`; `diger` ve tanınmayan kodda `ro
 
 **Kaynaklar:** Allen, R. G., Pereira, L. S., Raes, D., Smith, M. (1998), *Crop evapotranspiration*, FAO Irrigation and Drainage Paper 56, Tablo 22, "n. Fruit Trees" (çevrimiçi metni okundu): badem 1,0–2,0 m (p 0,40); elma, kiraz, armut 1,0–2,0 m (0,50); kayısı, şeftali, sert çekirdekliler 1,0–2,0 m (0,50); turunçgil %70 taç 1,2–1,5 m, %50 taç 1,1–1,5 m, %20 taç 0,8–1,1 m (0,50); zeytin (%40–60 örtü) 1,2–1,7 m (0,65); Antep fıstığı 1,0–1,5 m (0,40); ceviz bahçesi 1,7–2,4 m (0,50); nar ve incir satırı yok. Fernández, J. E., Moreno, F., Cabrera, F., Arrue, J. L., Martín-Aranda, J. (1991), "Drip irrigation, soil characteristics and the root distribution and root activity of olive trees", *Plant and Soil* 133: 239–251 (yalnız özeti ve künyesi görüldü; 7 × 7 m, 20 yaşlı zeytin; damla kurulunca kök ıslak bölgede toplanır; ~0,8 m'de sert kireçli tabakalı killi toprakta kök daha geniş hacme yayılır). Aynı ekibin 1992 tarihli minirizotron çalışması (kıraçta kök gövdeden uzakta da büyür, damlada ıslak alanda kalır; yalnız arama özetinde görüldü, başlık ve dergi doğrulanmadı). UF/IFAS turunçgil kök sağlığı yayımları (sağlıklı ağaçta saçak köklerin %64–82'si damla ve mini yağmurlamanın sulanan alanında; mini yağmurlamada %80'i ıslak alanın üst ~25 cm'sinde; yalnız arama özeti görüldü, yayın numarası ve sayılar doğrulanmadı; Florida'nın kumlu toprakları için). İncir kökü için bulunan sayıların çoğu güvenilir olmayan bahçecilik sitelerindendir; kullanılmadı. Kaynaksız: türlerin `full_size_crown_m`'si, bütün yarıçap katsayıları, nar ve incir derinlikleri, turunçgil ve elmanın kıraç satırı, ceviz sınırları (8,0 / 5,0 / 2,5 m), `diger`'in ortanca kuralı, yaygın anaç varsayımları, `unknown_irrigation_as` değerleri (yöre bilgisi).
 
+
+## 14. Robotlar için 07.00–24.00: gece saatlerinin hava kuralları (`workability-v3`; kalibre edilmedi; insan ziraat mühendisi onaylamadı)
+
+**Tarih:** 6 Aralık 2026 · **Dayanak:** ürün sahibinin kararı ("tüm robotlar 07.00–24.00, hava uygunsa"), bölüm 9 ve 11, `params.ts`, `rules.ts`, `windows.ts` · **Süreç:** ziraat mühendisi ajanı önerdi, bahçe sahibi ajanı sınadı; bahçe sahibinin cevapları son karardır. Tasarım: [superpowers/specs/2026-12-06-calisma-saatleri-design.md](superpowers/specs/2026-12-06-calisma-saatleri-design.md).
+
+**Genel.** 07.00–24.00 yalnız aday saatlerdir; işi saat kuralları keser. "Gece" iki parçadır: gün batımından 24.00'e (Haziran'da ~4 saat, Aralık'ta ~6,7 saat) ve 07.00'den gün doğumuna (yalnız Kasım–Şubat, en çok ~40 dk). Tarama (`scan`) değişmez; v1 ve v2 sonuçları kendi sürümleriyle kalır.
+
+### 14.1 Pencereler
+
+| Hizmet | Başlangıç | Bitiş | Yaz öğle arası |
+| --- | --- | --- | --- |
+| `mowing` | 07.00 ile gün doğumu + 30 dk'nın geç olanı | gün batımı (14.3) | kalkar |
+| `spraying` | 07.00 ile gün doğumu + 30 dk'nın geç olanı | 24.00; iş en geç 23.00'te biter | kalkar |
+| `tillage` | 07.00 | 24.00 | kalkar |
+
+Sabah ofseti kalır: çiy ve terselme gün doğumunda en güçlüdür. Öğle arasının gerekçeleri (sıcak, ΔT, öğleden sonra rüzgârı, kıvılcım; 11.1) saatlik kurallardır; Temmuz'da 11–17 zaten `blocked` çıkar. Sıcak eşikleri insan içindi (11.8/1); robotun model kaydı gelene kadar aynen kalır. 23.00 sınırı: karışım geceyi tankta geçirmez, gece takılan robota kimse gitmez. Güven: orta.
+
+### 14.2 Gece çiyi: `dew_night` (`mowing`, `spraying`)
+
+Gece saatlerinde `risky`: RH ≥ %85, ya da RH ≥ %80 ile birlikte bulut < %30 ve w < 2 m/s. `blocked`: yalnız biçmede RH ≥ %95. Kilit: gün batımından sonra bir kez tetiklenirse 24.00'e kadar en iyi `risky` (gece çiy kurumaz). Gündüz biçmesine `wet.mowing.dewRh: 90` (`risky`) eklenir. Açık ve sakin gecede ot yüzeyi 2 m'deki havadan 2–4 °C soğuktur; RH ≥ %90 yaprak ıslaklığı için yaygın yaklaşımdır (Sentelhas ve diğ., 2008), düşürülmüş eşik tahmindir. Güven: düşük–orta. Bahçe sahibi: biçme Nisan–Mayıs işi, sabah çiyi ağır; ıslak ot bıçağa yapışır, tekerlek kayar, çiy kuruyana kadar beklenir.
+
+### 14.3 Gece biçme: ürün sahibi açtı
+
+Ziraat mühendisi gece biçmeyi kapattı, ısrar edilirse gün batımından sonrayı `wildlife_night` ile `risky` saymayı önerdi. **Bahçe sahibi (son karar): gece biçme hiç olmasın, "riskli" diye de olmasın.** Gerekçe: kirpi Nisan–Ekim (en çok Mayıs–Eylül) gece gezer; tavşan yavrusu Nisan–Haziran otun dibine yatar, kaçmaz; tosbağa gece ağaç dibinde ya da otta kıpırdamadan yatar, en çok o ezilir; yılan Temmuz–Ağustos akşam ve gece çıkar. Rasmussen ve diğ. (2021, *Animals* 11:1191): 18 robot biçme makinesinin hiçbiri 200 g altı yavru kirpiyi dokunmadan algılayamadı. Asıl korku yangın: Haziran'dan sonra kıraçta ot kurur, bıçak taşa vurunca kıvılcım çıkar, gündüz biri görür, gece görmez. **Ürün sahibinin kararı (6 Aralık 2026): gece biçme açık.** "Tüm robotlar 07.00–24.00, hava uygunsa çalışır" kararı biçme için de geçerli; uzman ajanların cevabı burada kayıtlı kalır. Biçme penceresi 24.00'te biter (`windows.mowingEndHour: 24`); gece saatlerini 14.2 gece çiyi (biçmede RH ≥ %95 `blocked`), 14.5 akşam donu ve gece donu belirler; `night_irrigated` işaretli parselde gün batımından sonra biçme yok. `wildlife_night` kuralı yazılmadı; hayvan ve kıvılcım riski pilotta gözlenir.
+
+### 14.4 Gece ilaçlaması ve terselme: `night_inversion`
+
+Gün batımından sonra ve gün doğumundan önce: `blocked` ⇔ bulut < %70 ve w < 3,0, ya da w < 1,5 (bulut ne olursa olsun); `risky` ⇔ bulut ≥ %70 ve 1,5 ≤ w < 3,0; w ≥ 3'te mevcut `wind` kuralı. Gün batımından önceki ve gün doğumundan sonraki 120 dk'da bugünkü `calm` kuralı kalır. Açık ve sakin gecede terselme gün batımında kurulur, gece güçlenir; ince damla yere yakın bir bulut gibi uzağa gider; 9 km'lik ızgara yerel terselmeyi göremez. Sonuç: açık yaz gecelerinde ilaçlama fiilen kapalı; bilinçli. Güven: yön için orta–yüksek, %70 ve 3,0 için düşük.
+
+Bahçe sahibi: akşamüstü ilaçlama yörede yaygın (yazın öğleden sonra rüzgâr ve 35–40 °C); pisilla zamanı (Haziran–Temmuz) atomizörcüler traktör farıyla gece de atar. Rüzgârsız gecede ilaç havada asılı kalır, çukura ve dere boyuna iner, sabah alçak yerdeki evde koku olur; şikâyeti arıcılar ve bitişik evler eder. Robot kokuyu alıp duramaz. 23.00 sınırına ve "açık sakin gecede ilaçlama yok" kuralına evet. **Parselin yanında ev, arılık ya da alçak yerleşim varsa gece ilaçlama hava ne olursa olsun kapalı** (parsel işareti `night_spraying_blocked`).
+
+### 14.5 Gece donu
+
+`frost.nightFromHour: 18` yerine önceki günün gün batımı. `mowing` ve `spraying`'de bulut < %30, w < 2 iken akşam T ≤ 3 °C → `risky` (otta kırağı). Yeni `frost_after`, yalnız ilaçlama, Mart–Mayıs: işten sonraki 12 saatte T ≤ 0 °C → `risky` (ıslak sürgün ve tomurcuk). Bahçe sahibi: Nisan'da geç don olur, o yıllarda ilaç boşa gider; kural yerinde. Toprak işlemede mevcut don ve `frozen_soil` aynen. Güven: düşük–orta.
+
+### 14.6 Gece toprak işleme
+
+Tarımsal gece sınırı yok; `mud`, `frost`, `frozen_soil`, `rain`, `fog` aynen. Bahçe sahibi: sulu bahçeler çoğunlukla gece sulanır (elektrik ucuz); gece ağaç dibi ıslak ve damla hortumu orada, çapa hortumu keser, ıslak toprağı kesek eder. **Parsel gece sulanıyorsa gün batımından sonra toprak işleme yok** (parsel işareti `night_irrigated`; personel sahibine sorar). Köy köpekleri havlar, ışık yakan robotu bekçi hırsız sanabilir. Robotun ağaç başına atlama nedenlerine `animal` eklenir.
+
+### 14.7 Planlayıcıya saat dilimleri
+
+Gün kararına ek olarak `slots: [{start, end, cls: ok|risky, codes}]`. `mowing` ve `tillage` bölünebilir: en kısa dilim 1 saat (daha kısası istasyona gidiş-dönüşe gider); gün `suitable` ⇔ ≥ 1 saatlik dilimlerdeki `ok` toplamı ≥ 3; `risky` ⇔ `ok` + `risky` toplamı ≥ 2; değilse `unsuitable`. Robot için ardışık saat şartı yok, toplam yeter. `spraying` bölünmez: tek kesintisiz `ok` dizisi ≥ ⌈D⌉ saat (D bilinmiyorsa 3), `risky` için 2. Güven: orta.
+
+### 14.8 Gönderim anında denetim
+
+İlaçlama (11.4'e ek): G8: iş gün batımından sonrasına uzanıyorsa `night_inversion` en yeni bulut ve rüzgârla yeniden hesaplanır, `blocked` saat varsa iş bekletilir; G9: iş sonu ≤ 23.00. Biçme ve toprak işleme (yeni, hafif): gönderimde ve her şarjdan işe dönüşte önümüzdeki 2 saatte yağış ≥ 0,2 mm, `wind` ya da `frost` `blocked`, sis ≥ %50 ya da biçmede `dew_night` `blocked` varsa iş bekletilir, saat başı yeniden bakılır; tahmin 12 saatten eskiyse bekletilir. Gece gözetmen yok; yağmurda gönderilen robot çamura saplanır. Tahmine MET `cloud_area_fraction` eklenir; yoksa açık gökyüzü varsayılır.
+
+### 14.9 Kalibre edilmemiş sayılar
+
+`dew_night` 85/80/95; bulut %30 ve %70; `night_inversion` w 3,0 ve 1,5; akşam don eşiği 3 °C; `frost_after` 0 °C ve 12 saat; 23.00; en kısa dilim 1 saat; hafif denetim 2 saat; robotta kalan sıcak eşikleri.
+
+### 14.10 Sahibe bildirim ve gece riskleri (bahçe sahibi)
+
+Gece bildirim istemez. Akşam üstü kısa bir haber ("Bu gece 20.00–23.30 arası şu bahçede ilaçlama var"), sabah bir özet (ne bitti, ne kaldı, sorun oldu mu). Köylü 22.00'de yatar; gece telefon yalnız gerçek acilde: yangın ya da duman, robotu biri götürdü ya da kurcaladı, robot bahçeden çıktı, ilaç döküldü. Robot takılıp kaldıysa sabah söylenir. Bekçiye ve komşuya önceden haber verilmeli. Tank 18.00–20.00'de hazırlanabilir (22.00'den sonra adam bulmak zor ve ölçü şaşar); gündüz hazırlanıp güneşte bekleyen tanka güvenmez. Gece riskleri: Ağustos–Eylül fıstık hırsızı (bekçi tutulur), sahipsiz köpek sürüleri (makineye saldırır, hortum keser), yazın gece ve şafakta otlatan çobanlar, Fırat'a yakın yerlerde gece domuz avcısı (güven düşük).
+
+### 14.11 Gerçek uzmana sorular (bölüm 6'ya)
+
+1. Yörede gece ilaçlaması yapılıyor mu; sürüklenme şikâyeti oluyor mu?
+2. Nisan–Mayıs'ta otta akşam çiyi kaçta başlar?
+3. Kirpi ve tosbağa bahçede hangi aylarda, hangi saatlerde görülür?
+4. Mart–Nisan'da akşam ilaçlamasından sonra don beklenirse ilaçlar mısınız?
+5. Robot gözetmensizken sıcak sınırı neye göre konmalı?
+
+Kaynaklar: Rasmussen ve diğ. 2021 (PMC8143328); Oxford robot biçme makinesi kirpi güvenlik testi; PubMed 38200853 (2023 testi); GRDC "Hazardous inversion" ve NDSU terselme yayınları (erişilemedi, teyit edilmedi).

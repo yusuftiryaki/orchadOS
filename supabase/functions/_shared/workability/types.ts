@@ -20,6 +20,9 @@ export interface ForecastStep {
   tn?: number | null;
   tx?: number | null;
   sym?: string | null;
+  // workability-v3: MET cloud_area_fraction (%), an instant value like fog.
+  // Missing counts as a clear sky (the cautious side for the night rules).
+  cloud?: number | null;
 }
 
 export interface RecentHour {
@@ -70,6 +73,13 @@ export const REASON_CODES = [
   "dry_air",
   "rain_after",
   "cold",
+  // workability-v3, robot hours 07:00-24:00 (docs/uzman-ajan-onerileri.md §14).
+  "dew_night",
+  "night_inversion",
+  "evening_frost",
+  "frost_after",
+  "night_spraying_blocked",
+  "night_irrigated",
 ] as const;
 export type ReasonCode = (typeof REASON_CODES)[number];
 export type ReasonLevel = "blocking" | "risk" | "info";
@@ -90,7 +100,7 @@ export interface ReasonValues {
   ageHours?: number;
   // dry_air: the largest wet-bulb depression ΔT, °C.
   dt?: number;
-  // rain_after: hours looked at after the job.
+  // rain_after, frost_after: hours looked at after the job.
   hours?: number;
 }
 
@@ -110,7 +120,11 @@ export type WindowKey =
   | "spraying_summer_pm"
   | "spraying_day"
   | "tillage_summer_am"
-  | "tillage_day";
+  | "tillage_day"
+  // workability-v3: one window per robot activity (§14.1).
+  | "mowing_robot"
+  | "spraying_robot"
+  | "tillage_robot";
 
 // Local whole hours; `to` is the end of the last hour (1-24).
 export interface HourRange {
@@ -135,6 +149,28 @@ export interface DayAssessment {
   bestWindow: HourRange | null;
   reasons: Reason[];
   mud: DayMud | null;
+  // workability-v3 only: the day's hour slots (slots.ts) and its sunset (UTC
+  // ISO), after which the hours are night.
+  slots?: HourSlot[];
+  sunset?: string;
+}
+
+// workability-v3: a run of hours of one class (docs/superpowers/specs/
+// 2026-12-06-calisma-saatleri-design.md §3). start and end: UTC ISO, whole
+// hours; codes: the rules that make the hours risky, in REASON_CODES order.
+export interface HourSlot {
+  start: string;
+  end: string;
+  cls: "ok" | "risky";
+  codes: string[];
+}
+
+// Parcel flags of the night rules (§4.2, public.parcel_night_setting).
+export interface ParcelFlags {
+  // A house, an apiary or a low settlement nearby: no spraying after sunset.
+  nightSprayingBlocked?: boolean;
+  // Irrigated at night (drip line at the trunk): no tillage or mowing after sunset.
+  nightIrrigated?: boolean;
 }
 
 export interface EngineInput {
@@ -145,4 +181,11 @@ export interface EngineInput {
   lat: number | null;
   lon: number | null;
   cell: CellForecast | null;
+  // workability-v3 for the robot activities (mowing, spraying, tillage); scan
+  // and an omitted version keep v1 and v2.
+  version?: "workability-v3";
+  // v3: the parcel's night flags.
+  flags?: ParcelFlags;
+  // v3 spraying: the job's length in hours (D); unknown: 3.
+  sprayHours?: number;
 }

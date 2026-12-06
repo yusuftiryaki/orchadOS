@@ -62,6 +62,10 @@ describe("days and times", () => {
     expect(
       slotRange({ day: "2027-05-11", start: "2027-05-11T05:00:00Z", end: "2027-05-11T07:30:00Z" }),
     ).toBe("08:00–10:30");
+    // Ends at local midnight, the end of working hours.
+    expect(
+      slotRange({ day: "2027-05-11", start: "2027-05-11T17:00:00Z", end: "2027-05-11T21:00:00Z" }),
+    ).toBe("20:00–24:00");
   });
 
   it("malformed slots are dropped", () => {

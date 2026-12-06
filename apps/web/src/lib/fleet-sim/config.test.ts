@@ -225,6 +225,20 @@ describe("formatNetworkReport", () => {
     expect(text).toContain("transit skipped: chain 1");
     expect(text).toContain("jobs done by region: Doğu 2");
   });
+
+  it("tells the working hours, evening work and robots not docked at a day's end", () => {
+    const text = formatNetworkReport("fleet-sim status --network", {
+      ...report,
+      work_hours: { start: 7, end: 24 },
+      evening_work: { robots: 2, points: 140 },
+      off_hours_work: { robots: 0, points: 0 },
+      day_end_undocked: [{ robot: "Ağ robotu 1", day: "2026-12-06" }],
+    });
+    expect(text).toContain(
+      "working hours 07:00-24:00; work after 19:00: 2 robot(s), 140 points; outside working hours: 0 points; not docked at the end of a day: Ağ robotu 1 2026-12-06",
+    );
+    expect(formatNetworkReport("x", report)).not.toContain("working hours");
+  });
 });
 
 describe("formatReport", () => {

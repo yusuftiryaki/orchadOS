@@ -79,7 +79,11 @@ begin
   values (v_org, v_service, v_model, 10);
   insert into public.station (id, org_id, name, location, charge_slots)
   values (v_station, v_org, 'Sim istasyonu', extensions.st_setsrid(extensions.st_makepoint(v_lon, v_lat), 4326), 2);
-  insert into public.fleet_planner_org (org_id, fleet_planner_enabled) values (v_org, true);
+  -- The fake fleet's three days run 07:00-19:00 (the robots' working hours
+  -- before package P): the org's own hours, as tests may set them; the
+  -- default 07:00-24:00 runs in the fleet sims.
+  insert into public.fleet_planner_org (org_id, fleet_planner_enabled, work_start_hour, work_end_hour)
+  values (v_org, true, 7, 19);
 
   for i in 1 .. cardinality(p_robot_users) loop
     v_device := ('fe000000-0000-4000-8000-0000000003' || lpad(i::text, 2, '0'))::uuid;

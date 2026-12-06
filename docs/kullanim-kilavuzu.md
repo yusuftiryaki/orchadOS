@@ -500,7 +500,7 @@ Ot biçmenin yanında üç hizmet daha var; hepsini robot filosu yapar ve filo p
 
 1. **Talep formu (sahip):** Hizmetin kendi alanları formda çıkar (alanlar hizmetin tanımından gelir, sunucu aynı kurallarla denetler).
    - **Ağaç dibi toprak işleme:** gövdeden yarıçap (m) ve derinlik (cm) isteğe bağlıdır; boş bırakılırsa aparatın varsayılanı kullanılır. İşlenmeyecek sıraları virgülle yazabilirsiniz; varsayılan olarak bahçedeki bütün konumlu ağaçlar işlenir.
-   - **Hasat yardımcısı:** gün, başlangıç ve bitiş saati (07.00–19.00; en az süre ve saat adımı formda yazar) ve isteğe bağlı olarak kumandayı kullanacak kişinin adı. Ücret saatliktir; en az ücret uygulanır. Cayma süresi kuralı geçerlidir: işin cayma süresinde yapılmasını işaretlemezseniz gün en erken talepten 15 gün sonradır, işaretlerseniz ertesi gün.
+   - **Hasat yardımcısı:** gün, başlangıç ve bitiş saati (07.00–24.00; en az süre ve saat adımı formda yazar) ve isteğe bağlı olarak kumandayı kullanacak kişinin adı. Ücret saatliktir; en az ücret uygulanır. Cayma süresi kuralı geçerlidir: işin cayma süresinde yapılmasını işaretlemezseniz gün en erken talepten 15 gün sonradır, işaretlerseniz ertesi gün.
    - **İlaçlama:** formda ek alan yoktur; talepten sonra talep sayfasında reçeteyi yüklersiniz.
 2. **Reçete (sahip, ilaçlama):** Talep sayfasındaki "İlaç reçetesi" bölümünde kendi ziraat mühendisinizin yazdığı e-reçeteyi (PDF ya da fotoğraf) yükler, ürün adını, ruhsat numarasını, dönüm başına dozu ve suyu, hedef zararlıyı, hasattan önce bekleme süresini (gün), bahçeye yeniden girme süresini (saat), reçete tarihini ve geçerliliğini girersiniz. Reçeteyi biz yazmayız ve değerlendirmeyiz; operasyon belgeyle bilgileri karşılaştırıp onaylar ya da gerekçesiyle reddeder. Onaylanan reçete değişmez; yenisi yeni kayıttır. Belge yalnız sizde ve bizde görünür.
 3. **Ürün (sahip, ilaçlama):** Ürünü istasyona bırakırsınız (ya da biz alırız). İstasyon sorumlusu teslim alırken etiketin fotoğrafını çeker ve ruhsat numarasının reçeteyle aynı olduğunu denetler. Ürün yalnız sizin işinizde kullanılır; açılmamış kalanı size iade edilir.
@@ -513,6 +513,23 @@ Ot biçmenin yanında üç hizmet daha var; hepsini robot filosu yapar ve filo p
 | Şemadan talep formu, reçete yükleme, iş kaydı (sahip) | 🟡 Yazıldı; yalnız simülasyonla sınandı |
 | Reçete onayı, aparat takma, istasyon deposu, istasyon ekranı (ops, istasyon sorumlusu) | 🟡 Yazıldı; yalnız simülasyonla sınandı |
 | Gerçek robotta ağaç başına görev, kiralık oturum, kumanda penceresi, ilaçlama aparatı | ⬜ maraba'da sonraki iş |
+
+## 4c. Akşam ve gece robot işi: sahibe haberler
+
+**Kim:** Sahip · **Tasarım:** [superpowers/specs/2026-12-06-calisma-saatleri-design.md](superpowers/specs/2026-12-06-calisma-saatleri-design.md) §6 · **Veri:** [veri-modeli.md](veri-modeli.md) "Robot çalışma saatleri: sahibe akşam haberi, sabah özeti, sessiz saatler"
+
+Robotlar hava uygunsa 07.00–24.00 arasında çalışır; işler hava karardıktan sonra da sürebilir (biçme de; ilaçlama en geç 23.00'te biter). Bahçe sahibi gece mesaj istemez; akşam üstü kısa bir haber ve sabah bir özet ister.
+
+1. **Talep sayfası:** İş planlanınca **Hizmetlerim**'deki talep sayfasında iş gününün yanında planlanan saat aralığı görünür ("21 Haziran 2026, 19.30–23.00"). Aralık gün batımından sonraya uzanıyorsa yanında "akşam, hava karardıktan sonra da" yazar ve sayfanın üstünde bir not çıkar: o akşam haber, ertesi sabah özet gelir; bekçiye ve komşuya haber vermeniz rica edilir. Günü ekibimiz elle verdiyse (planlayıcı saat dağıtmadıysa) yalnız gün görünür.
+2. **Akşam haberi (18.00):** O akşam bahçelerinizden birinde gün batımından sonraya uzanan robot işi varsa saat 18.00'de tek bir mesaj gelir; birden çok bahçe varsa hepsi aynı mesajdadır: "orchadOS: Bu akşam 19.30–23.00 arası Şark Kıraç parselinde ilaçlama var; robot hava karardıktan sonra da çalışacak. Bekçinize ve komşularınıza haber vermenizi rica ederiz." Saat aralığı işin akşam kısmıdır (gündüz başlayan iş "18.00–23.00" diye yazılır). 18.00'den sonra o akşama eklenen iş için akşam haberi gitmez. Yalnız planlayıcının saatlerini verdiği işler habere girer; ekibimizin elle gönderdiği işte saat bilinmediği için akşam haberi gitmez, sabah özeti yine gelir. Akşam haberi 22.00'ye kadar gönderilemezse hiç gitmez (ertesi sabah "Bu akşam" diye gelmez).
+3. **Sabah özeti (08.00):** Dün akşam gün batımından sonra çalışılan (ya da çalışılması planlanan) bahçelerin sahibine 08.00'de tek mesaj: her iş için bitti, sürüyor (bugün devam edecek), yapılamadı (yeni günü bildireceğiz) ya da tamamlanamadı (bir sorun oldu; ekibimiz ilgileniyor). Hepsi yolundaysa "Sorun olmadı." yazar. Gece biten ya da ertelenen bir iş için ayrıca "tamamlandı" ya da "ertelendi" mesajı bekliyorsa özet onun yerine geçer: sabah aynı iş için tek mesaj gelir (fotoğraflar yine talep sayfasındadır). Özet öğlene kadar gönderilemezse gitmez. Robotun iç bilgileri (batarya, hata kodu, konum) mesajda yer almaz.
+4. **Sessiz saatler (22.00–08.00):** Robot ve iş planı mesajları (iş planlandı, ertelendi, tamamlandı, iptal, robot sağlanamadı, akşam haberi, sabah özeti) gece 22.00 ile sabah 08.00 arasına düşerse bekletilir ve 08.00'de gönderilir. İş gününün akşam 20.00'deki bildirimi bundan etkilenmez. Denetim raporu, ziyaret ve hesap mesajları bu kurala girmez. Gerçek acil durumlar (yangın ya da duman, robotu biri götürdü ya da kurcaladı, robot bahçeden çıktı, ilaç döküldü) için gece de mesaj gönderilmesi tasarımda ayrıldı; robot bu olayları bildirmeye başlayınca eklenecek.
+
+| Adım | Durum |
+| --- | --- |
+| Talep sayfasında saat aralığı ve akşam notu | 🟡 Yazıldı; yalnız simülasyonla sınandı |
+| Akşam haberi, sabah özeti, sessiz saatler | 🟡 Yazıldı; yalnız test verisiyle sınandı |
+| Gece acil mesajları | ⬜ Robot o olayları bildirmeye başlayınca |
 
 ## Kişisel veri başvuruları ve görüntü gizleme
 

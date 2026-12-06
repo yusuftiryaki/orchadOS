@@ -84,6 +84,11 @@ async function runPlanner(trigger: "tick" | "event" = "tick") {
       },
       now: () => new Date(clock),
       log: () => undefined,
+      // The whole working day, without workability-v3's hour slots: this
+      // suite pins its package's dispatch rules at fixed hours (07:00
+      // dispatch, an evening job); the slotted path (planner-v2.1 /
+      // planner-v3.1) runs in fleet-sim.test.ts and fleet-sim-network.test.ts.
+      slots: null,
     },
     SIM_ORG,
     trigger,
