@@ -8,6 +8,13 @@ Samples are columnar and share one time base ``t_s`` (seconds from the run's
 start, increasing). Positions are in the scene's local frame (metres, x east,
 y north); ``yaw_rad`` is counter-clockwise from east. Optional columns are
 absent (None) or as long as ``t_s``.
+
+``x``, ``y`` are always the true position (simulation ground truth, PPK in the
+field). A harness that applies a scenario's GNSS conditions writes the position
+its controller saw as ``est_x``, ``est_y`` and the fix quality as
+``gnss_quality`` (``fixed``, ``float``, ``degraded``). These columns and the
+``gnss_degraded`` / ``gnss_restored`` events were added to ``orchados.sim_run/1``
+without a schema change: older run files load unchanged.
 """
 
 from __future__ import annotations
@@ -28,7 +35,10 @@ EventType = Literal[
     "link_lost",
     "link_restored",
     "stop",  # the robot stack decided to stop; data: {"reason": ...}
+    "gnss_degraded",  # fix quality left "fixed"; data: {"quality": "float" | "degraded"}
+    "gnss_restored",  # fix quality back to "fixed"
 ]
+GnssQuality = Literal["fixed", "float", "degraded"]
 
 
 class RunEvent(Model):
@@ -48,6 +58,9 @@ class RunSamples(Model):
     power_w: list[float] | None = None  # electrical power drawn
     accel_z_mps2: list[float] | None = None  # vertical acceleration, gravity removed
     tool_on: list[bool] | None = None  # cutting head / sprayer working
+    est_x: list[float] | None = None  # position the controller steered on (GNSS estimate)
+    est_y: list[float] | None = None
+    gnss_quality: list[GnssQuality] | None = None
 
     @model_validator(mode="after")
     def _same_length(self) -> RunSamples:

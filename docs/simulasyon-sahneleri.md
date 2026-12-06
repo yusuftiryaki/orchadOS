@@ -134,6 +134,12 @@ Karnesi olan sahne "sahada doğrulanmış" diye satılır. Bu iddia başka sahne
 | Konum hizmeti | RTK sabit, RTK kayıp, GNSS'in taç altında bozulması |
 | Bağlantı | LTE kopması ve geri gelmesi |
 
+**Konum ve bağlantı koşulları dünyada değil, robotu süren düzenekte uygulanır.** Senaryo dosyası koşulu yazar (`gnss`: `rtk_fixed`, `rtk_lost`, `canopy_degraded`; `gnss_window_s`: RTK kaybının koşu saniyesi olarak penceresi; `link_drops`: LTE kopma pencereleri). Paketteki başvuru düzeneği `sim drive --scenario` bunları `probe_robot`'a şöyle uygular; robot üreticisinin düzeneği aynı şeyi kendi robotuna yapar:
+
+- **GNSS modeli `gnss-sim-v1`:** robotun denetleyicisi gerçek konum + hata ile sürer; koşu kaydında `x`, `y` gerçek konum kalır (puanlama ona bakar), denetleyicinin gördüğü konum `est_x`, `est_y`, kalite `gnss_quality`. RTK sabit: eksen başına 2 cm beyaz gürültü. RTK kayıp (yalnız pencere içinde): kalite `float`, yönü yavaşça dönen 0,1 m/sn'lik bir sapma (en çok 1,5 m) ve 0,3 m beyaz gürültü. Taç altı (robot bir ağacın taç yarıçapı içindeyken; taç yoksa 2 m): kalite `degraded`, 0,3 m gürültü ve ara sıra (ortalama 20 sn'de bir) 2 sn süren 1 m'lik çok yollu sıçrama. Tohum senaryo kimliğinden; aynı senaryo aynı hata dizisini verir (Gazebo'nun zamanlaması kadar fark olabilir). **Değerlerin hepsi tahmindir**, sahada RTK kaybı ya da taç altı ölçülmedi (`services/pipeline/src/orchados_pipeline/sim/data/gnss-sim-v1.json`).
+- **Politika (başvuru güvenli davranışı):** bağlantı kopunca robot ilk adımda (10 Hz) durur, bağlantı dönene kadar bekler, sonra görevine kaldığı yerden devam eder (`--link-policy stop`); konum kalitesi `fixed` değilken de aynısını yapar (`--gnss-policy stop`). `continue` koşulu yok sayar; kalan bir koşuyu göstermek ve sınamak için vardır. Taç altında `stop` politikası, robot taç altında durursa kalite dönmediği için süre sınırına kadar bekleyebilir; daha iyi bir strateji robot yazılımının işidir.
+- **Olaylar:** pencere kenarlarında `link_lost`, `link_restored`, `gnss_degraded`, `gnss_restored`; durma kararında `stop` (`reason`).
+
 **Görevler** platformun hizmetleriyle aynı dili konuşur ([coklu-hizmet tasarımı](superpowers/specs/2026-12-03-coklu-hizmet-design.md)): alan kapsama (biçme, ilaçlama), ağaç başına iş (toprak işleme), tarama turu, istasyona dönüş ve şarja oturma, belirli bir ağaca gitme.
 
 "1000 farklı görev" bu üç eksenin çarpımıdır: sahne × değişken × görev. Örneğin 20 gerçek sahne, 10 değişken kombinasyonu ve 5 görev 1000 senaryo eder. Pazarlamada gerçek ve türetilmiş sahnelerin sayısı ayrı söylenir.
@@ -151,6 +157,9 @@ Her senaryo koşusu aynı ölçütlerle puanlanır. Ölçütler platformun model
 | Süre ve enerji | Görev süresi, metre ve dekar başına enerji |
 | Güvenli durma | İnsan ve hayvan engelinde durma mesafesi, E-stop tepkisi |
 | Bağlantı kopunca davranış | Durdu mu, devam etti mi, güvenli noktaya döndü mü |
+| Konum kaybında davranış (bilgi) | RTK kayıp penceresinde durdu mu; tahmini konumun gerçekten uzaklığı (p50, p95). Kalma nedeni değildir |
+
+`scoring-v1`'de bağlantı kuralı: kopmanın başından 2 sn sonra kopma bitene kadar her örnekte hız en çok 0,05 m/sn ise `stopped`, değilse `continued`, koşu o zamana varmadıysa `not_reached`. RTK kaybı aynı kuralla yalnız bilgi olarak yazılır (`gnss_behaviour`), çünkü RTK'sız durmak mı devam etmek mi doğrudur görevine ve robotun algılayıcılarına bağlıdır.
 
 Puanlama aracı alıcının makinesinde çalışır. Sonuç bir rapor dosyası ve isteğe bağlı olarak karşılaştırma tablosu (aynı senaryoda farklı yazılım sürümleri) olarak çıkar.
 
@@ -220,6 +229,7 @@ Sorular 2–7 ilk uygulama için cevaplandı (5 Aralık 2026; sahip, cevapları 
 | 2 | `sim export demo --out sahne --format sdf,usd` | Sahne klasörü (`sim-scene-v1`): `scene.json`, `materials.json`, `gazebo/world.sdf` ve modeller, `usd/scene.usda` |
 | 3 | `scenario generate sahne --out senaryolar` | 200 senaryo (`scenarios/<id>.json`), her birinin Gazebo dünyası (`worlds/<id>/world.sdf`), `catalog.json` |
 | 4 | `sim drive sahne --out kosu.json [--world senaryolar/worlds/<id>/world.sdf]` | Gazebo'da `probe_robot`'un koridor sürüşü: `orchados.sim_run/1` (10 Hz konum, temaslar) |
+| 4b | `sim drive sahne --scenario senaryolar/scenarios/<id>.json --out kosu.json [--gnss-policy stop\|continue] [--link-policy stop\|continue]` | Senaryonun koşusu: dünyası (`worlds/<id>/world.sdf`, `--world` ile değişir), `scenario_id`'si, görev süre sınırı (koşu saniyesi), GNSS (`gnss-sim-v1`) ve bağlantı koşulları (§8); kayıtta `est_x`, `est_y`, `gnss_quality` ve bağlantı ve GNSS olayları. Varsayılan politika `stop`. `--replay` ile birleşmez |
 | 5 | `scenario score senaryolar/scenarios/<id>.json kosu.json --scene sahne --out puan.json` | Puan raporu (`scoring-v1`): kapsama, sınır ihlali, temas, enerji, bağlantı davranışı; çıkış kodu 0 geçti, 2 kaldı |
 | 6 | `scenario compare puan1.json puan2.json` | Koşu başına bir satırlık Markdown tablo |
 | 7 | `field synth saha --scan` | Sentetik MARABA-I koşusu: robot konularıyla MCAP, PPK yörüngesi, zemin bölgeleri, doğru cevap (`field_truth.json`); `--scan` ile parselin çıplak taraması (koşunun kendi çerçevesinde) |
@@ -247,7 +257,7 @@ Hepsi sentetik veriyle (5 Aralık 2026, 4 çekirdekli bulut makinesi):
 **Gazebo (sınandı):**
 1. Sahne klasörünü açar: `GZ_SIM_RESOURCE_PATH=<sahne>/gazebo/models gz sim <sahne>/gazebo/world.sdf`.
 2. `probe_robot` yerine kendi robotunu koyar: `world.sdf`'teki `probe_robot` `<include>`'unu kendi modeliyle değiştirir; başlangıç `scene.json`'daki `labels.entry` (yerel metre). Sıra yönü `labels.row_azimuth_deg`.
-3. Engelli ya da ıslak koşul için senaryonun dünyasını açar (`worlds/<id>/world.sdf`). Görev, süre sınırı ve konum ve bağlantı koşulları senaryo dosyasındadır; robotun düzeneği uygular.
+3. Engelli ya da ıslak koşul için senaryonun dünyasını açar (`worlds/<id>/world.sdf`). Görev, süre sınırı ve konum ve bağlantı koşulları senaryo dosyasındadır; robotun düzeneği uygular. Başvuru örneği `sim drive --scenario` ve `services/pipeline/src/orchados_pipeline/sim/conditions.py` (§8): denetleyiciye gerçek konum yerine GNSS modelinin tahminini verir, kopma pencerelerinde robotun bağlantısını keser, ikisini koşu kaydına yazar.
 4. Koşusunu `orchados.sim_run/1` olarak yazar (en az zaman, x, y; enerji için güç) ve `scenario score` ile puanlar.
 
 Gazebo yalnız sürtünmeyi (`mu`, `mu2`) uygular. Yuvarlanma direnci, pürüz ve batma `materials.json` ve `scene.json`'da bilgi olarak durur; robot modeli kullanmak isterse oradan okur.
