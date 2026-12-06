@@ -3,6 +3,7 @@ import type { MapLayer } from "@/components/portal/health-map";
 import { ParcelReportView } from "@/components/portal/parcel-report";
 import { ServiceCard, type ServiceCardData } from "@/components/portal/service-card";
 import { UpcomingVisits } from "@/components/portal/upcoming-visits";
+import { NightCard } from "@/components/services/night-card";
 import { ServiceOffers } from "@/components/services/offer-cards";
 import { requireSection } from "@/lib/auth/session";
 import { MARKER_ORDER, type MarkerState } from "@/lib/map/tree-style";
@@ -11,6 +12,7 @@ import { loadBoundaryCard } from "@/lib/portal/boundary";
 import { getParcelReport } from "@/lib/portal/data";
 import { listThreads } from "@/lib/portal/questions";
 import { listUpcomingVisits } from "@/lib/portal/visits";
+import { getNightSetting } from "@/lib/operations/service-data";
 import { listServiceOffers } from "@/lib/services/data";
 import { loadParcelViewers } from "@/lib/portal/viewers";
 import { loadPruningLinks } from "@/lib/pruning/link-data";
@@ -68,6 +70,7 @@ export default async function Page({
     offers,
     pruningLinks,
     terrainField,
+    nightSetting,
   ] = await Promise.all([
     getParcelReport(supabase, parcelId),
     loadBoundaryCard(supabase, parcelId, user.id),
@@ -84,6 +87,9 @@ export default async function Page({
     loadPruningLinks(supabase, parcelId),
     // İP23 Faz 2: the terrain layers of the health map (null hides them).
     loadFlowField(supabase, parcelId),
+    // workability-v3: the night flags staff set (owners read; a failed read
+    // hides the card, not the page).
+    getNightSetting(supabase, parcelId).catch(() => null),
   ]);
   // Not visible under RLS looks the same as not existing.
   if (!report) notFound();
@@ -125,6 +131,14 @@ export default async function Page({
       serviceOffers={
         viewers.isOwner ? (
           <ServiceOffers offers={offers} today={istanbulToday()} headingLevel={2} id="hizmetler" />
+        ) : null
+      }
+      nightCard={
+        viewers.isOwner && nightSetting ? (
+          <NightCard
+            nightSprayingBlocked={nightSetting.night_spraying_blocked}
+            nightIrrigated={nightSetting.night_irrigated}
+          />
         ) : null
       }
       upcomingVisits={

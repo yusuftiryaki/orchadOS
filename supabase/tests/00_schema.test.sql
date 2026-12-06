@@ -53,7 +53,9 @@ select tables_are(
     -- Multi-service fleet: spraying records.
     'prescription', 'chemical_stock', 'chemical_stock_movement', 'spray_preparation', 'spray_application',
     -- Station network: nodes, paths, relocations, plan legs.
-    'transit_node', 'transit_edge', 'robot_relocation', 'plan_leg'
+    'transit_node', 'transit_edge', 'robot_relocation', 'plan_leg',
+    -- Robot hours 07:00-24:00 (workability-v3): parcel night flags.
+    'parcel_night_setting'
   ],
   'public has exactly the MVP tables'
 );

@@ -13,6 +13,7 @@ interface Step {
   p: number;
   fog: number | null;
   tn: number | null;
+  cloud: number | null;
 }
 
 // A coming hour: every value of the hour rules (9.4, 9.5).
@@ -24,6 +25,8 @@ export interface ForecastHour {
   // The hour's rain (hourly), or the whole step's (six-hourly).
   p: number;
   fog: number | null;
+  // Cloud cover (%), the step's value like fog; null: not in the run.
+  cloud: number | null;
   // Start of the step, to count a six-hour step's rain once.
   stepStart: number;
 }
@@ -48,7 +51,7 @@ export class Series {
   private readonly steps: Step[];
   private readonly byHour = new Map<number, Step>();
   private readonly next = new Map<Step, Step>();
-  private readonly recent = new Map<number, { t: number; p: number }>();
+  private readonly recent = new Map<number, { t: number; rh: number; p: number }>();
   private readonly past = new Map<number, { p: number; mean: number | null }>();
   private readonly days = new Map<number, DayRain>();
 
@@ -64,6 +67,7 @@ export class Series {
         p: s.p,
         fog: s.fog ?? null,
         tn: s.tn ?? null,
+        cloud: s.cloud ?? null,
       }))
       .sort((a, b) => a.start - b.start);
     this.steps.forEach((s, i) => {
@@ -99,7 +103,23 @@ export class Series {
     const rh = this.interpolate(step, hour, "rh");
     const w = this.interpolate(step, hour, "w");
     if (t === null || rh === null || w === null) return null;
-    return { res: step.h, t, rh, w, p: step.p, fog: step.fog, stepStart: step.start };
+    return {
+      res: step.h,
+      t,
+      rh,
+      w,
+      p: step.p,
+      fog: step.fog,
+      cloud: step.cloud,
+      stepStart: step.start,
+    };
+  }
+
+  // Temperature and humidity of a past hour from the recent series (no wind,
+  // no cloud); null when not there.
+  recentHour(hour: number): { t: number; rh: number } | null {
+    const r = this.recent.get(hour);
+    return r ? { t: r.t, rh: r.rh } : null;
   }
 
   // Rain of an hour known hourly (a one-hour step, else the recent series).
