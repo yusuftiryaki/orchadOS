@@ -830,7 +830,17 @@ class Planner {
     if (!by || pass === "any" || request.workMode === "hourly_rental") return null;
     const slots = by[request.activity ?? "mowing"]?.[request.parcelId]?.[dayString(day)];
     if (!slots) return null;
-    return allowedIntervals(slots, pass !== "suitable", this.dayStart(day), this.dayEnd(day));
+    const out = allowedIntervals(slots, pass !== "suitable", this.dayStart(day), this.dayEnd(day));
+    // workability-v3 assesses today from the next whole hour: a slot that
+    // begins then also holds the hour under way (found by the fleet sim: a
+    // robot at work was paused at every :10 and resumed at :50). The light
+    // and spraying dispatch checks look at the hours from now.
+    if (day === this.today && out.length > 0) {
+      const next = Math.ceil(this.nowMin / 60) * 60;
+      if (out[0].start === next && next > this.nowMin)
+        out[0].start = Math.max(this.dayStart(day), next - 60);
+    }
+    return out;
   }
 
   // Spraying is worked in one run of consecutive slots; mowing and tillage

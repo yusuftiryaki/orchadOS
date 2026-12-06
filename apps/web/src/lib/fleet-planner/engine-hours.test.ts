@@ -1024,3 +1024,42 @@ describe("a network robot paused after its last slot", () => {
     expect(night?.requestId).toBe("a");
   });
 });
+
+describe("today's slots from the next whole hour (workability-v3)", () => {
+  it("the hour under way belongs to the slot that begins at its end: no pause at :10", () => {
+    const r = request("a", { earliest: TODAY, status: "scheduled", scheduledDate: TODAY });
+    const a = assignment({
+      requestId: "a",
+      status: "dispatched",
+      missionId: "m-1",
+      slots: [{ day: TODAY, start: at(TODAY, "08:00"), end: at(TODAY, "15:00") }],
+    });
+    const rb = robot("r-1", {
+      openMission: { missionId: "m-1", requestId: "a", status: "running", pausedBy: null },
+    });
+    // At 10:10 W gives today from 11:00.
+    const out = plan(
+      input({
+        now: at(TODAY, "10:10"),
+        mode: "event",
+        robots: [rb],
+        requests: [r],
+        assignments: [a],
+        hourSlotsBy: { mowing: { "p-a": { [TODAY]: [slot(TODAY, "11:00", "17:00")] } } },
+      }),
+    );
+    expect(out.pauseMissionIds).toEqual([]);
+    // A real gap still pauses: today from 13:00 (rain until then).
+    const gap = plan(
+      input({
+        now: at(TODAY, "10:10"),
+        mode: "event",
+        robots: [rb],
+        requests: [r],
+        assignments: [a],
+        hourSlotsBy: { mowing: { "p-a": { [TODAY]: [slot(TODAY, "13:00", "17:00")] } } },
+      }),
+    );
+    expect(gap.pauseMissionIds).toEqual(["m-1"]);
+  });
+});

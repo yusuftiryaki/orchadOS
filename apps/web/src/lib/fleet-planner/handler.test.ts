@@ -285,7 +285,7 @@ describe("hour slots and light holds (workability-v3, design 2026-12-06-calisma-
         ]),
       );
     },
-    lightDispatchCheck: (_cell, _now, activity, _lat, _lon) =>
+    lightDispatchCheck: (_cell, _now, activity) =>
       activity === "mowing" ? { ok: false, holds: ["rain"] } : { ok: true, holds: [] },
   };
 

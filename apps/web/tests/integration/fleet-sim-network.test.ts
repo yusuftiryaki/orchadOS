@@ -1,4 +1,4 @@
-import { writeFileSync } from "node:fs";
+import { appendFileSync, writeFileSync } from "node:fs";
 import { createClient } from "@supabase/supabase-js";
 import { afterAll, beforeAll, describe, expect, inject, it } from "vitest";
 import { addDays, todayIn } from "@/lib/operations/visits";
@@ -75,6 +75,15 @@ async function planOnce(lines: string[]) {
       },
       now: () => new Date(clock),
       log: () => undefined,
+      trace: process.env.FLEET_SIM_TRACE
+        ? (input, output) => {
+            if (output.pauseMissionIds.length + output.resumeMissionIds.length > 0)
+              appendFileSync(
+                process.env.FLEET_SIM_TRACE as string,
+                `${JSON.stringify({ input, pause: output.pauseMissionIds, resume: output.resumeMissionIds })}\n`,
+              );
+          }
+        : undefined,
     },
     NET_ORG_ID,
     "tick",

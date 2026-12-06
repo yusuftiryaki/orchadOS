@@ -45,6 +45,8 @@ export interface PlannerDeps {
   // workability-v3's hour slots and light dispatch check (tests; default
   // DEFAULT_SLOT_FNS).
   slots?: SlotFns | null;
+  // Tests: each run's engine input and output.
+  trace?: (input: PlannerInput, output: PlannerOutput) => void;
 }
 
 // workability-v3's functions the planner calls (design
@@ -407,6 +409,7 @@ export async function planOrg(
           };
       }
       const output = plan(input);
+      deps.trace?.(input, output);
       const applied = await rpc<Record<string, unknown>>(deps, "fleet_planner_apply", {
         p_run_id: runId,
         p_result: output,
