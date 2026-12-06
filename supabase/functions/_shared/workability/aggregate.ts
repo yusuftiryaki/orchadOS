@@ -17,7 +17,10 @@ import { REASON_CODES, type HourSlot, type ReasonCode, type Verdict } from "./ty
 //   than 2 hours are dropped.
 // - Caps of the day (snow_possible, mud_unknown, forecast_stale, trend_only):
 //   at best risky; their ok slots turn risky with the cap's code.
-// - An unsuitable day has no slots.
+// - An unsuitable day has no slots, except today when its window is cut by
+//   the clock (`partial`): the hours left are given as they are, so that the
+//   planner can finish today's work in them (package P: the last hours of a
+//   day made it unsuitable and paused every robot at work).
 
 export type SlotActivity = "mowing" | "spraying" | "tillage";
 
@@ -134,6 +137,7 @@ export function aggregateHours(
   activity: SlotActivity,
   caps: ReasonCode[],
   sprayHours?: number | null,
+  partial = false,
 ): Aggregate {
   const {
     base,
@@ -141,7 +145,7 @@ export function aggregateHours(
     shortOk = false,
   } = activity === "spraying" ? contiguous(hours, sprayHours) : divisible(hours);
   const verdict: Verdict = caps.length > 0 && RANK[base] < RANK.risky ? "risky" : base;
-  if (verdict === "unsuitable") return { base, verdict, runs: [], shortOk };
+  if (verdict === "unsuitable" && !partial) return { base, verdict, runs: [], shortOk };
   const capped =
     caps.length === 0
       ? runs

@@ -81,6 +81,8 @@ Bahçe sahibi cevabı: gece bildirim istemez; akşam üstü bir haber, sabah bir
 
 Hepsi `claude/calisma-saatleri`'ne PR açar; her biri bağımsız ajanla incelenir, sonra birleşir. Migration zaman damgaları önceden ayrıldı (çakışmasın diye): W `20261211100000`, P `20261211100100`, N `20261211100200`.
 
+> Not (paket P): N önce birleştiği için P'nin migration'ı ayrılan `20261211100100` yerine `20261211100300_robot_working_hours.sql` oldu (CI'ın sıra denetimi; P N'ye, N P'ye dayanmaz).
+
 | Paket | Kapsam | Dokunduğu yerler |
 | --- | --- | --- |
 | **W** hava | `workability-v3` (§2, §3): pencereler, `dew_night`, `night_inversion`, gece donu, `frost_after`, bulutluluk, `hourSlots`, hafif gönderim denetimi fonksiyonu (`lightDispatchCheck`), ilaçlamada G8/G9; parsel işaretleri (migration, personel ve ops parsel ekranı, sahip görür); ops hava ve takvim ekranlarında yeni pencereler ve dilimler; `docs/uzman-ajan-onerileri.md` §14 (öneri + bahçe sahibi cevapları), `docs/calisma-takvimi.md`, `docs/veri-modeli.md` | `supabase/functions/_shared/workability/**` (ve web'deki karşılığı), `weather-forecast`, tahmin tablosu |

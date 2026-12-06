@@ -10,7 +10,7 @@
 -- One transaction.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(133);
+select plan(134);
 
 select testing.reset_to_seed();
 
@@ -759,6 +759,18 @@ select is(private.fleet_robot_anchor(pg_temp.id('robot'), pg_temp.d1() + 5, now(
   pg_temp.id('nE')::text, 'anchor_parcel: no leg out that day, the job ended at the parcel: its entry');
 select is((private.fleet_robot_anchor(pg_temp.id('robot'), pg_temp.d1() + 5, now()) ->> 'batteryMin')::numeric,
   60::numeric, 'anchor_parcel: with the battery it reports');
+-- Package P (07:00-24:00): today's last leg is of that job's order (a night
+-- leg to its station, done with the order): still its entry, not the station.
+insert into public.plan_leg (org_id, robot_id, day, seq, kind, from_node, to_node, edge_ids, edge_dirs, start_at,
+  end_at, status, station_id, mission_id)
+select 'b0000000-0000-4000-8000-000000000001', pg_temp.id('robot'), pg_temp.d1() + 5, 1, 'night',
+  pg_temp.id('nE'), pg_temp.id('nH'), '{}', '{}', now() - interval '2 hours', now() - interval '1 hour', 'done',
+  pg_temp.id('H'), m.id
+from public.robot_mission m where m.robot_id = pg_temp.id('robot') and m.kind = 'service' and m.status = 'done'
+order by m.finished_at desc limit 1;
+select is(private.fleet_robot_anchor(pg_temp.id('robot'), pg_temp.d1() + 5, now()) ->> 'nodeId',
+  pg_temp.id('nE')::text, 'anchor_parcel: the day''s last leg of the ended job''s order: still its entry');
+delete from public.plan_leg where robot_id = pg_temp.id('robot') and day = pg_temp.d1() + 5;
 select pg_temp.robot_state(jsonb_build_object('transit', true, 'dock', 'ST-' || left(pg_temp.id('H')::text, 8),
   'battery', jsonb_build_object('soc', 0.5, 'supervisor', 'CHARGING')));
 select is(private.fleet_robot_anchor(pg_temp.id('robot'), pg_temp.d1() + 5, now()), null,

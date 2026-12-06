@@ -282,7 +282,7 @@ export const servicesText = {
       schema: "hizmetin tanımı hatalı (bizi arayın)",
       order: "bitiş başlangıçtan sonra olmalı",
       min_duration: "kiralama en az süreden kısa",
-      hours: "07.00 ile 19.00 arasında olmalı",
+      hours: "07.00 ile 24.00 arasında olmalı",
       too_far: "en çok 90 gün sonrası seçilebilir",
     } as Record<string, string>,
     hourly: "Saatlik ücret",

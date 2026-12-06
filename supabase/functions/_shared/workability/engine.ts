@@ -397,7 +397,10 @@ function assessDayV3(ctx: Context, offset: number, lat: number, lon: number): Da
   if (ctx.ageHours > PARAMS.age.staleHours) caps.push("forecast_stale");
   if (offset >= PARAMS.trendFromDay) caps.push("trend_only");
 
-  const agg = aggregateHours(hours, activity, caps, input.sprayHours);
+  // Today with the window cut by the clock: the hours left keep their slots
+  // even when too few for the day's verdict (aggregate.ts, package P).
+  const partial = offset === 0 && ctx.firstHour > Math.ceil(window.start);
+  const agg = aggregateHours(hours, activity, caps, input.sprayHours, partial);
   // The wettest hour (mud only grows through the day).
   const last = hours[hours.length - 1]?.hour ?? first;
   const m = mudAt(last);

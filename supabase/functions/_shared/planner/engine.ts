@@ -54,6 +54,7 @@
 
 import { chargeMinutes, haversineKm, travelMinutes, workMinutes } from "./geo.ts";
 import { StationNetwork, reserveMin } from "./network.ts";
+import { type Interval, MIN_PIECE_MIN, allowedIntervals, nextPiece } from "./slots.ts";
 import { dayOfMin, dayStartMin, dayString, isoOf, localMinute, parseDay, toMin } from "./time.ts";
 import {
   type DayJob,
@@ -69,7 +70,9 @@ import {
 } from "./v3.ts";
 import {
   METHOD_VERSION,
+  METHOD_VERSION_SLOTS,
   METHOD_VERSION_V3,
+  METHOD_VERSION_V3_SLOTS,
   type RelocationDay,
   type RelocationProposal,
   type Assignment,
@@ -100,11 +103,27 @@ export const SPRAY_FILL_MIN = 15;
 export const RENTAL_EARLY_MIN = 20;
 // Margin on a charging robot's own ready time (design 2026-12-03-robot-aksam-donus §2).
 export const READY_MARGIN_MIN = 10;
+// The planner runs every ten minutes: a job over days is paused this much
+// before its day's planned end (and a robot paused by the planner is not
+// resumed then), so that the robot is docked by the end of working hours
+// (design 2026-12-06-calisma-saatleri §5).
+export const PAUSE_LEAD_MIN = 10;
+// A robot paused between two hour slots is resumed this much before the next
+// slot begins (its way back to the parcel).
+export const RESUME_LEAD_MIN = 10;
 
 interface Span {
   day: number;
   start: number;
   end: number;
+}
+
+// A home-centred robot day being laid out: the clock at the station, the
+// battery left; depart: when it first left for the job (hour slots).
+interface SimState {
+  cursor: number;
+  battery: number;
+  depart?: number;
 }
 
 interface Charge {
@@ -132,6 +151,9 @@ interface Placed {
   // Kept hours that are not laid out again (today's, dispatched, multi-day).
   frozen: boolean;
   reason: Record<string, unknown>;
+  // The pass it was placed in (hour slots: suitable takes ok slots only);
+  // absent: kept from an earlier run (ok and risky slots).
+  pass?: Pass;
 }
 
 interface RobotCtx {
@@ -418,6 +440,12 @@ class Planner {
         : null,
       dispatched: p.status === "dispatched",
       dock: p.from?.dockStationId ?? null,
+      ...(this.input.hourSlotsBy
+        ? {
+            win: (d: number) => this.win(p.job.request, d, p.pass),
+            contiguous: this.contiguous(p.job.request),
+          }
+        : {}),
     };
   }
 
@@ -782,8 +810,67 @@ class Planner {
 
   private verdict(request: Request, day: number): DayVerdict {
     const activity = request.activity ?? "mowing";
+    // workability-v3's day verdicts with the hour slots (not for a rental:
+    // the owner's window keeps the older rules, design §2).
+    if (request.workMode !== "hourly_rental") {
+      const v3 = this.input.slotVerdictsBy?.[activity]?.[request.parcelId];
+      const key = dayString(day);
+      if (v3 && key in v3) return day === this.today ? this.todayVerdict(request, v3[key]) : v3[key];
+    }
     const table = activity === "mowing" ? this.input.verdicts : this.input.verdictsBy?.[activity];
     return table?.[request.parcelId]?.[dayString(day)] ?? null;
+  }
+
+  // Today's verdict from the hours left (workability-v3 assesses today from
+  // the next whole hour; near the end of the window too few hours make the
+  // day unsuitable while its slots still hold the rest of today's work): ok
+  // hours left keep it (risky when the day itself is not), risky hours make
+  // it risky, none: the day's verdict.
+  private todayVerdict(request: Request, day: DayVerdict): DayVerdict {
+    const slots =
+      this.input.hourSlotsBy?.[request.activity ?? "mowing"]?.[request.parcelId]?.[
+        dayString(this.today)
+      ];
+    if (!slots) return day;
+    const left = slots.filter((s) => toMin(s.end) > this.nowMin);
+    if (left.some((s) => s.cls === "ok")) return day === "unsuitable" || day === null ? "risky" : day;
+    if (left.length > 0) return "risky";
+    return day;
+  }
+
+  // --- hour slots ------------------------------------------------------------
+
+  // The run places jobs by hour slots (planner-v2.1 / planner-v3.1).
+  private slotted(): boolean {
+    return this.input.hourSlotsBy !== undefined || this.input.lightHolds !== undefined;
+  }
+
+  // The minutes of `day` a job may be worked in under `pass`: ok slots in the
+  // first pass, ok and risky ones after it. Null: the whole working day (no
+  // slots in the input, none for this parcel's day, the `any` pass, a
+  // rental's fixed window).
+  private win(request: Request, day: number, pass: Pass | undefined): Interval[] | null {
+    const by = this.input.hourSlotsBy;
+    if (!by || pass === "any" || request.workMode === "hourly_rental") return null;
+    const slots = by[request.activity ?? "mowing"]?.[request.parcelId]?.[dayString(day)];
+    if (!slots) return null;
+    const out = allowedIntervals(slots, pass !== "suitable", this.dayStart(day), this.dayEnd(day));
+    // workability-v3 assesses today from the next whole hour: a slot that
+    // begins then also holds the hour under way (found by the fleet sim: a
+    // robot at work was paused at every :10 and resumed at :50). The light
+    // and spraying dispatch checks look at the hours from now.
+    if (day === this.today && out.length > 0) {
+      const next = Math.ceil(this.nowMin / 60) * 60;
+      if (out[0].start === next && next > this.nowMin)
+        out[0].start = Math.max(this.dayStart(day), next - 60);
+    }
+    return out;
+  }
+
+  // Spraying is worked in one run of consecutive slots; mowing and tillage
+  // in pieces across them.
+  private contiguous(request: Request): boolean {
+    return (request.activity ?? "mowing") === "spraying" || !!request.spray;
   }
 
   private robotDay(robotId: string, day: number): RobotDay {
@@ -1027,11 +1114,14 @@ class Planner {
     ctx: RobotCtx,
     day: number,
     job: Job,
-    state: { cursor: number; battery: number },
+    state: SimState,
     remaining: number,
     limit: number,
     own: Charge[],
+    win: Interval[] | null = null,
+    contiguous = false,
   ): number {
+    if (win) return this.mowSlots(ctx, day, job, state, remaining, limit, own, win, contiguous);
     const { spec } = ctx;
     const travel = job.travelMin;
     // Charge first when the battery cannot do the job (or a full battery's worth).
@@ -1060,6 +1150,77 @@ class Planner {
       state.battery = spec.batteryWorkMin;
     }
     state.cursor += travel;
+    return mowed;
+  }
+
+  // mow() inside hour slots: out only for a piece of at least MIN_PIECE_MIN
+  // (or the rest of the job) inside a slot, home after each piece (charging
+  // there when the battery is low) and waiting there for the next one.
+  // Contiguous (spraying): the whole job inside one interval of consecutive
+  // slots. state.depart: when the robot first leaves the station.
+  private mowSlots(
+    ctx: RobotCtx,
+    day: number,
+    job: Job,
+    state: SimState,
+    remaining: number,
+    limit: number,
+    own: Charge[],
+    win: Interval[],
+    contiguous: boolean,
+  ): number {
+    if (!contiguous) return this.mowPieces(ctx, day, job, state, remaining, limit, own, win, MIN_PIECE_MIN);
+    for (const w of win) {
+      if (w.end <= state.cursor) continue;
+      const snap = { ...state };
+      const charges = own.length;
+      const mowed = this.mowPieces(ctx, day, job, state, remaining, limit, own, [w], remaining);
+      if (mowed >= remaining) return mowed;
+      Object.assign(state, snap);
+      if (snap.depart === undefined) delete state.depart;
+      own.length = charges;
+    }
+    return 0;
+  }
+
+  private mowPieces(
+    ctx: RobotCtx,
+    day: number,
+    job: Job,
+    state: SimState,
+    remaining: number,
+    limit: number,
+    own: Charge[],
+    win: Interval[],
+    minPiece: number,
+  ): number {
+    const { spec } = ctx;
+    const travel = job.travelMin;
+    let mowed = 0;
+    for (;;) {
+      const left = remaining - mowed;
+      if (left <= 0) break;
+      let cursor = state.cursor;
+      let battery = state.battery;
+      let charge: Charge | null = null;
+      // Charge first when the battery cannot do the rest (or a full battery's worth).
+      if (battery < Math.min(left, spec.batteryWorkMin)) {
+        const need = chargeMinutes(battery, spec);
+        const at = this.chargeStart(ctx, day, cursor, need, [...own]);
+        charge = { robotId: ctx.robot.id, start: at, end: at + need };
+        cursor = at + need;
+        battery = spec.batteryWorkMin;
+      }
+      const piece = nextPiece(win, cursor + travel, Math.min(minPiece, left), limit - travel);
+      if (!piece) break;
+      const m = Math.min(left, battery, piece.end - piece.start);
+      if (m <= 0) break;
+      if (charge) own.push(charge);
+      if (state.depart === undefined) state.depart = piece.start - travel;
+      state.cursor = piece.start + m + travel;
+      state.battery = battery - m;
+      mowed += m;
+    }
     return mowed;
   }
 
@@ -1092,15 +1253,26 @@ class Planner {
       const span = p.spans.find((s) => s.day === day);
       if (span) cursor = Math.max(cursor, span.end);
     }
-    const state = { cursor, battery: ctx.spec.batteryWorkMin };
+    const state: SimState = { cursor, battery: ctx.spec.batteryWorkMin };
     const own: Charge[] = [];
     const spans = new Map<Placed, Span>();
     for (const p of free) {
       for (;;) {
         const before = { ...state };
         const charges = own.length;
-        const start = state.cursor;
-        const mowed = this.mow(ctx, day, p.job, state, p.job.workMin, limit, own);
+        delete state.depart;
+        const mowed = this.mow(
+          ctx,
+          day,
+          p.job,
+          state,
+          p.job.workMin,
+          limit,
+          own,
+          this.win(p.job.request, day, p.pass),
+          this.contiguous(p.job.request),
+        );
+        const start = state.depart ?? before.cursor;
         if (mowed < p.job.workMin || state.cursor > limit) return null;
         const clash = windows.find((w) => w.start < state.cursor && w.end > start);
         if (!clash) {
@@ -1122,10 +1294,11 @@ class Planner {
     ctx: RobotCtx,
     first: number,
     job: Job,
+    pass?: Pass,
   ): { spans: Span[]; charges: Charge[][]; plans?: DayPlan[] } | null {
     const v3 = this.net(ctx);
     if (v3) {
-      const probe = { ...this.newPlaced(ctx, job.request), job };
+      const probe: Placed = { ...this.newPlaced(ctx, job.request), job, pass };
       const r = v3.layMulti(ctx, first, this.dayJob(ctx, probe, null), MAX_JOB_DAYS);
       if ("why" in r) {
         this.lastWhy = r.why;
@@ -1139,12 +1312,15 @@ class Planner {
     for (let day = first; day < first + MAX_JOB_DAYS && remaining > 0; day++) {
       let start = this.dayStart(day);
       if (day === this.today) start = this.notBefore(ctx.robot.id, day, Math.max(start, this.nowMin));
-      const state = { cursor: start, battery: ctx.spec.batteryWorkMin };
+      const state: SimState = { cursor: start, battery: ctx.spec.batteryWorkMin };
       const own: Charge[] = [];
-      const mowed = this.mow(ctx, day, job, state, remaining, this.dayEnd(day), own);
+      const win = this.win(job.request, day, pass);
+      // Spraying is not spread over days inside hour slots (one run of slots).
+      if (win && this.contiguous(job.request)) return null;
+      const mowed = this.mow(ctx, day, job, state, remaining, this.dayEnd(day), own, win);
       if (mowed <= 0) return null;
       remaining -= mowed;
-      spans.push({ day, start, end: state.cursor });
+      spans.push({ day, start: state.depart ?? start, end: state.cursor });
       charges.push(own);
     }
     return remaining > 0 ? null : { spans, charges };
@@ -1186,6 +1362,7 @@ class Planner {
     if (!PASS_OK[pass](this.verdict(probe.job.request, day))) return { why: "weather" };
     if (this.phiBlocks(probe.job.request, day)) return { why: "phi_conflict" };
     this.lastWhy = null;
+    if (this.input.hourSlotsBy) probe.pass = pass;
     const layout = this.layOut(ctx, day, [...rd.placed, probe]);
     const v3 = this.net(ctx);
     // No night place after the job: it does not stay on that robot day as
@@ -1204,7 +1381,7 @@ class Planner {
     // Longer than what is left of the day: consecutive empty days (decision 6).
     // A day with a rental window takes no job spread over days.
     if (rd.placed.length > 0 || rd.reserved.length > 0) return { why: "capacity" };
-    const multi = this.layOutMulti(ctx, day, probe.job);
+    const multi = this.layOutMulti(ctx, day, probe.job, probe.pass);
     if (!multi) return { why: v3 && this.lastWhy === "no_berth" ? "no_berth" : "capacity" };
     for (const s of multi.spans.slice(1)) {
       if (s.day > this.lastDay) return { why: "horizon" };
@@ -1491,6 +1668,22 @@ class Planner {
       if (!ahead.some((s) => s.day === this.today) && ahead.length === 0) {
         this.robotDay(ctx.robot.id, this.today).blocked = true;
         if (ctx.robot.openMission?.requestId === a.requestId) this.overruns.set(ctx.robot.id, p);
+      } else if (
+        this.v3 &&
+        ctx.robot.openMission?.requestId === a.requestId &&
+        ctx.robot.openMission.status === "paused" &&
+        ctx.robot.openMission.pausedBy === "planner"
+      ) {
+        // planner-v3: out past today's (last) span and paused by the planner
+        // (after its slots, at the end of the day): the order goes on tomorrow and
+        // the robot sleeps at its dock station, as a job past its days does
+        // (found by the fleet sim at 07:00-24:00: paused at sunset, it waited
+        // at the dock station while the plan gave that place away).
+        const last = p.spans[p.spans.length - 1];
+        if (last && last.day === this.today && this.nowMin >= last.end) {
+          this.robotDay(ctx.robot.id, this.today).blocked = true;
+          this.overruns.set(ctx.robot.id, p);
+        }
       }
       this.placed.set(a.requestId, p);
     }
@@ -1899,8 +2092,15 @@ class Planner {
       (r) => !planned.has(r.id) && !this.skipped.has(r.id),
     ).length;
     const v3Out = this.v3 ? this.v3Output() : null;
+    const slotted = this.slotted();
     return {
-      methodVersion: this.v3 ? METHOD_VERSION_V3 : METHOD_VERSION,
+      methodVersion: this.v3
+        ? slotted
+          ? METHOD_VERSION_V3_SLOTS
+          : METHOD_VERSION_V3
+        : slotted
+          ? METHOD_VERSION_SLOTS
+          : METHOD_VERSION,
       assignments,
       consideredRequestIds: input.requests.map((r) => r.id).filter((id) => !this.skipped.has(id)),
       commitRequestIds,
@@ -1914,6 +2114,9 @@ class Planner {
         commits: commitRequestIds.length,
         changed,
         utilization: capacity > 0 ? Math.round((busyMin / capacity) * 1000) / 1000 : 0,
+        ...(slotted && input.workabilityVersion
+          ? { workabilityVersion: input.workabilityVersion }
+          : {}),
       },
       ...(v3Out ?? {}),
     };
@@ -2049,26 +2252,116 @@ class Planner {
         .sort((a, b) => (a.seq ?? 0) - (b.seq ?? 0));
       const m = robot.openMission;
       if (m) {
+        // A job on (or past) its last day still out at the end of working
+        // hours (the robot slower than planned): paused so that the robot is
+        // docked by the end, resumed at the start of the next day (found by
+        // the fleet sim, package D: a job ran past midnight).
+        const own = assignments.find(
+          (x) => x.requestId === m.requestId && x.robotId === robot.id && x.status === "dispatched",
+        );
+        const last = own?.slots?.[own.slots.length - 1];
+        if (own && last && last.day <= todayStr) {
+          const request = byId.get(own.requestId);
+          const active = m.status === "running" || m.status === "accepted";
+          // At the end of working hours: a job behind its plan (its planned
+          // end passed) or past its days; a job on time ends by its planned
+          // end, within the day (its last minutes are not cut). Before the
+          // start: one past its days left out overnight.
+          const endOfDay =
+            this.nowMin >= this.dayEnd(this.today) - this.pauseLead(robot.id, request, true);
+          const late =
+            last.day === todayStr
+              ? endOfDay && this.nowMin >= toMin(last.end)
+              : endOfDay || local < input.workStartHour * 60;
+          if (active && late && request?.workMode !== "hourly_rental") {
+            pauseMissionIds.push(m.missionId);
+            continue;
+          }
+          const slotsToday = request ? this.win(request, this.today, "risky") : null;
+          if (
+            last.day < todayStr &&
+            active &&
+            slotsToday !== null &&
+            !this.inSlot(slotsToday, this.nowMin)
+          ) {
+            if (
+              slotsToday.some((g) => g.start > this.nowMin) ||
+              this.dockNightFree(robot.id, own.requestId)
+            )
+              pauseMissionIds.push(m.missionId);
+            else
+              this.warn("capacity", own.requestId, robot.id, {
+                why: "overrun_no_berth",
+                day: todayStr,
+              });
+            continue;
+          }
+          if (
+            last.day < todayStr &&
+            m.status === "paused" &&
+            m.pausedBy === "planner" &&
+            working &&
+            this.nowMin < this.dayEnd(this.today) - this.pauseLead(robot.id, request, true) &&
+            (slotsToday === null || this.inSlot(slotsToday, this.nowMin + RESUME_LEAD_MIN))
+          ) {
+            const v = request ? this.verdict(request, this.today) : null;
+            const holds = this.input.lightHolds?.[own.requestId] ?? [];
+            if (holds.length > 0 && !request?.spray)
+              this.warn("weather", own.requestId, robot.id, { day: todayStr, resume_hold: holds });
+            else if (v === "suitable" || v === "risky") resumeMissionIds.push(m.missionId);
+            else if (v === null)
+              this.warn("weather_unknown", own.requestId, robot.id, { day: todayStr, resume: true });
+            continue;
+          }
+        }
         const a = mine.find((x) => x.requestId === m.requestId && x.status === "dispatched");
         const slot = a?.slots?.find((s) => s.day === todayStr);
-        if (!a || !slot || a.dayCount === 1) continue;
+        if (!a || !slot) continue;
+        const request = byId.get(a.requestId);
+        // Today's hour slots of the job (ok and risky): it is paused between
+        // them and resumed for the next one (null: no slots).
+        const gaps = request ? this.win(request, this.today, "risky") : null;
+        if (a.dayCount === 1 && !gaps) continue;
         const lastDay = a.slots?.[a.slots.length - 1]?.day === todayStr;
-        if (
-          !lastDay &&
-          (m.status === "running" || m.status === "accepted") &&
-          this.nowMin >= toMin(slot.end)
-        ) {
+        // Docked by the day's planned end: paused that much before it.
+        const end = toMin(slot.end) - this.pauseLead(robot.id, request);
+        // Out over the night (the evening pause did not come before
+        // midnight): paused before the morning.
+        const overnight =
+          a.dayCount > 1 &&
+          (a.slots?.some((s) => s.day < todayStr) ?? false) &&
+          this.nowMin < toMin(slot.start);
+        // Out of its hour slots (between two, after the last: no mowing
+        // after sunset): paused, resumed in a slot (today, or the next day).
+        const between =
+          gaps !== null && this.nowMin >= toMin(slot.start) && !this.inSlot(gaps, this.nowMin);
+        const active = m.status === "running" || m.status === "accepted";
+        if (active && a.dayCount > 1 && ((!lastDay && this.nowMin >= end) || overnight)) {
           pauseMissionIds.push(m.missionId);
+        } else if (active && between) {
+          // After the last slot of its last day a network robot is paused
+          // only when its dock station has a place for the night (paused,
+          // it sleeps there); else it finishes and goes home, ops told.
+          const later = gaps?.some((g) => g.start > this.nowMin) ?? false;
+          if (lastDay && !later && !this.dockNightFree(robot.id, a.requestId))
+            this.warn("capacity", a.requestId, robot.id, {
+              why: "overrun_no_berth",
+              day: todayStr,
+            });
+          else pauseMissionIds.push(m.missionId);
         } else if (
           m.status === "paused" &&
           m.pausedBy === "planner" &&
           working &&
           this.nowMin >= toMin(slot.start) &&
-          this.nowMin < toMin(slot.end)
+          this.nowMin < end &&
+          (gaps === null || this.inSlot(gaps, this.nowMin + RESUME_LEAD_MIN))
         ) {
-          const request = byId.get(a.requestId);
           const v = request ? this.verdict(request, this.today) : null;
-          if (v === "suitable" || v === "risky") resumeMissionIds.push(m.missionId);
+          const holds = this.input.lightHolds?.[a.requestId] ?? [];
+          if (holds.length > 0 && !request?.spray)
+            this.warn("weather", a.requestId, robot.id, { day: todayStr, resume_hold: holds });
+          else if (v === "suitable" || v === "risky") resumeMissionIds.push(m.missionId);
           else if (v === null)
             this.warn("weather_unknown", a.requestId, robot.id, {
               day: todayStr,
@@ -2108,6 +2401,13 @@ class Planner {
           break;
         }
         if (!working) break;
+        // Hour slots: not before its planned start, and only in a slot.
+        const gaps = this.win(request, this.today, "risky");
+        if (
+          gaps &&
+          (this.nowMin < toMin(slot.start) || !this.inSlot(gaps, this.nowMin + RESUME_LEAD_MIN))
+        )
+          break;
         const length = toMin(slot.end) - toMin(slot.start);
         // A single-day job that can no longer end today waits for a new day.
         if (next.dayCount === 1 && this.nowMin + length > this.dayEnd(this.today)) break;
@@ -2133,6 +2433,15 @@ class Planner {
             continue;
           }
         }
+        if (!request.spray) {
+          // The light dispatch check (mowing, tillage): held, looked at again
+          // in the next run.
+          const holds = this.input.lightHolds?.[request.id] ?? [];
+          if (holds.length > 0) {
+            this.warn("weather", request.id, robot.id, { day: todayStr, dispatch_hold: holds });
+            continue;
+          }
+        }
         if (v === "suitable" || v === "risky") dispatchRequestIds.push(next.requestId);
         else if (v === null)
           this.warn("weather_unknown", next.requestId, robot.id, {
@@ -2143,5 +2452,43 @@ class Planner {
       }
     }
     return { dispatchRequestIds, pauseMissionIds, resumeMissionIds };
+  }
+
+  // How long before a job's planned end of day its robot is paused: one
+  // planner run, and for a home-centred robot its way home (its day's span
+  // ends at the station; a network robot's ends at the parcel, the walk to
+  // its night station after it). toDock (the end of working hours): a
+  // network robot's walk to its dock station too (the farthest of the
+  // parcel's docks: the order's may be any of them).
+  private pauseLead(robotId: string, request: Request | undefined, toDock = false): number {
+    const ctx = this.robots.get(robotId);
+    if (!ctx || !request) return PAUSE_LEAD_MIN;
+    const v3 = this.net(ctx);
+    if (v3) {
+      if (!toDock || !request.entryNodeId || !v3.net.nodes.has(request.entryNodeId))
+        return PAUSE_LEAD_MIN;
+      const docks = request.spray
+        ? [v3.depot(request, ctx.spec)].filter((d) => d !== null)
+        : v3.docks(request.entryNodeId, ctx.spec);
+      return PAUSE_LEAD_MIN + Math.max(0, ...docks.map((d) => Math.ceil(d.minutes)));
+    }
+    if (request.lat === null || request.lon === null) return PAUSE_LEAD_MIN;
+    return PAUSE_LEAD_MIN + this.job(ctx, request).travelMin;
+  }
+
+  // A network robot paused on its job sleeps at the job's dock station: is
+  // there a place for it from now to the next morning? (True when not on
+  // the network or the dock is not known.)
+  private dockNightFree(robotId: string, requestId: string): boolean {
+    const ctx = this.robots.get(robotId);
+    const v3 = ctx ? this.net(ctx) : null;
+    const dock = this.input.assignments.find((x) => x.requestId === requestId)?.dockStationId;
+    if (!v3 || !dock) return true;
+    return v3.free(dock, this.nowMin, this.dayStart(this.today + 1), robotId);
+  }
+
+  // A minute inside a slot, with a run's margin before its end.
+  private inSlot(win: Interval[], at: number): boolean {
+    return win.some((w) => w.start <= at && at < w.end - PAUSE_LEAD_MIN);
   }
 }
