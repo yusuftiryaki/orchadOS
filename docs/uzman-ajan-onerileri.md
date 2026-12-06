@@ -8,7 +8,7 @@
 **Robot ilaçlama ve toprak işleme havası (3 Aralık 2026):** Bölüm 11, çok hizmetli filonun ilaçlama ve ağaç dibi toprak işleme işleri için `workability` eşikleri ve ilaçlamada gönderme anı denetimi. Uzman ajan kararı; kalibre edilmedi, insan ziraat mühendisi onaylamadı. Henüz uygulanmadı.
 **Demo turu, çok hizmetli örnek işler (4 Aralık 2026, sürüm 13):** Bölüm 12, demo turunun üç tamamlanmış örnek işinin (ilaçlama, ağaç dibi toprak işleme, hasat yardımcısı) tarihleri, sayıları, sezon pencereleri ve katalog metinleri. Uzman ajan kararı; sentetik, kalibre edilmedi, gerçek ürün yok; bir ziraat mühendisi tarafından doğrulanmadı.
 **root-zone-v1 (5 Aralık 2026):** Bölüm 13, ağaç karnesinin ve 3D dünyanın tek ağaç kipinde şematik kök bölgesi ve toprak kesiti: biçim, boyut kuralları, sınırlar, gösterim ve sahibe metinler. Uzman ajan kararı; kalibre edilmedi, insan ziraat mühendisi onaylamadı. Kök ölçülmez; çizim yalnız taç ölçüsünden ve sulama türünden türetilir. Uygulandı (PR #242): yalnız ağaç karnesinin 3D'sinde ([3d-dunya.md](3d-dunya.md) §13).
-**root-zone-v2 (6 Aralık 2026):** Bölüm 13.13, kök bölgesi çiziminin tür bazında parametreleri: 13 tanımlı tür ve `diger` (tanınmayan her kod dahil) için taç ölçeği, kıraç ve sulu katsayılar, sulaması bilinmeyen ağacın satırı, türe göre sınırlar ve sahip metinleri. Biçim ve formül v1'le aynı; Antep fıstığının çizimi değişmez. Uzman ajan kararı; kalibre edilmedi, insan ziraat mühendisi onaylamadı. Henüz uygulanmadı.
+**root-zone-v2 (6 Aralık 2026):** Bölüm 13.13, kök bölgesi çiziminin tür bazında parametreleri: 13 tanımlı tür ve `diger` (tanınmayan her kod dahil) için taç ölçeği, kıraç ve sulu katsayılar, sulaması bilinmeyen ağacın satırı, türe göre sınırlar ve sahip metinleri. Biçim ve formül v1'le aynı; Antep fıstığının çizimi değişmez. Uzman ajan kararı; kalibre edilmedi, insan ziraat mühendisi onaylamadı. Uygulandı (PR #263; [3d-dunya.md](3d-dunya.md) §13).
 **Tarih:** 27 Ekim 2026 · **Dayanak:** `docs/metodoloji.md` (methodology-v0), `docs/MVP.md`, `docs/mvp-denetimi.md`
 
 **Nasıl okunur:**
@@ -2014,7 +2014,7 @@ Cevaplar kuralı sınar ve gerekirse `root-zone-v2`'yi değiştirir. Bölüm 10.
 
 ### 13.13 Tür bazında kök bölgesi: `root-zone-v2` (kalibre edilmedi; insan ziraat mühendisi onaylamadı)
 
-**Tarih:** 6 Aralık 2026 · **Durum:** Uzman ajan kararı; bir ziraat mühendisi tarafından doğrulanmadı, saha verisiyle **kalibre edilmedi; insan ziraat mühendisi onaylamadı**. Henüz uygulanmadı. · **Dayanak:** 13.1–13.12; `public.fruit_species` (14 kod); `apps/web/src/lib/species.ts` (`effectiveSpecies`, `SPECIES_NAMES`); ürün sahibinin isteği: fıstık dışındaki 12 tanımlı türe kural, `diger` ve tanınmayan her koda ortalama bir meyve ağacı kuralı.
+**Tarih:** 6 Aralık 2026 · **Durum:** Uzman ajan kararı; bir ziraat mühendisi tarafından doğrulanmadı, saha verisiyle **kalibre edilmedi; insan ziraat mühendisi onaylamadı**. Uygulandı (PR #263; [3d-dunya.md](3d-dunya.md) §13). · **Dayanak:** 13.1–13.12; `public.fruit_species` (14 kod); `apps/web/src/lib/species.ts` (`effectiveSpecies`, `SPECIES_NAMES`); ürün sahibinin isteği: fıstık dışındaki 12 tanımlı türe kural, `diger` ve tanınmayan her koda ortalama bir meyve ağacı kuralı.
 
 **Ne değişir, ne değişmez.**
 - Değişen: 13.2'deki parametreler türe bağlanır; etiketin ikinci satırı türü taşır; açıklama ve pratik not türe göre yazılır (13.13.8).
