@@ -35,6 +35,7 @@ import {
   batteryPercent,
   chargingByStation,
   markerTone,
+  stationSummary,
 } from "@/lib/robots/fleet-view";
 import {
   currentBasemap,
@@ -65,6 +66,7 @@ import {
   type MapStation,
 } from "./fleet-map-view";
 import { FleetRobotPanel, type FleetCameraSlotProps } from "./fleet-robot-panel";
+import { FleetStationPanel } from "./fleet-station-panel";
 import { useFleetChannels } from "./use-fleet-channels";
 import styles from "./fleet.module.css";
 
@@ -129,6 +131,7 @@ export function FleetScreen({
   parcels,
   opsOrgIds,
   initialRobotId,
+  initialStationId = null,
   notice,
 }: {
   initial: FleetSnapshot;
@@ -136,6 +139,8 @@ export function FleetScreen({
   // Orgs the user is ops of: commands are offered only there.
   opsOrgIds: string[];
   initialRobotId: string | null;
+  // ?istasyon=<id>: the station panel open (a robot wins over it).
+  initialStationId?: string | null;
   notice: string | null;
 }) {
   // The server's data: the page's render, then the 30-second reads. A new
@@ -150,6 +155,9 @@ export function FleetScreen({
   }
 
   const [selectedId, setSelectedId] = useState<string | null>(initialRobotId);
+  const [selectedStationId, setSelectedStationId] = useState<string | null>(
+    initialRobotId ? null : initialStationId,
+  );
   const [fitKey, setFitKey] = useState(0);
   const [terrainOn, setTerrainOn] = useState(false);
   // Station network: the approved paths layer (off by default).
@@ -502,17 +510,38 @@ export function FleetScreen({
     [seen, now],
   );
 
-  // Selection in the URL (?robot=<id>), without a server round trip.
-  const select = useCallback((id: string | null) => {
-    setSelectedId(id);
+  // Selection in the URL (?robot=<id> or ?istasyon=<id>, one at a time),
+  // without a server round trip.
+  const pick = useCallback((robot: string | null, station: string | null) => {
+    setSelectedId(robot);
+    setSelectedStationId(station);
     const url = new URL(window.location.href);
-    if (id) url.searchParams.set("robot", id);
+    if (robot) url.searchParams.set("robot", robot);
     else url.searchParams.delete("robot");
+    if (station) url.searchParams.set("istasyon", station);
+    else url.searchParams.delete("istasyon");
     url.searchParams.delete("bilgi");
     window.history.replaceState(null, "", url.toString());
   }, []);
+  const select = useCallback((id: string | null) => pick(id, null), [pick]);
+  const selectStation = useCallback((id: string | null) => pick(null, id), [pick]);
 
   const selected = view.find((v) => v.robot.id === selectedId) ?? null;
+  const selectedStation = selected
+    ? null
+    : (snapshot.stations.find((s) => s.id === selectedStationId) ?? null);
+  // Cheap (a handful of robots): worked out on every render.
+  const stationInfo =
+    selectedStation && now !== null
+      ? stationSummary(
+          selectedStation,
+          snapshot.stations,
+          view,
+          snapshot.relocations ?? [],
+          snapshot.stationLegs ?? [],
+          now,
+        )
+      : null;
 
   // "Arazi": the terrain of the selected robot's mission parcel.
   const terrainParcel = selected?.mission?.parcelId ?? null;
@@ -679,6 +708,57 @@ export function FleetScreen({
             })}
           </ul>
         </section>
+        {snapshot.stations.length > 0 && (
+          <section
+            className={styles.stations}
+            data-testid="fleet-stations"
+            aria-labelledby="fleet-stations-title"
+          >
+            <h2 id="fleet-stations-title" className={styles.listTitle}>
+              {F.stations.title(formatNumber(snapshot.stations.length))}
+            </h2>
+            <ul className={styles.list}>
+              {snapshot.stations.map((s) => {
+                const docked = charging.get(s.id) ?? 0;
+                const full = docked >= s.chargeSlots;
+                return (
+                  <li key={s.id}>
+                    <button
+                      type="button"
+                      className={styles.row}
+                      data-station-id={s.id}
+                      aria-current={s.id === selectedStation?.id || undefined}
+                      onClick={() => selectStation(s.id)}
+                    >
+                      <span
+                        className={styles.dot}
+                        data-tone={full ? "station-full" : "station"}
+                        aria-hidden
+                      />
+                      <span className={styles.rowMain}>
+                        <strong>
+                          {s.name}
+                          {full && (
+                            <>
+                              {" "}
+                              <Badge tone="warning">{F.stations.full}</Badge>
+                            </>
+                          )}
+                        </strong>
+                        <span className={styles.hint}>
+                          {[
+                            F.stations.kind[s.kind ?? "charge"],
+                            F.stations.docked(formatNumber(docked), formatNumber(s.chargeSlots)),
+                          ].join(" · ")}
+                        </span>
+                      </span>
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          </section>
+        )}
       </div>
 
       <div className={styles.mapArea}>
@@ -694,6 +774,8 @@ export function FleetScreen({
           trail={trail}
           selectedId={selectedId}
           onSelect={select}
+          selectedStationId={selectedStation?.id ?? null}
+          onSelectStation={selectStation}
           fitKey={fitKey}
           terrainField={terrainField}
           terrainLayers={terrainLayers}
@@ -781,6 +863,15 @@ export function FleetScreen({
             cameraSlot={fleetCamera}
             relocation={relocationOf.get(selected.robot.id) ?? null}
             stations={snapshot.stations}
+          />
+        )}
+        {selectedStation && stationInfo && (
+          <FleetStationPanel
+            station={selectedStation}
+            summary={stationInfo}
+            canManage={!!selectedStation.orgId && opsOrgIds.includes(selectedStation.orgId)}
+            onSelectRobot={select}
+            onClose={() => selectStation(null)}
           />
         )}
       </div>

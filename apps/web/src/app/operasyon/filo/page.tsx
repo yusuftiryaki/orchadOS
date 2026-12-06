@@ -29,6 +29,8 @@ export default async function Page({
     opsOrgs(supabase, user.id),
   ]);
   const robot = typeof params.robot === "string" && isUuid(params.robot) ? params.robot : null;
+  const station =
+    typeof params.istasyon === "string" && isUuid(params.istasyon) ? params.istasyon : null;
   const notice = params.bilgi === "command_sent" ? F.panel.commandSent : null;
 
   return (
@@ -52,6 +54,7 @@ export default async function Page({
           parcels={parcels}
           opsOrgIds={orgs.map((o) => o.id)}
           initialRobotId={robot}
+          initialStationId={station}
           notice={notice}
         />
       )}

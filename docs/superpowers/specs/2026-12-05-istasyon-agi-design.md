@@ -234,7 +234,7 @@ Geçerli: `order.transit.json` (dock'lu), `order.transit_no_dock.json`, `order.t
 
 - **İstasyonlar** (`/operasyon/plan/istasyonlar`): tür (depo/şarj), yanaşma yönü, haritadan konum seçme (MapLibre, filo haritasının altlığı); depoda dolum noktası.
 - **Ağ** (yeni, `/operasyon/plan/ag`): haritada istasyonlar, parsel girişleri (giriş noktası olan parseller), kavşaklar, yollar (taslak kesikli, onaylı düz, durumuna göre renk). Çizgi çizme ve düzenleme (uçlar düğümlere yapışır), kavşak ekleme, parsel girişini düğüm yapma, GeoJSON içe aktarma (öğret-kaydet), onaylama, kaldırma. Yol listesinde uzunluk ve hatalar. Yalnız `ops` düzenler; `field_staff` görür.
-- **Filo haritası** (`/operasyon/filo`): ağ katmanı (aç/kapa), istasyon doluluğu artık `state.dock`'a göre (evine göre değil), yoldaki robotun panelinde bacak ("Kuzey istasyonuna gidiyor, 1,2 km kaldı"), geçişteki robota rozet.
+- **Filo haritası** (`/operasyon/filo`): ağ katmanı (aç/kapa), istasyon doluluğu artık `state.dock`'a göre (evine göre değil), yoldaki robotun panelinde bacak ("Kuzey istasyonuna gidiyor, 1,2 km kaldı"), geçişteki robota rozet. İstasyona tıklayınca istasyon paneli: yanaşmış ve gelen robotlar, planlı duraklar, evi burası olanlar, geçişle gelecekler ([filo haritası](2026-12-04-filo-haritasi-design.md) §4.5).
 - **Plan** (`/operasyon/plan`): robot × gün ızgarasında günün bacak şeridi (yol gri, şarj sarı, iş renkli, gece istasyonu adı); geçiş önerileri kartı (gerekçe cümlesi, Onayla / Reddet, "Araçla taşındı"); ev değiştirme bugünkü `/operasyon/robotlar` seçimiyle de kalır (ops'un elle değiştirmesi geçiş kaydı açar, `origin = ops`, `mode = vehicle`).
 - Metinler `apps/web/src/lib/i18n/messages/` altında Türkçe; uyarı kodlarının çevirileri.
 
