@@ -9,7 +9,7 @@
 -- 2. public.parcel_night_setting: the parcel's two night flags (§4.2),
 --    night_spraying_blocked (a house, an apiary or a low settlement nearby:
 --    no spraying after sunset) and night_irrigated (irrigated at night: no
---    tillage after sunset). One row per parcel, no row = both off. Org
+--    tillage or mowing after sunset). One row per parcel, no row = both off. Org
 --    members and the parcel's owners read; field staff and ops write (under
 --    row level security, like parcel_robot_note). Demo write guard.
 -- 3. private.work_forecast_payload (work_forecast and the planner claim): a
@@ -190,7 +190,7 @@ create table public.parcel_night_setting (
 );
 comment on table public.parcel_night_setting is
   'workability-v3 (§4.2): night flags of a parcel. night_spraying_blocked: a house, an apiary or a low settlement '
-  'nearby, no spraying after sunset; night_irrigated: irrigated at night, no tillage after sunset. No row: both off. '
+  'nearby, no spraying after sunset; night_irrigated: irrigated at night, no tillage or mowing after sunset. No row: both off. '
   'Staff write, owners read.';
 create index parcel_night_setting_org_idx on public.parcel_night_setting (org_id);
 alter table public.parcel_night_setting enable row level security;

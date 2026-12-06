@@ -138,12 +138,13 @@ export const PARAMS = {
 export const WORKABILITY_VERSION_V3 = "workability-v3";
 
 export const PARAMS_V3 = {
-  // 14.1: the later of 07:00 and sunrise + 30 min; mowing ends at sunset,
-  // spraying at 24:00 with the job done by 23:00 (its slots end at 23:00),
-  // tillage 07:00-24:00. No summer midday break.
+  // 14.1: the later of 07:00 and sunrise + 30 min; mowing to 24:00 (14.3:
+  // night mowing on), spraying at 24:00 with the job done by 23:00 (its slots
+  // end at 23:00), tillage 07:00-24:00. No summer midday break.
   windows: {
     earliestHour: 7,
     sunriseOffsetMin: 30,
+    mowingEndHour: 24,
     sprayingJobEndHour: 23,
     tillageEndHour: 24,
   },

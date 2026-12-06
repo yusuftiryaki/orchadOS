@@ -48,7 +48,7 @@ export function afterSunset(hour: number, sun: SunTimes): boolean {
 }
 
 // The hour reaches past sunset (its end is after sunset): the parcel's night
-// flags close it (no spraying or tillage after sunset, §4.2, at all).
+// flags close it (no spraying, or no tillage and mowing, after sunset, §4.2).
 export function pastSunset(hour: number, sun: SunTimes): boolean {
   return hour + 1 > sun.sunset;
 }
@@ -205,7 +205,9 @@ export function assessHourV3(
       ["night_spraying_blocked", after && flags.nightSprayingBlocked ? "blocked" : "ok"],
     );
   }
-  if (activity === "tillage")
+  // Irrigated at night: wet ground at the trunk, no tillage or mowing after
+  // sunset.
+  if (activity === "tillage" || activity === "mowing")
     rules.push(["night_irrigated", after && flags.nightIrrigated ? "blocked" : "ok"]);
   let cls: HourClass = "ok";
   const codes: HourResult["codes"] = {};

@@ -35,8 +35,7 @@ export const workabilityText = {
         : range,
     none: "Çalışılabilir saat yok.",
     sunset: (time: string) => `Gün batımı ${time}; sonrası gece.`,
-    robotHours:
-      "Robotlar hava uygunsa 07.00–24.00 arası çalışır; biçme gün batımında biter, ilaçlama en geç 23.00'te biter.",
+    robotHours: "Robotlar hava uygunsa 07.00–24.00 arası çalışır; ilaçlama en geç 23.00'te biter.",
   },
   none: "Tahmin yok",
   noneHint: "Hava tahmini alınamadı. Planlama etkilenmez.",
@@ -96,7 +95,8 @@ export const workabilityText = {
       `İlaçlamadan sonraki ${v.hours} saatte don bekleniyor; ıslak sürgün ve tomurcuk zarar görebilir.`,
     night_spraying_blocked: () =>
       "Parselin yanında ev, arılık ya da alçak yerleşim var: gün batımından sonra ilaçlama yapılmaz.",
-    night_irrigated: () => "Parsel gece sulanıyor: gün batımından sonra toprak işleme yapılmaz.",
+    night_irrigated: () =>
+      "Parsel gece sulanıyor: gün batımından sonra toprak işleme ve biçme yapılmaz.",
   } satisfies Record<ReasonCode, (v: Record<string, string | null>) => string>,
   // 9, general principle; on every screen.
   note: "Tahmin yaklaşık 9 km'lik bir alan içindir. Son karar sahada verilir.",

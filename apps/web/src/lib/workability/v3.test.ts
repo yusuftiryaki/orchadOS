@@ -72,8 +72,10 @@ describe("windows (14.1)", () => {
     robotWindow(a, day(d), PLACE.lat, PLACE.lon).hours.map((h) => h - dayStart(day(d)));
 
   it("June: 07:00 (later than sunrise + 30), no midday break", () => {
-    // Sunset ~19:52: the 19:00 hour would end after it (no mowing at night).
-    expect(hours("mowing", "2026-06-16")).toEqual([7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18]);
+    // Night mowing is on (14.3): mowing runs to 24:00 like tillage.
+    expect(hours("mowing", "2026-06-16")).toEqual([
+      7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23,
+    ]);
     expect(hours("spraying", "2026-06-16")[0]).toBe(7);
     expect(hours("spraying", "2026-06-16").at(-1)).toBe(22);
     expect(hours("tillage", "2026-06-16")).toEqual([
@@ -81,11 +83,11 @@ describe("windows (14.1)", () => {
     ]);
   });
 
-  it("December: sunrise + 30 is later than 07:00; mowing ends at sunset; tillage keeps 07:00", () => {
+  it("December: sunrise + 30 is later than 07:00; mowing ends at 24:00; tillage keeps 07:00", () => {
     const sun = sunOf("2026-12-10");
     expect((sun.sunrise - dayStart(day("2026-12-10"))) * 60).toBeGreaterThan(7 * 60 + 15);
     expect(hours("mowing", "2026-12-10")[0]).toBe(8);
-    expect(hours("mowing", "2026-12-10").at(-1)).toBe(16);
+    expect(hours("mowing", "2026-12-10").at(-1)).toBe(23);
     expect(hours("spraying", "2026-12-10")[0]).toBe(8);
     expect(hours("tillage", "2026-12-10")[0]).toBe(7);
     expect(hours("tillage", "2026-12-10").at(-1)).toBe(23);
@@ -102,7 +104,7 @@ describe("windows (14.1)", () => {
     expect(v1[1].bestWindow?.window).toBe("mowing_summer_am");
     expect(v1[1].slots).toBeUndefined();
     const v3 = assess("mowing")[1];
-    expect(v3.bestWindow).toMatchObject({ window: "mowing_robot", from: 7, to: 19 });
+    expect(v3.bestWindow).toMatchObject({ window: "mowing_robot", from: 7, to: 24 });
     expect(v3.sunset).toMatch(/^2026-06-16T1[67]:\d\d:\d\dZ$/);
   });
 
@@ -246,21 +248,29 @@ describe("hour rules (night.ts)", () => {
 });
 
 describe("days and slots", () => {
-  it("a mild June day: one ok slot 07:00 to sunset for mowing", () => {
+  it("a mild June day: one ok slot 07:00 to 24:00 for mowing (night mowing on)", () => {
     const d = assess("mowing")[1];
     expect(d.verdict).toBe("suitable");
-    expect(spans(d)).toEqual(["7-19 ok"]);
+    expect(spans(d)).toEqual(["7-24 ok"]);
     expect(d.slots?.[0]).toEqual({
       start: "2026-06-16T04:00:00Z",
-      end: "2026-06-16T16:00:00Z",
+      end: "2026-06-16T21:00:00Z",
       cls: "ok",
       codes: [],
     });
   });
 
+  it("night mowing: the night rules decide its hours (dew at 95 % closes them)", () => {
+    const d = assess("mowing", { at: on(1, (h) => (h >= 21 ? { rh: 96 } : undefined)) })[1];
+    expect(spans(d)).toEqual(["7-21 ok"]);
+    const damp = assess("mowing", { at: on(1, (h) => (h >= 21 ? { rh: 88 } : undefined)) })[1];
+    expect(spans(damp)).toEqual(["7-21 ok", "21-24 risky"]);
+    expect(damp.slots!.at(-1)!.codes).toEqual(["dew_night"]);
+  });
+
   it("daytime dew on grass (90 %) makes mowing hours risky", () => {
     const d = assess("mowing", { at: on(1, (h) => (h < 9 ? { rh: 92 } : undefined)) })[1];
-    expect(spans(d)).toEqual(["7-9 risky", "9-19 ok"]);
+    expect(spans(d)).toEqual(["7-9 risky", "9-24 ok"]);
     expect(d.slots?.[0].codes).toEqual(["wet_vegetation"]);
     expect(d.verdict).toBe("suitable");
   });
@@ -352,8 +362,10 @@ describe("days and slots", () => {
     expect(local(free.slots!.at(-1)!.end)).toBe(23);
   });
 
-  it("night_irrigated: no tillage after sunset", () => {
+  it("night_irrigated: no tillage or mowing after sunset", () => {
     expect(spans(assess("tillage")[1])).toEqual(["7-24 ok"]);
+    const mowing = assess("mowing", {}, { flags: { nightIrrigated: true } })[1];
+    expect(spans(mowing)).toEqual(["7-19 ok"]);
     const flagged = assess("tillage", {}, { flags: { nightIrrigated: true } })[1];
     expect(spans(flagged)).toEqual(["7-19 ok"]);
     const winter = assess("tillage", { now: DECEMBER }, { flags: { nightIrrigated: true } })[1];
@@ -414,7 +426,8 @@ describe("days and slots", () => {
   });
 
   it("late today: too few hours left is short_window", () => {
-    const d = assess("mowing", { now: "2026-06-16T16:10:00Z" })[0];
+    // 23:10 local: one hour left.
+    const d = assess("mowing", { now: "2026-06-16T20:10:00Z" })[0];
     expect(d.verdict).toBe("unsuitable");
     expect(codes(d)).toEqual(["short_window"]);
   });

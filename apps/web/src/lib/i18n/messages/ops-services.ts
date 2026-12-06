@@ -411,8 +411,8 @@ export const opsServicesText = {
     sprayingBlocked:
       "Yanında ev, arılık ya da alçak yerleşim var: gün batımından sonra ilaçlama yok",
     sprayingBlockedHint: "Rüzgârsız gecede ilaç çukura ve alçak yere iner.",
-    irrigated: "Parsel gece sulanıyor: gün batımından sonra toprak işleme yok",
-    irrigatedHint: "Damla hattı ağaç dibinde; ıslak toprak kesek olur.",
+    irrigated: "Parsel gece sulanıyor: gün batımından sonra toprak işleme ve biçme yok",
+    irrigatedHint: "Damla hattı ağaç dibinde; ıslak toprak kesek olur, ıslak otta teker kayar.",
     save: "İşaretleri kaydet",
     updatedAt: (when: string) => `Son güncelleme: ${when}`,
   },

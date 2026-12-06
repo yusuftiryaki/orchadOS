@@ -271,9 +271,9 @@ describe("fleet-sim --network", () => {
       result.tally.every((t) => t.errors === 0),
       `${text}\n${log}`,
     ).toBe(true);
-    // workability-v3's hour slots (planner-v3.1): mowing only from 07:00 or
-    // sunrise + 30 minutes to sunset (no mowing at night: the expert
-    // agents' answer); walks and charging go on to midnight.
+    // workability-v3's hour slots (planner-v3.1): mowing from 07:00 or
+    // sunrise + 30 minutes to midnight (night mowing on, the product
+    // owner's decision); walks and charging go on to midnight.
     expect(report.runs.methods).toEqual(["planner-v3.1"]);
     const versions = await psql(
       DB_URL,

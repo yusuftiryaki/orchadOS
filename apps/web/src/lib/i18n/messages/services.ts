@@ -355,7 +355,7 @@ export const servicesText = {
     lead: "Robotlar hava uygunsa 07.00–24.00 arası çalışır. Bu bahçe için:",
     sprayingBlocked:
       "Yanında ev, arılık ya da alçak yerleşim olduğu için gün batımından sonra ilaçlama yapılmaz.",
-    irrigated: "Bahçe gece sulandığı için gün batımından sonra toprak işleme yapılmaz.",
+    irrigated: "Bahçe gece sulandığı için gün batımından sonra toprak işleme ve biçme yapılmaz.",
     change: "Değişmesi gerekiyorsa bize yazın.",
   },
 

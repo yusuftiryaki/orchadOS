@@ -62,8 +62,8 @@ export function workWindows(
 
 // workability-v3 (14.1): one window per robot activity, no summer midday
 // break. Starts at the later of 07:00 and sunrise + 30 min (tillage: 07:00);
-// mowing's last hour ends by sunset, spraying's slots at 23:00 (the job is done by then;
-// the robot may still drive home until 24:00), tillage at 24:00.
+// mowing and tillage end at 24:00, spraying's slots at 23:00 (the job is done
+// by then; the robot may still drive home until 24:00).
 export function robotWindow(
   activity: "mowing" | "spraying" | "tillage",
   day: number,
@@ -71,15 +71,12 @@ export function robotWindow(
   lon: number,
 ): WorkWindow {
   const W = PARAMS_V3.windows;
-  const { sunrise, sunset } = sunTimes(day, lat, lon);
+  const { sunrise } = sunTimes(day, lat, lon);
   const at = (hour: number) => dayStart(day) + hour;
   const morning = Math.max(at(W.earliestHour), sunrise + W.sunriseOffsetMin / 60);
-  // No mowing at night, not even part of an hour (14.3): the last hour ends
-  // by sunset.
-  if (activity === "mowing") {
-    const w = workWindow("mowing_robot", morning, sunset);
-    return { ...w, hours: w.hours.filter((h) => h + 1 <= sunset) };
-  }
+  // Mowing at night is on (14.3, the product owner's decision of 6 December
+  // 2026): the night rules (dew_night, evening_frost, frost) decide its hours.
+  if (activity === "mowing") return workWindow("mowing_robot", morning, at(W.mowingEndHour));
   if (activity === "spraying")
     return workWindow("spraying_robot", morning, at(W.sprayingJobEndHour));
   return workWindow("tillage_robot", at(W.earliestHour), at(W.tillageEndHour));

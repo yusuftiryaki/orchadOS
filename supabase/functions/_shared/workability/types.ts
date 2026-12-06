@@ -169,7 +169,7 @@ export interface HourSlot {
 export interface ParcelFlags {
   // A house, an apiary or a low settlement nearby: no spraying after sunset.
   nightSprayingBlocked?: boolean;
-  // Irrigated at night (drip line at the trunk): no tillage after sunset.
+  // Irrigated at night (drip line at the trunk): no tillage or mowing after sunset.
   nightIrrigated?: boolean;
 }
 

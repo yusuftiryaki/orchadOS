@@ -94,7 +94,7 @@ Sürüm seçimi: motor girdisinde `version: "workability-v3"` verilirse robot fa
 
 ### 9.1 Pencere ve gece
 
-- **Pencere** (14.1, `windows.ts` `robotWindow`): biçme ve ilaçlama 07.00 ile gün doğumu + 30 dk'nın geç olanında başlar, toprak işleme 07.00'de. Biçmenin son saati gün batımına kadar biter (bitişi gün batımını geçen saat biçilmez; gece biçme hiç yok), toprak işleme 24.00'te biter. İlaçlama 24.00'e kadar aday olsa da iş en geç 23.00'te biter; motor ilaçlamanın saatlerini 23.00'te keser. Yaz öğle arası yoktur; tek pencere (`mowing_robot`, `spraying_robot`, `tillage_robot`). Saat dilimi `[h, h+1)` orta noktası pencerede ise girer (9.2'deki kural); biçmenin bitişi ve iki parsel işareti bunun istisnası, orada saatin bitişi esastır.
+- **Pencere** (14.1, `windows.ts` `robotWindow`): biçme ve ilaçlama 07.00 ile gün doğumu + 30 dk'nın geç olanında başlar, toprak işleme 07.00'de. Biçme ve toprak işleme 24.00'te biter (gece biçme açık, ürün sahibinin kararı 6 Aralık 2026; uzman ajanlar kapatmayı önermişti, [uzman-ajan-onerileri.md](uzman-ajan-onerileri.md) 14.3; gece saatlerini `dew_night`, `evening_frost` ve gece donu belirler). İlaçlama 24.00'e kadar aday olsa da iş en geç 23.00'te biter; motor ilaçlamanın saatlerini 23.00'te keser. Yaz öğle arası yoktur; tek pencere (`mowing_robot`, `spraying_robot`, `tillage_robot`). Saat dilimi `[h, h+1)` orta noktası pencerede ise girer (9.2'deki kural); iki parsel işareti bunun istisnası, orada saatin bitişi esastır.
 - **Gece:** orta noktası gün batımından sonra ya da gün doğumundan önce olan saat. Gün batımı ve doğumu parselin konumundan (`sun.ts`).
 - **Çamur saat saat:** 17 saatlik pencerede öğlen yağan yağmur akşamı da çamurlu yapar. v3'te çamur (9.3, aynı formül ve eşikler) pencerenin başında bir kez değil, her saatin başında hesaplanır (`M = S[gün] + o gün 00.00'dan o saate kadarki yağış`) ve saatin kuralı olur (`mud`: riskli ya da engel). Gün çıktısındaki `mud` günün en ıslak (son) saatidir.
 
@@ -111,7 +111,7 @@ v1 ve v2'nin bütün saat kuralları aynen uygulanır; bölüm 14'ün ekleri:
 | `evening_frost` (14.5) | biçme, ilaçlama | Gün batımından 120 dk önceden itibaren, bulut < 30 ve w < 2 iken T ≤ 3 °C → riskli |
 | `frost_after` (14.5) | ilaçlama, Mart–Mayıs | Saatin bitişinden sonraki 12 saatte T ≤ 0 °C (6 saatlik adımda adımın en düşüğü) → riskli |
 | `night_spraying_blocked` (§4.2) | ilaçlama | Parsel işaretliyse bitişi gün batımını geçen saatler engel |
-| `night_irrigated` (§4.2) | toprak işleme | Parsel işaretliyse bitişi gün batımını geçen saatler engel |
+| `night_irrigated` (§4.2) | toprak işleme, biçme | Parsel işaretliyse bitişi gün batımını geçen saatler engel |
 
 **Bulutluluk yoksa** (eski koşu, MET'in vermediği adım) açık gökyüzü sayılır: bulut eşikli bütün kurallarda temkinli taraf budur (14.8).
 
@@ -133,7 +133,7 @@ Gün kararı en uzun kesintisiz saat dizisinden değil, dilimlerden çıkar (14.
 
 ### 9.5 Parsel işaretleri
 
-`public.parcel_night_setting` (parsel başına bir satır; satır yoksa ikisi de kapalı): `night_spraying_blocked` (yanında ev, arılık ya da alçak yerleşim: gün batımından sonra ilaçlama yok), `night_irrigated` (gece sulanıyor: gün batımından sonra toprak işleme yok). Saha personeli ve ops yazar, org üyeleri ve parselin sahipleri okur; demo kilidi. Ayrıntı [veri-modeli.md](veri-modeli.md).
+`public.parcel_night_setting` (parsel başına bir satır; satır yoksa ikisi de kapalı): `night_spraying_blocked` (yanında ev, arılık ya da alçak yerleşim: gün batımından sonra ilaçlama yok), `night_irrigated` (gece sulanıyor: gün batımından sonra toprak işleme ve biçme yok). Saha personeli ve ops yazar, org üyeleri ve parselin sahipleri okur; demo kilidi. Ayrıntı [veri-modeli.md](veri-modeli.md).
 
 ### 9.6 Neden kodları ve metinler (ek)
 
@@ -146,7 +146,7 @@ Gün kararı en uzun kesintisiz saat dizisinden değil, dilimlerden çıkar (14.
 | `evening_frost` | risk | Açık ve sakin akşam, hava {t} °C: otta kırağı olabilir. |
 | `frost_after` | risk | İlaçlamadan sonraki {saat} saatte don bekleniyor; ıslak sürgün ve tomurcuk zarar görebilir. |
 | `night_spraying_blocked` | engel | Parselin yanında ev, arılık ya da alçak yerleşim var: gün batımından sonra ilaçlama yapılmaz. |
-| `night_irrigated` | engel | Parsel gece sulanıyor: gün batımından sonra toprak işleme yapılmaz. |
+| `night_irrigated` | engel | Parsel gece sulanıyor: gün batımından sonra toprak işleme ve biçme yapılmaz. |
 
 Gönderim anı bekletme nedenleri (`late_finish`, `forecast_stale` ve ötekiler) filo ekranlarında kısa metinle gösterilir (`fleet-planner.ts`, `dispatchHold`).
 

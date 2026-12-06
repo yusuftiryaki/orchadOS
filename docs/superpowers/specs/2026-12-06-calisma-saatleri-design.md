@@ -14,14 +14,14 @@ Ziraat mühendisi ajanı gece saatleri için kurallar önerdi, bahçe sahibi aja
 
 | Hizmet | Aday saatler | Kural |
 | --- | --- | --- |
-| Biçme (`mowing`) | 07.00 ile gün doğumu + 30 dk'nın geç olanı → **gün batımı** | Gece biçme yok: kirpi (Nisan–Ekim gece), tavşan yavrusu (Nisan–Haziran), tosbağa gece otta kıpırdamadan yatar; kuru otta kıvılcımı gece gören olmaz. Gündüz biçmeye çiy kuralı eklenir (RH ≥ %90 `risky`). |
+| Biçme (`mowing`) | 07.00 ile gün doğumu + 30 dk'nın geç olanı → **24.00** | **Gece biçme açık (ürün sahibinin kararı, 6 Aralık 2026)**; uzman ajanların kapatma önerisi aşağıda. Gece saatlerini hava kuralları belirler: gece çiyi (`dew_night`, biçmede RH ≥ %95 `blocked`), açık akşamda don (`evening_frost`), gece donu. Gündüz biçmeye çiy kuralı eklenir (RH ≥ %90 `risky`). **Parsel gece sulanıyorsa gün batımından sonra biçme de yok** (§4.2). |
 | İlaçlama (`spraying`) | 07.00 ile gün doğumu + 30 dk'nın geç olanı → 24.00; **iş en geç 23.00'te biter** | Gece terselmesi (`night_inversion`): gün batımından sonra ve gün doğumundan önce bulut < %70 ve rüzgâr < 3 m/s ya da rüzgâr < 1,5 m/s → `blocked`; bulut ≥ %70 ve 1,5–3 m/s → `risky`. Gece çiyi (`dew_night`). Mart–Mayıs'ta işten sonraki 12 saatte ≤ 0 °C → `risky` (`frost_after`). **Parselin yanında ev, arılık ya da alçak yerleşim varsa gün batımından sonra ilaçlama yok** (parsel işareti, §4.2). Tank 18.00–20.00'de hazırlanabilir; karışım geceyi tankta geçirmez (bugünkü kural). |
 | Toprak işleme (`tillage`) | 07.00 → 24.00 | Tarımsal gece sınırı yok; mevcut çamur, don, donmuş toprak, yağmur, sis kuralları. **Parsel gece sulanıyorsa gün batımından sonra toprak işleme yok** (damla hattı ağaç dibinde, ıslak toprak kesek olur; parsel işareti, §4.2). Ağaç başına atlama nedenlerine `animal` eklenir. |
 | Kiralama (`hourly_rental`) | Sahibin penceresi, 07.00–24.00 içinde | Bugünkü 07.00–19.00 sınırı 24.00'e genişler. |
 
 Yaz öğle arası (sabit `summerMorningEnd` / `summerAfternoonStart`) robot hizmetlerinde kalkar; sıcak, ΔT ve öğleden sonra rüzgârı zaten saatlik kurallardır. Gece donu `frost.nightFromHour: 18` yerine önceki günün gün batımından sayılır; açık ve sakin akşamda T ≤ 3 °C biçme ve ilaçlamada `risky`.
 
-Ürün sahibine not: kararı "tüm robotlar 07.00–24.00" idi; gece biçmenin kapalı kalması bir hava kuralı değil, uzman cevabıdır. Parametredir (`windows.mowing` bitişi); açmak yeni bir `workability` sürümü demektir.
+Gece biçme: uzman ajanlar kapatmayı önerdi (kirpi Nisan–Ekim gece, tavşan yavrusu Nisan–Haziran, tosbağa gece otta kıpırdamadan yatar; kuru otta kıvılcımı gece gören olmaz). Ürün sahibi 6 Aralık 2026'da "tüm robotlar 07.00–24.00" kararını biçme için de korudu: gece biçme açık, parametre `PARAMS_V3.windows.mowingEndHour: 24`. `workability-v3` hiçbir projede çalışmadan değiştiği için sürüm aynı kaldı. Hayvan riski için kural yok; pilotta gözlenir (§8).
 
 Sayıların hepsi kalibre edilmemiş uzman ajan önerisidir (bölüm 14.9 listesi).
 
@@ -56,7 +56,7 @@ export function hourSlots(
 
 Parsele iki işaret (personel ve ops parsel sayfasından işaretler, sahip görür; varsayılan kapalı):
 - `night_spraying_blocked`: yanında ev, arılık ya da alçak yerleşim var; gün batımından sonra ilaçlama yok.
-- `night_irrigated`: parsel geceleri sulanır (damla hattı ağaç dibinde); gün batımından sonra toprak işleme yok.
+- `night_irrigated`: parsel geceleri sulanır (damla hattı ağaç dibinde); gün batımından sonra toprak işleme ve biçme yok (biçme, gece biçme açılınca eklendi).
 
 Yeri ve adı `docs/veri-modeli.md`'de tartışılır (paket W karar verir, `parcel` tablosuna sütun ya da ayrı tablo). Demo kilidi kuralları geçerli.
 
@@ -93,7 +93,7 @@ Sıra: W, P, N birlikte; P'nin handler bağlantısı W birleşince. Sonra entegr
 
 ## 8. Kapsam dışı
 
-- Gece biçme (uzman cevabıyla kapalı; §2).
+- Gece biçmede hayvan (kirpi, tavşan yavrusu, tosbağa) ve kuru otta kıvılcım riski için kural ya da algılama: yok, pilotta gözlenir (§2).
 - Gece acil arama (robot o olayları henüz bildirmiyor).
 - Robotta ışık, kızılötesi kamera, gece uzaktan sürüş.
 - Hasat dönemi (Ağustos–Eylül) gece hırsızlık ve sahipsiz köpek riski: bahçe sahibi uyardı; şimdilik kural yok, pilotta gözlenir.
