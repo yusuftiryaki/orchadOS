@@ -16,27 +16,42 @@
 --    ops' retry. The emergency class (private.notification_emergency_templates:
 --    fire or smoke, robot taken or tampered with, robot left the parcel,
 --    spill) is exempt; it is empty until the robot reports those events.
+--    The two robot notices expire instead of waiting
+--    (private.notification_expires_at): the evening notice at 22:00 of its
+--    day, the morning summary at 12:00 of the morning. The trigger fails a
+--    message whose next attempt would fall after that (last_error expired);
+--    private.dispatch_notifications fails the pending ones whose time passed.
 -- 3. private.enqueue_robot_evening_notices(now): from 18:00 to 22:00 local,
 --    one robot_evening_notice per owner (org, user) and day listing today's
---    planned robot work (committed or dispatched assignments with a slot
---    today) that ends after sunset and after 18:00, committed by 18:00. The
---    time range is the assignment's slots of today (first start to last end,
---    local HH:MM; a slot ending at midnight shows 24:00). Up to five items,
---    `more` counts the rest. Idempotent: the ref_id is derived from the
---    template, org, user and day (notification_ref_once).
--- 4. private.enqueue_robot_morning_summaries(now): from 08:00 to 12:00 local,
---    one robot_morning_summary per owner and day for last night's work after
---    sunset: the requests of yesterday's evening set (as in 3, for yesterday)
---    and requests whose mission reported `running` after yesterday's sunset
---    (work the evening notice did not know). Outcome per request, never robot
---    internals: done (request done), continues (assignment still dispatched
---    with an open mission), problem (latest mission failed, aborted or
---    rejected since yesterday noon, or the assignment failed), not_done
---    (anything else: moved, not dispatched, cancelled). Idempotent as 3.
--- 5. pg_cron: robot-evening-notice every 10 minutes 18:00-19:50 local,
---    robot-morning-summary every 10 minutes 08:00-09:50 local (Turkey is
---    UTC+3 all year; the schedules are in UTC). The later runs only catch up
---    a missed one; the functions decide the window and keep one per day.
+--    planned robot work: committed or dispatched assignments, committed by
+--    18:00, with today's slots ending after sunset and after 18:00. The time
+--    range is the evening part: from the first such slot's start (not before
+--    18:00) to the last end (local HH:MM; midnight shows 24:00). Only planned
+--    work: without the planner's slots (ops' own dispatch, planner off) no
+--    time is known and no evening notice goes; the morning summary still
+--    covers such work from the mission's events.
+-- 4. private.enqueue_robot_morning_summaries(now): from 07:50 to 12:00 local
+--    (queued in the quiet hours, so it goes at 08:00), one
+--    robot_morning_summary per owner and day for last night's work after
+--    sunset: yesterday's evening set as it stood at 18:00 (assignments open at
+--    18:00, any later state) and requests whose mission reported `running`
+--    after yesterday's sunset. Outcome per request, never robot internals:
+--    done (request done, assignment done or latest mission done since
+--    yesterday noon), problem (assignment failed or latest mission failed,
+--    aborted or rejected since yesterday noon), continues (request scheduled,
+--    open mission, dispatched assignment), not_done (anything else).
+--    The summary replaces the night's held service_completed and
+--    service_postponed messages of the requests it lists (status
+--    superseded): one message at 08:00, not two.
+-- 3-4. Items: parcel names without control characters, cut to 40 characters;
+--    at most five items and about 420 characters of items, `more` counts the
+--    rest. Idempotent: the ref_id comes from the template, org, user and day
+--    (notification_ref_once). An owner with parcels in two orgs gets one
+--    message per org (the phone is per org, private.owner_profile).
+-- 5. pg_cron: robot-evening-notice every 10 minutes 18:00-19:50 local;
+--    robot-morning-summary at 07:50 and every 10 minutes 08:00-09:50 local
+--    (Turkey is UTC+3 all year; the schedules are in UTC). The later runs only
+--    catch up a missed one.
 -- 6. public.service_request_plan(request): the owner portal's planned time
 --    ranges of a scheduled request (its committed or dispatched assignment's
 --    slots) with the parcel's sunset and whether the range runs past it.
@@ -96,7 +111,7 @@ comment on function private.parcel_sunset(uuid, date) is
   'Sunset at the parcel''s weather point (boundary centroid, else position; without one Gaziantep''s centre).';
 
 -- ---------------------------------------------------------------------------
--- 2. Quiet hours
+-- 2. Quiet hours and expiry
 -- ---------------------------------------------------------------------------
 
 -- Owner-facing robot and planner messages: held 22:00-08:00 local.
@@ -150,6 +165,26 @@ $$;
 comment on function private.notification_quiet_release(text, timestamptz) is
   'Quiet hours: p_at, or 08:00 local after it when a held template would go between 22:00 and 08:00.';
 
+-- When a robot notice stops being true: the evening notice at 22:00 of its
+-- day ("Bu akşam ..."), the morning summary at 12:00 of the morning after its
+-- night ("Dün akşamki ..."). Null: no expiry.
+create function private.notification_expires_at(p_template text, p_vars jsonb)
+returns timestamptz
+language sql
+stable
+set search_path = ''
+as $$
+  select case
+    when coalesce(p_vars ->> 'date', '') !~ '^\d{4}-\d{2}-\d{2}$' then null
+    when p_template = 'robot_evening_notice' then
+      ((p_vars ->> 'date')::date + time '22:00') at time zone 'Europe/Istanbul'
+    when p_template = 'robot_morning_summary' then
+      ((p_vars ->> 'date')::date + 1 + time '12:00') at time zone 'Europe/Istanbul'
+  end;
+$$;
+comment on function private.notification_expires_at(text, jsonb) is
+  'Robot notices: the evening notice expires at 22:00 of its day, the morning summary at 12:00 of the morning; null otherwise.';
+
 -- Security definer: the service role and other writers of the queue have no
 -- execute on the private helpers.
 create function private.notification_quiet_hours()
@@ -158,9 +193,17 @@ language plpgsql
 security definer
 set search_path = ''
 as $$
+declare
+  v_expires timestamptz;
 begin
   if new.status = 'pending' then
     new.next_attempt_at := private.notification_quiet_release(new.template::text, new.next_attempt_at);
+    v_expires := private.notification_expires_at(new.template::text, new.vars);
+    if v_expires is not null and new.next_attempt_at >= v_expires then
+      new.status := 'failed';
+      new.last_error := 'expired';
+      new.locked_until := null;
+    end if;
   end if;
   return new;
 end;
@@ -168,6 +211,50 @@ $$;
 create trigger notification_quiet_hours
 before insert or update of next_attempt_at, status on public.notification
 for each row execute function private.notification_quiet_hours();
+
+-- As 20261023140200_phone_login.sql, plus: pending robot notices whose time
+-- passed fail as expired before the sender is called.
+create or replace function private.dispatch_notifications()
+returns bigint
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_url text;
+  v_key text;
+begin
+  delete from private.message_outbox where created_at < now() - interval '7 days';
+  delete from private.phone_login_attempt where created_at < now() - interval '1 day';
+
+  update public.notification n
+  set status = 'failed', last_error = 'expired', locked_until = null
+  where n.status = 'pending'
+    and n.template in ('robot_evening_notice', 'robot_morning_summary')
+    and now() >= private.notification_expires_at(n.template::text, n.vars);
+
+  if not exists (
+    select 1 from public.notification n
+    where n.status = 'pending' and n.next_attempt_at <= now()
+      and (n.locked_until is null or n.locked_until < now())
+  ) then
+    return null;
+  end if;
+
+  select s.decrypted_secret into v_url from vault.decrypted_secrets s where s.name = 'notifications_dispatch_url';
+  select s.decrypted_secret into v_key from vault.decrypted_secrets s where s.name = 'notifications_service_key';
+  if coalesce(v_url, '') = '' or coalesce(v_key, '') = '' then
+    return null;
+  end if;
+
+  return net.http_post(
+    url := v_url,
+    headers := jsonb_build_object('content-type', 'application/json', 'authorization', 'Bearer ' || v_key),
+    body := '{}'::jsonb,
+    timeout_milliseconds := 30000
+  );
+end;
+$$;
 
 -- ---------------------------------------------------------------------------
 -- 7. vars: items and more
@@ -208,10 +295,24 @@ as $$
   from public.service_type t where t.id = p_service_type_id;
 $$;
 
--- The evening set of a day: per request, today's planned range of its
--- committed / dispatched (p_any_status: any but proposed) assignment when it
--- ends after sunset and after 18:00, committed by 18:00.
-create function private.robot_evening_work(p_day date, p_any_status boolean)
+-- A parcel's name in a robot notice: control characters (line breaks, tabs)
+-- become spaces, cut to 40 characters; never empty.
+create function private.robot_notice_parcel(p_name text)
+returns text
+language sql
+immutable
+set search_path = ''
+as $$
+  select coalesce(nullif(btrim(left(btrim(regexp_replace(p_name, '[[:cntrl:]]+', ' ', 'g')), 40)), ''), 'Bahçe');
+$$;
+
+-- The evening set of a day: per request, the evening part of the day's
+-- planned range (slots ending after sunset and after 18:00; from their first
+-- start, not before 18:00, to their last end) of an assignment committed by
+-- 18:00. p_as_of_cut false (the evening notice): committed or dispatched
+-- now. True (the morning summary): any later state, but open at 18:00 (an
+-- assignment moved or ended before then is not part of that evening).
+create function private.robot_evening_work(p_day date, p_as_of_cut boolean)
 returns table (org_id uuid, parcel_id uuid, service_request_id uuid, starts_at timestamptz, ends_at timestamptz)
 language sql
 stable
@@ -220,24 +321,32 @@ as $$
   with cut as (
     select (p_day + time '18:00') at time zone 'Europe/Istanbul' as cutoff
   ),
-  work as (
-    select a.org_id, a.parcel_id, a.service_request_id,
-      min((sl ->> 'start')::timestamptz) as starts_at, max((sl ->> 'end')::timestamptz) as ends_at
+  slot as (
+    select a.id, a.org_id, a.parcel_id, a.service_request_id, cut.cutoff,
+      (sl ->> 'start')::timestamptz as s, (sl ->> 'end')::timestamptz as e,
+      greatest(cut.cutoff, private.parcel_sunset(a.parcel_id, p_day)) as evening_from
     from public.plan_assignment a
     cross join cut
     cross join lateral jsonb_array_elements(a.slots) sl
     where a.slots is not null
       and a.robot_id is not null
-      and (case when p_any_status then a.status <> 'proposed' else a.status in ('committed', 'dispatched') end)
       and coalesce(a.committed_at, a.created_at) <= cut.cutoff
+      and (case when p_as_of_cut
+             then a.status <> 'proposed' and (a.ended_at is null or a.ended_at > cut.cutoff)
+             else a.status in ('committed', 'dispatched') end)
       and sl ->> 'day' = to_char(p_day, 'YYYY-MM-DD')
       and not private.is_demo_org(a.org_id)
-    group by a.id, a.org_id, a.parcel_id, a.service_request_id
+  ),
+  work as (
+    select s.org_id, s.parcel_id, s.service_request_id,
+      greatest(min(s.s), min(s.cutoff)) as starts_at, max(s.e) as ends_at
+    from slot s
+    where s.e > s.evening_from
+    group by s.id, s.org_id, s.parcel_id, s.service_request_id
   )
   -- A request with more than one such row (moved and replanned): the latest range.
   select distinct on (w.service_request_id) w.org_id, w.parcel_id, w.service_request_id, w.starts_at, w.ends_at
-  from work w cross join cut
-  where w.ends_at > greatest(cut.cutoff, private.parcel_sunset(w.parcel_id, p_day))
+  from work w
   order by w.service_request_id, w.ends_at desc;
 $$;
 
@@ -252,6 +361,116 @@ as $$
     else to_char(p_at at time zone 'Europe/Istanbul', 'HH24:MI') end;
 $$;
 
+-- The evening notice's items per owner: listed = in the message (at most five
+-- and about 420 characters of items; the first always), the rest is `more`.
+create function private.robot_evening_items(p_day date)
+returns table (org_id uuid, user_id uuid, parcel_id uuid, item jsonb, n bigint, listed boolean)
+language sql
+stable
+set search_path = ''
+as $$
+  with items as (
+    select w.org_id, pa.user_id, w.parcel_id,
+      jsonb_strip_nulls(jsonb_build_object(
+        'parcel', private.robot_notice_parcel(p.name),
+        'service', private.robot_notice_service(r.service_type_id),
+        'from', private.robot_notice_clock(w.starts_at, p_day),
+        'to', private.robot_notice_clock(w.ends_at, p_day))) as item,
+      row_number() over (partition by w.org_id, pa.user_id order by w.starts_at, p.name, w.service_request_id) as n
+    from private.robot_evening_work(p_day, false) w
+    join public.service_request r on r.id = w.service_request_id
+    join public.parcel p on p.id = w.parcel_id
+    join public.parcel_access pa on pa.parcel_id = w.parcel_id and pa.role = 'owner'
+    where not authz.is_demo_account(pa.user_id)
+  )
+  select i.org_id, i.user_id, i.parcel_id, i.item, i.n,
+    i.n = 1 or (i.n <= 5 and sum(length(i.item ->> 'parcel') + length(coalesce(i.item ->> 'service', 'robot işi')) + 30)
+      over (partition by i.org_id, i.user_id order by i.n) <= 420)
+  from items i;
+$$;
+
+-- The morning summary's items per owner (as above), with the request number
+-- the summary covers.
+create function private.robot_morning_items(p_now timestamptz)
+returns table (org_id uuid, user_id uuid, parcel_id uuid, number text, item jsonb, n bigint, listed boolean)
+language sql
+stable
+set search_path = ''
+as $$
+  with bounds as (
+    select x.today - 1 as day,
+      (x.today + time '07:00') at time zone 'Europe/Istanbul' as morning,
+      ((x.today - 1) + time '12:00') at time zone 'Europe/Istanbul' as noon
+    from (select (p_now at time zone 'Europe/Istanbul')::date as today) x
+  ),
+  night as (
+    select w.org_id, w.parcel_id, w.service_request_id
+    from bounds b cross join lateral private.robot_evening_work(b.day, true) w
+    union
+    select m.org_id, m.parcel_id, m.service_request_id
+    from public.robot_mission m cross join bounds b
+    where m.service_request_id is not null
+      and m.dispatched_at < b.morning
+      and (m.finished_at is null or m.finished_at > b.noon)
+      and not private.is_demo_org(m.org_id)
+      and exists (
+        select 1 from public.robot_mission_event e
+        where e.mission_id = m.id and e.kind = 'state' and e.mission_state = 'running'
+          and e.created_at >= private.parcel_sunset(m.parcel_id, b.day) and e.created_at < b.morning)
+  ),
+  outcome as (
+    select n.org_id, n.parcel_id, r.number, r.service_type_id,
+      case
+        when r.status = 'done'
+          or exists (
+            select 1 from public.plan_assignment a
+            where a.service_request_id = r.id and a.status = 'done' and a.ended_at >= b.noon)
+          or (lm.status = 'done' and lm.finished_at >= b.noon)
+          then 'done'
+        when exists (
+            select 1 from public.plan_assignment a
+            where a.service_request_id = r.id and a.status = 'failed' and a.ended_at >= b.noon)
+          or (lm.status in ('failed', 'aborted', 'rejected') and coalesce(lm.finished_at, lm.dispatched_at) >= b.noon)
+          then 'problem'
+        when r.status = 'scheduled' and lm.status in ('dispatched', 'accepted', 'running', 'paused')
+          and exists (
+            select 1 from public.plan_assignment a
+            where a.service_request_id = r.id and a.status = 'dispatched')
+          then 'continues'
+        else 'not_done'
+      end as outcome
+    from night n
+    cross join bounds b
+    join public.service_request r on r.id = n.service_request_id
+    left join lateral (
+      select m.status, m.finished_at, m.dispatched_at
+      from public.robot_mission m
+      where m.service_request_id = r.id and m.dispatched_at < p_now
+      order by m.dispatched_at desc
+      limit 1
+    ) lm on true
+  ),
+  items as (
+    select o.org_id, pa.user_id, o.parcel_id, o.number,
+      jsonb_strip_nulls(jsonb_build_object(
+        'parcel', private.robot_notice_parcel(p.name),
+        'service', private.robot_notice_service(o.service_type_id),
+        'outcome', o.outcome)) as item,
+      row_number() over (partition by o.org_id, pa.user_id
+        -- Problems first, then what remains, then what is done.
+        order by array_position(array['problem', 'not_done', 'continues', 'done'], o.outcome), p.name,
+          o.number) as n
+    from outcome o
+    join public.parcel p on p.id = o.parcel_id
+    join public.parcel_access pa on pa.parcel_id = o.parcel_id and pa.role = 'owner'
+    where not authz.is_demo_account(pa.user_id)
+  )
+  select i.org_id, i.user_id, i.parcel_id, i.number, i.item, i.n,
+    i.n = 1 or (i.n <= 5 and sum(length(i.item ->> 'parcel') + length(coalesce(i.item ->> 'service', 'robot işi')) + 30)
+      over (partition by i.org_id, i.user_id order by i.n) <= 420)
+  from items i;
+$$;
+
 create function private.enqueue_robot_evening_notices(p_now timestamptz default now())
 returns integer
 language plpgsql
@@ -263,42 +482,30 @@ declare
   v_local time := (p_now at time zone 'Europe/Istanbul')::time;
   v_count integer;
 begin
-  -- 18:00-22:00 local only: after that it would wait for the morning.
+  -- 18:00-22:00 local only: after that the notice would be stale.
   if v_local < time '18:00' or v_local >= time '22:00' then
     return 0;
   end if;
-  with items as (
-    select w.org_id, w.parcel_id, pa.user_id, w.starts_at,
-      jsonb_strip_nulls(jsonb_build_object(
-        'parcel', p.name,
-        'service', private.robot_notice_service(r.service_type_id),
-        'from', private.robot_notice_clock(w.starts_at, v_day),
-        'to', private.robot_notice_clock(w.ends_at, v_day))) as item,
-      row_number() over (partition by w.org_id, pa.user_id order by w.starts_at, p.name, w.service_request_id) as n
-    from private.robot_evening_work(v_day, false) w
-    join public.service_request r on r.id = w.service_request_id
-    join public.parcel p on p.id = w.parcel_id
-    join public.parcel_access pa on pa.parcel_id = w.parcel_id and pa.role = 'owner'
-    where not authz.is_demo_account(pa.user_id)
-  ),
-  per_owner as (
-    select i.org_id, i.user_id,
-      jsonb_agg(i.item order by i.n) filter (where i.n <= 5) as items,
-      count(*) as total,
-      array_agg(distinct i.parcel_id) as parcels
-    from items i
-    group by i.org_id, i.user_id
-  )
-  insert into public.notification (org_id, parcel_id, recipient_user_id, channel, template, vars, ref_id)
+  insert into public.notification (org_id, parcel_id, recipient_user_id, channel, template, vars, ref_id,
+    next_attempt_at)
   select o.org_id,
     case when cardinality(o.parcels) = 1 then o.parcels[1] end,
     o.user_id,
     case when op.contact_preference = 'whatsapp' then 'whatsapp' else 'sms' end::public.notification_channel,
     'robot_evening_notice',
     jsonb_strip_nulls(jsonb_build_object('date', to_char(v_day, 'YYYY-MM-DD'), 'path', '/portal/hizmetler',
-      'items', o.items, 'more', case when o.total > 5 then least(o.total - 5, 99) end)),
-    private.robot_notice_ref('robot_evening_notice', o.org_id, o.user_id, v_day)
-  from per_owner o
+      'items', o.items, 'more', case when o.total > o.shown then least(o.total - o.shown, 99) end)),
+    private.robot_notice_ref('robot_evening_notice', o.org_id, o.user_id, v_day),
+    p_now
+  from (
+    select i.org_id, i.user_id,
+      jsonb_agg(i.item order by i.n) filter (where i.listed) as items,
+      count(*) filter (where i.listed) as shown,
+      count(*) as total,
+      array_agg(distinct i.parcel_id) as parcels
+    from private.robot_evening_items(v_day) i
+    group by i.org_id, i.user_id
+  ) o
   left join private.owner_profile op on op.org_id = o.org_id and op.user_id = o.user_id
   on conflict do nothing;
   get diagnostics v_count = row_count;
@@ -306,7 +513,7 @@ begin
 end;
 $$;
 comment on function private.enqueue_robot_evening_notices(timestamptz) is
-  'pg_cron robot-evening-notice: 18:00-22:00 local, one notice per owner and day listing today''s robot work past sunset committed by 18:00.';
+  'pg_cron robot-evening-notice: 18:00-22:00 local, one notice per owner and day listing today''s planned robot work past sunset committed by 18:00.';
 
 create function private.enqueue_robot_morning_summaries(p_now timestamptz default now())
 returns integer
@@ -316,96 +523,61 @@ set search_path = ''
 as $$
 declare
   v_today date := (p_now at time zone 'Europe/Istanbul')::date;
-  v_day date := v_today - 1;
   v_local time := (p_now at time zone 'Europe/Istanbul')::time;
-  v_morning timestamptz := (v_today + time '07:00') at time zone 'Europe/Istanbul';
-  v_noon timestamptz := (v_day + time '12:00') at time zone 'Europe/Istanbul';
+  v_quiet_from timestamptz := ((v_today - 1) + time '22:00') at time zone 'Europe/Istanbul';
   v_count integer;
 begin
-  if v_local < time '08:00' or v_local >= time '12:00' then
+  -- From 07:50 (queued in the quiet hours: it goes at 08:00, after the night's
+  -- held messages it replaces are marked) to noon.
+  if v_local < time '07:50' or v_local >= time '12:00' then
     return 0;
   end if;
-  with night as (
-    select w.org_id, w.parcel_id, w.service_request_id
-    from private.robot_evening_work(v_day, true) w
-    union
-    select m.org_id, m.parcel_id, m.service_request_id
-    from public.robot_mission m
-    where m.dispatched_at < v_morning
-      and (m.finished_at is null or m.finished_at > v_noon)
-      and not private.is_demo_org(m.org_id)
-      and exists (
-        select 1 from public.robot_mission_event e
-        where e.mission_id = m.id and e.kind = 'state' and e.mission_state = 'running'
-          and e.created_at >= private.parcel_sunset(m.parcel_id, v_day) and e.created_at < v_morning)
-  ),
-  outcome as (
-    select n.org_id, n.parcel_id, n.service_request_id, r.service_type_id,
-      case
-        when r.status = 'done' then 'done'
-        when exists (
-          select 1 from public.plan_assignment a
-          where a.service_request_id = r.id and a.status = 'failed' and a.ended_at >= v_noon)
-          or lm.status in ('failed', 'aborted', 'rejected') and coalesce(lm.finished_at, lm.dispatched_at) >= v_noon
-          then 'problem'
-        when r.status = 'scheduled' and lm.status in ('dispatched', 'accepted', 'running', 'paused')
-          and exists (
-            select 1 from public.plan_assignment a
-            where a.service_request_id = r.id and a.status = 'dispatched')
-          then 'continues'
-        else 'not_done'
-      end as outcome
-    from night n
-    join public.service_request r on r.id = n.service_request_id
-    left join lateral (
-      select m.status, m.finished_at, m.dispatched_at
-      from public.robot_mission m
-      where m.service_request_id = r.id and m.dispatched_at < p_now
-      order by m.dispatched_at desc
-      limit 1
-    ) lm on true
-  ),
-  items as (
-    select o.org_id, o.parcel_id, pa.user_id,
-      jsonb_strip_nulls(jsonb_build_object(
-        'parcel', p.name,
-        'service', private.robot_notice_service(o.service_type_id),
-        'outcome', o.outcome)) as item,
-      row_number() over (partition by o.org_id, pa.user_id
-        -- Problems first, then what remains, then what is done.
-        order by array_position(array['problem', 'not_done', 'continues', 'done'], o.outcome), p.name,
-          o.service_request_id) as n
-    from outcome o
-    join public.parcel p on p.id = o.parcel_id
-    join public.parcel_access pa on pa.parcel_id = o.parcel_id and pa.role = 'owner'
-    where not authz.is_demo_account(pa.user_id)
-  ),
-  per_owner as (
-    select i.org_id, i.user_id,
-      jsonb_agg(i.item order by i.n) filter (where i.n <= 5) as items,
-      count(*) as total,
-      array_agg(distinct i.parcel_id) as parcels
-    from items i
-    group by i.org_id, i.user_id
-  )
-  insert into public.notification (org_id, parcel_id, recipient_user_id, channel, template, vars, ref_id)
+  insert into public.notification (org_id, parcel_id, recipient_user_id, channel, template, vars, ref_id,
+    next_attempt_at)
   select o.org_id,
     case when cardinality(o.parcels) = 1 then o.parcels[1] end,
     o.user_id,
     case when op.contact_preference = 'whatsapp' then 'whatsapp' else 'sms' end::public.notification_channel,
     'robot_morning_summary',
-    jsonb_strip_nulls(jsonb_build_object('date', to_char(v_day, 'YYYY-MM-DD'), 'path', '/portal/hizmetler',
-      'items', o.items, 'more', case when o.total > 5 then least(o.total - 5, 99) end)),
-    private.robot_notice_ref('robot_morning_summary', o.org_id, o.user_id, v_today)
-  from per_owner o
+    jsonb_strip_nulls(jsonb_build_object('date', to_char(v_today - 1, 'YYYY-MM-DD'), 'path', '/portal/hizmetler',
+      'items', o.items, 'more', case when o.total > o.shown then least(o.total - o.shown, 99) end)),
+    private.robot_notice_ref('robot_morning_summary', o.org_id, o.user_id, v_today),
+    p_now
+  from (
+    select i.org_id, i.user_id,
+      jsonb_agg(i.item order by i.n) filter (where i.listed) as items,
+      count(*) filter (where i.listed) as shown,
+      count(*) as total,
+      array_agg(distinct i.parcel_id) as parcels
+    from private.robot_morning_items(p_now) i
+    group by i.org_id, i.user_id
+  ) o
   left join private.owner_profile op on op.org_id = o.org_id and op.user_id = o.user_id
   on conflict do nothing;
   get diagnostics v_count = row_count;
+
+  -- One message at 08:00, not two: the summary replaces the night's held
+  -- "tamamlandı" and "ertelendi" messages of the requests it lists.
+  update public.notification h
+  set status = 'superseded', locked_until = null
+  from private.robot_morning_items(p_now) i
+  where i.listed
+    and h.status = 'pending'
+    and h.template in ('service_completed', 'service_postponed')
+    and h.org_id = i.org_id
+    and h.recipient_user_id = i.user_id
+    and h.vars ->> 'ref' = i.number
+    and h.created_at >= v_quiet_from
+    and exists (
+      select 1 from public.notification s
+      where s.recipient_user_id = i.user_id and s.template = 'robot_morning_summary'
+        and s.ref_id = private.robot_notice_ref('robot_morning_summary', i.org_id, i.user_id, v_today)
+        and s.status in ('pending', 'sent'));
   return v_count;
 end;
 $$;
 comment on function private.enqueue_robot_morning_summaries(timestamptz) is
-  'pg_cron robot-morning-summary: 08:00-12:00 local, one summary per owner and day of last night''s robot work after sunset (done, continues, not_done, problem).';
+  'pg_cron robot-morning-summary: 07:50-12:00 local, one summary per owner and day of last night''s robot work after sunset; replaces the night''s held completed / postponed messages of the requests it lists.';
 
 -- ---------------------------------------------------------------------------
 -- 6. The owner portal's planned time ranges
@@ -447,16 +619,22 @@ revoke all on function private.parcel_sunset(uuid, date) from public, anon, auth
 revoke all on function private.notification_quiet_templates() from public, anon, authenticated;
 revoke all on function private.notification_emergency_templates() from public, anon, authenticated;
 revoke all on function private.notification_quiet_release(text, timestamptz) from public, anon, authenticated;
+revoke all on function private.notification_expires_at(text, jsonb) from public, anon, authenticated;
 revoke all on function private.notification_quiet_hours() from public, anon, authenticated;
 revoke all on function private.robot_notice_ref(text, uuid, uuid, date) from public, anon, authenticated;
 revoke all on function private.robot_notice_service(uuid) from public, anon, authenticated;
+revoke all on function private.robot_notice_parcel(text) from public, anon, authenticated;
 revoke all on function private.robot_evening_work(date, boolean) from public, anon, authenticated;
 revoke all on function private.robot_notice_clock(timestamptz, date) from public, anon, authenticated;
+revoke all on function private.robot_evening_items(date) from public, anon, authenticated;
+revoke all on function private.robot_morning_items(timestamptz) from public, anon, authenticated;
 revoke all on function private.enqueue_robot_evening_notices(timestamptz) from public, anon, authenticated;
 revoke all on function private.enqueue_robot_morning_summaries(timestamptz) from public, anon, authenticated;
 revoke all on function public.service_request_plan(uuid) from public, anon;
 grant execute on function public.service_request_plan(uuid) to authenticated;
 
--- 18:00-19:50 and 08:00-09:50 local (UTC+3).
+-- 18:00-19:50 local; 07:50 and 08:00-09:50 local (UTC+3).
 select cron.schedule('robot-evening-notice', '*/10 15-16 * * *', 'select private.enqueue_robot_evening_notices()');
-select cron.schedule('robot-morning-summary', '*/10 5-6 * * *', 'select private.enqueue_robot_morning_summaries()');
+select cron.schedule('robot-morning-summary', '50 4 * * *', 'select private.enqueue_robot_morning_summaries()');
+select cron.schedule('robot-morning-summary-catch-up', '*/10 5-6 * * *',
+  'select private.enqueue_robot_morning_summaries()');

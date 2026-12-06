@@ -9975,7 +9975,7 @@ export type Database = {
       measurement_subject: "tree" | "slot" | "zone" | "parcel";
       metric_value_type: "numeric" | "scale" | "category" | "boolean";
       notification_channel: "sms" | "whatsapp";
-      notification_status: "pending" | "sent" | "failed";
+      notification_status: "pending" | "sent" | "failed" | "superseded";
       notification_template:
         | "report_ready"
         | "critical_finding"
@@ -10268,7 +10268,7 @@ export const Constants = {
       measurement_subject: ["tree", "slot", "zone", "parcel"],
       metric_value_type: ["numeric", "scale", "category", "boolean"],
       notification_channel: ["sms", "whatsapp"],
-      notification_status: ["pending", "sent", "failed"],
+      notification_status: ["pending", "sent", "failed", "superseded"],
       notification_template: [
         "report_ready",
         "critical_finding",

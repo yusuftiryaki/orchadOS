@@ -12,3 +12,8 @@
 
 alter type public.notification_template add value if not exists 'robot_evening_notice';
 alter type public.notification_template add value if not exists 'robot_morning_summary';
+
+-- superseded: a held message the morning summary replaced (the night's
+-- service_completed / service_postponed of a request the summary lists); not
+-- sent, not failed.
+alter type public.notification_status add value if not exists 'superseded';

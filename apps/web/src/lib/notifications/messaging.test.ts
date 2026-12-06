@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   MAX_ATTEMPTS,
+  ROBOT_NOTICE_MAX,
   decideRetry,
   formatDayTr,
   portalLink,
@@ -599,7 +600,7 @@ describe("robot evening notice and morning summary (07:00-24:00, spec §6)", () 
     expect(out.ok && out.body).not.toMatch(/MARABA|batarya|hata kodu|robot_/i);
   });
 
-  it("both fit in a WhatsApp-sized message with five long items", () => {
+  it("five long items: the body stays within the limit, the rest is counted", () => {
     const parcel = "Uzun Adlı Bir Parsel Kırk Karakterlik Ad";
     const ev = evening(
       Array.from({ length: 5 }, () => ({
@@ -608,14 +609,16 @@ describe("robot evening notice and morning summary (07:00-24:00, spec §6)", () 
         from: "18:00",
         to: "24:00",
       })),
-      99,
+      2,
     );
     const mo = morning(
       Array.from({ length: 5 }, () => ({ parcel, service: "toprak işleme", outcome: "problem" })),
-      99,
     );
-    // The outbox keeps at most 1000 characters.
-    expect(ev.ok && ev.body.length).toBeLessThanOrEqual(1000);
-    expect(mo.ok && mo.body.length).toBeLessThanOrEqual(1000);
+    expect(ev.ok && ev.body.length).toBeLessThanOrEqual(ROBOT_NOTICE_MAX);
+    expect(mo.ok && mo.body.length).toBeLessThanOrEqual(ROBOT_NOTICE_MAX);
+    // 5 + 2 jobs: those that did not fit are added to "ve N iş daha".
+    const shown = ev.ok ? ev.body.split("arası").length - 1 : 0;
+    expect(shown).toBeLessThan(5);
+    expect(ev.ok && ev.body).toContain(`(ve ${5 + 2 - shown} iş daha)`);
   });
 });

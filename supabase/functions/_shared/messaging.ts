@@ -265,7 +265,10 @@ function robotItems<T>(vars: TemplateVars, parse: (item: unknown) => T | null): 
 
 function robotMore(vars: TemplateVars): number | null {
   if (vars.more === undefined) return 0;
-  return typeof vars.more === "number" && Number.isInteger(vars.more) && vars.more >= 1 && vars.more <= 99
+  return typeof vars.more === "number" &&
+    Number.isInteger(vars.more) &&
+    vars.more >= 1 &&
+    vars.more <= 99
     ? vars.more
     : null;
 }
@@ -277,6 +280,11 @@ const MORNING_TEXT: Record<RobotOutcome, string> = {
   problem: "tamamlanamadı, bir sorun oldu; ekibimiz ilgileniyor",
 };
 
+// Longest robot notice body: about four SMS segments with Turkish
+// characters. Items beyond it move into "ve N iş daha" (the SQL already caps
+// names and the list; this keeps a long link from pushing it further).
+export const ROBOT_NOTICE_MAX = 600;
+
 function renderRobotNotice(
   template: RobotNoticeTemplate,
   vars: TemplateVars,
@@ -284,36 +292,50 @@ function renderRobotNotice(
 ): RenderResult {
   const more = robotMore(vars);
   if (more === null) return { ok: false, error: "invalid_vars" };
-  const tail = more > 0 ? ` (ve ${more} iş daha)` : "";
   if (template === "robot_evening_notice") {
     const items = robotItems(vars, eveningItem);
     if (!items) return { ok: false, error: "invalid_vars" };
-    const remind = "Bekçinize ve komşularınıza haber vermenizi rica ederiz.";
-    if (items.length === 1 && more === 0) {
-      const [i] = items;
-      return {
-        ok: true,
-        body: `orchadOS: Bu akşam ${i.from}–${i.to} arası ${i.parcel} parselinde ${i.service} var; robot hava karardıktan sonra da çalışacak. ${remind} Ayrıntı: ${link}`,
-      };
-    }
-    const list = items.map((i) => `${i.from}–${i.to} arası ${i.parcel} parselinde ${i.service}`);
-    return {
-      ok: true,
-      body: `orchadOS: Bu akşam robotlar hava karardıktan sonra da çalışacak: ${list.join("; ")}${tail}. ${remind} Ayrıntı: ${link}`,
-    };
+    return { ok: true, body: fitRobotNotice(items, more, (shown, left) => eveningBody(shown, left, link)) };
   }
   const items = robotItems(vars, morningItem);
   if (!items) return { ok: false, error: "invalid_vars" };
+  return { ok: true, body: fitRobotNotice(items, more, (shown, left) => morningBody(shown, left, link)) };
+}
+
+// Drops items from the end into `more` until the body fits (the first item
+// always stays).
+function fitRobotNotice<T>(items: T[], more: number, body: (shown: T[], left: number) => string): string {
+  let shown = items;
+  let left = more;
+  let text = body(shown, left);
+  while (text.length > ROBOT_NOTICE_MAX && shown.length > 1) {
+    shown = shown.slice(0, -1);
+    left += 1;
+    text = body(shown, left);
+  }
+  return text;
+}
+
+const moreText = (left: number) => (left > 0 ? ` (ve ${left} iş daha)` : "");
+
+function eveningBody(items: EveningItem[], left: number, link: string): string {
+  const remind = "Bekçinize ve komşularınıza haber vermenizi rica ederiz.";
+  if (items.length === 1 && left === 0) {
+    const [i] = items;
+    return `orchadOS: Bu akşam ${i.from}–${i.to} arası ${i.parcel} parselinde ${i.service} var; robot hava karardıktan sonra da çalışacak. ${remind} Ayrıntı: ${link}`;
+  }
+  const list = items.map((i) => `${i.from}–${i.to} arası ${i.parcel} parselinde ${i.service}`);
+  return `orchadOS: Bu akşam robotlar hava karardıktan sonra da çalışacak: ${list.join("; ")}${moreText(left)}. ${remind} Ayrıntı: ${link}`;
+}
+
+function morningBody(items: MorningItem[], left: number, link: string): string {
   const list = items.map((i) => `${i.parcel} parselinde ${i.service} ${MORNING_TEXT[i.outcome]}`);
   // "Sorun olmadı" only when everything went as planned (done or continuing);
   // the SQL lists problems and undone work first, so the left out are fine.
   const calm = items.every((i) => i.outcome === "done" || i.outcome === "continues")
     ? " Sorun olmadı."
     : "";
-  return {
-    ok: true,
-    body: `orchadOS: Dün akşamki robot işleri: ${list.join("; ")}${tail}.${calm} Ayrıntı: ${link}`,
-  };
+  return `orchadOS: Dün akşamki robot işleri: ${list.join("; ")}${moreText(left)}.${calm} Ayrıntı: ${link}`;
 }
 
 export function renderNotification(

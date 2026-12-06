@@ -52,7 +52,7 @@ insert into public.finding (id, org_id, parcel_id, session_id, kind, severity, d
 select has_table('public', 'notification', 'notification table exists');
 select hasnt_column('public', 'notification', 'phone', 'no phone number in the queue');
 select enum_has_labels('public', 'notification_channel', array['sms', 'whatsapp'], 'channels');
-select enum_has_labels('public', 'notification_status', array['pending', 'sent', 'failed'], 'statuses');
+select enum_has_labels('public', 'notification_status', array['pending', 'sent', 'failed', 'superseded'], 'statuses');
 select enum_has_labels('public', 'notification_template',
   array['report_ready', 'critical_finding', 'quote_ready', 'application_rejected', 'payment_received',
         'refund_completed', 'payment_reminder', 'garden_removal_scheduled', 'garden_removal_rescheduled',
