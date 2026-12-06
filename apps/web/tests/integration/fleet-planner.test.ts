@@ -15,6 +15,8 @@ import { PASSWORD, serviceClient } from "./fixtures";
 // the day; charging, with and without ready_at: off until ready), a rainy day,
 // and a multi-day job paused in the evening and resumed in the morning with
 // the planner's reasons (planner_evening, planner_morning).
+// The org works 07:00-19:00 (fleet_planner_org.work_end_hour 19, set by
+// testing.seed_fleet_sim): the planner takes the org's own hours.
 // The numbers (unplanned, past their last day, robot use, replanning time)
 // are logged for the record.
 

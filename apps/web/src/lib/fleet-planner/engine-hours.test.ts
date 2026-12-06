@@ -879,3 +879,74 @@ describe("a job still out at the end of working hours (found by the fleet sim, p
     expect(out.pauseMissionIds).toEqual(["m-1"]);
   });
 });
+
+describe("spraying runs per request (W's slots: ok runs as they are)", () => {
+  // One parcel, two sprayings: 1 hour and 5 hours. ok 07:00-09:00 (2 hours)
+  // and 12:00-24:00. Each must fit its own duration in one run.
+  const capability = [
+    { modelId: MODEL, attachmentModelId: null, areaRateM2H: 600, treesPerH: null },
+  ];
+  const sprayFacts = {
+    prescription: "approved" as const,
+    validUntil: day(30),
+    phiDays: 0,
+    reiHours: 0,
+    mixL: 10,
+    productNeeded: 1,
+    stockByStation: {},
+    preparedByRobot: {},
+  };
+  const d1 = day(1);
+  const short = request("s1", {
+    parcelId: "p-x",
+    areaM2: 600,
+    activity: "spraying",
+    workMode: "area_coverage",
+    capabilities: capability,
+    spray: sprayFacts,
+  });
+  const long = request("s5", {
+    parcelId: "p-x",
+    areaM2: 3000,
+    activity: "spraying",
+    workMode: "area_coverage",
+    capabilities: capability,
+    spray: sprayFacts,
+  });
+  const slots = {
+    spraying: { "p-x": { [d1]: [slot(d1, "07:00", "09:00"), slot(d1, "12:00", "24:00")] } },
+  };
+
+  it("the short one in the morning run, the long one in the afternoon, both on the day in the first pass", () => {
+    const out = plan(
+      input({
+        requests: [short, long],
+        robots: [robot("r-1", { tankL: 100 }), robot("r-2", { tankL: 100 })],
+        stations: [{ ...STATION, chemicalStorage: true }],
+        hourSlotsBy: slots,
+      }),
+    );
+    const s = only(out, "s1");
+    const l = only(out, "s5");
+    expect([s.startDay, s.reason.pass]).toEqual([d1, "suitable"]);
+    expect([l.startDay, l.reason.pass]).toEqual([d1, "suitable"]);
+    // The 1 hour job: 07:28-08:28 at the parcel (left at 07:00).
+    expect(local(s.slots![0].start)).toBe("07:00");
+    expect(ms(s.slots![0].end)).toBeLessThanOrEqual(ms(at(d1, "09:28")));
+    // The 5 hours never start in the 2 hour run.
+    expect(ms(l.slots![0].start)).toBeGreaterThanOrEqual(ms(at(d1, "11:32")));
+  });
+
+  it("a run shorter than the long job never takes it, even alone", () => {
+    const morningOnly = { spraying: { "p-x": { [d1]: [slot(d1, "07:00", "11:00")] } } };
+    const out = plan(
+      input({
+        requests: [long],
+        robots: [robot("r-1", { tankL: 100 })],
+        stations: [{ ...STATION, chemicalStorage: true }],
+        hourSlotsBy: morningOnly,
+      }),
+    );
+    expect(only(out, "s5").startDay).toBe(day(2));
+  });
+});
