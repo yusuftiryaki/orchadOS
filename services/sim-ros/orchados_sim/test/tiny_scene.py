@@ -76,9 +76,10 @@ def make_scene(root: Path) -> Path:
     _model(
         gz / "models/orchard_ground_dry",
         "orchard_ground_dry",
-        "<static>true</static><link name='ground'><collision name='ground'><geometry><mesh>"
-        "<uri>meshes/ground.obj</uri></mesh></geometry></collision><visual name='ground'>"
-        "<geometry><mesh><uri>meshes/ground.obj</uri></mesh></geometry></visual></link>",
+        # A box collision (top at z = 0); the OBJ above is only for the spawn height.
+        "<static>true</static><link name='ground'><pose>10 6 -0.05 0 0 0</pose>"
+        "<collision name='ground'><geometry><box><size>30 22 0.1</size></box></geometry>"
+        "</collision></link>",
     )
     links = "".join(
         f"<link name='tree_{t['tree_id']}'><pose>{t['x']} {t['y']} 0 0 0 0</pose>"

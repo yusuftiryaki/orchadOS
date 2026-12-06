@@ -40,6 +40,7 @@ import time
 
 import rclpy
 from geometry_msgs.msg import PoseStamped, PoseWithCovarianceStamped, Twist, TwistStamped
+from rclpy.executors import ExternalShutdownException
 from rclpy.node import Node
 from rclpy.qos import DurabilityPolicy, HistoryPolicy, QoSProfile, ReliabilityPolicy
 from ros_gz_interfaces.msg import Contacts
@@ -507,7 +508,7 @@ def main(argv=None) -> int:
         rclpy.spin(node)
     except SystemExit as e:
         code = int(e.code or 0)
-    except KeyboardInterrupt:
+    except (KeyboardInterrupt, ExternalShutdownException):
         node.finish("interrupted")
         code = 130
     finally:

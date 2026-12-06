@@ -20,6 +20,7 @@ from launch_ros.actions import Node
 PASS = {
     "scene": "",
     "scenario": "",
+    "world": "",
     "bag": "",
     "out": "",
     "max_run_s": "0",
@@ -37,6 +38,7 @@ def generate_launch_description() -> LaunchDescription:
         launch_arguments={
             "scene": cfg["scene"],
             "scenario": cfg["scenario"],
+            "world": cfg["world"],
             "bag": cfg["bag"],
             "out": cfg["out"],
             "max_run_s": cfg["max_run_s"],

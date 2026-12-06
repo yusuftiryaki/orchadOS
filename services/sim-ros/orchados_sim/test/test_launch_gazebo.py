@@ -64,6 +64,7 @@ def test_example_robot_in_a_tiny_scenario(tmp_path):
         f"scene:={scene}",
         f"scenario:={scenario}",
         f"bag:={bag}",
+        f"world:={scene / 'gazebo' / 'world.sdf'}",
     ]
     r = subprocess.run(cmd, env=env, capture_output=True, text=True, timeout=240)
     log = r.stdout + r.stderr
