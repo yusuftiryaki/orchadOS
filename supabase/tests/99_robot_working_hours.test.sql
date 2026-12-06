@@ -1,6 +1,6 @@
 -- Robot working hours 07:00-24:00, package P
 -- (docs/superpowers/specs/2026-12-06-calisma-saatleri-design.md §4.1, §5;
--- 20261211100100_robot_working_hours.sql): the org's working hours and their
+-- 20261211100300_robot_working_hours.sql): the org's working hours and their
 -- check, the claim gives them to the planner, the run's workability version,
 -- a time parameter of 24:00 and the hourly rental window 07:00-24:00.
 -- Seed: org b0..01, owner a0..01, ops a0..05.

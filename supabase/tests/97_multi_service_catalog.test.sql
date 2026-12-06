@@ -208,7 +208,7 @@ select is(pg_temp.error_of(format($$select public.customer_request_service('c000
   '97500000-0000-4000-8000-000000000002', 'flexible', null, 'bakim-v2-taslak', true, null,
   '{"date": "%s", "start": "06:00", "end": "09:00"}')$$, pg_temp.today() + 1)),
   '22023 invalid_input / params.start : hours', 'rental: within 07:00-24:00');
--- Robot working hours 07:00-24:00 (20261211100100): an evening to midnight.
+-- Robot working hours 07:00-24:00 (20261211100300): an evening to midnight.
 insert into ids select 'late', public.customer_request_service('c0000000-0000-4000-8000-000000000001',
   '97500000-0000-4000-8000-000000000002', 'flexible', null, 'bakim-v2-taslak', true, null,
   format('{"date": "%s", "start": "20:00", "end": "24:00"}', pg_temp.today() + 1)::jsonb);
