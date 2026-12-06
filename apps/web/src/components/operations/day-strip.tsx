@@ -7,9 +7,12 @@ import { formatDate } from "@/lib/i18n";
 import { workabilityText } from "@/lib/i18n/messages/workability";
 import type { WorkDays } from "@/lib/workability/data";
 import {
+  isoMinute,
   isTrend,
   needsBanCheck,
   shortDay,
+  slotAtNight,
+  slotText,
   verdictText,
   windowText,
 } from "@/lib/workability/format";
@@ -139,7 +142,32 @@ export function DayStrip({
           <VerdictBadge verdict={open.verdict} walk={openWalk?.verdict} />
           {open.confidence && <span className={styles.muted}>{T.confidence[open.confidence]}</span>}
         </p>
-        {windowText(open) && <p>{T.strip.window(windowText(open) as string)}</p>}
+        {open.slots ? (
+          // workability-v3: the hour slots of the robot (07.00–24.00).
+          <div data-testid="day-strip-slots">
+            <p>
+              <strong>{T.slots.title}:</strong> {open.slots.length === 0 ? T.slots.none : null}
+            </p>
+            {open.slots.length > 0 && (
+              <ul className={styles.slots}>
+                {open.slots.map((slot) => (
+                  <li
+                    key={slot.start}
+                    data-cls={slot.cls}
+                    data-night={slotAtNight(slot, open.sunset) || undefined}
+                  >
+                    {slotText(slot, open.sunset)}
+                  </li>
+                ))}
+              </ul>
+            )}
+            {open.sunset && (
+              <p className={styles.muted}>{T.slots.sunset(isoMinute(open.sunset))}</p>
+            )}
+          </div>
+        ) : (
+          windowText(open) && <p>{T.strip.window(windowText(open) as string)}</p>
+        )}
         <ReasonList reasons={open.reasons} testId="day-strip-reasons" />
         {open.mud && open.mud.verdict === "suitable" && (
           <p className={styles.muted}>{T.mud(trNumber(open.mud.m, 1))}</p>
@@ -164,6 +192,7 @@ export function DayStrip({
         activities={[activity]}
         source={data.source}
         issuedAt={data.issuedAt}
+        versions={data.version ? [data.version] : undefined}
         banCheck={days.some((d) => needsBanCheck(activity, d.day))}
       />
     </div>

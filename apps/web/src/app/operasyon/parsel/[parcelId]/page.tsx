@@ -42,12 +42,17 @@ import {
 import { m2ToDonum } from "@/lib/operations/geometry";
 import { disputeStatus, listBoundaryPointers, listSuppressions } from "@/lib/operations/legal";
 import { createMediaSigner } from "@/lib/media/signer";
+import { ParcelNight } from "@/components/operations/parcel-night";
 import { ParcelServices } from "@/components/operations/parcel-services";
 import { PruningLinkCard } from "@/components/pruning/pruning-link-card";
 import { loadPruningLinks } from "@/lib/pruning/link-data";
 import { TerrainPanel } from "@/components/operations/terrain-panel";
 import { loadOpsTerrain } from "@/lib/terrain/data";
-import { getRobotNote, parcelServiceRequests } from "@/lib/operations/service-data";
+import {
+  getNightSetting,
+  getRobotNote,
+  parcelServiceRequests,
+} from "@/lib/operations/service-data";
 import { opsHref } from "@/lib/operations/urls";
 import { hasPistachioMethodology, loadFruitSpecies, speciesName } from "@/lib/species";
 import { createClient } from "@/lib/supabase/server";
@@ -97,6 +102,7 @@ export default async function Page({
     terrain,
     species,
     pruningLinks,
+    nightSetting,
   ] = await Promise.all([
     orgsP,
     listOwnerProfiles(supabase),
@@ -118,6 +124,8 @@ export default async function Page({
     loadFruitSpecies(supabase),
     // IP22: the worker pruning link card (ops of the parcel's org).
     loadPruningLinks(supabase, parcelId),
+    // workability-v3: the parcel's night flags.
+    getNightSetting(supabase, parcelId),
   ]);
   const covering = service.garden;
   const isOps = orgs.some((o) => o.id === parcel.org_id);
@@ -381,6 +389,8 @@ export default async function Page({
           robotNote={robotNote}
           params={query}
         />
+
+        <ParcelNight parcelId={parcel.id} setting={nightSetting} params={query} />
 
         <TerrainPanel terrain={terrain} />
 

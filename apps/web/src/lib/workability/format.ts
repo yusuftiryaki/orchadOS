@@ -1,8 +1,8 @@
 import { workabilityText } from "@/lib/i18n/messages/workability";
 import { MONTHS, trNumber } from "@/lib/weather/format";
 import { PARAMS } from "./params";
-import { monthOf, parseDay } from "./time";
-import type { Activity, DayAssessment, Reason, Verdict } from "./types";
+import { HOUR_MS, localHour, monthOf, parseDay } from "./time";
+import type { Activity, DayAssessment, HourSlot, Reason, Verdict } from "./types";
 
 // Turkish texts of the engine's output.
 
@@ -66,4 +66,39 @@ export function isTrend(a: DayAssessment): boolean {
 export function needsBanCheck(activity: Activity, day: string): boolean {
   const months: readonly number[] = PARAMS.fire.curedMonths;
   return activity === "mowing" && months.includes(monthOf(parseDay(day)));
+}
+
+// workability-v3: an ISO whole hour as a local hour label; midnight at the
+// end of a slot is "24.00".
+export function isoHour(iso: string, end = false): string {
+  const hour = localHour(Math.round(Date.parse(iso) / HOUR_MS));
+  return hourLabel(end && hour === 0 ? 24 : hour);
+}
+
+// "16.47" from an ISO moment, local.
+export function isoMinute(iso: string): string {
+  const d = new Date(Date.parse(iso) + 3 * HOUR_MS);
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${pad(d.getUTCHours())}.${pad(d.getUTCMinutes())}`;
+}
+
+// A slot reaches into the night when its last hour is a night hour (the
+// hour's midpoint after sunset, as the engine counts it).
+export function slotAtNight(slot: HourSlot, sunset: string | undefined): boolean {
+  return sunset !== undefined && Date.parse(slot.end) - HOUR_MS / 2 > Date.parse(sunset);
+}
+
+// "07.00–12.00", "18.00–21.00 (riskli, gece)".
+export function slotText(slot: HourSlot, sunset?: string): string {
+  return T.slots.item(
+    `${isoHour(slot.start)}–${isoHour(slot.end, true)}`,
+    slot.cls === "risky",
+    slotAtNight(slot, sunset),
+  );
+}
+
+// All slots of a v3 day; null for v1 and v2 days and days without slots.
+export function slotsText(a: DayAssessment): string | null {
+  if (!a.slots || a.slots.length === 0) return null;
+  return a.slots.map((s) => slotText(s, a.sunset)).join(", ");
 }

@@ -68,6 +68,7 @@ export function ParcelReportView({
   pdfLimit = false,
   serviceCard = null,
   serviceOffers = null,
+  nightCard = null,
   upcomingVisits = null,
   removedUntil = null,
   pruningLinks = null,
@@ -92,6 +93,8 @@ export function ParcelReportView({
   // IP15: the owner's service cards (weed mowing): recommendation, offer,
   // pre-request or the open request.
   serviceOffers?: ReactNode;
+  // workability-v3: the parcel's night flags (owners; nothing when none set).
+  nightCard?: ReactNode;
   // T07: the owner's planned visits.
   upcomingVisits?: ReactNode;
   removedUntil?: string | null;
@@ -294,6 +297,7 @@ export function ParcelReportView({
         </section>
         {serviceCard}
         {serviceOffers && <div className={styles.offers}>{serviceOffers}</div>}
+        {nightCard}
       </div>
 
       {showQuestions && <Questions report={report} base={base} questions={questions!} />}

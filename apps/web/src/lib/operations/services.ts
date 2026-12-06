@@ -482,6 +482,7 @@ export const SERVICE_NOTICES = [
   "type_saved",
   "season_saved",
   "robot_note_saved",
+  "night_setting_saved",
   "robot_dispatched",
   "robot_command_sent",
   "robot_mission_closed",

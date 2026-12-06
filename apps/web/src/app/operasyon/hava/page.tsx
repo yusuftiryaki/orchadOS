@@ -13,7 +13,7 @@ import { opsOrgs } from "@/lib/operations/data";
 import { opsHref } from "@/lib/operations/urls";
 import { todayIn } from "@/lib/operations/visits";
 import { createClient } from "@/lib/supabase/server";
-import { isTrend, needsBanCheck, shortDay, windowText } from "@/lib/workability/format";
+import { isTrend, needsBanCheck, shortDay, slotsText, windowText } from "@/lib/workability/format";
 import { calendarRange, countVerdict, jobsSource, loadJobForecasts } from "@/lib/workability/jobs";
 import type { Activity } from "@/lib/workability/types";
 
@@ -28,9 +28,9 @@ export default async function Page() {
   const orgs = await opsOrgs(supabase, user.id);
   const { from, to } = calendarRange(todayIn(new Date()));
   const rows = await loadJobForecasts(supabase, orgs, from, to);
-  const activities = (["scan", "mowing"] as const satisfies Activity[]).filter((a) =>
-    rows.some((r) => r.job.activity === a),
-  );
+  const activities = (
+    ["scan", "mowing", "spraying", "tillage"] as const satisfies Activity[]
+  ).filter((a) => rows.some((r) => r.job.activity === a));
   const known = rows.some((r) => r.day);
 
   return (
@@ -83,7 +83,7 @@ export default async function Page() {
                     <Link href={opsHref.parcel(job.parcelId)}>{job.parcelName}</Link>
                   </td>
                   <td className={cell.nowrap} data-label={T.jobs.columns.window}>
-                    {(day && windowText(day)) ?? "—"}
+                    {(day && (slotsText(day) ?? windowText(day))) ?? "—"}
                   </td>
                   <td className={styles.reasonCell}>
                     {day && <ReasonList reasons={day.reasons} />}
@@ -98,6 +98,7 @@ export default async function Page() {
         activities={activities}
         source={jobsSource(rows)}
         banCheck={rows.some((r) => needsBanCheck(r.job.activity, r.job.day))}
+        versions={rows.flatMap((r) => (r.version ? [r.version] : []))}
       />
     </main>
   );

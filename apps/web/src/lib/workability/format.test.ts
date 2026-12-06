@@ -39,7 +39,16 @@ const VALUES: Partial<Record<ReasonCode, [ReasonValues, Record<string, string>]>
     { saat: "6", mm: "1,2" },
   ],
   cold: [{ t: 3.6 }, { t: "4" }],
+  evening_frost: [{ t: 2.6 }, { t: "3" }],
+  frost_after: [{ hours: 12 }, { saat: "12" }],
 };
+
+// workability-v3 adds the night codes; their table is in
+// docs/calisma-takvimi.md §9.6 (docs/uzman-ajan-onerileri.md §14 has none).
+const CALENDAR = readFileSync(
+  fileURLToPath(new URL("../../../../../docs/calisma-takvimi.md", import.meta.url)),
+  "utf8",
+);
 
 describe("reason texts of 9.8, word for word and in order", () => {
   const section = DOC.slice(DOC.indexOf("### 9.8 "), DOC.indexOf("### 9.9 "));
@@ -50,9 +59,11 @@ describe("reason texts of 9.8, word for word and in order", () => {
     [...text.matchAll(/^\| `(\w+)` \| [^|]+ \| (.+) \|$/gm)].map(
       (m) => [m[1], m[2]] as [ReasonCode, string],
     );
+  const v3 = CALENDAR.slice(CALENDAR.indexOf("### 9.6 "));
   const rows = [
     ...rowsOf(section),
     ...rowsOf(v2).filter(([code]) => (REASON_CODES as readonly string[]).includes(code)),
+    ...rowsOf(v3),
   ];
 
   it("has every code", () => expect(rows.map((r) => r[0])).toEqual([...REASON_CODES]));

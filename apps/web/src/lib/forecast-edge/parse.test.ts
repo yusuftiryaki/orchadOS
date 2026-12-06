@@ -25,6 +25,7 @@ describe("parseLocationforecast", () => {
           w: 1.9,
           p: 0,
           fog: 0,
+          cloud: 2.3,
           sym: "fair_day",
         },
         {
@@ -35,6 +36,7 @@ describe("parseLocationforecast", () => {
           w: 1.9,
           p: 0.3,
           fog: 4.5,
+          cloud: 2.3,
           sym: "lightrain",
         },
         {
@@ -44,6 +46,7 @@ describe("parseLocationforecast", () => {
           rh: 80.4,
           w: 3.4,
           p: 1.8,
+          cloud: 78.1,
           tn: 5.1,
           tx: 9.4,
           sym: "lightrain",
@@ -74,6 +77,7 @@ describe("parseLocationforecast", () => {
     details(coarse, "next_6_hours").air_temperature_min = null;
     delete details(coarse, "next_6_hours").air_temperature_max;
     (coarse.data.next_6_hours as Record<string, unknown>).summary = {};
+    delete details(coarse, "instant").cloud_area_fraction;
     expect(parseLocationforecast(body)?.steps[2]).toEqual({
       at: "2026-12-02T12:00:00Z",
       h: 6,
@@ -101,8 +105,9 @@ describe("parseLocationforecast", () => {
     Object.assign(details(rowsOf(body)[0], "instant"), {
       relative_humidity: 100.4,
       fog_area_fraction: -0.1,
+      cloud_area_fraction: 100.2,
     });
-    expect(parseLocationforecast(body)?.steps[0]).toMatchObject({ rh: 100, fog: 0 });
+    expect(parseLocationforecast(body)?.steps[0]).toMatchObject({ rh: 100, fog: 0, cloud: 100 });
   });
 
   it("stops at the longest run the database takes", () => {
