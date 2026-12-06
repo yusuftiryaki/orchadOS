@@ -211,13 +211,15 @@ describe("fleet-sim --network", () => {
         await approvals();
         for (const day of [D1, D2, D3, D4]) {
           await recordRun(CELL, { now: new Date(local(day, "07:00")).toISOString(), values: FAIR });
-          // Every ten minutes to midnight; at 20:00 the nightly plan (a
-          // fresh forecast) while the robots still work.
+          // Every ten minutes to midnight; at 20:00 the nightly plan while
+          // the robots still work. A fresh forecast every hour, as the
+          // hosted weather-forecast job (minute 23) keeps it: work after
+          // 17:00 (night mowing) is not held as forecast_stale.
           for (let m = 7 * 60; m < 24 * 60; m += 10) {
             clock = local(day, hhmm(m));
             // The robots catch up with the clock, then the planner runs.
             await pause(250);
-            if (m === 20 * 60)
+            if (m % 60 === 0 && m > 7 * 60)
               await recordRun(CELL, { now: new Date(clock).toISOString(), values: FAIR });
             await tick(day);
             await plan(lines);

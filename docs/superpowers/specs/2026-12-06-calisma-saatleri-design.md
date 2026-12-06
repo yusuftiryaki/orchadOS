@@ -66,6 +66,7 @@ Yeri ve adı `docs/veri-modeli.md`'de tartışılır (paket W karar verir, `parc
 - Gece planı 20.00'de kalır (sahibe bildirim akşam gider, gece değil). Artık robotlar 20.00'de çalışıyor: gece planı bugünün kalan, kesinleşmiş ve gönderilmiş işlerine dokunmamalı (bugüne kadar saat dışında koştuğu için gizli bir varsayım olabilir; testle sabitlenir). 20.00'den sonra gelen talep bugüne eklenmez.
 - D paketinin açık bulgusu (iki günlük işin ikinci günü gece yarısını geçti) gün sonu 24.00 olunca doğrudan gün sınırına denk gelir: kökü bulunup düzeltilir.
 - Kiralama penceresi doğrulaması 07.00–24.00.
+- Geç kalan kesinleşmiş iş (gece biçme açılınca fleet-sim'in bulduğu): robot parsele planlanan başlangıçtan sonra vardı, işin kesinleşmiş saatleri artık gece yarısından önce bitmiyordu. Gönderim işi gün sonuna kadar bekletiyor, donmuş saatler ise robotu parsel girişinde tutuyordu; eve yürüyüş gece yarısını geçti ve robot geceyi dışarıda geçirdi. Kural (`affected`, `late_start`): bugünün tek günlük kesinleşmiş işi başlangıcında gönderilmediyse ve saatlerinin uzunluğu şimdiden gün sonunu geçiyorsa iş şimdiden yeniden yerleştirilir (sığarsa bugün, sığmazsa iki güne bölünür ya da başka güne gider), robotun günü istasyonda biter.
 - Yöntem sürümü: saat dilimleriyle yerleştirme bir kural değişikliğidir. `hourSlotsBy` varken çalıştırma yeni bir yöntem sürümüyle kaydedilir (adı paket P seçer, örn. `planner-v2.1` / `planner-v3.1`; `plan_run`'a hava sürümü `workability-v3` da yazılır). Golden test girdileri (dilimsiz) eski sürümle aynı çıktıyı verir.
 
 ## 6. Sahibe bildirim

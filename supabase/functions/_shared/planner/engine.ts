@@ -1501,6 +1501,19 @@ class Planner {
     if (a.slots && day === this.today) {
       const span = spansOf(a.slots).find((s) => s.day === this.today);
       if (span && this.nowMin >= span.end) return "day_passed";
+      // Not sent by its start (the robot late to the parcel) and its hours
+      // from now no longer end today: the dispatch would hold it until the
+      // day is over (todayActions), so it is laid out again from now, today
+      // if it still fits, else on another day, and the robot's day ends at a
+      // station (found by the fleet sim with night mowing: the robot stood at
+      // the parcel's entry until its walk home ran past midnight).
+      if (
+        span &&
+        a.dayCount === 1 &&
+        this.nowMin > span.start &&
+        this.nowMin + (span.end - span.start) > this.dayEnd(this.today)
+      )
+        return "late_start";
     }
     if (!a.robotId) return null;
     const ctx = this.robots.get(a.robotId);

@@ -869,6 +869,92 @@ describe("planner-v3: intraday replan (§6.3.1)", () => {
   });
 });
 
+describe("planner-v3: late into a committed slot", () => {
+  // Found by the fleet sim with night mowing (07:00-24:00): the robot reached
+  // the parcel half an hour into its committed slot, whose length (from an
+  // older plan, with charging) no longer fit before midnight from now; the
+  // job was never sent, its frozen hours kept the robot at the parcel's
+  // entry, and its walk home ran past midnight.
+  it("lays a late job out again from now and sends it when it still fits", () => {
+    const out = plan(
+      input({
+        now: at(TODAY, "21:20"),
+        workEndHour: 24,
+        nightlyDone: true,
+        stations: [station("A")],
+        robots: [
+          robot("r1", "A", {
+            anchor: { nodeId: "e-p-a", at: at(TODAY, "21:07"), batteryMin: 110 },
+          }),
+        ],
+        requests: [request("a", { earliest: TODAY, status: "scheduled", scheduledDate: TODAY })],
+        nodes: [sNode("A"), eNode("p-a")],
+        edges: [edge("n-A", "e-p-a", 0.3)],
+        assignments: [
+          {
+            id: "as-a",
+            requestId: "a",
+            robotId: "r1",
+            startDay: TODAY,
+            dayCount: 1,
+            slots: [{ day: TODAY, start: at(TODAY, "20:49"), end: at(TODAY, "23:43") }],
+            seq: 1,
+            status: "committed",
+            locked: false,
+            missionId: null,
+          },
+        ],
+      }),
+    );
+    expect(local(assignment(out, "a")!.slots![0].start)).toBe("21:20");
+    expect(brief(legsOf(out, "r1", TODAY))).toEqual([
+      "work 21:20-22:20",
+      "transit@A 22:20-22:26",
+      "night@A 22:26-07:00",
+    ]);
+    expect(out.dispatchRequestIds).toEqual(["a"]);
+  });
+
+  it("a late job that no longer fits today is laid out again over two days", () => {
+    const out = plan(
+      input({
+        now: at(TODAY, "23:30"),
+        workEndHour: 24,
+        nightlyDone: true,
+        stations: [station("A")],
+        robots: [
+          robot("r1", "A", {
+            anchor: { nodeId: "e-p-a", at: at(TODAY, "23:30"), batteryMin: 110 },
+          }),
+        ],
+        requests: [request("a", { earliest: TODAY, status: "scheduled", scheduledDate: TODAY })],
+        nodes: [sNode("A"), eNode("p-a")],
+        edges: [edge("n-A", "e-p-a", 0.3)],
+        assignments: [
+          {
+            id: "as-a",
+            requestId: "a",
+            robotId: "r1",
+            startDay: TODAY,
+            dayCount: 1,
+            slots: [{ day: TODAY, start: at(TODAY, "20:49"), end: at(TODAY, "23:43") }],
+            seq: 1,
+            status: "committed",
+            locked: false,
+            missionId: null,
+          },
+        ],
+      }),
+    );
+    // Not the frozen 20:49-23:43 hours (they would hold the robot at the
+    // parcel): from now, the rest tomorrow, docked at A before midnight.
+    const a = assignment(out, "a")!;
+    expect(a.dayCount).toBe(2);
+    expect(local(a.slots![0].start)).toBe("23:30");
+    expect(brief(legsOf(out, "r1", TODAY))).toEqual(["work 23:30-23:54", "night@A 23:54-07:00"]);
+  });
+});
+
 describe("planner-v3: robots off the network", () => {
   it("plans a robot without state.transit home-centred (robot_no_transit)", () => {
     const out = plan(
