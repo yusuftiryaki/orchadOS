@@ -26,6 +26,15 @@ scored the same way. Positions are the robot's centre.
   ``continued``; ``not_reached`` when the run has no samples there.
 - trees_visited (per_tree, go_to_tree): trees within ``tree_visit_m`` of the path.
 - final_distance_to_station_m (return_to_station).
+
+Informational, never a failure reason (added within scoring-v1, thresholds
+unchanged):
+
+- gnss_behaviour for an ``rtk_lost`` scenario's ``gnss_window_s``: ``stopped``,
+  ``continued`` or ``not_reached`` with the same rule as link_behaviour. Whether a
+  robot should stop or carry on without RTK depends on its task and sensors.
+- position_error_p50_m / _p95_m: distance between the position the controller
+  steered on (``est_x``, ``est_y``) and the true one, when the run has them.
 """
 
 from __future__ import annotations
@@ -91,6 +100,12 @@ class ScoreMetrics(Model):
     )
     trees_visited: list[str] | None = None
     final_distance_to_station_m: float | None = None
+    # Informational (not failure reasons):
+    gnss_behaviour: list[Literal["stopped", "continued", "not_reached"]] = Field(
+        default_factory=list
+    )
+    position_error_p50_m: float | None = None
+    position_error_p95_m: float | None = None
 
 
 class ScoreReport(Model):
@@ -231,17 +246,36 @@ def _jams(run: SimRun) -> tuple[int, int]:
     return jams, recovered
 
 
-def _link(run: SimRun, scenario: Scenario, th: Thresholds) -> list:
+def _held(run: SimRun, windows, th: Thresholds) -> list:
     t = run.samples.array("t_s")
     v = _speeds(run)
     out = []
-    for t0, t1 in scenario.variation.link_drops:
+    for t0, t1 in windows:
         sel = (t >= t0 + th.link_stop_within_s) & (t <= t1)
         if not sel.any():
             out.append("not_reached")
         else:
             out.append("stopped" if (v[sel] <= th.stop_speed_mps).all() else "continued")
     return out
+
+
+def _link(run: SimRun, scenario: Scenario, th: Thresholds) -> list:
+    return _held(run, scenario.variation.link_drops, th)
+
+
+def _gnss(run: SimRun, scenario: Scenario, th: Thresholds) -> list:
+    v = scenario.variation
+    if v.gnss != "rtk_lost" or v.gnss_window_s is None:
+        return []
+    return _held(run, [v.gnss_window_s], th)
+
+
+def _position_error(run: SimRun) -> tuple[float | None, float | None]:
+    s = run.samples
+    if s.est_x is None or s.est_y is None or not s.t_s:
+        return None, None
+    err = np.hypot(s.array("est_x") - s.array("x"), s.array("est_y") - s.array("y"))
+    return float(np.percentile(err, 50)), float(np.percentile(err, 95))
 
 
 def _path_distance(px: float, py: float, x: np.ndarray, y: np.ndarray) -> float:
@@ -325,6 +359,8 @@ def score(
     m.link_behaviour = _link(run, scenario, th)
     if "continued" in m.link_behaviour:
         failures.append("link_behaviour")
+    m.gnss_behaviour = _gnss(run, scenario, th)  # informational
+    m.position_error_p50_m, m.position_error_p95_m = _position_error(run)  # informational
 
     if task.kind in ("per_tree", "go_to_tree"):
         trees = {t.tree_id: t for t in scene.trees}

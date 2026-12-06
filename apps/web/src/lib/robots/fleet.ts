@@ -4,6 +4,7 @@ import { fetchAll, isUuid } from "@/lib/supabase/query";
 import type { Client } from "@/lib/supabase/types";
 import { OPEN_MISSION_STATUSES, type MissionCommand, type MissionStatus } from "./data";
 import { chunkPoints, type TrackPoint } from "./fleet-paint";
+import { siteRoute } from "./fleet-transit";
 import { parseRobotState, type CameraKind, type RobotState, type SnapshotReason } from "./protocol";
 
 // Reads of the fleet map (/operasyon/filo, spec 2026-12-04-filo-haritasi-design.md
@@ -28,12 +29,18 @@ export interface FleetMission {
   orgId: string;
   robotId: string;
   status: MissionStatus;
-  parcelId: string;
-  serviceRequestId: string;
+  // Null for a transit mission (station network): no parcel, no request.
+  parcelId: string | null;
+  serviceRequestId: string | null;
   // The site's area (outer ring) as the robot received it.
   area: LatLon[] | null;
   workWidthM: number | null;
   dispatchedAt: string;
+  // Station network: service or transit; a transit order's route (from its
+  // site) and the station it docks at (order.dock, "ST-…"), else null.
+  kind: "service" | "transit";
+  route: LatLon[] | null;
+  dockStation: string | null;
 }
 
 export interface FleetCommand extends MissionCommand {
@@ -84,8 +91,24 @@ export interface FleetSnapshot {
   // The newest automatic photo of each alerting robot the caller named
   // (`alerts`); none for the others.
   autoSnapshots: FleetAutoSnapshot[];
+  // Station network: approved paths (the map's network layer) and the
+  // robots under an approved or walking relocation (a badge).
+  network: FleetEdge[];
+  relocations: FleetRelocation[];
   // When the server read it.
   readAt: string;
+}
+
+export interface FleetEdge {
+  id: string;
+  orgId: string;
+  coords: LatLon[];
+}
+
+export interface FleetRelocation {
+  robotId: string;
+  status: "approved" | "in_progress";
+  toStationId: string;
 }
 
 // Recent commands (the panel, "command unreached"); a pending one is always
@@ -102,6 +125,17 @@ function areaOf(site: unknown): LatLon[] | null {
     return g.geometry.coordinates[0]?.map(([lon, lat]) => ({ lat, lon })) ?? null;
   }
   return null;
+}
+
+function lineOf(value: unknown): LatLon[] | null {
+  const g = value as { type?: unknown; coordinates?: unknown } | null;
+  if (g?.type !== "LineString" || !Array.isArray(g.coordinates)) return null;
+  const pts = (g.coordinates as unknown[]).flatMap((c) =>
+    Array.isArray(c) && typeof c[0] === "number" && typeof c[1] === "number"
+      ? [{ lat: c[1] as number, lon: c[0] as number }]
+      : [],
+  );
+  return pts.length >= 2 ? pts : null;
 }
 
 function pointOf(value: unknown): LatLon | null {
@@ -226,7 +260,7 @@ export async function loadFleet(
   const autoSnapshots = loadAutoSnapshots(supabase, alerts, now);
   // Handled at once: an error is thrown below, after the other reads.
   autoSnapshots.catch(() => {});
-  const [robots, states, models, missions, stations] = await Promise.all([
+  const [robots, states, models, missions, stations, edges, relocations] = await Promise.all([
     supabase
       .from("robot")
       .select("id, org_id, name, robot_model_id, home_station_id")
@@ -237,7 +271,7 @@ export async function loadFleet(
     supabase
       .from("robot_mission")
       .select(
-        "id, org_id, robot_id, status, parcel_id, service_request_id, site, work_width_m, dispatched_at",
+        "id, org_id, robot_id, status, parcel_id, service_request_id, site, work_width_m, dispatched_at, kind, mission, dock",
       )
       .in("status", [...OPEN_MISSION_STATUSES])
       .order("dispatched_at"),
@@ -246,8 +280,14 @@ export async function loadFleet(
       .select("id, name, location, charge_slots")
       .eq("active", true)
       .order("name"),
+    supabase.from("transit_edge").select("id, org_id, path").eq("status", "approved"),
+    supabase
+      .from("robot_relocation")
+      .select("robot_id, status, to_station_id")
+      .in("status", ["approved", "in_progress"]),
   ]);
-  for (const r of [robots, states, models, missions, stations]) if (r.error) throw r.error;
+  for (const r of [robots, states, models, missions, stations, edges, relocations])
+    if (r.error) throw r.error;
 
   const stateOf = new Map(states.data!.map((s) => [s.robot_id, s]));
   const modelName = new Map(models.data!.map((m) => [m.id, m.name]));
@@ -320,6 +360,15 @@ export async function loadFleet(
       area: areaOf(m.site),
       workWidthM: m.work_width_m,
       dispatchedAt: m.dispatched_at,
+      kind: m.kind === "transit" ? "transit" : "service",
+      route:
+        m.kind === "transit"
+          ? siteRoute(m.site, (m.mission as { route?: unknown } | null)?.route as string | null)
+          : null,
+      dockStation:
+        typeof (m.dock as { station?: unknown } | null)?.station === "string"
+          ? ((m.dock as { station: string }).station ?? null)
+          : null,
     })),
     commands: commandRows.map((c) => ({
       id: c.id,
@@ -336,6 +385,15 @@ export async function loadFleet(
         : [];
     }),
     tracks: [...tracks.values()],
+    network: edges.data!.flatMap((e) => {
+      const coords = lineOf(e.path);
+      return coords ? [{ id: e.id, orgId: e.org_id, coords }] : [];
+    }),
+    relocations: relocations.data!.map((r) => ({
+      robotId: r.robot_id,
+      status: r.status === "in_progress" ? "in_progress" : "approved",
+      toStationId: r.to_station_id,
+    })),
     autoSnapshots: await autoSnapshots,
     readAt: now.toISOString(),
   };

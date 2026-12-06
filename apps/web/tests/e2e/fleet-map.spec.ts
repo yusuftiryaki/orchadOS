@@ -214,7 +214,8 @@ test("field staff see the fleet without commands", async ({ browser }) => {
   );
   await expect(page).toHaveURL(new RegExp("/operasyon/filo"));
   const nav = page.getByRole("navigation", { name: "Operasyon" });
-  await expect(nav.getByRole("link")).toHaveText(["Filo"]);
+  // The fleet map and the station network (read only) are their two screens.
+  await expect(nav.getByRole("link")).toHaveText(["Filo", "Yol ağı"]);
   // The frame's section links: Ofis and Filo, the fleet map current.
   const sections = page.getByRole("navigation", { name: "Bölümler" });
   await expect(sections.getByRole("link", { name: "Filo" })).toHaveAttribute(

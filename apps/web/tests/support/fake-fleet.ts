@@ -100,6 +100,7 @@ export class FleetUnit {
         ),
       };
     if (m.type === "rental") return { remote_min: this.remoteMin, distance_m: 1800, stops: 3 };
+    if (m.type === "transit") return {}; // no orders of this kind yet (package B2)
     if (m.spray) {
       this.refills += m.spray.tanks - 1;
       return { applied_mix_l: m.spray.tanks * m.spray.tank_l * 0.75, refills: m.spray.tanks - 1 };

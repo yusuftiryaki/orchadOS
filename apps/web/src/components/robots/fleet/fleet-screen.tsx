@@ -152,6 +152,8 @@ export function FleetScreen({
   const [selectedId, setSelectedId] = useState<string | null>(initialRobotId);
   const [fitKey, setFitKey] = useState(0);
   const [terrainOn, setTerrainOn] = useState(false);
+  // Station network: the approved paths layer (off by default).
+  const [networkOn, setNetworkOn] = useState(false);
   const [terrain, setTerrain] = useState<{ parcelId: string; field: FlowField | null } | null>(
     null,
   );
@@ -452,6 +454,14 @@ export function FleetScreen({
   );
 
   const parcelRings = useMemo(() => parcels.map((p) => p.ring), [parcels]);
+  const relocationOf = useMemo(
+    () => new Map((snapshot.relocations ?? []).map((r) => [r.robotId, r])),
+    [snapshot.relocations],
+  );
+  const networkLines = useMemo(
+    () => (networkOn ? (snapshot.network ?? []).map((e) => e.coords) : []),
+    [networkOn, snapshot.network],
+  );
   const areas = useMemo(
     () => snapshot.missions.flatMap((m) => (m.area ? [m.area] : [])) as LatLon[][],
     [snapshot.missions],
@@ -639,7 +649,17 @@ export function FleetScreen({
                       aria-hidden
                     />
                     <span className={styles.rowMain}>
-                      <strong>{v.robot.name}</strong>
+                      <strong>
+                        {v.robot.name}
+                        {relocationOf.has(v.robot.id) && (
+                          <>
+                            {" "}
+                            <Badge tone="info">
+                              {F.relocation.status[relocationOf.get(v.robot.id)!.status]}
+                            </Badge>
+                          </>
+                        )}
+                      </strong>
                       <span className={styles.hint}>
                         {[
                           v.state
@@ -667,6 +687,7 @@ export function FleetScreen({
           robots={mapRobots}
           stations={mapStations}
           parcels={parcelRings}
+          network={networkLines}
           areas={areas}
           painted={painted}
           paintedLive={paintedLive}
@@ -701,6 +722,18 @@ export function FleetScreen({
           >
             {F.controls.satellite}
           </Button>
+          {(snapshot.network ?? []).length > 0 && (
+            <Button
+              size="sm"
+              variant="secondary"
+              aria-pressed={networkOn}
+              title={F.controls.networkHint}
+              onClick={() => setNetworkOn((on) => !on)}
+              data-testid="fleet-network"
+            >
+              {F.controls.network}
+            </Button>
+          )}
           <Button
             size="sm"
             variant="secondary"
@@ -746,6 +779,8 @@ export function FleetScreen({
             now={now}
             onClose={() => select(null)}
             cameraSlot={fleetCamera}
+            relocation={relocationOf.get(selected.robot.id) ?? null}
+            stations={snapshot.stations}
           />
         )}
       </div>

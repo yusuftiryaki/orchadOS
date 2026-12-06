@@ -18,10 +18,22 @@ import {
   listFleetRobots,
   listOpenAssignments,
   listOpenMowingRequests,
+  listPlanLegs,
+  listRelocations,
+  listStations,
   listWarnings,
-  plannerEnabled,
+  plannerSwitches,
   type PlanWarningRow,
 } from "@/lib/fleet-planner/data";
+import {
+  legStrip,
+  relocationActions,
+  relocationReasonText,
+  relocationStatusText,
+  type LegNames,
+  type PlanLeg,
+  type Relocation,
+} from "@/lib/fleet-planner/legs";
 import {
   buildGrid,
   moveDays,
@@ -46,7 +58,13 @@ import { serviceHref } from "@/lib/operations/services";
 import { todayIn } from "@/lib/operations/visits";
 import { createClient } from "@/lib/supabase/server";
 import { shortDay } from "@/lib/workability/format";
-import { lockAssignmentAction, moveAssignmentAction, runFleetPlannerAction } from "./actions";
+import {
+  completeVehicleRelocationAction,
+  decideRelocationAction,
+  lockAssignmentAction,
+  moveAssignmentAction,
+  runFleetPlannerAction,
+} from "./actions";
 import styles from "./plan.module.css";
 
 const T = fleetPlannerText;
@@ -85,9 +103,14 @@ export default async function Page({
       lead={T.lead}
       actions={
         org && (
-          <ButtonLink variant="secondary" href={planHref.stations(org.id)}>
-            {T.stationsLink}
-          </ButtonLink>
+          <>
+            <ButtonLink variant="secondary" href={planHref.stations(org.id)}>
+              {T.stationsLink}
+            </ButtonLink>
+            <ButtonLink variant="secondary" href={planHref.network(org.id)}>
+              {T.networkLink}
+            </ButtonLink>
+          </>
         )
       }
     />
@@ -95,8 +118,8 @@ export default async function Page({
   if (!org) {
     return <main className="page">{header}</main>;
   }
-  const enabled = await plannerEnabled(supabase, org.id);
-  if (!enabled) {
+  const switches = await plannerSwitches(supabase, org.id);
+  if (!switches.planner) {
     return (
       <main className="page">
         {header}
@@ -117,14 +140,24 @@ export default async function Page({
     );
   }
 
-  const [runs, robots, assignments, requests] = await Promise.all([
+  const today = todayIn(new Date());
+  // Station network on: the day's legs, the relocations, station names.
+  const network = switches.network;
+  const [runs, robots, assignments, requests, legs, relocations, stations] = await Promise.all([
     latestRuns(supabase, org.id),
     listFleetRobots(supabase, org.id),
     listOpenAssignments(supabase, org.id),
     listOpenMowingRequests(supabase, org.id),
+    network ? listPlanLegs(supabase, org.id, today) : Promise.resolve([] as PlanLeg[]),
+    network ? listRelocations(supabase, org.id) : Promise.resolve([] as Relocation[]),
+    network ? listStations(supabase, org.id) : Promise.resolve([]),
   ]);
   const warnings = runs.lastDone ? await listWarnings(supabase, runs.lastDone.id) : [];
-  const today = todayIn(new Date());
+  const stationNames = new Map(stations.map((st) => [st.id, st.name]));
+  const legNames: LegNames = {
+    stations: stationNames,
+    jobs: new Map(assignments.map((a) => [a.id, a.requestNumber])),
+  };
   const days = planDays(today);
   const robotNames = new Map(robots.map((r) => [r.id, r.name]));
   const activeRobots: PlanRobot[] = robots.filter((r) => r.active);
@@ -228,6 +261,9 @@ export default async function Page({
                     data-day={days[i]}
                     className={days[i] === today ? styles.today : undefined}
                   >
+                    {network && row.robotId && (
+                      <LegStrip legs={legs} robotId={row.robotId} day={days[i]} names={legNames} />
+                    )}
                     {items.length === 0 ? (
                       <>
                         <span className={styles.empty} aria-hidden="true">
@@ -257,6 +293,15 @@ export default async function Page({
           </tbody>
         </Table>
       </Panel>
+
+      {network && (
+        <RelocationPanel
+          orgId={org.id}
+          relocations={relocations}
+          robotNames={robotNames}
+          stationNames={stationNames}
+        />
+      )}
 
       <Panel plain title={T.warnings.title} description={T.warnings.lead} testId="plan-warnings">
         {warnings.length === 0 && waiting.length === 0 ? (
@@ -294,6 +339,134 @@ export default async function Page({
         )}
       </Panel>
     </main>
+  );
+}
+
+// Station network: the robot day's legs as a strip (spec §9).
+function LegStrip({
+  legs,
+  robotId,
+  day,
+  names,
+}: {
+  legs: PlanLeg[];
+  robotId: string;
+  day: string;
+  names: LegNames;
+}) {
+  const pieces = legStrip(legs, robotId, day, names);
+  if (pieces.length === 0) return null;
+  return (
+    <ol className={styles.legs} aria-label={T.legs.label} data-testid="plan-legs">
+      {pieces.map((p) => (
+        <li
+          key={p.id}
+          className={styles.leg}
+          data-kind={p.kind}
+          data-status={p.status}
+          data-relocation={p.relocation || undefined}
+          title={p.title}
+        >
+          {p.label}
+        </li>
+      ))}
+    </ol>
+  );
+}
+
+// Station network: relocation proposals and open relocations with Onayla /
+// Reddet and "Araçla taşındı" (spec §5.5, §6.5, §9).
+function RelocationPanel({
+  orgId,
+  relocations,
+  robotNames,
+  stationNames,
+}: {
+  orgId: string;
+  relocations: Relocation[];
+  robotNames: Map<string, string>;
+  stationNames: Map<string, string>;
+}) {
+  const R = T.relocations;
+  const station = (id: string | null) =>
+    (id ? stationNames.get(id) : undefined) ?? T.legs.unknownStation;
+  return (
+    <Panel plain title={R.title} description={R.lead} testId="plan-relocations">
+      {relocations.length === 0 ? (
+        <EmptyState compact headingLevel={3} title={R.none} />
+      ) : (
+        <Table label={R.title}>
+          <thead>
+            <tr>
+              <th>{R.columns.robot}</th>
+              <th>{R.columns.way}</th>
+              <th>{R.columns.why}</th>
+              <th>{R.columns.status}</th>
+              <th>{R.columns.actions}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {relocations.map((r) => {
+              const robot = robotNames.get(r.robotId) ?? T.reason.unknownRobot;
+              const can = relocationActions(r);
+              return (
+                <tr key={r.id} data-relocation-id={r.id} data-status={r.status}>
+                  <td className={cell.nowrap}>{robot}</td>
+                  <td>{R.way(station(r.fromStationId), station(r.toStationId))}</td>
+                  <td>{relocationReasonText(r, robot, stationNames)}</td>
+                  <td>
+                    <Badge
+                      tone={
+                        r.status === "failed"
+                          ? "danger"
+                          : r.status === "proposed"
+                            ? "info"
+                            : "success"
+                      }
+                    >
+                      {relocationStatusText(r)}
+                    </Badge>
+                  </td>
+                  <td>
+                    <div className={styles.relocationActions}>
+                      {can.decide && (
+                        <>
+                          <ActionForm action={decideRelocationAction} inline>
+                            <input type="hidden" name="org_id" value={orgId} />
+                            <input type="hidden" name="relocation_id" value={r.id} />
+                            <input type="hidden" name="approve" value="true" />
+                            <Button type="submit" size="sm" variant="secondary">
+                              {R.approve}
+                            </Button>
+                          </ActionForm>
+                          <ActionForm action={decideRelocationAction} inline>
+                            <input type="hidden" name="org_id" value={orgId} />
+                            <input type="hidden" name="relocation_id" value={r.id} />
+                            <input type="hidden" name="approve" value="false" />
+                            <Button type="submit" size="sm" variant="quiet">
+                              {R.reject}
+                            </Button>
+                          </ActionForm>
+                        </>
+                      )}
+                      {can.vehicle && (
+                        <ActionForm action={completeVehicleRelocationAction} inline>
+                          <input type="hidden" name="org_id" value={orgId} />
+                          <input type="hidden" name="relocation_id" value={r.id} />
+                          <Button type="submit" size="sm" variant="quiet" title={R.vehicleHint}>
+                            {R.vehicle}
+                          </Button>
+                        </ActionForm>
+                      )}
+                    </div>
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </Table>
+      )}
+    </Panel>
   );
 }
 

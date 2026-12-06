@@ -209,6 +209,36 @@ def test_link_drop_after_the_run(small_scene):
     assert r.metrics.link_behaviour == ["not_reached"]
 
 
+def test_gnss_behaviour_and_position_error_are_informational(small_scene):
+    scene = read_scene(small_scene)
+    m = Matrix(
+        gnss=[{"mode": "rtk_lost", "window_s": (10.0, 20.0)}],
+        tasks=[{"kind": "go_to_tree", "tool_width_m": 0.5}],
+    )
+    (s,) = generate(small_scene, m)
+    n = 400
+    speeds = [0.3] * n  # drives on through the window
+    x = 1 + np.cumsum([0.0] + [v * 0.1 for v in speeds[:-1]])
+    xy = np.column_stack([np.minimum(x, 9), np.full(n, 2.0)])
+    err = np.where((np.arange(n) * 0.1 >= 10) & (np.arange(n) * 0.1 < 20), 1.0, 0.0)
+    run = _run(
+        xy,
+        scene,
+        speeds=speeds,
+        est_x=(xy[:, 0] + err).tolist(),
+        est_y=xy[:, 1].tolist(),
+        gnss_quality=["float" if e else "fixed" for e in err],
+    )
+    r = score(s, scene, run)
+    assert r.metrics.gnss_behaviour == ["continued"]
+    assert r.metrics.position_error_p50_m == pytest.approx(0.0)
+    assert r.metrics.position_error_p95_m == pytest.approx(1.0)
+    assert not any("gnss" in f or "position" in f for f in r.failures)
+    # Without the columns or an rtk_lost window: nothing to report.
+    plain = score(_scenario(small_scene), scene, _run(_densify([(1, 2), (2, 2)]), scene))
+    assert plain.metrics.gnss_behaviour == [] and plain.metrics.position_error_p95_m is None
+
+
 def test_clearance_to_person(small_scene):
     scene = read_scene(small_scene)
     person = Obstacle(

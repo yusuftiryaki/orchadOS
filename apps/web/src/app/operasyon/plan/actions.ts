@@ -64,6 +64,23 @@ export async function setFleetPlannerEnabledAction(
   return settle(error, boHref.settings({ notice: "fleet_planner_saved" }, orgId));
 }
 
+// Station network switch (spec 2026-12-05-istasyon-agi-design.md §5.1).
+export async function setStationNetworkEnabledAction(
+  _prev: BoFormState,
+  form: FormData,
+): Promise<BoFormState> {
+  const supabase = await context();
+  const orgId = orgOf(form);
+  if (!orgId) return notFound;
+  const { error } = await supabase.rpc("ops_set_station_network_enabled", {
+    p_org_id: orgId,
+    p_enabled: formReader(form)("enabled") === "on",
+  });
+  if (error?.message === "invalid_status" && error.details === "planner_disabled")
+    return { error: E.planner_disabled_network };
+  return settle(error, boHref.settings({ notice: "station_network_saved" }, orgId));
+}
+
 export async function runFleetPlannerAction(
   _prev: BoFormState,
   form: FormData,
@@ -132,10 +149,41 @@ export async function saveStationAction(_prev: BoFormState, form: FormData): Pro
     p_charge_slots: parsed.value.chargeSlots,
     p_active: parsed.value.active,
     p_chemical_storage: parsed.value.chemicalStorage,
-    // Both or none; none keeps the stored fill point.
+    p_kind: parsed.value.kind,
+    // Both or none; none keeps the stored fill point unless cleared.
     ...(parsed.value.fill
       ? { p_fill_lat: parsed.value.fill.lat, p_fill_lon: parsed.value.fill.lon }
-      : {}),
+      : { p_clear_fill_point: parsed.value.clearFill }),
+    // The form shows the stored heading: an empty field clears it.
+    ...(parsed.value.dockHeading !== null
+      ? { p_dock_heading_deg: parsed.value.dockHeading }
+      : { p_clear_dock_heading: true }),
   });
   return settle(error, planHref.stations(orgId, "station_saved"));
+}
+
+// Station network (spec 2026-12-05-istasyon-agi-design.md §5.5, §9): approve
+// or reject a relocation proposal; mark a robot carried to its new station.
+export async function decideRelocationAction(
+  _prev: BoFormState,
+  form: FormData,
+): Promise<BoFormState> {
+  const supabase = await context();
+  const read = formReader(form);
+  const id = read("relocation_id");
+  if (!isUuid(id)) return notFound;
+  const approve = read("approve") === "true";
+  const { error } = await supabase.rpc("ops_decide_relocation", { p_id: id, p_approve: approve });
+  return settle(error, back(form, approve ? "relocation_approved" : "relocation_rejected"));
+}
+
+export async function completeVehicleRelocationAction(
+  _prev: BoFormState,
+  form: FormData,
+): Promise<BoFormState> {
+  const supabase = await context();
+  const id = formReader(form)("relocation_id");
+  if (!isUuid(id)) return notFound;
+  const { error } = await supabase.rpc("ops_complete_vehicle_relocation", { p_id: id });
+  return settle(error, back(form, "relocation_moved"));
 }

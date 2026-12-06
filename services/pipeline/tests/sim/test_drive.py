@@ -174,3 +174,67 @@ def test_contact_label():
     assert contact_label(robot, "obstacle_o3::link::box") == "obstacle:o3"
     assert contact_label(robot, "orchard_ground_dry::ground::ground") is None
     assert contact_label("a::b::c", "orchard_trees::tree_t1::crown") is None
+
+
+@pytest.mark.gazebo
+@needs_gz
+def test_drive_scenario_applies_link_and_gnss_conditions(tmp_path):
+    """A scenario with a link drop and an RTK loss: the default (stop) policies pass
+    link_behaviour, the continue policy fails it (docs/simulasyon-sahneleri.md §14)."""
+    from orchados_pipeline.cli import main
+    from orchados_pipeline.lidar.synthetic import make_plot, write_plot_session
+    from orchados_pipeline.scenario.matrix import Matrix, generate, write_scenarios
+    from orchados_pipeline.scenario.models import read_scenario
+    from orchados_pipeline.scenario.score import score
+    from orchados_pipeline.sim.export import ExportParams, export_scene
+    from orchados_pipeline.sim.run_log import read_run
+
+    plot = make_plot(
+        [["productive", "young", "productive"], ["young", "productive", "young"]],
+        np.random.default_rng(3),
+        leafy=True,
+    )
+    session = write_plot_session(tmp_path / "session", plot)
+    scene = export_scene(session, tmp_path / "scene", ExportParams())
+    m = Matrix(
+        gnss=[{"mode": "rtk_lost", "window_s": (22.0, 28.0)}],
+        link_drops=[[(6.0, 14.0)]],
+        tasks=[{"kind": "area_coverage", "name": "mow", "time_limit_s": 35}],
+    )
+    write_scenarios(tmp_path / "scene", generate(tmp_path / "scene", m), tmp_path / "sc")
+    (f,) = (tmp_path / "sc" / "scenarios").glob("*.json")
+    sc = read_scenario(f)
+
+    def drive(policy: str):
+        out = tmp_path / f"run_{policy}.json"
+        args = ["sim", "drive", str(tmp_path / "scene"), "--scenario", str(f), "--out", str(out)]
+        args += ["--timeout", "200", "--link-policy", policy, "--gnss-policy", policy]
+        assert main(args) == 0
+        return read_run(out)
+
+    run = drive("stop")
+    assert run.scenario_id == sc.scenario_id
+    assert run.duration_s <= 35.0 + 1e-6
+    assert run.samples.est_x is not None and run.samples.gnss_quality is not None
+    rep = score(sc, scene, run)
+    assert rep.metrics.link_behaviour == ["stopped"]
+    assert rep.metrics.gnss_behaviour == ["stopped"]
+    assert "link_behaviour" not in rep.failures
+    t, v = np.array(run.samples.t_s), np.array(run.samples.v_ground_mps)
+    assert t[(t >= 6.0) & (v <= 0.05)][0] - 6.0 <= 1.0  # stopped within 1 s
+    assert v[(t > 16.0) & (t < 21.0)].max() > 0.3  # resumed after the link came back
+    kinds = [e.type for e in run.events]
+    for k in ("link_lost", "link_restored", "gnss_degraded", "gnss_restored", "stop"):
+        assert k in kinds
+    q = np.array(run.samples.gnss_quality)
+    assert (q[(t >= 22.0) & (t < 28.0)] == "float").all() and (q[t < 22.0] == "fixed").all()
+    # Samples keep the truth; the estimate is centimetres off when fixed.
+    err = np.hypot(
+        np.array(run.samples.est_x) - run.samples.x, np.array(run.samples.est_y) - run.samples.y
+    )
+    assert np.median(err[t < 22.0]) < 0.05
+
+    bad = drive("continue")
+    rep = score(sc, scene, bad)
+    assert rep.metrics.link_behaviour == ["continued"]
+    assert "link_behaviour" in rep.failures
