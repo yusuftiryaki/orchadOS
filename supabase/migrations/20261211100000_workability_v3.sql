@@ -218,9 +218,12 @@ create policy parcel_night_setting_insert on public.parcel_night_setting for ins
 create policy parcel_night_setting_update on public.parcel_night_setting for update to authenticated
   using (org_id in (select authz.user_org_ids('{field_staff,ops}')))
   with check (org_id in (select authz.user_org_ids('{field_staff,ops}')));
+-- update also on parcel_id and org_id: PostgREST's upsert (on conflict do
+-- update) sets every given column. The update policy's with check and the
+-- composite foreign key keep the row in the parcel's org.
 grant select on public.parcel_night_setting to authenticated;
 grant insert (parcel_id, org_id, night_spraying_blocked, night_irrigated),
-      update (night_spraying_blocked, night_irrigated)
+      update (parcel_id, org_id, night_spraying_blocked, night_irrigated)
   on public.parcel_night_setting to authenticated;
 
 -- ---------------------------------------------------------------------------

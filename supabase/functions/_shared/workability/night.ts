@@ -47,6 +47,12 @@ export function afterSunset(hour: number, sun: SunTimes): boolean {
   return hour + 0.5 > sun.sunset;
 }
 
+// The hour reaches past sunset (its end is after sunset): the parcel's night
+// flags close it (no spraying or tillage after sunset, §4.2, at all).
+export function pastSunset(hour: number, sun: SunTimes): boolean {
+  return hour + 1 > sun.sunset;
+}
+
 // The first hour whose midpoint is after sunset.
 export function firstNightHour(sun: SunTimes): number {
   return Math.floor(sun.sunset - 0.5) + 1;
@@ -74,7 +80,8 @@ export function dewNightAt(data: Weather, activity: RobotActivity): HourClass {
 }
 
 // 14.2: night dew; once triggered after sunset, at best risky until 24:00
-// (dew does not dry at night). Hours the run does not cover are skipped.
+// (dew does not dry at night). Earlier night hours come from the run, else
+// from the recent series (RH only); hours known to neither are skipped.
 export function dewNight(
   series: Series,
   hour: number,
@@ -87,7 +94,14 @@ export function dewNight(
   if (cls !== "ok" || !afterSunset(hour, sun)) return cls;
   for (let h = firstNightHour(sun); h < hour; h++) {
     const before = series.hour(h);
-    if (before && dewNightAt(before, activity) !== "ok") return "risky";
+    if (before) {
+      if (dewNightAt(before, activity) !== "ok") return "risky";
+      continue;
+    }
+    // A night hour already past (before the run): the recent series has no
+    // wind or cloud, so only the humidity threshold that needs neither.
+    const past = series.recentHour(h);
+    if (past && past.rh >= PARAMS_V3.dewNight.riskyRh) return "risky";
   }
   return "ok";
 }
@@ -159,7 +173,7 @@ export function assessHourV3(
   const data = series.hour(hour);
   if (!data) return null;
   const { sun, flags } = ctx;
-  const after = afterSunset(hour, sun);
+  const after = pastSunset(hour, sun);
   const dry = activity !== "spraying" && dryGrass(series, hour, cured);
   let wet = wetClass(series, hour, data.rh, activity, monthOf(day));
   if (

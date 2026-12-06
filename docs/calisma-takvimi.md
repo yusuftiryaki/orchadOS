@@ -94,7 +94,7 @@ Sürüm seçimi: motor girdisinde `version: "workability-v3"` verilirse robot fa
 
 ### 9.1 Pencere ve gece
 
-- **Pencere** (14.1, `windows.ts` `robotWindow`): biçme ve ilaçlama 07.00 ile gün doğumu + 30 dk'nın geç olanında başlar, toprak işleme 07.00'de. Biçme gün batımında, toprak işleme 24.00'te biter. İlaçlama 24.00'e kadar aday olsa da iş en geç 23.00'te biter; motor ilaçlamanın saatlerini 23.00'te keser. Yaz öğle arası yoktur; tek pencere (`mowing_robot`, `spraying_robot`, `tillage_robot`). Saat dilimi `[h, h+1)` orta noktası pencerede ise girer (9.2'deki kural).
+- **Pencere** (14.1, `windows.ts` `robotWindow`): biçme ve ilaçlama 07.00 ile gün doğumu + 30 dk'nın geç olanında başlar, toprak işleme 07.00'de. Biçmenin son saati gün batımına kadar biter (bitişi gün batımını geçen saat biçilmez; gece biçme hiç yok), toprak işleme 24.00'te biter. İlaçlama 24.00'e kadar aday olsa da iş en geç 23.00'te biter; motor ilaçlamanın saatlerini 23.00'te keser. Yaz öğle arası yoktur; tek pencere (`mowing_robot`, `spraying_robot`, `tillage_robot`). Saat dilimi `[h, h+1)` orta noktası pencerede ise girer (9.2'deki kural); biçmenin bitişi ve iki parsel işareti bunun istisnası, orada saatin bitişi esastır.
 - **Gece:** orta noktası gün batımından sonra ya da gün doğumundan önce olan saat. Gün batımı ve doğumu parselin konumundan (`sun.ts`).
 - **Çamur saat saat:** 17 saatlik pencerede öğlen yağan yağmur akşamı da çamurlu yapar. v3'te çamur (9.3, aynı formül ve eşikler) pencerenin başında bir kez değil, her saatin başında hesaplanır (`M = S[gün] + o gün 00.00'dan o saate kadarki yağış`) ve saatin kuralı olur (`mud`: riskli ya da engel). Gün çıktısındaki `mud` günün en ıslak (son) saatidir.
 
@@ -104,14 +104,14 @@ v1 ve v2'nin bütün saat kuralları aynen uygulanır; bölüm 14'ün ekleri:
 
 | Kural | Faaliyet | Uygulama |
 | --- | --- | --- |
-| `dew_night` (14.2) | biçme, ilaçlama | Gece saatinde RH ≥ 85 ya da (RH ≥ 80, bulut < 30, w < 2) → riskli; biçmede RH ≥ 95 → engel. Kilit: gün batımından sonra bir saatte tetiklenirse o gece 24.00'e kadar sonraki saatler en iyi riskli. Gün doğumundan önceki saatte kilit yoktur (yalnız o saatin değeri) |
+| `dew_night` (14.2) | biçme, ilaçlama | Gece saatinde RH ≥ 85 ya da (RH ≥ 80, bulut < 30, w < 2) → riskli; biçmede RH ≥ 95 → engel. Kilit: gün batımından sonra bir saatte tetiklenirse o gece 24.00'e kadar sonraki saatler en iyi riskli. Önceki gece saatleri tahminde yoksa (bugünün geçmiş saatleri) `recent` serisinden okunur; orada rüzgâr ve bulut olmadığı için yalnız RH ≥ 85 eşiği. Gün doğumundan önceki saatte kilit yoktur (yalnız o saatin değeri) |
 | `wet_vegetation` (14.2) | biçme | Gündüz RH ≥ 90 → riskli (`wet.mowing.dewRh`) |
 | `night_inversion` (14.4) | ilaçlama | Gece: bulut < 70 ve w < 3, ya da w < 1,5 → engel; bulut ≥ 70 ve 1,5 ≤ w < 3 → riskli. `calm_inversion` yalnız gündüz tarafında (gün doğumundan sonraki ve gün batımından önceki 120 dk) kalır |
 | `frost` (14.5) | üçü | Gece donu kilidi 18.00 yerine önceki günün gün batımından sayılır |
 | `evening_frost` (14.5) | biçme, ilaçlama | Gün batımından 120 dk önceden itibaren, bulut < 30 ve w < 2 iken T ≤ 3 °C → riskli |
 | `frost_after` (14.5) | ilaçlama, Mart–Mayıs | Saatin bitişinden sonraki 12 saatte T ≤ 0 °C (6 saatlik adımda adımın en düşüğü) → riskli |
-| `night_spraying_blocked` (§4.2) | ilaçlama | Parsel işaretliyse gün batımından sonraki saatler engel |
-| `night_irrigated` (§4.2) | toprak işleme | Parsel işaretliyse gün batımından sonraki saatler engel |
+| `night_spraying_blocked` (§4.2) | ilaçlama | Parsel işaretliyse bitişi gün batımını geçen saatler engel |
+| `night_irrigated` (§4.2) | toprak işleme | Parsel işaretliyse bitişi gün batımını geçen saatler engel |
 
 **Bulutluluk yoksa** (eski koşu, MET'in vermediği adım) açık gökyüzü sayılır: bulut eşikli bütün kurallarda temkinli taraf budur (14.8).
 
@@ -120,16 +120,16 @@ v1 ve v2'nin bütün saat kuralları aynen uygulanır; bölüm 14'ün ekleri:
 Gün kararı en uzun kesintisiz saat dizisinden değil, dilimlerden çıkar (14.7):
 
 - **Biçme, toprak işleme (bölünebilir):** aynı sınıftaki ardışık saatler bir dilimdir; en kısa dilim 1 saat. `ok` saatlerin toplamı ≥ 3 → `suitable`; `ok` + `risky` toplamı ≥ 2 → `risky`; değilse `unsuitable`.
-- **İlaçlama (bölünmez):** tek kesintisiz `ok` dizisi ≥ ⌈D⌉ saat → `suitable` (D işin süresi; bilinmiyorsa 3); kesintisiz `ok`/`risky` dizisi ≥ 2 saat → `risky`. ⌈D⌉'den kısa `ok` dizisi işi taşıyamaz: `risky` dilim olarak verilir (kod `short_window`), böylece yalnız `ok` dilime yerleştiren planlayıcı işi bölmez. Hiçbir ilaçlama dilimi 23.00'ü geçmez.
+- **İlaçlama (bölünmez):** tek kesintisiz `ok` dizisi ≥ ⌈D⌉ saat → `suitable` (D parseldeki en uzun işin süresi; bilinmiyorsa 3); kesintisiz `ok`/`risky` dizisi ≥ 2 saat → `risky` (yalnız kısa `ok` dizi yüzünden riskliyse neden `short_window`). Dilimler saatler neyse odur: ⌈D⌉'den kısa `ok` dizi de `ok` kalır, çünkü bir parselde kısa ve uzun iki iş olabilir; "≥ ⌈D⌉ ardışık `ok` saat" şartını planlayıcı talep başına uygular. 2 saatten kısa yalnız riskli dizi düşer. Hiçbir ilaçlama dilimi 23.00'ü geçmez.
 - **Tavanlar** (`snow_possible`, `mud_unknown`, `forecast_stale`, `trend_only`): gün en iyi `risky`; `ok` dilimler tavanın koduyla `risky` olur.
 - `unsuitable` ve verisiz (`null`) günün dilimi yoktur. `bestWindow` en uzun `ok` dilim (riskli günde en uzun dilim).
 
-`hourSlots(forecast, now, activity, parcels, opts?)` (`slots.ts`, dosyanın başında sözleşme): girdi `work_forecast` gövdesi, şimdi, faaliyet, parseller (`id`, isteğe bağlı konum, işaretler, parseldeki talep kimlikleri), `opts.sprayHours` (talep kimliği → D, saat; parselde birden çok talep varsa en uzunu). Çıktı `parsel kimliği → gün (YYYY-MM-DD, yerel) → { verdict, slots: [{ start, end, cls, codes }] }`; `start` ve `end` UTC ISO tam saat (`end` hariç), `cls` `ok` ya da `risky`, `codes` dilimi riskli yapan kodlar. Tahmini ya da konumu olmayan parsel çıktıda yoktur. Planlayıcının girdisindeki `hourSlotsBy`'yi paket P bağlar.
+`hourSlots(forecast, now, activity, parcels, opts?)` (`slots.ts`, dosyanın başında sözleşme): girdi `work_forecast` gövdesi, şimdi, faaliyet, parseller (`id`, isteğe bağlı konum, işaretler, parseldeki talep kimlikleri), `opts.sprayHours` (talep kimliği → D, saat; gün kararı parseldeki en uzun D ile). Çıktı `parsel kimliği → gün (YYYY-MM-DD, yerel) → { verdict, slots: [{ start, end, cls, codes }] }`; `start` ve `end` UTC ISO tam saat (`end` hariç), `cls` `ok` ya da `risky`, `codes` dilimi riskli yapan kodlar. Tahmini ya da konumu olmayan parsel çıktıda yoktur. Planlayıcının girdisindeki `hourSlotsBy`'yi paket P bağlar.
 
 ### 9.4 Gönderim anı denetimleri (`dispatch.ts`, 14.8)
 
-- **İlaçlama (`sprayDispatchCheck`, 11.4'e ek):** parselin konumu (`place: {lat, lon, nightSprayingBlocked}`) verilirse G8: işin gün batımından sonraki saatlerinde `night_inversion` en yeni bulut ve rüzgârla yeniden hesaplanır, engel saat varsa `night_inversion`; G9: iş 23.00'ten sonra biterse `late_finish`; işaretli parselde gün batımını geçen iş `night_spraying_blocked`. Konum verilmezse denetim v2'deki gibidir.
-- **Biçme ve toprak işleme (`lightDispatchCheck`, yeni):** gönderimde ve her şarjdan işe dönüşte, şimdiden itibaren 2 saatin saatlerinde: saatlik yağış ≥ 0,2 mm (`rain`), `wind` engel, `frost` engel, sis ≥ %50 (`fog`), biçmede gece saatinde `dew_night` engel (RH ≥ 95); tahmin yoksa `forecast_missing`, 12 saatten eskiyse `forecast_stale`. Sonuç `{ok, holds, recheckAt}`; `recheckAt` bir sonraki tam saat (saat başı yeniden bakılır). Planlayıcı girdisindeki `lightHolds`'u paket P bağlar.
+- **İlaçlama (`sprayDispatchCheck`, 11.4'e ek):** parselin konumu (`place: {lat, lon, nightSprayingBlocked}`) verilirse G8: işin gün batımından sonraki saatlerinde `night_inversion` en yeni bulut ve rüzgârla yeniden hesaplanır, engel saat varsa `night_inversion`; G9: iş 23.00'ten sonra biterse ya da 07.00'den önce (gece yarısından sonra) başlarsa `late_finish`; işaretli parselde bitişi gün batımını geçen iş `night_spraying_blocked`. Konum verilmezse denetim v2'deki gibidir.
+- **Biçme ve toprak işleme (`lightDispatchCheck`, yeni):** gönderimde ve her şarjdan işe dönüşte, şimdiden itibaren 2 saatte: yağışın toplamı ≥ 0,2 mm (`rain`; saat saat değil), `wind` engel, `frost` engel, sis ≥ %50 (`fog`), biçmede gece saatinde `dew_night` engel (RH ≥ 95); tahmin yoksa `forecast_missing`, 12 saatten eskiyse `forecast_stale`. Sonuç `{ok, holds, recheckAt}`; `recheckAt` bir sonraki tam saat (saat başı yeniden bakılır). Planlayıcı girdisindeki `lightHolds`'u paket P bağlar.
 
 ### 9.5 Parsel işaretleri
 

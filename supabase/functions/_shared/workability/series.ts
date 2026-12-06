@@ -51,7 +51,7 @@ export class Series {
   private readonly steps: Step[];
   private readonly byHour = new Map<number, Step>();
   private readonly next = new Map<Step, Step>();
-  private readonly recent = new Map<number, { t: number; p: number }>();
+  private readonly recent = new Map<number, { t: number; rh: number; p: number }>();
   private readonly past = new Map<number, { p: number; mean: number | null }>();
   private readonly days = new Map<number, DayRain>();
 
@@ -113,6 +113,13 @@ export class Series {
       cloud: step.cloud,
       stepStart: step.start,
     };
+  }
+
+  // Temperature and humidity of a past hour from the recent series (no wind,
+  // no cloud); null when not there.
+  recentHour(hour: number): { t: number; rh: number } | null {
+    const r = this.recent.get(hour);
+    return r ? { t: r.t, rh: r.rh } : null;
   }
 
   // Rain of an hour known hourly (a one-hour step, else the recent series).

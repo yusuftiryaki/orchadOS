@@ -10,10 +10,11 @@ import { REASON_CODES, type HourSlot, type ReasonCode, type Verdict } from "./ty
 //   hours in all, risky with >= 2 ok or risky hours in all, else unsuitable.
 //   The robot needs no hours in a row.
 // - spraying (contiguous): suitable with one run of >= ceil(D) ok hours in a
-//   row (D unknown: 3), risky with a run of >= 2 ok or risky hours. An ok run
-//   shorter than ceil(D) cannot hold the job: it is given as risky
-//   (short_window), so a planner that places only in ok slots never splits
-//   the job. Runs too short for either are dropped.
+//   row (D: the parcel's longest job; unknown: 3), risky with a run of >= 2
+//   ok or risky hours. Ok runs are given as they are, also when shorter than
+//   ceil(D): the planner applies ">= ceil(D) ok hours in a row" per request
+//   (a parcel may hold a short and a long job). Runs of risky hours shorter
+//   than 2 hours are dropped.
 // - Caps of the day (snow_possible, mud_unknown, forecast_stale, trend_only):
 //   at best risky; their ok slots turn risky with the cap's code.
 // - An unsuitable day has no slots.
@@ -32,6 +33,8 @@ export interface Aggregate {
   base: Verdict;
   verdict: Verdict;
   runs: SlotRun[];
+  // Spraying: an ok run that is shorter than ceil(D) made the day risky.
+  shortOk: boolean;
 }
 
 const RANK: Record<Verdict, number> = { suitable: 0, risky: 1, unsuitable: 2 };
@@ -80,7 +83,7 @@ export function sprayNeed(sprayHours: number | null | undefined): number {
     : S.sprayDefaultHours;
 }
 
-function divisible(hours: HourResult[]): { base: Verdict; runs: SlotRun[] } {
+function divisible(hours: HourResult[]): { base: Verdict; runs: SlotRun[]; shortOk?: boolean } {
   const S = PARAMS_V3.slots;
   const runs = classRuns(hours).filter((r) => r.length >= S.minHours);
   const base: Verdict =
@@ -95,7 +98,7 @@ function divisible(hours: HourResult[]): { base: Verdict; runs: SlotRun[] } {
 function contiguous(
   hours: HourResult[],
   sprayHours: number | null | undefined,
-): { base: Verdict; runs: SlotRun[] } {
+): { base: Verdict; runs: SlotRun[]; shortOk: boolean } {
   const S = PARAMS_V3.slots;
   const need = sprayNeed(sprayHours);
   // Runs of usable (ok or risky) hours in a row, each as its class segments.
@@ -108,18 +111,22 @@ function contiguous(
   }
   const runs: SlotRun[] = [];
   let ok = false;
+  let usable = false;
+  let shortOk = false;
   for (const group of groups) {
-    const segments = group.map((s) =>
-      s.cls === "ok" && s.length < need
-        ? { ...s, cls: "risky" as const, codes: new Set<ReasonCode>(["short_window"]) }
-        : s,
-    );
-    const hasOk = segments.some((s) => s.cls === "ok");
+    const fits = group.some((s) => s.cls === "ok" && s.length >= need);
+    const hasOk = group.some((s) => s.cls === "ok");
     if (!hasOk && total(group) < S.sprayRiskyHours) continue;
-    ok ||= hasOk;
-    runs.push(...merge(segments));
+    ok ||= fits;
+    usable ||= total(group) >= S.sprayRiskyHours;
+    shortOk ||= !fits && hasOk;
+    runs.push(...group);
   }
-  return { base: ok ? "suitable" : runs.length > 0 ? "risky" : "unsuitable", runs };
+  return {
+    base: ok ? "suitable" : usable ? "risky" : "unsuitable",
+    runs,
+    shortOk: !ok && shortOk,
+  };
 }
 
 export function aggregateHours(
@@ -128,9 +135,13 @@ export function aggregateHours(
   caps: ReasonCode[],
   sprayHours?: number | null,
 ): Aggregate {
-  const { base, runs } = activity === "spraying" ? contiguous(hours, sprayHours) : divisible(hours);
+  const {
+    base,
+    runs,
+    shortOk = false,
+  } = activity === "spraying" ? contiguous(hours, sprayHours) : divisible(hours);
   const verdict: Verdict = caps.length > 0 && RANK[base] < RANK.risky ? "risky" : base;
-  if (verdict === "unsuitable") return { base, verdict, runs: [] };
+  if (verdict === "unsuitable") return { base, verdict, runs: [], shortOk };
   const capped =
     caps.length === 0
       ? runs
@@ -141,7 +152,7 @@ export function aggregateHours(
               : { ...r, codes: new Set([...r.codes, ...caps]) },
           ),
         );
-  return { base, verdict, runs: capped };
+  return { base, verdict, runs: capped, shortOk };
 }
 
 // Whole hours since the epoch -> "2026-12-06T04:00:00Z".

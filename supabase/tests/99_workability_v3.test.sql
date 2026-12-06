@@ -6,7 +6,7 @@
 -- 37.0,37.5), staff a0..03 (field), a0..04 (expert), a0..05 (ops).
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(29);
+select plan(30);
 
 select testing.reset_to_seed();
 
@@ -102,8 +102,15 @@ select pg_temp.as_user('a0000000-0000-4000-8000-000000000005');
 set local role authenticated;
 select lives_ok($$update public.parcel_night_setting set night_irrigated = true
   where parcel_id = 'c0000000-0000-4000-8000-000000000001'$$, 'ops update the flags');
-select is(pg_temp.error_of($$update public.parcel_night_setting set org_id = org_id$$),
-  '42501 permission denied for table parcel_night_setting', 'org_id cannot be changed');
+-- PostgREST's upsert (the parcel page's form) sets every given column.
+select lives_ok($$insert into public.parcel_night_setting (parcel_id, org_id, night_spraying_blocked, night_irrigated)
+  values ('c0000000-0000-4000-8000-000000000001', 'b0000000-0000-4000-8000-000000000001', true, true)
+  on conflict (parcel_id) do update set parcel_id = excluded.parcel_id, org_id = excluded.org_id,
+    night_spraying_blocked = excluded.night_spraying_blocked, night_irrigated = excluded.night_irrigated$$,
+  'ops upsert all four columns (as PostgREST does)');
+select is(pg_temp.error_of($$update public.parcel_night_setting set org_id = 'b0000000-0000-4000-8000-0000000000ff'$$),
+  '42501 new row violates row-level security policy for table "parcel_night_setting"',
+  'the row cannot move to another org');
 reset role;
 select is((select updated_by from public.parcel_night_setting), 'a0000000-0000-4000-8000-000000000005'::uuid,
   'updated_by follows the last writer');

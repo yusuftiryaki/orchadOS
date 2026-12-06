@@ -42,6 +42,6 @@ describe("work forecast for workability-v3", () => {
       parseWorkForecast(answer({ night_irrigated: true }))?.get(P1),
       "tillage",
     );
-    expect(slotsText(tillage!.days[1])).toBe("07.00–20.00");
+    expect(slotsText(tillage!.days[1])).toBe("07.00–19.00");
   });
 });

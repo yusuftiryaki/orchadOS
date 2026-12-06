@@ -72,9 +72,8 @@ describe("windows (14.1)", () => {
     robotWindow(a, day(d), PLACE.lat, PLACE.lon).hours.map((h) => h - dayStart(day(d)));
 
   it("June: 07:00 (later than sunrise + 30), no midday break", () => {
-    expect(hours("mowing", "2026-06-16")).toEqual([
-      7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19,
-    ]);
+    // Sunset ~19:52: the 19:00 hour would end after it (no mowing at night).
+    expect(hours("mowing", "2026-06-16")).toEqual([7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18]);
     expect(hours("spraying", "2026-06-16")[0]).toBe(7);
     expect(hours("spraying", "2026-06-16").at(-1)).toBe(22);
     expect(hours("tillage", "2026-06-16")).toEqual([
@@ -103,7 +102,7 @@ describe("windows (14.1)", () => {
     expect(v1[1].bestWindow?.window).toBe("mowing_summer_am");
     expect(v1[1].slots).toBeUndefined();
     const v3 = assess("mowing")[1];
-    expect(v3.bestWindow).toMatchObject({ window: "mowing_robot", from: 7, to: 20 });
+    expect(v3.bestWindow).toMatchObject({ window: "mowing_robot", from: 7, to: 19 });
     expect(v3.sunset).toMatch(/^2026-06-16T1[67]:\d\d:\d\dZ$/);
   });
 
@@ -164,6 +163,19 @@ describe("hour rules (night.ts)", () => {
     // Before sunrise: the hour's own value, no latch.
     expect(dewNight(series, at(d, 4), sun, "spraying")).toBe("risky");
     expect(dewNight(series, at(d, 3), sun, "spraying")).toBe("ok");
+  });
+
+  it("dew_night: the latch reads past night hours from the recent series", () => {
+    // 21:30 local; the run starts at 21:00, 20:00 is only in the recent hours.
+    const now = "2026-06-16T18:30:00Z";
+    const d = "2026-06-16";
+    const sun = sunOf(d);
+    const cell = (rh: number) =>
+      makeCell({ now, recent: (s) => (s.offset === 0 && s.hour === 20 ? { rh } : {}) });
+    const series = (rh: number) => new Series(cell(rh), dayOfHour(toHour(now)));
+    expect(series(90).hour(at(d, 20))).toBeNull();
+    expect(dewNight(series(90), at(d, 22), sun, "spraying")).toBe("risky");
+    expect(dewNight(series(84), at(d, 22), sun, "spraying")).toBe("ok");
   });
 
   it("night_inversion: clear and w < 3, or w < 1.5, blocks; overcast 1.5-3 is risky", () => {
@@ -237,10 +249,10 @@ describe("days and slots", () => {
   it("a mild June day: one ok slot 07:00 to sunset for mowing", () => {
     const d = assess("mowing")[1];
     expect(d.verdict).toBe("suitable");
-    expect(spans(d)).toEqual(["7-20 ok"]);
+    expect(spans(d)).toEqual(["7-19 ok"]);
     expect(d.slots?.[0]).toEqual({
       start: "2026-06-16T04:00:00Z",
-      end: "2026-06-16T17:00:00Z",
+      end: "2026-06-16T16:00:00Z",
       cls: "ok",
       codes: [],
     });
@@ -248,7 +260,7 @@ describe("days and slots", () => {
 
   it("daytime dew on grass (90 %) makes mowing hours risky", () => {
     const d = assess("mowing", { at: on(1, (h) => (h < 9 ? { rh: 92 } : undefined)) })[1];
-    expect(spans(d)).toEqual(["7-9 risky", "9-20 ok"]);
+    expect(spans(d)).toEqual(["7-9 risky", "9-19 ok"]);
     expect(d.slots?.[0].codes).toEqual(["wet_vegetation"]);
     expect(d.verdict).toBe("suitable");
   });
@@ -280,15 +292,12 @@ describe("days and slots", () => {
     const three = assess("spraying", o)[1];
     expect(three.verdict).toBe("suitable");
     expect(spans(three)).toEqual(["9-12 ok"]);
+    // A longer job: the day is risky, the ok run is given as it is (the
+    // planner checks ceil(D) per request).
     const long = assess("spraying", o, { sprayHours: 3.5 })[1];
     expect(long.verdict).toBe("risky");
     expect(long.slots).toEqual([
-      {
-        start: "2026-06-16T06:00:00Z",
-        end: "2026-06-16T09:00:00Z",
-        cls: "risky",
-        codes: ["short_window"],
-      },
+      { start: "2026-06-16T06:00:00Z", end: "2026-06-16T09:00:00Z", cls: "ok", codes: [] },
     ]);
     expect(codes(long)).toContain("short_window");
     // Scattered ok hours do not add up for spraying.
@@ -304,9 +313,9 @@ describe("days and slots", () => {
       at: on(1, (h) => (h === 9 ? { w: 3.2 } : h === 10 ? undefined : { w: 5 })),
     })[1];
     expect(d.verdict).toBe("risky");
-    // The risky hour and the ok hour too short for the job form one slot.
-    expect(spans(d)).toEqual(["9-11 risky"]);
-    expect(d.slots?.[0].codes).toEqual(["wind", "short_window"]);
+    expect(spans(d)).toEqual(["9-10 risky", "10-11 ok"]);
+    expect(d.slots?.[0].codes).toEqual(["wind"]);
+    expect(codes(d)).toContain("short_window");
   });
 
   it("spraying: the clear calm night is blocked (night_inversion); no slot after 23:00", () => {
@@ -336,8 +345,9 @@ describe("days and slots", () => {
 
   it("night_spraying_blocked: no spraying after sunset", () => {
     const windy = { at: on(1, (h) => (h >= 20 ? { cloud: 90, w: 3.5 } : undefined)) };
+    // Sunset ~19:52: the 19:00 hour reaches past it and is closed too.
     const flagged = assess("spraying", windy, { flags: { nightSprayingBlocked: true } })[1];
-    expect(local(flagged.slots!.at(-1)!.end)).toBe(20);
+    expect(local(flagged.slots!.at(-1)!.end)).toBe(19);
     const free = assess("spraying", windy)[1];
     expect(local(free.slots!.at(-1)!.end)).toBe(23);
   });
@@ -345,7 +355,7 @@ describe("days and slots", () => {
   it("night_irrigated: no tillage after sunset", () => {
     expect(spans(assess("tillage")[1])).toEqual(["7-24 ok"]);
     const flagged = assess("tillage", {}, { flags: { nightIrrigated: true } })[1];
-    expect(spans(flagged)).toEqual(["7-20 ok"]);
+    expect(spans(flagged)).toEqual(["7-19 ok"]);
     const winter = assess("tillage", { now: DECEMBER }, { flags: { nightIrrigated: true } })[1];
     expect(spans(winter)).toEqual(["7-17 ok"]);
   });
@@ -480,8 +490,8 @@ describe("hourSlots", () => {
       { id: "p1", nightSprayingBlocked: true },
       { id: "p2" },
     ]);
-    expect(local(out.p1["2026-06-16"].slots.at(-1)!.end)).toBe(20);
-    expect(local(out.p2["2026-06-16"].slots.at(-1)!.end)).toBe(20);
+    expect(local(out.p1["2026-06-16"].slots.at(-1)!.end)).toBe(19);
+    expect(local(out.p2["2026-06-16"].slots.at(-1)!.end)).toBe(19);
   });
 
   it("D per request: the longest of the parcel's requests", () => {
@@ -495,6 +505,14 @@ describe("hourSlots", () => {
       hourSlots(f, now, "spraying", facts, { sprayHours: { r1: 2, r2: 4.5 } }).p1["2026-06-16"]
         .verdict,
     ).toBe("risky");
+    // The 4-hour ok run stays ok for the short job (the planner checks D per
+    // request).
+    expect(
+      hourSlots(f, now, "spraying", facts, { sprayHours: { r1: 2, r2: 4.5 } }).p1["2026-06-16"]
+        .slots,
+    ).toEqual([
+      { start: "2026-06-16T06:00:00Z", end: "2026-06-16T10:00:00Z", cls: "ok", codes: [] },
+    ]);
   });
 });
 
@@ -524,6 +542,11 @@ describe("lightDispatchCheck (14.8)", () => {
     ]);
     expect(check({ at: on(0, (h) => (h === 10 ? { p: 0.1 } : undefined)) }).ok).toBe(true);
     expect(check({ at: on(0, (h) => (h === 11 ? { p: 3 } : undefined)) }).ok).toBe(true);
+    // The 2 hours in all: 0.1 + 0.15 mm.
+    expect(
+      check({ at: on(0, (h) => (h === 9 ? { p: 0.1 } : h === 10 ? { p: 0.15 } : undefined)) })
+        .holds,
+    ).toEqual(["rain"]);
   });
 
   it("holds on blocked wind, frost and fog", () => {
@@ -582,12 +605,25 @@ describe("sprayDispatchCheck G8, G9 (14.8)", () => {
     const overcast = { base: { cloud: 90, w: 2 } };
     expect(run(20, 23, overcast).ok).toBe(true);
     expect(run(21, 24, overcast).holds).toEqual(["late_finish"]);
+    // After midnight, before 07:00 (00:10-01:30 of the next day).
+    const next = (h: number) => new Date((at("2026-06-17", 0) + h) * 3_600_000).toISOString();
+    const late = sprayDispatchCheck(
+      makeCell({ now, base: { cloud: 90, w: 2 } }),
+      now,
+      next(1 / 6),
+      next(1.5),
+      PLACE,
+    );
+    expect(late.holds).toContain("late_finish");
   });
 
   it("night_spraying_blocked holds a job that runs past sunset", () => {
     const overcast = { base: { cloud: 90, w: 2 } };
     expect(run(19, 21, overcast, true).holds).toEqual(["night_spraying_blocked"]);
     expect(run(17, 19, overcast, true).ok).toBe(true);
+    // Sunset ~19:52: the job's end decides, not the hour's midpoint.
+    expect(run(18, 19.5, overcast, true).ok).toBe(true);
+    expect(run(18, 20, overcast, true).holds).toEqual(["night_spraying_blocked"]);
   });
 
   it("without the place the check is v2's", () => {

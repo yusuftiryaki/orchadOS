@@ -416,7 +416,7 @@ function assessDayV3(ctx: Context, offset: number, lat: number, lon: number): Da
     mudUnknownInfo: false,
     hourlyMud: true,
     nightFrom: night.prevSunset,
-    slotCodes: agg.runs.some((r) => r.codes.has("short_window")) ? ["short_window"] : [],
+    slotCodes: agg.shortOk ? ["short_window"] : [],
   };
   const best =
     agg.verdict === "unsuitable"

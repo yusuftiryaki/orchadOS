@@ -3,7 +3,7 @@
 // looked at again at dispatch). Pure; hours are whole hours since the epoch.
 
 import { hourIso } from "./aggregate.ts";
-import { afterSunset, dewNightAt, isNight, nightInversion } from "./night.ts";
+import { dewNightAt, isNight, nightInversion } from "./night.ts";
 import { PARAMS, PARAMS_V3 } from "./params.ts";
 import { frostBlocked, windClass } from "./rules.ts";
 import { Series } from "./series.ts";
@@ -95,16 +95,25 @@ export function sprayDispatchCheck(
   if (before.mm >= D.wetMm || (current !== null && current.rh >= D.wetRh))
     holds.add("wet_vegetation");
   if (place) {
-    // G9: the job is done by 23:00 local (the end of its day's hours).
+    // G9: the job is done by 23:00 local (the end of its day's hours); a job
+    // starting after midnight, before 07:00, is held too.
+    const startH = toHour(start);
     const endH = toHour(end);
-    const startDay = dayOfHour(Math.floor(toHour(start)));
-    if (endH > dayStart(startDay) + PARAMS_V3.windows.sprayingJobEndHour) holds.add("late_finish");
+    const startDay = dayOfHour(Math.floor(startH));
+    const W = PARAMS_V3.windows;
+    if (
+      endH > dayStart(startDay) + W.sprayingJobEndHour ||
+      startH < dayStart(startDay) + W.earliestHour
+    )
+      holds.add("late_finish");
+    // A flagged parcel: no spraying after sunset at all (the job's end).
+    if (place.nightSprayingBlocked && endH > sunTimes(startDay, place.lat, place.lon).sunset)
+      holds.add("night_spraying_blocked");
     // G8: hours after sunset are looked at again with the newest cloud and
     // wind; a blocked inversion hour holds the job.
     for (let h = from; h < to; h++) {
       const sun = sunTimes(dayOfHour(h), place.lat, place.lon);
       if (!isNight(h, sun)) continue;
-      if (afterSunset(h, sun) && place.nightSprayingBlocked) holds.add("night_spraying_blocked");
       const data = series.hour(h);
       if (data && nightInversion(data, h, sun) === "blocked") holds.add("night_inversion");
     }
@@ -125,7 +134,7 @@ export function sprayDispatchCheck(
 
 // workability-v3, 14.8: the light check of a mowing or tillage job when it
 // is sent and on every return from charging. Over the next 2 hours: rain
-// >= 0.2 mm in an hour, wind or frost blocked, fog >= 50 %, for mowing night
+// >= 0.2 mm in all, wind or frost blocked, fog >= 50 %, for mowing night
 // dew blocked; a forecast older than 12 hours (or none) holds too. A held
 // job is looked at again on the next whole hour (recheckAt).
 export type LightHold =
@@ -168,6 +177,8 @@ export function lightDispatchCheck(
   );
   const from = Math.floor(nowH);
   const to = Math.ceil(nowH + L.hours);
+  // Rain of the 2 hours in all (14.8), not hour by hour.
+  if (series.rainBetween(from, to).mm >= L.rainMm) holds.add("rain");
   for (let h = from; h < to; h++) {
     const data = series.hour(h);
     if (!data) {
@@ -176,7 +187,6 @@ export function lightDispatchCheck(
     }
     const day = dayOfHour(h);
     const sun = sunTimes(day, lat, lon);
-    if (series.rainBetween(h, h + 1).mm >= L.rainMm) holds.add("rain");
     if (windClass(data.w, activity) === "blocked") holds.add("wind");
     if (frostBlocked(series, h, day, sunTimes(day - 1, lat, lon).sunset)) holds.add("frost");
     if (data.fog !== null && data.fog >= L.fogBlocked) holds.add("fog");

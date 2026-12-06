@@ -14,16 +14,18 @@
 //   cls "ok" or "risky"; codes: the reason codes (types.ts REASON_CODES) that
 //   make the slot risky, empty for ok. An unsuitable or unknown day has none.
 //   mowing and tillage are divisible (any slot of >= 1 h may take part of the
-//   job); a spraying ok slot is always >= ceil(D) hours, and no spraying
-//   slot ends after 23:00 (aggregate.ts).
+//   job). Spraying slots are given as the hours are, ok runs also when
+//   shorter than ceil(D): a spraying job needs one ok run of >= ceil(D) hours
+//   in a row (risky pass: ok and risky hours in a row), which the planner
+//   checks per request. No spraying slot ends after 23:00 (aggregate.ts).
 // - A parcel without a usable forecast or place is missing from the result.
 //
 // forecast: the work_forecast payload (private.work_forecast_payload; the
 // planner claim carries the same). parcels: the parcels to assess, with the
 // night flags (public.parcel_night_setting; also read from the payload's
 // parcel entries when present) and the ids of the requests on them. D, the
-// length of a spraying job in hours, is opts.sprayHours[requestId]; a parcel
-// with several requests takes the longest (the longest job must fit).
+// length of a spraying job in hours, is opts.sprayHours[requestId]; the day
+// verdict of a parcel with several requests uses the longest D.
 
 import { assessDays } from "./engine.ts";
 import { WORKABILITY_VERSION_V3 } from "./params.ts";
