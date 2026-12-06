@@ -61,14 +61,21 @@ export function fogClass(fog: number | null): HourClass {
   return fog === null ? "ok" : above(fog, PARAMS.fog);
 }
 
-// T ≤ 1 °C, or a night minimum ≤ 2 °C (since 18:00 of the evening before)
-// until the temperature is first ≥ 3 °C again. In a six-hour step all three
-// take the step's minimum. Unknown hours are skipped.
-export function frostBlocked(series: Series, hour: number, day: number): boolean {
+// T ≤ 1 °C, or a night minimum ≤ 2 °C (since 18:00 of the evening before;
+// workability-v3: since the previous day's sunset, `nightFrom`) until the
+// temperature is first ≥ 3 °C again. In a six-hour step all three take the
+// step's minimum. Unknown hours are skipped.
+export function frostBlocked(
+  series: Series,
+  hour: number,
+  day: number,
+  nightFrom: number | null = null,
+): boolean {
   const F = PARAMS.frost;
   let cold = false;
   let temp: HourTemp | null = null;
-  for (let h = dayStart(day) - 24 + F.nightFromHour; h <= hour; h++) {
+  const from = nightFrom === null ? dayStart(day) - 24 + F.nightFromHour : Math.floor(nightFrom);
+  for (let h = from; h <= hour; h++) {
     temp = series.temp(h);
     if (!temp) continue;
     if (temp.frostT <= F.nightC) cold = true;
