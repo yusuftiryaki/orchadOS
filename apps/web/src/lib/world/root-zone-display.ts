@@ -1,4 +1,4 @@
-// How the schematic root zone (`root-zone-v1`, root-zone.ts) is painted on
+// How the schematic root zone (`root-zone-v2`, root-zone.ts) is painted on
 // the soil block's two cut faces in the tree card's 3D: the readability
 // revision of docs/uzman-ajan-onerileri.md 13.12 (supersedes the faint
 // volume of 13.4). The sizes and the shape rule are root-zone.ts rootZone()

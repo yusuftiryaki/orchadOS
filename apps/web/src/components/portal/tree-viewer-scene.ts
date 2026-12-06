@@ -65,7 +65,7 @@ import { measureLines, ownBox, ownFlags, toTreeFrame, viewAzimuth } from "@/lib/
 //
 // The measured ground surface (ground-surface.ts, always on), and behind one
 // toggle the soil block with its camera-facing quarter cut away and the
-// schematic root zone (root-zone.ts `root-zone-v1`) painted on the two cut
+// schematic root zone (root-zone.ts `root-zone-v2`) painted on the two cut
 // faces as hair-root strokes, the measured crown edge as yellow dashes and
 // three words anchored in the scene (root-zone-display.ts):
 // docs/3d-dunya.md §13, docs/uzman-ajan-onerileri.md section 13 (13.12).
