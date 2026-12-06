@@ -1251,6 +1251,63 @@ Kavram: [simulasyon-sahneleri.md](simulasyon-sahneleri.md). Modeller `services/p
 
 **Türetilmiş oturum** (`scenario derive`): bir tarama oturumu gibi `lidar/cloud.ply`, `lidar/cloud.json` (`registration_method = "derived"`, `registration_version` dağılım sürümü), `trees.json`, `parcel.geojson` (sınır ve giriş), ayrıca `derived.json` (`{"seed", "distributions_version"}`; sahne dışa aktarımı `scene.json`'un `source`'una yazar) ve `derived_layout.json` (`orchados.derived_layout/1`: çekilen aralıklar, sıra yönü, set çizgileri, hendek). Dağılım dosyası `orchados.orchard_distributions/1`; `distributions-v0` tahmindir, `scenario stats` gerçek oturumlardan `distributions-<hash8>` üretir.
 
+### Simülasyon: kendi robotun
+
+Alıcının kendi ROS 2 robotunu (URDF, xacro ya da SDF; Gazebo Harmonic eklentileri ya da `gz_ros2_control`) ve kendi gezinme yığınını bir sahneye ya da senaryo dünyasına koyup puanlanabilir bir koşu almasının sözleşmesi. Paket `services/sim-ros/orchados_sim/` (ROS 2 Jazzy, `ament_python`; boru hattını içe aktarmaz, yalnız ROS 2 Jazzy, `ros-jazzy-ros-gz` ve numpy ister). Alıcıya dönük İngilizce kılavuz paketin `README.md`'sinde; sözleşmenin adı `orchados.sim_ros/1` (`orchados_sim/contract.py`).
+
+```
+ros2 launch orchados_sim scene.launch.py scene:=<sahne> robot:=<urdf|xacro|sdf> \
+    [scenario:=<çıktı>/scenarios/<id>.json] [robot_name:=robot] [cmd_vel_topic:=/cmd_vel] \
+    [bridge:=<ros_gz_bridge yaml>] [headless:=true] [max_run_s:=0] [rtf:=] [bag:=<klasör>] [out:=kosu.json]
+orchados-pipeline sim run-from-bag <bag> --scene <sahne> [--scenario <senaryo.json>] --out kosu.json
+```
+
+- **Koşu dünyası:** sahnenin (senaryo verilmişse senaryonun) `world.sdf`'inin kopyası, kayıt klasörünün yanında (`<bag>-world/`): `probe_robot` `<include>`'u çıkarılır; her ağaç linkine (`trunk`, `crown`) ve her engel linkine `/orchados/contacts`'a yayımlayan bir temas sensörü eklenir (ağaç modeli mutlak ağ yollarıyla `<bag>-world/models/orchard_trees`'e kopyalanır, `GZ_SIM_RESOURCE_PATH`'te önce gelir); eksikse IMU sistemi (`systems:=imu,sensors` ile işleme sistemi) eklenir. Sahne klasörü değişmez.
+- **Çerçeve:** `orchard`: sahnenin yerel çerçevesi (metre, x doğu, y kuzey, z yukarı), `scene.json`, senaryo ve koşu dosyasıyla aynı. Sapma doğudan saat yönünün tersine.
+- **Başlangıç konumu:** `labels.entry` (yoksa kapsamın en küçük köşesi + 1 m); z o noktada zemin ağının yüksekliği + `spawn_z_offset` (vars. 0,05 m); yön sıra boyunca (`labels.row_azimuth_deg`), parsel merkezine (sınır köşelerinin ortalaması) bakan yönde; sıra yönü yoksa doğrudan merkeze. `/orchados/info`'da `spawn` olarak yayımlanır.
+- **Gerçek konum:** Gazebo'nun PosePublisher sistemi robot modeline çalışırken eklenir (`/world/orchard/entity/system/add`, alıcının dosyaları değişmez), konusu `/orchados/truth/pose`'a (`geometry_msgs/PoseStamped`) köprülenir. Robotun odometrisi hiçbir zaman gerçek konum yerine kullanılmaz.
+- **Koşunun başı ve sonu:** koşu, düzenek modelin ilk gerçek konumunu aldığında ve kaydedici bağlandığında başlar (`t_s = 0`); senaryonun pencereleri bu zamana göredir. Görevin `time_limit_s`'inde (ya da daha küçükse `max_run_s`'te), robot `task_complete` bildirdiğinde ya da gerçek konum gelmezse (`pose_timeout_s`) biter; başlatma dosyası kaydediciyi durdurur, `out:=` verilmişse dönüştürücüyü çalıştırır, sonra hepsini kapatır.
+
+**Düzeneğin robota yayımladığı konular** (10 Hz, simülasyon zamanı damgalı):
+
+| Konu | Tür | İçerik |
+| --- | --- | --- |
+| `/orchados/info` | `std_msgs/String` JSON, kalıcı (transient local) | `scene_id`, `scenario_id`, `task`, `spawn`, `frame`, çerçevenin coğrafi başlangıcı `origin` (sahnede `georef` yoksa 37,07 K, 37,38 D), `entry`, `row_azimuth_deg`, `time_cap_s`. Koşul pencereleri içinde yoktur |
+| `/orchados/gnss/fix` | `sensor_msgs/NavSatFix` | `gnss-sim-v1` tahmini konum, enlem ve boylam olarak (`origin`'deki teğet düzlem); `status` 2 (GBAS_FIX) `fixed`'de, 0 (FIX) `float` ve `degraded`'de; kaliteden köşegen kovaryans |
+| `/orchados/gnss/pose` | `geometry_msgs/PoseWithCovarianceStamped` | aynı konum `orchard` çerçevesinde; yön ölçülmez (birim dördey, dönme varyansı 1e6) |
+| `/orchados/gnss/quality` | `std_msgs/String` | `fixed`, `float`, `degraded` |
+| `/orchados/link` | `std_msgs/Bool` | `true` bağlantı var; kopma penceresinde `false` |
+| `/orchados/events` | `std_msgs/String` JSON | koşul olayları `{"t_s", "type", "data"}`: `link_lost`, `link_restored`, `gnss_degraded` (`data.quality`), `gnss_restored` |
+
+Senaryo yoksa konum gerçek konumdur (`fixed`), bağlantı hep vardır. `gnss-sim-v1`'in kopyası pakette `orchados_sim/gnss_sim.py` ve `data/gnss-sim-v1.json`; boru hattının `tests/sim/test_sim_ros_parity.py`'si ikisini aynı tohumlarla karşılaştırır.
+
+**Robotun isteğe bağlı konuları:** `/orchados/robot/events` (`std_msgs/String`; JSON `{"type": "stop", "data": {"reason": ...}}`, `estop`, `jam` (`data.state`), ya da koşuyu bitiren `task_complete`), `/orchados/robot/wheel_speed_mps` ve `/orchados/robot/power_w` (`std_msgs/Float64`). Hız komutu `cmd_vel_topic`'ten (`Twist` ya da `TwistStamped`, kendiliğinden tanınır).
+
+**Davranış kuralı:** bağlantı kopunca robot kendisi durmalıdır; düzenek durdurmaz. Puanlama bunu `link_behaviour` ile denetler (kopmanın başından 2 sn sonra pencere sonuna kadar gerçek hız en çok 0,05 m/sn). RTK kaybında durmak ya da sürmek robotun kararıdır (`gnss_behaviour`, bilgi amaçlı).
+
+**Kayıt** (`ros2 bag record -s mcap`): sözleşme konuları, `cmd_vel_topic`, `/orchados/truth/pose` ve düzeneğin üç JSON konusu (`std_msgs/String`). `/clock` ve ham temas konusu (`/orchados/truth/contacts`, 1 kHz'e kadar) kaydedilmez (`record_topics:=` ile eklenir).
+
+| Kayıt konusu | İçerik |
+| --- | --- |
+| `/orchados/harness/meta` | kalıcı; sonda `end` ile yeniden: `contract`, `scene_id`, `scenario_id`, `robot_name`, `robot_file`, `t0_sim_s`, `time_cap_s`, `link_drops`, `gnss` (`version`, `mode`, `window_s`, `seed`), `cmd_vel_topic`, `cmd_vel_type`, `end` (`time_limit_s`, `max_run_s`, `task_complete`, `no_pose`) |
+| `/orchados/harness/sample` | 10 Hz adım başına: `t_s`, `t_sim`, gerçek `x`, `y`, `z`, `yaw`, robotun son komutu `cmd_v`, `cmd_w`, varsa `wheel_mps`, `power_w`; senaryoda ayrıca `est_x`, `est_y`, `gnss_quality`, `link` |
+| `/orchados/harness/event` | koşu olayları, koşu saniyesiyle: koşul olayları, `contact` (`data.with`: `trunk:<tree_id>`, `crown:<tree_id>`, `obstacle:<id>`; aynı şeyle 0,5 sn'den uzun aradan sonraki temas yeni olay), robotun `stop`, `estop`, `jam`'i |
+
+**Koşu dosyasına eşleme** (`sim run-from-bag`, `sim/from_bag.py`; ROS gerekmez, `mcap` okuyucusu):
+
+| `orchados.sim_run/1` | Kaynak |
+| --- | --- |
+| `source`, `robot_model` | `gazebo`; meta'nın `robot_name`'i (`--robot-model` ile değişir) |
+| `scene_id`, `scenario_id` | `--scene` (meta'yla aynı olmalı); `--scenario` (meta'yla aynı olmalı), yoksa meta'nınki |
+| `samples.t_s`, `x`, `y`, `z`, `yaw_rad` | örneğin `t_s`, `x`, `y`, `z`, `yaw` (artmayan zamanlı örnek atlanır) |
+| `samples.v_ground_mps` | ardışık gerçek konumlardan (`sim drive` gibi; ilki 0) |
+| `samples.v_wheel_mps` | her adımda varsa `wheel_mps`, yoksa komut hızı `cmd_v` (`sim drive` da komutu yazar) |
+| `samples.power_w` | her adımda varsa `power_w` |
+| `samples.est_x`, `est_y`, `gnss_quality` | senaryolu koşuda örnekten, `sim drive`'ın yazdığı biçimde |
+| `events` | `/orchados/harness/event`'ten, `EventType`'taki türler; öteki türler atlanır |
+| `notes` | aktarım, bitiş nedeni, hız kaynağı, robot dosyası, koşullar ve tohum |
+| `run_id` | sahne, senaryo, `t0_sim_s`, kayıt yolu ve ilk ve son örneğin özeti |
+
 ## Açık noktalar
 
 - Kamera jiroskop verisi (ince zaman eşleme) henüz sözleşmede yok.

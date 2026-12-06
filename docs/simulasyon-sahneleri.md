@@ -316,6 +316,44 @@ python3.11 -m venv ~/isaac && ~/isaac/bin/pip install "isaacsim[all,extscache]==
 
 Çıktı: JSON rapor (`/tmp/isaac-check/report.json`), `render/rgb_0000.png` ve bölütleme görüntüsü, sonunda `PASS` ya da `FAIL`. Seçenekler ve GPU'suz Newton denemesi `services/pipeline/README.md` "Simülasyon sahneleri"nde.
 
+### 14.6 Kendi robotun (ROS 2)
+
+Alıcı kendi ROS 2 robotunu (URDF, xacro ya da SDF; Gazebo Harmonic eklentileri ya da `gz_ros2_control`) ve kendi gezinme yığınını sahneye koyar ve tek başlatma komutuyla puanlanabilir koşu alır. Paket `services/sim-ros/orchados_sim/` (ROS 2 Jazzy, `ament_python`; boru hattını içe aktarmaz; ROS 2 Jazzy, `ros-jazzy-ros-gz` ve numpy yeter, paketleme dalının Docker kalıbına girer). Alıcıya dönük kılavuz paketin `README.md`'sinde (İngilizce), konu sözleşmesi [arayuzler.md](arayuzler.md) "Simülasyon: kendi robotun"da.
+
+```bash
+# bir kez: colcon çalışma alanında
+colcon build --packages-select orchados_sim && source install/setup.bash
+# koşu: robot girişte doğar, senaryonun koşulları konu olarak gelir, görev süre sınırında biter
+ros2 launch orchados_sim scene.launch.py scene:=sahne scenario:=senaryolar/scenarios/<id>.json \
+    robot:=robotum.urdf.xacro robot_name:=robotum cmd_vel_topic:=/robotum/cmd_vel \
+    bridge:=robotum_bridge.yaml bag:=kosu1 [out:=kosu1.json]
+# koşu dosyası ve puan (ROS gerekmez)
+uv run orchados-pipeline sim run-from-bag kosu1 --scene sahne --scenario senaryolar/scenarios/<id>.json --out kosu1.json
+uv run orchados-pipeline scenario score senaryolar/scenarios/<id>.json kosu1.json --scene sahne
+# örnek alıcı robotu (orchard_scout) ve yalnız sözleşme konularıyla süren örnek denetleyici
+ros2 launch orchados_sim example.launch.py scene:=sahne scenario:=senaryolar/scenarios/<id>.json out:=scout.json
+```
+
+Kararlar:
+
+- **Konum ve temas simülatörden:** gerçek konum için Gazebo'nun PosePublisher sistemi alıcının modeline çalışırken eklenir (`/world/orchard/entity/system/add`); alıcının dosyası değişmez, URDF, xacro ve SDF aynı yoldan geçer. Temas sensörleri alıcının robotuna değil, koşu dünyasının kopyasındaki ağaç ve engel linklerine konur: her robot modeli için çalışır, etiketler `sim drive`'ınkilerle aynıdır (`trunk:<id>`, `crown:<id>`, `obstacle:<id>`).
+- **Koşullar düzenekte, sözleşme konusu olarak:** `gnss-sim-v1` tahmini konum `/orchados/gnss/fix` (`NavSatFix`) ve `/orchados/gnss/pose` (yerel çerçeve), kalite `/orchados/gnss/quality`, bağlantı `/orchados/link`, kenar olayları `/orchados/events`. Kopma pencereleri robota önceden söylenmez. Robot kendisi durmalıdır; puanlama `link_behaviour` ile denetler. Kayıttaki `est_x`, `est_y`, `gnss_quality` ve koşul olayları `sim drive`'ın yazdığı biçimdedir (`ConditionEdges`, `ProbePolicy` ile aynı sınanır).
+- **Kayıt MCAP, koşu dosyası boru hattında:** düzenek her 10 Hz adımı (simülasyon zamanı) bir JSON örneği olarak, olayları ayrı bir JSON konusu olarak yayımlar; `ros2 bag record -s mcap` kaydeder, `sim run-from-bag` `mcap` okuyucusuyla `orchados.sim_run/1`'e çevirir. Böylece ROS tarafı boru hattını içe aktarmaz, dönüştürücü de ROS istemez. `gnss-sim-v1`'in kopyası pakettedir; boru hattının `tests/sim/test_sim_ros_parity.py`'si ikisinin hata dizilerini aynı tohumlarla karşılaştırır.
+- **Konum yeri:** paket `services/sim-ros/orchados_sim/`, boru hattının (`services/pipeline/`, uv) dışında: colcon çalışma alanına olduğu gibi kopyalanır, `ament_python` düzeni uv projesine karışmaz; `services/` altındaki öteki bileşenler gibi kendi README'si ve CI işi (`ci-sim-ros`) vardır.
+
+**Uçtan uca deneme (6 Aralık 2026, bulut makinesi, 4 çekirdek, Ubuntu 24.04):** ROS 2 Jazzy (`ros-jazzy-ros-base`, `ros-jazzy-ros-gz` 1.0.25, Gazebo Sim 8.15.0, `gz-sim-vendor`), demo parseli A'nın sahnesi (70 ağaç, 245 x 211 hücre) ve paketteki matrisin 200 senaryosu; örnek robot `orchard_scout` (0,56 x 0,42 m, 18 kg, 0,4 m/sn), gerçek zaman çarpanı 1.
+
+| Senaryo | Görev ve koşullar | Sonuç |
+| --- | --- | --- |
+| `e7dee27eb9b3489c` (`summer-dry-0900-clear-rtk_fixed-link_drop1-go_to_tree`) | en uzak ağaca git, 120–150 sn kopma, 900 sn sınır | **geçti**: hedef ağaç ziyaret edildi, 315 sn, 113,6 m; `link_behaviour` `stopped` (robot 120,06 sn'de `stop` bildirdi, gerçek hız 120,3 sn'de 0,05 m/sn altında, 150 sn'de devam etti); sınır ihlali ve temas yok; konum hatası p50 2,3 cm, p95 4,9 cm. Duvar saati 336 sn |
+| `7706e5fed94c1a81` (`summer-dry-0900-clear-rtk_lost-link_drop1-mow`) | biçme, 120–150 sn kopma, 300–480 sn RTK kaybı; koşu `max_run_s:=600` ile kesildi (görev sınırı 3600 sn) | **kaldı, yalnız kapsama** (%1,4: koşu 600 sn'de kesildi, beklenen); `link_behaviour` `stopped` (durma 120,3 sn, devam 150 sn), `gnss_behaviour` `stopped` (`stop` `gnss_float` 300,04 sn, devam 480 sn); 155,7 m; sınır ihlali ve temas yok; konum hatası pencere dışında p95 4,9 cm, pencerede p50 1,18 m, p95 1,81 m (`float` sapması); toplam p95 1,57 m. Duvar saati ~620 sn |
+
+Kayıt 5,7 MB (315 sn). Paketin kendi Gazebo testi (`test_launch_gazebo.py`, 20 sn'lik küçük senaryo) burada da geçti.
+
+**Doğrulanmadı:** gerçek bir alıcı robotu ve gezinme yığını (Nav2, robot_localization; yalnız örnek denetleyici denendi); `gz_ros2_control` ile robot; SDF dosyasıyla gelen robot (yol yazılı, birim testte sınandı, Gazebo'da açılmadı); `package://` ağ yolları; kamera ve LiDAR'lı robot (`systems:=sensors`, başsız işleme); `canopy_degraded` senaryosu; gerçek zaman çarpanı 1'den farklı koşu (`rtf:=`); bir makinede paralel koşu (`GZ_PARTITION`). Çarpma etiketleri Gazebo'da tek bir elle sürülmüş denemede görüldü (`trunk`); iki uçtan uca koşuda temas olmadı.
+
+**Alıcının kendisinin yapacağı:** robotunun Gazebo konularını köprülemek (`bridge:=` YAML ya da `gz_ros2_control`), yığınını `use_sim_time` ile başlatmak; konumunu `/orchados/gnss/*`'tan almak (kendi NavSat sensörü kusursuz konum verir); bağlantı kopunca robotu kendisi durdurmak; isterse `/orchados/robot/events` (`stop`, `task_complete`), teker hızı ve güç yayımlamak; görevin yolunu sahneden ve senaryodan kendisi planlamak.
+
 ## Kaynaklar
 
 - NVIDIA Omniverse NuRec (Gaussian splatting ile yeniden kurulum, OpenUSD): https://developer.nvidia.com/omniverse/nurec
