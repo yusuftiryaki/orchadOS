@@ -237,6 +237,8 @@ export function FleetMapView({
   trail,
   selectedId,
   onSelect,
+  selectedStationId = null,
+  onSelectStation,
   fitKey,
   terrainField,
   terrainLayers,
@@ -259,6 +261,9 @@ export function FleetMapView({
   trail: GeoJSON.FeatureCollection;
   selectedId: string | null;
   onSelect: (robotId: string) => void;
+  // The station whose panel is open (a ring), and a click on a station.
+  selectedStationId?: string | null;
+  onSelectStation?: (stationId: string) => void;
   // A new value fits the map to the robots and stations ("Sığdır").
   fitKey: number;
   terrainField: FlowField | null;
@@ -272,8 +277,10 @@ export function FleetMapView({
 }) {
   const containerRef = useRef<HTMLDivElement>(null);
   const onSelectRef = useRef(onSelect);
+  const onSelectStationRef = useRef(onSelectStation);
   useEffect(() => {
     onSelectRef.current = onSelect;
+    onSelectStationRef.current = onSelectStation;
   });
 
   // What to fit: robots and stations; without them the mission areas, then parcels.
@@ -366,6 +373,19 @@ export function FleetMapView({
           },
         });
         m.addLayer({
+          id: "station-selected",
+          type: "circle",
+          source: "stations",
+          filter: ["==", ["get", "selected"], true],
+          paint: {
+            "circle-radius": 24,
+            "circle-color": MAP_COLORS.highlight,
+            "circle-opacity": 0.2,
+            "circle-stroke-color": MAP_COLORS.highlight,
+            "circle-stroke-width": 2,
+          },
+        });
+        m.addLayer({
           id: "stations",
           type: "symbol",
           source: "stations",
@@ -431,13 +451,21 @@ export function FleetMapView({
           },
         });
 
+        // A robot over a station (docked) is the robot; the station is
+        // picked where no robot is.
         const hitLayers = ["robots", "robots-stale", "robot-battery"];
         m.on("click", (event: MapMouseEvent) => {
           const hit = m.queryRenderedFeatures(event.point, { layers: hitLayers });
           const id = hit[0]?.properties?.id;
-          if (typeof id === "string") onSelectRef.current(id);
+          if (typeof id === "string") {
+            onSelectRef.current(id);
+            return;
+          }
+          const station = m.queryRenderedFeatures(event.point, { layers: ["stations"] });
+          const sid = station[0]?.properties?.id;
+          if (typeof sid === "string") onSelectStationRef.current?.(sid);
         });
-        for (const layer of hitLayers) {
+        for (const layer of [...hitLayers, "stations"]) {
           m.on("mouseenter", layer, () => {
             m.getCanvas().style.cursor = "pointer";
           });
@@ -494,12 +522,12 @@ export function FleetMapView({
         stations.map((s) =>
           feature(
             { type: "Point", coordinates: pos(s) },
-            { id: s.id, icon: stationImage(m, s.count) },
+            { id: s.id, icon: stationImage(m, s.count), selected: s.id === selectedStationId },
           ),
         ),
       ),
     );
-  }, [ready, set, mapRef, stations]);
+  }, [ready, set, mapRef, stations, selectedStationId]);
 
   // Robots: a marker glides from where it is drawn to its new position,
   // only when its target changes (a re-render with the same positions does
@@ -567,6 +595,22 @@ export function FleetMapView({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ready, mapRef, selectedId]);
 
+  // The selected station comes into view.
+  const station = stations.find((s) => s.id === selectedStationId) ?? null;
+  const stationLat = station?.lat;
+  const stationLon = station?.lon;
+  useEffect(() => {
+    const m = mapRef.current;
+    if (!ready || !m || stationLat == null || stationLon == null) return;
+    m.easeTo({
+      center: [stationLon, stationLat],
+      zoom: Math.max(m.getZoom(), 16),
+      duration: prefersReducedMotion() ? 0 : 600,
+    });
+    // Only when the selection changes.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ready, mapRef, selectedStationId]);
+
   return (
     <>
       <div
@@ -574,6 +618,7 @@ export function FleetMapView({
         className={`${styles.map} ${mapStyles.base}`}
         data-testid="fleet-map"
         data-robots={robots.map((r) => r.id).join(",")}
+        data-stations={stations.map((s) => s.id).join(",")}
         data-basemap={basemap}
         aria-label={label}
         role="region"

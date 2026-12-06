@@ -59,7 +59,7 @@ Operasyon bütün robotları tek haritada izler: nerede oldukları, ne yaptıkla
 │ ▲ MARABA-2   │  [Arazi] [Sığdır]                    │ [360°]      │
 └──────────────┴──────────────────────────────────────┴─────────────┘
 ```
-- Sol sütun: üstte **Dikkat** listesi (4.4), altında bütün robotlar (boştakiler dahil; durum, batarya, son haber). Tıklayınca harita robota gider ve sağ panel açılır. Seçim URL'de (`?robot=<id>`).
+- Sol sütun: üstte **Dikkat** listesi (4.4), altında bütün robotlar (boştakiler dahil; durum, batarya, son haber), en altta istasyonlar (tür, yanaşmış/yer, doluysa "Dolu"). Tıklayınca harita robota ya da istasyona gider ve sağ panel açılır. Seçim URL'de (`?robot=<id>` ya da `?istasyon=<id>`; aynı anda biri).
 - Sağ panel: robot adı ve modeli, görev durumu, ilerleme, batarya, konum kalitesi, son haber, görevin talep sayfasına bağlantı, görev komutları (bugünkü `ops_robot_command` yolu, canlı karttaki aynı düğmeler), kamera bölümü (§5). Mümkünse bugünkü canlı kartın parçaları yeniden kullanılır.
 - Dar ekranda (saha personeli telefonda) harita üstte, listeler altta.
 - Robot yoksa boş durum: "Henüz robot yok" ve `/operasyon/robotlar` bağlantısı.
@@ -67,7 +67,7 @@ Operasyon bütün robotları tek haritada izler: nerede oldukları, ne yaptıkla
 ### 4.3 Harita
 - Altlık ve harita kütüphanesi öteki operasyon haritalarıyla aynı (MapLibre).
 - **Robot işareti:** `heading_deg` yönünde ok; renk görev durumundan (çalışıyor, duraklatıldı, şarjda, boşta, başarısız); haber gelmeyen (bugünkü `isStale` eşiği) gri ve kesik çerçeveli; dış halkada batarya; küçük rozet konum kalitesi (`rtk_fixed` dışında görünür). Konum yoksa işaret çizilmez, listede "konum yok".
-- **İstasyonlar:** `station.location`'da simge, şarj yeri sayısı ve şu an şarjdaki robot sayısı.
+- **İstasyonlar:** `station.location`'da simge, şarj yeri sayısı ve şu an yanaşmış robot sayısı. İstasyona tıklayınca (ya da sol sütundaki **İstasyonlar** listesinden seçince) harita istasyona gider ve sağda istasyon paneli açılır (§4.5). Robot istasyonun üstündeyse tıklama robotu seçer.
 - **Parseller:** açık görevi olan parsellerin saha sınırı belirgin, org'un öteki parselleri soluk.
 - **Biçilen alan (canlı):** açık görevlerin iz noktalarından `work` doğru olan ardışık parçalar, görevin `work_width_m`'si kadar gerçek genişlikte (yakınlaştırmaya göre metreden piksele) yarı saydam boyanır. Sayfa açılışında görevin iz parçaları okunur; sonra canlı `state` konumları eklenir; 30 sn'de bir yeni iz parçaları okunur. Bu bir görselleştirmedir, `coverage-v1` sonucunun yerine geçmez.
 - **İz:** robotun son 2 dakikalık yolu, eskidikçe solan çizgi.
@@ -92,6 +92,17 @@ Kurallar saf bir modülde (`apps/web/src/lib/robots/fleet-alerts.ts`), birim tes
 | Görev başarısız | `mission_state` `failed` ve görev hâlâ açık | uyarı |
 
 Bir robotun birden çok kuralı tutabilir; listede robot başına bir satır, en ağır kural başta, ötekiler küçük etiket. Kamera geldikten sonra (§5) robotun kendiliğinden çektiği son fotoğrafın küçük resmi satırda görünür.
+
+### 4.5 İstasyon paneli
+Bir istasyonun şu anki durumu (6 Aralık 2026'da eklendi; yeni tablo yok, okumalar RLS'li):
+- Ad, tür (depo, şarj istasyonu), doluysa "Dolu" rozeti; şarj yerleri "dolu 2/3"; depoda ilaç deposu var mı.
+- **Yanaşmış:** `state.dock`'u bu istasyon olan robotlar (eski ajan `state.dock` bildirmiyorsa şarjdayken evinde sayılır); şarj oluyor ya da bekliyor, batarya.
+- **Buraya geliyor:** açık görevinin `order.dock`'u bu istasyon olan robotlar: geçiş görevi yolda (rotada kalan km), iş görevi "işi bitince yanaşacak".
+- **Planlı duraklar:** planın bu istasyondaki bitmemiş şarj, dolum ve gece bacakları (`plan_leg`, dün ve bugün), saatleriyle.
+- **Evi burası:** evi bu istasyon olan robotlar, şu an burada mı.
+- **Geçişle gelecek:** onaylı ya da yoldaki geçişi bu istasyona olan robotlar.
+- Robot adı robotu seçer (robot paneli açılır). İstasyonun org'unun `ops`'una plan sayfası ve ilaç deposu varsa istasyon sayfası bağlantısı.
+- Veri 30 sn'lik okumayla ve robotların canlı durumlarıyla yenilenir.
 
 ## 5. Kamera
 
