@@ -346,9 +346,10 @@ const SOIL_FRAGMENT = /* glsl */ `
         max(strokes(qu, -0.30, 0.13, 4.1, 0.62, 0.0035, 2.6, 0.6), strokes(qu, 1.10, 0.16, 9.7, 0.68, 0.0035, 2.6, 0.6))
       );
       vec2 qd = vec2(r, below);
+      // Two near-vertical families and short oblique side branches.
       float fd = max(
-        strokes(qd, 1.45, 0.13, 2.6, 0.30, 0.016, 1.1, 1.2),
-        strokes(qd, 1.85, 0.18, 5.3, 0.40, 0.012, 1.4, 1.2)
+        max(strokes(qd, 1.45, 0.13, 2.6, 0.30, 0.016, 1.1, 1.2), strokes(qd, 1.85, 0.18, 5.3, 0.40, 0.012, 1.4, 1.2)),
+        strokes(qd, 0.95, 0.15, 8.4, 0.70, 0.008, 4.0, 1.0)
       );
       // root-zone-display.ts rootCoverage.
       float vu = upper * (uUnderlay + (1.0 - uUnderlay) * fu);
