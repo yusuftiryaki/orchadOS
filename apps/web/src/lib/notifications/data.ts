@@ -8,7 +8,13 @@ import { maskPhone } from "./phone";
 // (quote, payment, refund…) name no parcel but a document number (ref).
 
 export type NotificationStatus = Database["public"]["Enums"]["notification_status"];
-export const NOTIFICATION_STATUSES: readonly NotificationStatus[] = ["pending", "sent", "failed"];
+// superseded: a held message the robot morning summary replaced.
+export const NOTIFICATION_STATUSES: readonly NotificationStatus[] = [
+  "pending",
+  "sent",
+  "failed",
+  "superseded",
+];
 
 export interface NotificationRow {
   id: string;
