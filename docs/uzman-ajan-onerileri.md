@@ -8,6 +8,7 @@
 **Robot ilaçlama ve toprak işleme havası (3 Aralık 2026):** Bölüm 11, çok hizmetli filonun ilaçlama ve ağaç dibi toprak işleme işleri için `workability` eşikleri ve ilaçlamada gönderme anı denetimi. Uzman ajan kararı; kalibre edilmedi, insan ziraat mühendisi onaylamadı. Henüz uygulanmadı.
 **Demo turu, çok hizmetli örnek işler (4 Aralık 2026, sürüm 13):** Bölüm 12, demo turunun üç tamamlanmış örnek işinin (ilaçlama, ağaç dibi toprak işleme, hasat yardımcısı) tarihleri, sayıları, sezon pencereleri ve katalog metinleri. Uzman ajan kararı; sentetik, kalibre edilmedi, gerçek ürün yok; bir ziraat mühendisi tarafından doğrulanmadı.
 **root-zone-v1 (5 Aralık 2026):** Bölüm 13, ağaç karnesinin ve 3D dünyanın tek ağaç kipinde şematik kök bölgesi ve toprak kesiti: biçim, boyut kuralları, sınırlar, gösterim ve sahibe metinler. Uzman ajan kararı; kalibre edilmedi, insan ziraat mühendisi onaylamadı. Kök ölçülmez; çizim yalnız taç ölçüsünden ve sulama türünden türetilir. Uygulandı (PR #242): yalnız ağaç karnesinin 3D'sinde ([3d-dunya.md](3d-dunya.md) §13).
+**root-zone-v2 (6 Aralık 2026):** Bölüm 13.13, kök bölgesi çiziminin tür bazında parametreleri: 13 tanımlı tür ve `diger` (tanınmayan her kod dahil) için taç ölçeği, kıraç ve sulu katsayılar, sulaması bilinmeyen ağacın satırı, türe göre sınırlar ve sahip metinleri. Biçim ve formül v1'le aynı; Antep fıstığının çizimi değişmez. Uzman ajan kararı; kalibre edilmedi, insan ziraat mühendisi onaylamadı. Henüz uygulanmadı.
 **Tarih:** 27 Ekim 2026 · **Dayanak:** `docs/metodoloji.md` (methodology-v0), `docs/MVP.md`, `docs/mvp-denetimi.md`
 
 **Nasıl okunur:**
@@ -30,7 +31,7 @@
 10. [Arazi katmanı: `terrain-v1`](#10-arazi-katmanı-terrain-v1)
 11. [Robot ilaçlama ve ağaç dibi toprak işleme için hava kuralları](#11-robot-ilaçlama-ve-ağaç-dibi-toprak-işleme-için-hava-kuralları-kalibre-edilmedi-insan-ziraat-mühendisi-onaylamadı)
 12. [Demo turu: çok hizmetli örnek işler (sürüm 13)](#12-demo-turu-çok-hizmetli-örnek-işler-sürüm-13)
-13. [Tek ağaç 3D'de şematik kök bölgesi: `root-zone-v1`](#13-tek-ağaç-3dde-şematik-kök-bölgesi-root-zone-v1-kalibre-edilmedi-insan-ziraat-mühendisi-onaylamadı)
+13. [Tek ağaç 3D'de şematik kök bölgesi: `root-zone-v1` (tür bazında `root-zone-v2`: 13.13)](#13-tek-ağaç-3dde-şematik-kök-bölgesi-root-zone-v1-kalibre-edilmedi-insan-ziraat-mühendisi-onaylamadı)
 
 ---
 
@@ -659,6 +660,9 @@ Aşağıdaki her satır bir SVG'ye dönüşür. "Mesafe" ağacın gövdesine ola
 40. (Kök bölgesi, bölüm 13) Damla sulamalı bahçede ince emici kökler ıslak şeridin dışında da var mı? Lateral sayısı ve gövdeye uzaklığı ne? Salma ya da çanak sulamada kök daha mı sığ ve geniş?
 41. (Kök bölgesi, bölüm 13) Gübreyi gövde dibine mi, taç kenarı çevresine mi, sıra arasına mı veriyorsunuz; kaç cm derinliğe ve gövdeden kaç metreye? Sürümde kaç cm'de kök çıkıyor?
 42. (Kök bölgesi, bölüm 13) Eğimli bahçede kökün bir yöne (yukarı ya da aşağı) daha çok gittiğini gördünüz mü?
+43. (Kök bölgesi türleri, 13.13) Gaziantep'in sığ, kireçli kıraç topraklarında zeytin, badem ve incir kökleri fıstıktan sığ mı, derin mi? Kıraç satırlarındaki 1,8 / 2,0 / 1,6 m sıralaması savunulabilir mi?
+44. (Kök bölgesi türleri, 13.13) Nar ve incirin kök yayılışı için güvendiğiniz bir kaynak ya da gözlem var mı? Gaziantep'te kayısı ağaçlarının çoğu sulanıyor mu, kıraç mı? (Nar ve ceviz için bahçe sahibi ajanı cevap verdi, 13.13.13.)
+45. (Kök bölgesi türleri, 13.13) Anaç bilinmeden turunçgil, elma, kiraz ve kayısıda tek kural göstermek sahibi yanıltır mı? Yörede bu türlerde hangi anaçlar yaygın; bodur elma ve kiraz bahçesi var mı?
 
 ---
 
@@ -1912,6 +1916,8 @@ Toprak bloğunun üstünde ya da köşesinde: "Toprak görseldir." Bloğun alt k
 - `irrigated`:
   > *Genel bilgi:* Damla sulamalı bahçede ince köklerin çoğu damlatıcıların ıslattığı şeritte toplanır; suyla verilen gübre de oraya gider. Bu çizim damlatıcılarınızın yerini bilmez. Salma ya da çanakla sulanan bahçede ve sonradan sulamaya geçen eski ağaçlarda kökler kıraçtaki gibi geniş kalabilir. Ne ve ne kadar verileceğine kendi ziraat mühendisinizle karar verin.
 
+*`root-zone-v2`'de bu iki notun metni değişti ("dalların uçlarının altına denk gelen geniş bir halka" ve yeni kapanış cümlesi); geçerli metinler 13.13.8'in sonundaki listededir.*
+
 **Ziyaret değişince şekil değişirse** (panelde bir kez): "Şekil taç ölçüsüyle birlikte değişir; köklerin değiştiğini göstermez."
 
 **Taç ölçüsü yoksa:** "Bu ağacın taç ölçüsü yok; kök bölgesi çizilmedi."
@@ -1977,7 +1983,7 @@ Cevaplar kuralı sınar ve gerekirse `root-zone-v2`'yi değiştirir. Bölüm 10.
 | 5 | Eğimde fark görülmedi; setli yamaçta kök set dolgusuna dolar | Asimetri yok (13.5) kararı kalır |
 
 **İtirazlar ve kararlar:**
-1. *Sonradan damlaya geçen yaşlı ağaç ve can suyu alan "sulu" bahçe:* kök kıraç döneminden kalma geniştir; `irrigated` kuralı dar kalabilir. Karar: sayılar değişmez (gösterilmiyor), sulu pratik nota "sonradan sulamaya geçen eski ağaçlarda kökler kıraçtaki gibi geniş kalabilir" eklendi (13.6). `root-zone-v2`'de `irrigation_method` ile birlikte ele alınır.
+1. *Sonradan damlaya geçen yaşlı ağaç ve can suyu alan "sulu" bahçe:* kök kıraç döneminden kalma geniştir; `irrigated` kuralı dar kalabilir. Karar: sayılar değişmez (gösterilmiyor), sulu pratik nota "sonradan sulamaya geçen eski ağaçlarda kökler kıraçtaki gibi geniş kalabilir" eklendi (13.6). Sonraki sürümde (`root-zone-v3`) `irrigation_method` ile birlikte ele alınır (`root-zone-v2` tür sürümüdür, 13.13).
 2. *Kıraç notunda "gübre ve su":* kıraca su verilmez. Karar: kıraç ve bilinmeyen notunda yalnız "gübre" (13.6).
 3. *"Taç kenarının çevresindeki bant" ince halka gibi okunur.* Karar: "taç kenarının içinden dışına uzanan geniş bir bant" (13.6); sayı yok.
 4. *Düz 2,5 m'lik toprak bloğu kıraçta "altım 2,5 m toprak" izlenimi verir.* Karar: bloğun alt yarısı aşağı doğru solarak kaybolur, alt kenar çizilmez; "Toprak görseldir." yazısı kalır (13.4, 13.6).
@@ -2005,4 +2011,349 @@ Cevaplar kuralı sınar ve gerekirse `root-zone-v2`'yi değiştirir. Bölüm 10.
 **Güven:** orta (görsel tasarım; sahiplerle denenmeli). **Gerçek uzmana soru:** Yok.
 
 **Kaynaklar:** Allen, R. G., Pereira, L. S., Raes, D., Smith, M. (1998), *Crop evapotranspiration*, FAO Irrigation and Drainage Paper 56, Tablo 22 (Antep fıstığı: en büyük etkili kök derinliği 1,0–1,5 m, p 0,40). Özmen, S., Kanber, R., Steduto, P., Ünlü, M., Aydın, Y., Diker, K. (2015), "Distribution of water loss via evapotranspiration in a pistachio tree orchard under drip irrigation and non-irrigation conditions", *Soil & Water Research* 10(1): 56–63 (Gaziantep, Antepfıstığı Araştırma Enstitüsü; damlada ET 518 mm ve en çok 60–80 cm, sulanmayanda 220 mm ve en çok 20–40 cm; sulanmayanda ızgaranın dış köşelerinde daha yüksek; yalnız özeti okundu). UC ANR yayım sunumu, fıstık sulaması (ıslatılan alan genç ağaçta %30, yetişkinde %60; yılı doğrulanmadı). Goldhamer (2005), fıstık kökünün 2,5 m'ye inmesi (ikinci elden; aslı görülmedi). İran, Horasan Feyzabad istasyonu çalışması (toprak altı damlada kök 60–140 cm, karıkta ~50 cm; yalnız özet, yazar ve yıl doğrulanmadı). YÖK Açık Bilim, "Farklı antepfıstığı anaçlarında kök gelişimi üzerine araştırmalar" (tez özeti; P. terebinthus'ta kazık kök gelişimi daha iyi). Ankara Üniversitesi Açık Ders, Antep fıstığının toprak ve iklim istekleri (kök büyüme gücü yüksek, üst toprak kuraklığı önemsiz). Kaynaksız: kıraç yarıçap katsayısı 1,5, boydan taç katsayısı 1,0, 4 m'lik tam boy eşiği, sınır değerleri, görsel kurallar.
+
+### 13.13 Tür bazında kök bölgesi: `root-zone-v2` (kalibre edilmedi; insan ziraat mühendisi onaylamadı)
+
+**Tarih:** 6 Aralık 2026 · **Durum:** Uzman ajan kararı; bir ziraat mühendisi tarafından doğrulanmadı, saha verisiyle **kalibre edilmedi; insan ziraat mühendisi onaylamadı**. Henüz uygulanmadı. · **Dayanak:** 13.1–13.12; `public.fruit_species` (14 kod); `apps/web/src/lib/species.ts` (`effectiveSpecies`, `SPECIES_NAMES`); ürün sahibinin isteği: fıstık dışındaki 12 tanımlı türe kural, `diger` ve tanınmayan her koda ortalama bir meyve ağacı kuralı.
+
+**Ne değişir, ne değişmez.**
+- Değişen: 13.2'deki parametreler türe bağlanır; etiketin ikinci satırı türü taşır; açıklama ve pratik not türe göre yazılır (13.13.8).
+- Değişmeyen: iki katmanlı biçim (13.1), 13.2'deki formül, alt sınırlar (`min_deep_depth_m = 0,6`, `min_upper_depth_m = 0,3`, `min_upper_radius_m = 0,5`, `min_deep_radius_m = 0,3`), eksik ölçü kuralları (13.3: taç yoksa boydan, ikisi de yoksa çizme, 18 aylık yedek taç, Kuru ve Yok sınıfında çizme, `crown_valid_range_m` 0,3–12 m, `height_valid_range_m` 0,5–10 m, `height_to_crown_factor` 1,0), eğim kuralları (13.5), gösterim (13.12), yasaklar (13.7) ve "yalnız gösterim, hiçbir işe girdi değil" ilkesi.
+- Antep fıstığının çizimi **birebir aynı** kalır; yalnız etiketteki sürüm adı `root-zone-v2 · Antep fıstığı` olur.
+- Kökü yine hiçbir türde ölçmüyoruz. Diğer türler için elimizde fıstıktan da az bilgi var: Gaziantep'e özgü bir ölçüm yok, anaç yok. Bu yüzden v2'nin tür satırları v1'in fıstık satırından daha düşük güvenlidir.
+
+#### 13.13.1 Biçim ve formül
+
+**Öneri: Kabul.** 13.1'deki iki katman ve 13.2'deki formül bütün türlerde aynen kullanılır:
+
+```
+s  = min(1, c / full_size_crown_m)
+D2 = clamp(deep_depth_max_m * s,               min_deep_depth_m,   deep_depth_max_m)
+D1 = clamp(min(upper_depth_max_m, 0.5 * D2),   min_upper_depth_m,  upper_depth_max_m)
+R1 = clamp(upper_radius_factor * r_c,          min_upper_radius_m, max_upper_radius_m)
+R2 = min(clamp(deep_radius_factor * r_c,       min_deep_radius_m,  max_deep_radius_m), R1)
+```
+
+Türden okunanlar: `full_size_crown_m`, sulama satırına göre `upper_radius_factor`, `upper_depth_max_m`, `deep_radius_factor`, `deep_depth_max_m`, ve türün `max_upper_radius_m`, `max_deep_radius_m`. `max_deep_depth_m` formüle girmez; türün iki `deep_depth_max_m` değerinden büyüğüdür ve testte "D2 bu sınırı geçmez" denetimi içindir.
+
+**Gerekçe:** Bütün bu türlerde mesaj aynıdır: ince köklerin çoğu üstte ve taç kenarının altında, birkaç kök gövdeye yakın derine iner. Türler arasındaki fark bu biçimin oranlarındadır, biçimin kendisinde değil. Türe göre ayrı şekil (örneğin turunçgile tek yassı disk) sahibe yeni bir bilgi vermez, kodu ve sınamayı çoğaltır. Tablodaki her satırda `deep_depth_max_m ≥ 2 × upper_depth_max_m` tutuldu; böylece tam boy ağaçta `D1` her türde kendi en çoğuna ulaşır.
+
+**Güven:** **yüksek** (biçimi korumak); türlerin oranları için aşağıdaki tabloya bakın.
+
+**Gerçek uzmana soru:** Listedeki türlerden herhangi birinde kökün "geniş, sığ bant ve gövdeye yakın birkaç derin kök" biçimine hiç uymadığını düşünüyor musunuz?
+
+#### 13.13.2 Tür çözümü ve sürüm
+
+**Öneri:**
+- Kullanılacak tür, uygulamanın her yerde kullandığı etkin türdür: ağacın `tree.species`'i, yoksa parselin türü, o da yoksa `antep_fistigi` (`effectiveSpecies`; türden önceki satırlar pilotundur).
+- Etkin tür tablodaki 14 koddan biri değilse (yeni eklenmiş ya da tanınmayan bir kod) **`diger` satırı** kullanılır ve etiket "genel meyve ağacı" der.
+- Sulama satırı parselin `irrigation`'ından seçilir: `rainfed` → kıraç satırı, `irrigated` → sulu satırı, `unknown` (ya da boş) → türün `unknown_irrigation_as` değerindeki satır. Bilinmeyen sulamada etiketin "· sulama bilinmiyor" eki v1'deki gibi kalır.
+- Yöntem adı `root-zone-v2`. v1 sabitleri kodda ayrı tutulmaz; v2'nin fıstık satırı onlarla aynıdır.
+
+**Gerekçe:** Türü ağaçtan almak, parselde karışık dikilmiş ağaçlarda (fıstık parselinde birkaç zeytin ya da badem sık görülür) doğru çizimi verir. Tanınmayan kodda çizmemek yerine genel kural kullanmak ürün sahibinin isteğidir ve bu kuralın etiketi "genel" olduğunu açıkça söyler.
+
+**Güven:** **yüksek**.
+
+**Gerçek uzmana soru:** Yok.
+
+#### 13.13.3 Parametre tablosu
+
+**Öneri:** Kod bu tabloyu sabit olarak okur. *Kalibre edilmedi; insan ziraat mühendisi onaylamadı.*
+
+Kısaltmalar: `full` = `full_size_crown_m`; `unk` = `unknown_irrigation_as`; kıraç ve sulu sütunlarında sırayla `upper_radius_factor` (fu), `upper_depth_max_m` (ud), `deep_radius_factor` (fd), `deep_depth_max_m` (dd); `maxR1` = `max_upper_radius_m`, `maxR2` = `max_deep_radius_m`, `maxD2` = `max_deep_depth_m`. Uzunluklar m, katsayılar taç yarıçapının katı.
+
+| Kod | Grup | full | unk | Kıraç fu | Kıraç ud | Kıraç fd | Kıraç dd | Sulu fu | Sulu ud | Sulu fd | Sulu dd | maxR1 | maxR2 | maxD2 |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| `antep_fistigi` | fıstık (v1) | 4,0 | `rainfed` | 1,5 | 0,6 | 1,0 | 2,0 | 1,0 | 0,75 | 0,6 | 1,5 | 6,0 | 4,0 | 2,0 |
+| `zeytin` | zeytin | 5,0 | `rainfed` | 1,5 | 0,6 | 0,8 | 1,8 | 1,0 | 0,6 | 0,6 | 1,4 | 6,0 | 4,0 | 1,8 |
+| `mandalina` | turunçgil | 4,0 | `irrigated` | 1,2 | 0,6 | 0,6 | 1,4 | 1,0 | 0,5 | 0,5 | 1,2 | 5,0 | 3,0 | 1,4 |
+| `portakal` | turunçgil | 4,0 | `irrigated` | 1,2 | 0,6 | 0,6 | 1,4 | 1,0 | 0,5 | 0,5 | 1,2 | 5,0 | 3,0 | 1,4 |
+| `limon` | turunçgil | 4,0 | `irrigated` | 1,2 | 0,6 | 0,6 | 1,4 | 1,0 | 0,5 | 0,5 | 1,2 | 5,0 | 3,0 | 1,4 |
+| `greyfurt` | turunçgil | 4,0 | `irrigated` | 1,2 | 0,6 | 0,6 | 1,4 | 1,0 | 0,5 | 0,5 | 1,2 | 5,0 | 3,0 | 1,4 |
+| `nar` | nar | 3,0 | `irrigated` | 1,4 | 0,6 | 0,8 | 1,5 | 1,0 | 0,6 | 0,6 | 1,2 | 4,0 | 2,5 | 1,5 |
+| `incir` | incir | 5,0 | `irrigated` | 1,5 | 0,6 | 0,8 | 1,6 | 1,0 | 0,6 | 0,6 | 1,2 | 6,0 | 4,0 | 1,6 |
+| `kayisi` | sert çekirdekli | 5,0 | `rainfed` | 1,4 | 0,6 | 0,8 | 1,8 | 1,0 | 0,6 | 0,6 | 1,4 | 6,0 | 4,0 | 1,8 |
+| `kiraz` | sert çekirdekli | 5,0 | `irrigated` | 1,4 | 0,6 | 0,8 | 1,8 | 1,0 | 0,6 | 0,6 | 1,4 | 6,0 | 4,0 | 1,8 |
+| `elma` | elma | 4,0 | `irrigated` | 1,3 | 0,6 | 0,7 | 1,6 | 1,0 | 0,6 | 0,5 | 1,2 | 5,0 | 3,0 | 1,6 |
+| `badem` | badem | 5,0 | `rainfed` | 1,5 | 0,6 | 1,0 | 2,0 | 1,0 | 0,7 | 0,6 | 1,6 | 6,0 | 4,0 | 2,0 |
+| `ceviz` | ceviz | 8,0 | `irrigated` | 1,4 | 0,75 | 1,0 | 2,5 | 1,0 | 0,75 | 0,6 | 2,2 | 8,0 | 5,0 | 2,5 |
+| `diger` ve tanınmayan kod | genel meyve ağacı | 4,0 | `irrigated` | 1,4 | 0,6 | 0,8 | 1,6 | 1,0 | 0,6 | 0,6 | 1,3 | 6,0 | 4,0 | 1,6 |
+
+Sınırlar (13.3'ün türe göre hali): `R1` 0,5 m ile türün `maxR1`'i arasında; `R2` 0,3 m ile türün `maxR2`'si arasında ve `R2 ≤ R1`; `D1` 0,3 m ile satırın `ud`'si arasında (en çok 0,75 m); `D2` 0,6 m ile satırın `dd`'si arasında (en çok türün `maxD2`'si). v1'in genel sınırlarını (R1 ≤ 6,0, R2 ≤ 4,0, D2 ≤ 2,0) yalnız ceviz aşar; turunçgil, nar ve elma onların içinde kalır.
+
+**Gerekçe (grup grup):**
+- *Fıstık:* v1, 13.2 ve 13.11; değişmedi.
+- *Zeytin:* FAO-56 Tablo 22 zeytinde (taç örtüsü %40–60) en büyük etkili kök derinliğini 1,2–1,7 m verir; sulu satırın 1,4 m'si aralığın ortası. Kıraçta derin katman 1,8 m: fıstıktan biraz sığ, çünkü zeytin kökü genelde daha saçaklı ve yüzeye yakındır, ama kıraç kireçli topraklarda çatlaktan inebilir. Endülüs'te kumlu tın ve killi tın toprakta yapılan çalışmada (Fernández ve diğ., 1991) damla kurulunca yetişkin ağacın köklerinin damlatıcı yakınındaki ıslak bölgede toplandığı, altta yaklaşık 0,8 m'de sert kireçli tabaka olan killi toprakta kökün daha geniş bir hacme yayıldığı bildirilir. Aynı ekibin minirizotron çalışmasına göre (ikinci elden; başlık ve dergi doğrulanmadı) kıraçta kök gövdeden uzakta da büyür, damlada ıslak alanda kalır. Kıraç yarıçap 1,5 ve sulu 1,0 bu yüzden fıstıkla aynı. Taç yetişkin zeytinde fıstıktan biraz geniş olduğu için `full` 5,0.
+- *Turunçgiller (mandalina, portakal, limon, greyfurt):* FAO-56 Tablo 22 turunçgilde etkili kök derinliğini taç örtüsüne göre 0,8–1,1 m (%20), 1,1–1,5 m (%50), 1,2–1,5 m (%70) verir; sulu satırın 1,2 m'si bu aralıkların ortası. Turunçgil yayım kaynaklarında saçak köklerin büyük kısmının sulanan alanda ve üst toprakta toplandığı yazar (UF/IFAS yayımları; yalnız arama özeti görüldü, sayılar doğrulanmadı); bu yüzden sulu üst katman 0,5 m, öbür türlerden ince, derin yarıçap 0,5. Türkiye'de turunçgil bahçeleri neredeyse hep sulanır; kıraç satırı yalnız kayıt hatası ya da sulaması kesilmiş bahçe içindir ve sulu satırdan biraz geniş ve derindir (1,2 ve 1,4 m), fıstıktaki kadar değil. `maxR1` 5,0 ve `maxR2` 3,0, turunçgilin yaygın 4–6 m dikim aralığına göredir. Dört tür tek satırda: mandalina daha küçük taçlıdır ama `R1` zaten taçla ölçeklenir; derinlik ölçeği (`full` 4,0) için türler arasında ayrım yapacak bir bilgimiz yok.
+- *Nar:* FAO-56 Tablo 22'de nar yok. Nar çalı-ağaç biçimli, saçak köklü, taç yetişkinde 3–4 m'dir; sulu satır turunçgile yakın ama biraz daha kalın üst katmanla (0,6 m), kıraç satırı kuraklığa dayanıklılığı nedeniyle biraz daha geniş ve derin (1,4 ve 1,5 m). `full` 3,0, `maxR1` 4,0 ve `maxR2` 2,5, küçük taça ve sık dikime göre. Hiçbir sayının kaynağı yok.
+- *İncir:* FAO-56 Tablo 22'de incir yok. Yayım ve bahçecilik kaynakları incir kökünü saçaklı, yüzeye yakın ve taç kenarının epey dışına yayılan diye tarif eder; sayılar kaynaktan kaynağa çok farklı ve çoğu güvenilir değil (doğrulanmadı). Aydın'ın incir bahçelerinin çoğu kıraçtır; Gaziantep'te ise incir bahçesi pek yoktur, ev önünde, bağda ya da kuyu kenarında ara ara su gören tek ağaçtır (13.13.13/1). Bu yüzden kıraç yarıçap fıstıkla aynı (1,5), derinlik daha sığ (1,6 m); sulu satır turunçgilden biraz derin (1,2 m, üst 0,6 m). Kaynaksız.
+- *Sert çekirdekliler (kayısı, kiraz):* FAO-56 Tablo 22 kayısı, şeftali ve sert çekirdeklilerde de elma, kiraz ve armutta da 1,0–2,0 m verir. Sulu satırın 1,4 m'si aralığın ortasına yakın; kıraçta 1,8 m. Türkiye'de kayısıda yaygın anaç zerdali (çöğür), kirazda idris (*P. mahaleb*); ikisi de güçlü ve görece derin köklüdür, kıraç satırı bu anaçlara göredir. Bodur kiraz anaçları (Gisela gibi) çok daha sığ ve dardır; anacı bilmediğimiz için yaygın güçlü anacı çiziyoruz (13.13.4). İki tür aynı sayılarla, yalnız `unk` farklı (13.13.5).
+- *Elma:* FAO-56 aralığı aynı (1,0–2,0 m), ama Türkiye'de yeni elma bahçelerinin çoğu bodur ve yarı bodur anaçlıdır (M9, MM106); bu anaçlarda kök belirgin olarak sığ ve dardır. Bu yüzden elma sert çekirdeklilerden sığ: sulu 1,2 m ve derin yarıçap 0,5, kıraç 1,6 m. `maxR1` 5,0 ve `maxR2` 3,0, sık dikime göre. Yaşlı, çöğür anaçlı ağacı dar çizer; metin "anaca göre çok değişir" der.
+- *Badem:* FAO-56 aralığı 1,0–2,0 m. Badem kuraklığa en dayanıklı meyve ağaçlarındandır; Türkiye'de geleneksel bahçeler kıraçta, çöğür anaçlıdır ve derin köklüdür. Kıraç satırı fıstıkla aynı (1,5 / 0,6 / 1,0 / 2,0). Sulu satırda yeni bahçelerin güçlü anaçlarına (GF677 gibi şeftali-badem melezleri) göre fıstıktan biraz derin (1,6 m) ve kalın üst katman (0,7 m).
+- *Ceviz:* FAO-56 Tablo 22 ceviz bahçesinde 1,7–2,4 m verir, listedeki en derin meyve ağacı. Sulu satırın 2,2 m'si aralığın üst kısmı, kıraçta 2,5 m. Ceviz büyük taçlıdır (yetişkinde 8–12 m), dikim aralığı 8–12 m; bu yüzden `full` 8,0, `maxR1` 8,0, `maxR2` 5,0, `maxD2` 2,5: v1'in genel sınırlarını aşan tek tür. Kıraç yarıçap 1,4 (1,5 değil), çünkü taç zaten çok geniş ve `R1` sınıra çabuk varır. Bu genişlemenin bedeli: toprak bloğu en büyük cevizde R1 + 0,6 = 8,6 m yarıçap ve D2 + 0,6 = 3,1 m derinlik olur (13.12'deki kurala göre); tek ağaç görünümünde büyük ama tutarlı.
+- *`diger` (genel meyve ağacı):* her parametre, tablodaki türlerin aşağı yukarı ortası. Kıraç: fu 1,4 (gruplarda ve türlerde ortanca), ud 0,6 (ortanca), fd 0,8 (ortanca), dd 1,6 (türlerin ortancası; grupların ortancası 1,8). Sulu: fu 1,0 (bütün türlerde aynı), ud 0,6, fd 0,6 (ortanca), dd 1,3 (türlerin ortancası 1,2 ile grupların ortancası 1,4 arası). `full` 4,0 (türlerin ortancası). `maxR1` 6,0, `maxR2` 4,0: v1'in genel sınırları. Amaç, listede olmayan erik, şeftali, armut, ayva, dut gibi bir ağaçta ne fazla derin ne fazla sığ bir resim çizmek; ceviz gibi uç türler ortalamayı çekmesin diye ortalama değil ortanca alındı.
+
+**Güven:**
+
+| Kod | Güven | Neden |
+| --- | --- | --- |
+| `antep_fistigi` | v1'deki gibi (13.2) | Değişmedi |
+| `zeytin` | **orta** (sulu derinlik ve yarıçaplar); **düşük–orta** (kıraç 1,8 m) | FAO-56 aralığı ve kök dağılımı çalışması var; Gaziantep'te ölçüm yok |
+| turunçgil (4 kod) | **orta** (sulu satır); **düşük** (kıraç satırı) | FAO-56 ve yayım bilgisi sulu satırı destekler; kıraç satırı varsayımdır |
+| `nar` | **düşük** | FAO-56 satırı yok, kaynak bulunamadı |
+| `incir` | **düşük** | FAO-56 satırı yok, kaynaklar tutarsız |
+| `kayisi`, `kiraz` | **orta** (sulu derinlik); **düşük** (kıraç satırı, yarıçaplar) | FAO-56 aralığı geniş (1,0–2,0 m); anaç bilinmiyor |
+| `elma` | **düşük–orta** | FAO-56 aralığı var ama anaç (bodur ya da güçlü) kökü iki katına kadar değiştirir |
+| `badem` | **orta** (kıraç); **düşük–orta** (sulu) | FAO-56 aralığı ve kıraçta derin kök genel bilgisi |
+| `ceviz` | **orta** (sulu derinlik 2,2 m); **düşük** (kıraç 2,5 m, `maxR1` 8,0, `maxR2` 5,0) | FAO-56 aralığı var; büyük taç sınırları kaynaksız |
+| `diger` | **düşük** (tanımı gereği) | Ortanca bir kural; hiçbir türün gerçek kökü değil |
+| `unknown_irrigation_as` | **yüksek** (`ceviz`); **orta** (`antep_fistigi`, `zeytin`, `badem`, turunçgil, `elma`, `kiraz`, `nar`, `incir`); **düşük** (`kayisi`, `diger`) | 13.13.5, 13.13.13 |
+
+**Gerçek uzmana soru:** Tablodaki türlerden hangisinin derinliği ya da yayılışı yöre topraklarında açıkça yanlış duruyor? Özellikle: kıraç zeytinin 1,8 m ve kıraç incirin 1,6 m derin katmanı; bodur anaçlı elmada 1,2 m'nin bile fazla olup olmadığı.
+
+#### 13.13.4 Anaç
+
+**Öneri:** Anaç bilgisi yok; v2 ona göre çizmez. Her türde Türkiye'de yaygın anaç varsayılır: turunçgilde turunç ya da sitranj (orta güçlü), kayısıda zerdali çöğürü, kirazda idris (*P. mahaleb*), elmada yarı bodur (MM106'ya yakın; sulu satır bodura doğru sığ tutuldu), bademde kıraçta çöğür, sulu bahçede güçlü melez anaç. Açıklamaya anaç cümlesi eklenir (tam metinler 13.13.8 sonundaki listede):
+- Turunçgil (4 kod): "Bu türde kökün derinliği ve genişliği ağacın anacına göre çok değişir; çizim yaygın kullanılan bir anaca göredir."
+- Elma ve kiraz: aynı cümle, sonunda "(bodur anaçta kökler çok daha sığ ve dardır)".
+- Ceviz, badem ve kayısı: "Ağaç aşılıysa kökün derinliği ve genişliği anaca göre çok değişir." *(13.13.13/5: yörede kayısı ve ceviz çoğu zaman aşısız ya da tohumdandır.)*
+
+Anacın adı hiçbir metinde geçmez (13.7/5).
+
+**Gerekçe:** Bu türlerde anaç kök derinliğini ve yayılışını iki katına kadar değiştirebilir (bodur elma anacında ağacın desteğe bağlanması bunun için gerekir). Anaca göre ayrı satır anaç bilgisi olmadan bir şey katmaz; yanlış anaçla "kesin" bir resim vermektense yaygın anacı çizip belirsizliği metinde söylemek daha dürüsttür. Cevizde, kayısıda ve köy bademinde ağaç çoğu zaman tohumdandır (aşısız); "çizim yaygın kullanılan bir anaca göredir" demek orada yanlış olur, bu yüzden bu üç türde cümle koşulludur ("aşılıysa"). Yörede ticari kiraz ve elma bahçesi ve bodur anaç görülmedi (13.13.13/5); bodur eki yine kalır, çünkü sistem Türkiye'nin her yerindeki bahçelere açıktır. Fıstıkta 13.11/5'teki karar (sahip anacını bilir, "anaca göre değişir" yeterli) aynen geçerli; fıstık metni değişmez. Sahip "anacım bodur" derse bugün yapılacak bir şey yok; bu bir ağaç alanı (`rootstock`) gerektirir ve şema kararıdır (13.13.10/2).
+
+**Güven:** **orta** (anaç etkisinin büyüklüğü genel bilgi; yaygın anaç varsayımı yöreden yöreye değişir).
+
+**Gerçek uzmana soru:** Tohumdan yetişmiş (aşısız) kayısı ve cevizde kök, aşılı ağaçtan belirgin olarak derin ve geniş mi?
+
+#### 13.13.5 Sulaması bilinmeyen ağaç: `unknown_irrigation_as`
+
+**Öneri:** 13.13.3'teki `unk` sütunu. Kısaca: fıstık, zeytin, kayısı, badem → `rainfed`; dört turunçgil, nar, incir, kiraz, elma, ceviz, `diger` → `irrigated`. *(Bahçe sahibi ajanının cevabıyla `incir` `rainfed`'den `irrigated`'a alındı; 13.13.13.)*
+
+**Gerekçe:** v1'deki ilke aynen: bilinmeyen sulamada **en olası durum** çizilir, metin yine "sulama bilinmiyor" der.
+- *`rainfed`:* fıstık, zeytin ve badem Gaziantep'te çoğunlukla kıraçtır; yeni dikimde damla artıyor (13.13.13/1). Kayısıda ticari bahçe azdır; eski ağaçlar bağ ve ev kenarında, kıraç ya da arada sulanır (13.13.13/2).
+- *`irrigated`:* turunçgil, elma ve kiraz Türkiye'de ticari olarak hemen hep sulanır. Ceviz Gaziantep'te neredeyse hep sulu ya da su kenarındadır (13.13.13/2). Satılık nar (Nizip, Karkamış) suludur; köydeki eski nar kıraç ya da can suyuyla yaşar, ama çoğunluk suludur. İncirin Gaziantep'te bahçesi pek yoktur; ev önünde, bağda ya da kuyu kenarında ara ara su gören tek ağaçtır, bu yüzden sulu satırı daha olasıdır (Aydın'ın kıraç incir bahçeleri pilot bölgesinde yok). `diger`: listede olmayan meyve ağaçlarının (erik, şeftali, armut, ayva, dut) ticari bahçeleri çoğunlukla sulanır; kıraçta yetişen başlıca türler (fıstık, zeytin, badem, kayısı) zaten tabloda ayrı satırdadır.
+
+**Güven:** ceviz: **yüksek**. Fıstık, zeytin, badem, turunçgil, elma, kiraz, nar, incir: **orta**. Kayısı, `diger`: **düşük** (kayısıda kıraç ve sulu ağaç yan yana; `diger` tanımı gereği).
+
+**Gerçek uzmana soru:** Gaziantep'te kayısı ağaçlarının çoğu sulanıyor mu, kıraç mı?
+
+#### 13.13.6 Örnekler
+
+*Kalibre edilmedi; insan ziraat mühendisi onaylamadı.* Antep fıstığı için 13.2'deki örnekler geçerlidir. Değerler m; "(sınır)" türün `maxR1` ya da `maxR2`'sine dayandığını gösterir.
+
+| Grup | Ağaç | Sulama | R1 | D1 | R2 | D2 |
+| --- | --- | --- | --- | --- | --- | --- |
+| zeytin | taç 1 m | kıraç | 0,75 | 0,3 | 0,4 | 0,6 |
+| zeytin | taç 3 m | kıraç | 2,25 | 0,54 | 1,2 | 1,08 |
+| zeytin | taç 6 m | kıraç | 4,5 | 0,6 | 2,4 | 1,8 |
+| zeytin | taç 6 m | sulu | 3,0 | 0,6 | 1,8 | 1,4 |
+| turunçgil | taç 1,5 m | sulu | 0,75 | 0,3 | 0,38 | 0,6 |
+| turunçgil | taç 3 m | sulu | 1,5 | 0,45 | 0,75 | 0,9 |
+| turunçgil | taç 5 m | sulu | 2,5 | 0,5 | 1,25 | 1,2 |
+| turunçgil | taç 5 m | kıraç | 3,0 | 0,6 | 1,5 | 1,4 |
+| nar | taç 1 m | sulu | 0,5 | 0,3 | 0,3 | 0,6 |
+| nar | taç 3 m | sulu | 1,5 | 0,6 | 0,9 | 1,2 |
+| nar | taç 3 m | kıraç | 2,1 | 0,6 | 1,2 | 1,5 |
+| nar | taç 6 m | kıraç | 4,0 (sınır) | 0,6 | 2,4 | 1,5 |
+| incir | taç 2 m | kıraç | 1,5 | 0,32 | 0,8 | 0,64 |
+| incir | taç 5 m | kıraç | 3,75 | 0,6 | 2,0 | 1,6 |
+| incir | taç 5 m | sulu | 2,5 | 0,6 | 1,5 | 1,2 |
+| incir | taç 5 m | bilinmiyor (`unk` → sulu satırı) | 2,5 | 0,6 | 1,5 | 1,2 |
+| incir | taç 8 m | kıraç | 6,0 (sınır) | 0,6 | 3,2 | 1,6 |
+| sert çekirdekli | taç 2 m | sulu | 1,0 | 0,3 | 0,6 | 0,6 |
+| sert çekirdekli | taç 5 m | sulu | 2,5 | 0,6 | 1,5 | 1,4 |
+| sert çekirdekli | taç 5 m | kıraç | 3,5 | 0,6 | 2,0 | 1,8 |
+| sert çekirdekli | taç 7 m | kıraç | 4,9 | 0,6 | 2,8 | 1,8 |
+| kayısı | taç 5 m | bilinmiyor (`unk` → kıraç satırı) | 3,5 | 0,6 | 2,0 | 1,8 |
+| kiraz | taç 5 m | bilinmiyor (`unk` → sulu satırı) | 2,5 | 0,6 | 1,5 | 1,4 |
+| elma | taç 1,5 m | sulu | 0,75 | 0,3 | 0,38 | 0,6 |
+| elma | taç 3 m | sulu | 1,5 | 0,45 | 0,75 | 0,9 |
+| elma | taç 5 m | sulu | 2,5 | 0,6 | 1,25 | 1,2 |
+| elma | taç 5 m | kıraç | 3,25 | 0,6 | 1,75 | 1,6 |
+| badem | taç 2 m | kıraç | 1,5 | 0,4 | 1,0 | 0,8 |
+| badem | taç 5 m | kıraç | 3,75 | 0,6 | 2,5 | 2,0 |
+| badem | taç 5 m | sulu | 2,5 | 0,7 | 1,5 | 1,6 |
+| ceviz | taç 3 m | sulu | 1,5 | 0,41 | 0,9 | 0,83 |
+| ceviz | taç 8 m | sulu | 4,0 | 0,75 | 2,4 | 2,2 |
+| ceviz | taç 12 m | sulu | 6,0 | 0,75 | 3,6 | 2,2 |
+| ceviz | taç 12 m | kıraç | 8,0 (sınır) | 0,75 | 5,0 (sınır) | 2,5 |
+| genel meyve ağacı | taç 1 m | sulu | 0,5 | 0,3 | 0,3 | 0,6 |
+| genel meyve ağacı | taç 3 m | sulu | 1,5 | 0,49 | 0,9 | 0,98 |
+| genel meyve ağacı | taç 5 m | sulu | 2,5 | 0,6 | 1,5 | 1,3 |
+| genel meyve ağacı | taç 5 m | kıraç | 3,5 | 0,6 | 2,0 | 1,6 |
+
+Bu tablo testlerde beklenen değer olarak kullanılabilir (iki ondalığa yuvarlandı; 0,375 → 0,38, 0,825 → 0,83, 0,4125 → 0,41, 0,4875 → 0,49, 0,975 → 0,98).
+
+#### 13.13.7 Eksik ölçü ve uç durumlar (türe göre)
+
+**Öneri: Kabul (13.3 aynen), iki not ile.**
+1. `height_to_crown_factor` bütün türlerde 1,0 kalır. Bodur elma ve sık dikilmiş kirazda taç boydan dar, yaşlı zeytin ve incirde geniştir; ama boydan çizim zaten yalnız taç ölçüsü yoksa kullanılır ve etiket bunu söyler.
+2. `crown_valid_range_m` 0,3–12 m ve `height_valid_range_m` 0,5–10 m bütün türlerde aynı kalır. Sonucu: 10 m'den uzun ve taç ölçüsü olmayan bir ceviz için kök bölgesi çizilmez; 12 m'den geniş taçlı ceviz de çizilmez. Bu nadirdir ve "ölçü yoksa çizme" ilkesine uyar.
+
+**Gerekçe:** Türe göre boydan taç katsayısı ya da geçerli aralık, ölçmediğimiz bir şeye bir katman daha ekler; tek ağaç görünümünde taç ölçüsü yaygın durumdur.
+
+**Güven:** **orta**.
+
+**Gerçek uzmana soru:** Yok.
+
+#### 13.13.8 Sahibe gösterilecek metinler (13.6'nın türe göre hali)
+
+**Öneri:** 13.6'daki yapı, sıra ve "Toprak görseldir.", "Şekil taç ölçüsüyle birlikte değişir...", "Bu ağacın taç ölçüsü yok; kök bölgesi çizilmedi." metinleri ve 13.12'deki sahne etiketleri ve alt cümle değişmez. `<Tür>`, `SPECIES_NAMES`'teki adıdır (Zeytin, Mandalina, Portakal, Limon, Greyfurt, Nar, İncir, Kayısı, Kiraz, Elma, Ceviz, Badem).
+
+**Etiket** (iki satır):
+
+> **Kök bölgesi · şematik, ölçülmedi**
+>
+> root-zone-v2 · `<Tür adı>`
+
+Fıstıkta `root-zone-v2 · Antep fıstığı`; `diger` ve tanınmayan kodda `root-zone-v2 · genel meyve ağacı`. Ek etiketler 13.6'daki gibi sona eklenir: "· taç ölçüsü yok, ağacın boyundan çizildi" · "· taç ölçüsü <tarih> taramasından" · "· sulama bilinmiyor".
+
+**Açıklama** ("Bu nedir?"):
+
+- *Antep fıstığı:* 13.6'daki metin, değişmeden.
+- *Tanımlı diğer 12 tür:* 13.6'daki metinde "Fıstık ağaçlarında" yerine "`<Tür>` ağaçlarında" yazılır:
+  > Bu şekil bir çizimdir, ölçüm değildir. `<Tür>` ağaçlarında köklerin genelde nerede yoğunlaştığını gösterir; bu ağacın kökleri ölçülmedi. Şeklin büyüklüğü yalnız ağacın taç genişliğinden ve bahçenizin sulu ya da kıraç oluşundan çizildi. Gerçek kökler toprağın derinliğine, taşa, anaca ve sulamaya göre bundan çok farklı olabilir; daha derine de, daha sığa da gidebilir.
+
+  Bu paragrafın sonuna türe göre anaç cümlesi eklenir (13.13.4): turunçgilde, elmada ve kirazda "yaygın anaç" cümlesi (elma ve kirazda bodur ekiyle), cevizde, bademde ve kayısıda "aşılıysa" cümlesi. Zeytinde, narda ve incirde anaç cümlesi yok.
+- *`diger` ve tanınmayan kod:*
+  > Bu şekil bir çizimdir, ölçüm değildir. Bu ağacın türü bilinmediği ya da listemizde olmadığı için genel bir meyve ağacı çizimi kullanıldı: meyve ağaçlarında köklerin genelde nerede yoğunlaştığını gösterir; bu ağacın kökleri ölçülmedi. Şeklin büyüklüğü yalnız ağacın taç genişliğinden ve bahçenizin sulu ya da kıraç oluşundan çizildi. Gerçek kökler türe, toprağın derinliğine, taşa, anaca ve sulamaya göre bundan çok farklı olabilir; daha derine de, daha sığa da gidebilir.
+- Her türde ikinci paragraf ("Toprak da görseldir: ...") 13.6'daki gibi.
+
+**Pratik not** (çizimin kullandığı sulama satırına göre biri; bilinmeyen sulamada `unk` satırının notu). Her not üç parçadır: **taban metin + en çok bir ek cümle + kapanış cümlesi**.
+
+- *Taban metin:* fıstıkta 13.6'daki iki not, iki değişiklikle (aşağıda); öbür 12 türde ve genel meyve ağacında ortak kıraç ve sulu metni.
+- *Fıstık metnindeki değişiklikler (yalnız bunlar; fıstığın çizimi değişmez):* (1) kıraç notunda "taç kenarının içinden dışına uzanan geniş bir banda" yerine "dalların uçlarının altına denk gelen geniş bir halkaya"; (2) iki notta da kapanış "Ne ve ne kadar verileceğine kendi ziraat mühendisinizle karar verin." yerine "Ne ve ne kadar verileceğine bir ziraat mühendisine ya da ilçe tarım müdürlüğüne danışın." 13.6 v1'in kaydı olarak değişmeden durur; v2 bu iki değişikliği uygular.
+- *Öbür türlerde* aynı iki değişiklik zaten taban metinde ve kapanışta vardır.
+- *Ek cümle:* aşağıdaki sırayla **ilk uyan tek ek** gösterilir; öbürleri düşer. Not hiçbir koşulda birden fazla ek taşımaz.
+  1. **Karışık bahçe, kıraç** (`note_extra_mixed_rainfed`): ağacın kendi türü dolu ve parselin etkin türünden farklı (parselin türü boşsa `antep_fistigi` sayılır) ve parselin `irrigation`'ı `rainfed`. Bütün türlerde, fıstık dahil.
+  2. **Turunçgil parseli, kıraç kaydı** (`note_extra_citrus_record`): parselin kendi türü `mandalina`, `portakal`, `limon` ya da `greyfurt` ve parselin `irrigation`'ı `rainfed`. Ağacın türüne bakılmaz.
+  3. **Tür eki** (türler ayrı olduğu için en çok biri uyar): genel meyve ağacı (`note_extra_generic`, `diger` ve tanınmayan kod, iki satırda da); ceviz (`note_extra_walnut`, iki satırda da); incir (`note_extra_fig_rainfed`, yalnız kıraç satırında); turunçgil (`note_extra_citrus_shallow`, yalnız sulu satırında).
+
+  Örnek: kıraç bir turunçgil parselindeki ceviz ağacında 1 ve 2 ve 3 uyar; yalnız 1 gösterilir. Kıraç bir turunçgil parselindeki portakalda 2 gösterilir. Sulu bir fıstık parselindeki cevizde 3 (ceviz eki) gösterilir.
+
+**Gerekçe:** Metinler v1'in denenmiş yapısını korur, yalnız türü söyler; sahip her türde aynı düzeni görür. "`<Tür>` ağaçlarında" kalıbı Türkçe ekleri türe göre değiştirmeden her adla doğru okunur. Pratik notun özü (ince kök üstte ve taç kenarında, gübre gövde dibine değil dalların uçlarının altına, damlada ıslak şerit) bu türlerin hepsinde yaygın yayım bilgisidir; türe özgü bir doz ya da ürün yoktur. "Dalların uçlarının altı" sahibin gözüyle bulduğu bir yerdir; "taç kenarının içinden dışına bant" soyut kalıyordu ve köyde gübrenin çoğu gövde dibine atılıyor (13.13.13/4). "İlçe tarım müdürlüğü", kendi mühendisi olmayan köylü sahibe gerçek bir adres verir. Ek cümleler yalnız mesajı değiştiren yerde var ve en çok bir tane: karışık bahçede çizim parselin kıraç kaydına göre yapıldığı için ağacın ayrıca sulanması çizimi bozar ve bunu söylemek gerekir; turunçgil parselinde kıraç kaydı büyük olasılıkla bir kayıt hatasıdır ve sahibe suçlamadan düzeltme yolu gösterilir; turunçgilin kökü öbür türlerden belirgin olarak sığdır; incirde ve cevizde yayılış öbür türlerden belirgin olarak geniştir; genel çizim "türünüz değil" der. Sıra, ağaca özgü açıklamadan (karışık bahçe) parselin kaydına, oradan genel tür bilgisine gider: daha özel olan genel olanı bastırır. Sulu notta v1'deki "kıraçtaki gibi geniş" yerine "daha geniş" denir, çünkü turunçgil ve elmada kıraç dönemi yoktur.
+
+**Güven:** Etiket ve açıklama: **orta–yüksek**. Pratik notun ortak özü: **orta–yüksek** (yaygın yayım bilgisi). "Dalların uçlarının altı" ve ilçe tarım müdürlüğü: **orta–yüksek** (bahçe sahibi ajanının dili). Ek cümleler: **orta** (incir ve ceviz eki), **orta–yüksek** (karışık bahçe ve turunçgil kayıt eki). Bir ek kuralı ve sıra: **orta–yüksek**. Anaç cümlesi: **orta–yüksek**.
+
+**Gerçek uzmana soru:** Zeytinde, narda ya da kayısıda gübrenin dalların uçlarının altına verilmesi yöre pratiğine uyuyor mu, yoksa bu türlerde gövde dibine verme mi yaygın?
+
+**Kodun uygulayacağı metinlerin tam listesi (root-zone-v2).** Kod bu listeyi birebir kopyalar. `{species_name}` = `SPECIES_NAMES[kod]` (13 tanımlı tür: Antep fıstığı, Zeytin, Mandalina, Portakal, Limon, Greyfurt, Nar, İncir, Kayısı, Kiraz, Elma, Ceviz, Badem); `{date}` 13.3'teki tarih biçimi. `*...*` italik demektir. "Satır" çizimin kullandığı sulama satırıdır (13.13.2).
+
+*Etiket (sabit, iki satır):*
+
+| Anahtar | Metin | Ne zaman |
+| --- | --- | --- |
+| `label_title` | Kök bölgesi · şematik, ölçülmedi | Kök bölgesi çizildiğinde, her zaman (1. satır) |
+| `label_version_species` | root-zone-v2 · {species_name} | 13 tanımlı türde (2. satır) |
+| `label_version_generic` | root-zone-v2 · genel meyve ağacı | `diger` ve tanınmayan kodda (2. satır) |
+| `label_suffix_height` | · taç ölçüsü yok, ağacın boyundan çizildi | Taç boydan türetildiğinde; 2. satırın sonuna |
+| `label_suffix_fallback_crown` | · taç ölçüsü {date} taramasından | 18 aylık yedek taç kullanıldığında; 2. satırın sonuna |
+| `label_suffix_irrigation_unknown` | · sulama bilinmiyor | Parselin `irrigation`'ı `unknown` ya da boşsa; 2. satırın sonuna, eklerin sonuncusu |
+| `soil_note` | Toprak görseldir. | Toprak bloğu açıkken, bloğun üstünde ya da köşesinde |
+
+*Açıklama ("Bu nedir?" paneli; sırayla 1. paragraf, varsa anaç cümlesi aynı paragrafın sonuna boşlukla, sonra 2. paragraf):*
+
+| Anahtar | Metin | Ne zaman |
+| --- | --- | --- |
+| `explanation_pistachio` | Bu şekil bir çizimdir, ölçüm değildir. Fıstık ağaçlarında köklerin genelde nerede yoğunlaştığını gösterir; bu ağacın kökleri ölçülmedi. Şeklin büyüklüğü yalnız ağacın taç genişliğinden ve bahçenizin sulu ya da kıraç oluşundan çizildi. Gerçek kökler toprağın derinliğine, taşa, anaca ve sulamaya göre bundan çok farklı olabilir; daha derine de, daha sığa da gidebilir. | `antep_fistigi` |
+| `explanation_species` | Bu şekil bir çizimdir, ölçüm değildir. {species_name} ağaçlarında köklerin genelde nerede yoğunlaştığını gösterir; bu ağacın kökleri ölçülmedi. Şeklin büyüklüğü yalnız ağacın taç genişliğinden ve bahçenizin sulu ya da kıraç oluşundan çizildi. Gerçek kökler toprağın derinliğine, taşa, anaca ve sulamaya göre bundan çok farklı olabilir; daha derine de, daha sığa da gidebilir. | Fıstık dışındaki 12 tanımlı tür |
+| `explanation_generic` | Bu şekil bir çizimdir, ölçüm değildir. Bu ağacın türü bilinmediği ya da listemizde olmadığı için genel bir meyve ağacı çizimi kullanıldı: meyve ağaçlarında köklerin genelde nerede yoğunlaştığını gösterir; bu ağacın kökleri ölçülmedi. Şeklin büyüklüğü yalnız ağacın taç genişliğinden ve bahçenizin sulu ya da kıraç oluşundan çizildi. Gerçek kökler türe, toprağın derinliğine, taşa, anaca ve sulamaya göre bundan çok farklı olabilir; daha derine de, daha sığa da gidebilir. | `diger` ve tanınmayan kod |
+| `explanation_rootstock` | Bu türde kökün derinliği ve genişliği ağacın anacına göre çok değişir; çizim yaygın kullanılan bir anaca göredir. | `mandalina`, `portakal`, `limon`, `greyfurt` |
+| `explanation_rootstock_dwarf` | Bu türde kökün derinliği ve genişliği ağacın anacına göre çok değişir; çizim yaygın kullanılan bir anaca göredir (bodur anaçta kökler çok daha sığ ve dardır). | `elma`, `kiraz` |
+| `explanation_rootstock_if_grafted` | Ağaç aşılıysa kökün derinliği ve genişliği anaca göre çok değişir. | `ceviz`, `badem`, `kayisi` |
+| `explanation_soil` | Toprak da görseldir: toprağınızın derinliği ve katmanları ölçülmedi. Yalnız üstteki zemin yüzeyi taramada ölçüldü. | Her zaman, 2. paragraf |
+
+`zeytin`, `nar`, `incir`, `antep_fistigi`, `diger` ve tanınmayan kodda anaç cümlesi yok.
+
+*Pratik not (açıklamanın altında; taban + en çok bir ek + kapanış, aralarında boşluk; sıra yukarıda):*
+
+| Anahtar | Metin | Ne zaman |
+| --- | --- | --- |
+| `note_base_pistachio_rainfed` | *Genel bilgi:* Fıstıkta suyu ve besini alan ince köklerin çoğu toprağın üst yarım metresinde, taç kenarının altında ve biraz dışındadır. Bu yüzden gübre genelde gövdenin dibine değil, dalların uçlarının altına denk gelen geniş bir halkaya verilir. Kıraç bahçede kökler suya ulaşmak için daha geniş ve derine gidebilir. | `antep_fistigi`, kıraç satırı |
+| `note_base_pistachio_irrigated` | *Genel bilgi:* Damla sulamalı bahçede ince köklerin çoğu damlatıcıların ıslattığı şeritte toplanır; suyla verilen gübre de oraya gider. Bu çizim damlatıcılarınızın yerini bilmez. Salma ya da çanakla sulanan bahçede ve sonradan sulamaya geçen eski ağaçlarda kökler kıraçtaki gibi geniş kalabilir. | `antep_fistigi`, sulu satırı |
+| `note_base_species_rainfed` | *Genel bilgi:* {species_name} ağaçlarında suyu ve besini alan ince köklerin çoğu toprağın üst kısmında, taç kenarının altında ve biraz dışındadır. Bu yüzden gübre genelde gövdenin dibine değil, dalların uçlarının altına denk gelen geniş bir halkaya verilir. Kıraç bahçede kökler suya ulaşmak için daha geniş ve derine gidebilir. | Fıstık dışındaki 12 tanımlı tür, kıraç satırı |
+| `note_base_generic_rainfed` | *Genel bilgi:* Meyve ağaçlarında suyu ve besini alan ince köklerin çoğu toprağın üst kısmında, taç kenarının altında ve biraz dışındadır. Bu yüzden gübre genelde gövdenin dibine değil, dalların uçlarının altına denk gelen geniş bir halkaya verilir. Kıraç bahçede kökler suya ulaşmak için daha geniş ve derine gidebilir. | `diger` ve tanınmayan kod, kıraç satırı |
+| `note_base_irrigated` | *Genel bilgi:* Damla sulamalı bahçede ince köklerin çoğu damlatıcıların ıslattığı şeritte toplanır; suyla verilen gübre de oraya gider. Bu çizim damlatıcılarınızın yerini bilmez. Salma ya da çanakla sulanan bahçede ve sonradan sulamaya geçen eski ağaçlarda kökler daha geniş kalabilir. | Fıstık dışındaki 12 tanımlı tür, `diger` ve tanınmayan kod; sulu satırı |
+| `note_extra_mixed_rainfed` | Bu çizim bahçenin kıraç kaydına göre yapıldı. Bu ağaç ayrıca sulanıyorsa kökleri daha dar ve sığ olabilir. | Ek sırası 1: ağacın türü dolu ve parselin etkin türünden farklı, parsel `rainfed`; bütün türler |
+| `note_extra_citrus_record` | Kayıtlarımızda bu bahçe kıraç görünüyor; sulanıyorsa bize söyleyin, düzeltelim. | Ek sırası 2: parselin kendi türü turunçgil (4 kod), parsel `rainfed` |
+| `note_extra_generic` | Bu genel bir çizimdir; ağacınızın türünde kökler farklı olabilir. | Ek sırası 3: `diger` ve tanınmayan kod, iki satır |
+| `note_extra_walnut` | Ceviz büyük bir ağaçtır; kökleri taçla birlikte geniş bir alana yayılır. | Ek sırası 3: `ceviz`, iki satır |
+| `note_extra_fig_rainfed` | İncirin kökleri taç kenarının epey dışına yayılabilir. | Ek sırası 3: `incir`, kıraç satırı |
+| `note_extra_citrus_shallow` | Turunçgillerde ince köklerin çoğu toprağın çok üst kısmındadır. | Ek sırası 3: ağacın türü turunçgil (4 kod), sulu satırı |
+| `note_closing` | Ne ve ne kadar verileceğine bir ziraat mühendisine ya da ilçe tarım müdürlüğüne danışın. | Her notun son cümlesi, bütün türler |
+
+*Öbür panel metinleri (v1'den değişmedi; tam liste olsun diye):*
+
+| Anahtar | Metin | Ne zaman |
+| --- | --- | --- |
+| `shape_changes_note` | Şekil taç ölçüsüyle birlikte değişir; köklerin değiştiğini göstermez. | Ziyaret değişince şekil değişirse, panelde bir kez |
+| `no_crown_note` | Bu ağacın taç ölçüsü yok; kök bölgesi çizilmedi. | 13.3'e göre çizilmediğinde |
+| `toggle_label` | Toprak ve kök bölgesi (şematik) | Aç-kapa düğmesi |
+| `scene_label_upper` | Emici kökler | 13.12 |
+| `scene_label_deep` | Seyrek derin kökler | 13.12 |
+| `scene_label_crown_edge` | Taç kenarı | 13.12, yalnız sarı çizgi varken |
+| `caption_message` | Ağacı besleyen ince köklerin çoğu taç kenarının altında ve toprağın üst kısmındadır; gövde dibinde değil. | 13.12, toprak açıkken görüntünün altında |
+| `legend_root_zone` | Kök bölgesi (şematik, ölçülmedi) | 13.12 açıklama maddesi |
+| `legend_crown_edge` | Taç kenarı (ölçüldü) | 13.12, sarı çizgi ziyaretin kendi taçından |
+| `legend_crown_edge_dated` | Taç kenarı ({date} taramasında ölçüldü) | 13.12, sarı çizgi yedek taçtan |
+
+#### 13.13.9 Kesinlikle söylenmemesi gerekenler (13.7'ye ek)
+
+13.7'deki on madde bütün türlerde geçerlidir; `root-zone-v1` geçen yerde `root-zone-v2` okunur. Ek olarak:
+
+1. **Türler arası karşılaştırma:** "zeytinin kökü fıstıktan derindir", "ceviz kökü en geniş olandır", "bu türün kökü sığdır, kuraklığa dayanmaz". Şekiller arasındaki fark bir kuralın parametresidir, ölçülmüş bir tür farkı değildir.
+2. **Türe dair sayı:** "cevizin kökü 2,5 m'ye iner", "turunçgil kökü 1,2 m'dir". Tablo sahibe gösterilmez.
+3. **Anacın adı ya da tahmini:** "ağacınız bodur anaçlı görünüyor", "idris anacında kök şöyledir".
+4. **Türe ya da sulamaya dair yargı ve sahibi suçlayan dil:** "bu tür kıraçta yetişmez", "bu ağaç sulanmalı", "turunçgil genelde sulanır", "kaydınız yanlış". Turunçgil kayıt eki ve karışık bahçe eki yalnız kaydı söyler ve düzeltme yolunu gösterir; yetiştiricilik yargısı vermez.
+5. **Genel çizimin türe bağlanması:** `diger`'de "erik/şeftali kökü böyledir" denmez; yalnız "genel meyve ağacı".
+
+**Güven:** **yüksek**.
+
+#### 13.13.10 Belgelerdeki eksikler ve uyum notları (ana ajan için)
+
+1. **13.11/1 ile çelişki (düzeltildi):** 13.11/1 "`root-zone-v2`'de `irrigation_method` ile birlikte ele alınır" diyordu; v2 artık tür sürümüdür ve sulama yöntemini ele almaz. 13.11/1 "sonraki sürümde (`root-zone-v3`)" diye düzeltildi; ıslak şerit ve `irrigation_method` (13.2 sonu, 13.8/2) oraya kalır. 13.8/1'deki "parametreler değişirse `root-zone-v2` olur" cümlesi bu bölümle uyumludur.
+2. **Anaç alanı yok:** ağaçta ya da parselde `rootstock` yok. Anaca göre çizim (özellikle bodur elma ve kiraz) için bir alan gerekir; bu bir şema kararıdır, `veri-modeli.md`'de tartışılmalı. v2 bunu beklemez.
+3. **Türü null olan satırlar:** `effectiveSpecies` null'u `antep_fistigi` sayar; v2 de öyle yapar (fıstık çizimi). Yalnız listede olmayan bir kod `diger` kuralına düşer. Kod ve testler bu iki durumu ayırmalı.
+4. **Türe göre pratik notun sahip ekranında yeri:** 13.13.8'deki notlar yalnız kök bölgesi panelindedir; ağaç karnesinde, raporda ya da bulgularda "türe göre gübre yeri" gibi bir metne dönüşmemelidir (13.7/6).
+5. **Toprak bloğu cevizde büyür:** 13.12'deki kuralla en büyük cevizde blok yarıçapı 8,6 m, derinliği 3,1 m olur. Kamera çerçevesi (bloğun derinliğinin %80'i) ve bağlam yarıçapı (13.8/4) bu boyda denenmeli; ekran görüntüsüne bakılmalı.
+6. **Tek parselde karışık türler:** ağacın kendi türü parselden farklıysa etiket ağacın türünü gösterir; sulama satırı yine parselin `irrigation`'ından gelir (ağaç düzeyinde sulama yok). Parsel kıraçsa pratik not `note_extra_mixed_rainfed`'i taşır (13.13.8); ağaç düzeyinde bir sulama alanı bu eki gereksiz kılar, ama bu bir şema kararıdır.
+7. **Fıstık metni v2'de iki yerde değişir:** kıraç notunda "dalların uçlarının altına denk gelen geniş bir halka" ve iki notta da kapanış cümlesi (13.13.8). 13.6 v1'in kaydıdır ve değişmedi; kod v2 metinlerini 13.13.8 sonundaki listeden almalı. Fıstık sahibi karışık bahçede (ağaç türü parselden farklı, parsel kıraç) karışık bahçe ekini de görür.
+
+#### 13.13.11 Bahçe sahibine sorular
+
+**Cevaplandı (6 Aralık 2026); cevaplar ve etkileri 13.13.13'te.** Bölüm 10.11 ve 13.11'deki gibi bahçe sahibi ajanına (`.claude/agents/bahce-sahibi.md`) soruldu. Gaziantep'te fıstığın yanında zeytin, nar, badem, ceviz, incir ve kayısı da yetişir.
+
+1. **Gaziantep'te zeytin, badem ve incir** bahçelerinin çoğu kıraç mı? Kıraç zeytinde ya da bademde söküm ya da hendekte kökü kaç metre derinde ve gövdeden kaç adım ötede gördünüz; fıstıktan farklı mı? *`zeytin`, `badem`, `incir` satırları ve `unk`.* **Cevaplandı (13.13.13/1).**
+2. **Nar, kayısı ve ceviz** bahçelerinin çoğu sulu mu, kıraç mı, can suyuyla mı? Yaşlı kayısı ve ceviz ağaçları sulanıyor mu? *`nar`, `kayisi`, `ceviz` için `unknown_irrigation_as` (güveni düşük).* **Cevaplandı (13.13.13/2).**
+3. **Ceviz ağacının** kökleri ne kadar uzağa gider: komşu tarlada, yolda, kuyuda ceviz kökü gördünüz mü, ağacın gölgesinin ne kadar dışında? *`ceviz` kıraç fu 1,4 ve `maxR1` 8,0.* **Cevaplandı (13.13.13/3).**
+4. **Nar ve incirde** gübreyi nereye veriyorsunuz: gövde dibine mi, taç kenarına mı? Sürümde ya da çapada kaç cm'de kök çıkıyor? *Pratik notun bu türlerde doğruluğu ve üst katman kalınlığı 0,6 m.* **Cevaplandı (13.13.13/4).**
+5. **Kayısı, kiraz ya da elma** dikenler hangi anacı kullanıyor (çöğür, idris, bodur)? Bodur anaçlı bahçe var mı? *13.13.4'teki yaygın anaç varsayımı.* **Cevaplandı (13.13.13/5).**
+
+#### 13.13.12 Pilot uzmana sorular
+
+1. Gaziantep'in sığ, kireçli kıraç topraklarında zeytin, badem ve incir kökleri fıstıktan sığ mı, derin mi? Kıraç satırlarındaki 1,8 / 2,0 / 1,6 m sıralaması savunulabilir mi? *Kıraç `deep_depth_max_m`.*
+2. Narın ve incirin kök yayılışı için güvendiğiniz bir kaynak ya da gözlem var mı? Bu iki türde FAO-56 satırı yok. *`nar`, `incir` satırları (güven düşük).*
+3. Anaç bilinmeden turunçgil, elma, kiraz ve kayısıda tek kural göstermek sahibi yanıltır mı; yoksa "anaca göre çok değişir" cümlesi yeterli mi? *13.13.4.*
+
+#### 13.13.13 Bahçe sahibi ajanının cevapları (6 Aralık 2026)
+
+13.13.11'deki sorular bahçe sahibi ajanına (`.claude/agents/bahce-sahibi.md`) soruldu. İşletme talimatı: ajanların cevabı nihai kabul edilir. Cevaplar yöre için verilen, çok anlatılan bilgilerdir; ölçüm değildir. Sayı tablosunda (13.13.3) yalnız `incir`'in `unknown_irrigation_as`'ı değişti.
+
+| # | Cevap | Etkisi |
+| --- | --- | --- |
+| 1 | Zeytin ve badem çoğunlukla kıraç, yeni dikimde damla artıyor. İncirin bahçesi pek yok; ev önünde, bağda ya da kuyu kenarında tek ağaçtır ve ara ara su görür. Badem fıstık gibi zor sökülür, kazık kökü inatçıdır; zeytin kütüğü yayvandır, kökü yanlara gider. Derinlik sayısı yok | `zeytin` ve `badem` `unk` = `rainfed` kalır. **`incir` `unk` `rainfed` → `irrigated`** (13.13.3, 13.13.5, örnekler 13.13.6). Badem kıraç satırının fıstıkla aynı olması ve zeytinin yana yayılan, fıstıktan sığ çizimi cevapla uyumlu; sayılar değişmez |
+| 2 | Ceviz neredeyse hep sulu ya da su kenarında. Satılık nar (Nizip, Karkamış) sulu; köydeki eski nar kıraç ya da can suyuyla. Kayısıda ticari bahçe az; eski ağaçlar bağ ve ev kenarında, kıraç ya da arada sulanır | `ceviz` `irrigated` kalır, güven **yüksek**. `nar` `irrigated` kabul, güven **orta**. `kayisi` `rainfed` kalır, güven **düşük** (13.13.5) |
+| 3 | Ceviz kökünün uzaklığı için sayı yok. Cevizin dibinde ve gölgesinin biraz dışında ekin zayıf kalır, ama bunun kökten mi, gölgeden mi, zehirden mi olduğu ayrılamaz | `ceviz` kıraç fu 1,4 ve `maxR1` 8,0 değişmez (sınanamadı). Ekin zayıflığı sahibe kök kanıtı diye anlatılmaz (13.13.9/1–2) |
+| 4 | Köyde gübre çoğunlukla gövde dibine ya da çanağa atılır; bilenler taç altına halka açar. Nar ve incirde çoğu zaman gübre verilmez; sürüm değil çapa yapılır. Fıstıkta kültivatör 10–20 cm iner ve ince kök koparır (ölçülmedi) | Pratik notta "taç kenarının içinden dışına uzanan geniş bir bant" yerine **"dalların uçlarının altına denk gelen geniş bir halka"** (fıstık dahil). Kapanış **"bir ziraat mühendisine ya da ilçe tarım müdürlüğüne danışın"** (bütün türler). Kültivatör gözlemi "kök üstte" mesajını doğrular, `upper_depth_max_m` 0,6'yı sınamaz; sayı değişmez |
+| 5 | Kayısı zerdali çöğürüne aşılı ya da tohumdandır; aşısız da çoktur. Ticari kiraz ve elma bahçesi ve bodur anaç görülmedi. Ceviz çoğunlukla aşısız | Cevizde, bademde ve kayısıda anaç cümlesi koşullu: **"Ağaç aşılıysa kökün derinliği ve genişliği anaca göre çok değişir."** Turunçgil, elma ve kirazda "yaygın anaç" cümlesi ve elma ile kirazda bodur eki kalır (sistem Türkiye geneline açık) (13.13.4) |
+
+**İtirazlar ve kararlar:**
+1. *Turunçgil kıraç eki ("Turunçgil bahçeleri genelde sulanır; ...") sahibi suçlar gibi okunur ve karışık bahçeyi düşünmez.* Karar: ek kaldırıldı. Yerine iki ek: karışık bahçede kıraç kaydı (`note_extra_mixed_rainfed`, bütün türler) ve parselin kendi türü turunçgilse kıraç kaydı (`note_extra_citrus_record`). "Genelde sulanır" ya da suçlayan dil yok (13.13.8, 13.13.9/4).
+2. *Ekler birleşince not uzar.* Karar: notta en çok bir ek; sıra karışık bahçe → turunçgil kaydı → tür eki (13.13.8).
+3. *Nar ve incirde çoğu zaman gübre verilmez.* Karar: pratik not değişmez. Not "gübre verin" demiyor; "verilirse nereye" bilgisini veriyor ve kararı mühendise bırakıyor.
+4. *"Gübre genelde gövdenin dibine değil" cümlesi köyde yaygın uygulamanın tersini söylüyor.* Karar: cümle yayım bilgisi olarak kalır, "dalların uçlarının altı" ile somutlaştı. Sahibin uygulaması hakkında yargı yok.
+5. *13.11/1'deki "v2'de `irrigation_method`" ifadesi.* Karar: "sonraki sürümde (`root-zone-v3`)" diye düzeltildi.
+
+**Kaynaklar:** Allen, R. G., Pereira, L. S., Raes, D., Smith, M. (1998), *Crop evapotranspiration*, FAO Irrigation and Drainage Paper 56, Tablo 22, "n. Fruit Trees" (çevrimiçi metni okundu): badem 1,0–2,0 m (p 0,40); elma, kiraz, armut 1,0–2,0 m (0,50); kayısı, şeftali, sert çekirdekliler 1,0–2,0 m (0,50); turunçgil %70 taç 1,2–1,5 m, %50 taç 1,1–1,5 m, %20 taç 0,8–1,1 m (0,50); zeytin (%40–60 örtü) 1,2–1,7 m (0,65); Antep fıstığı 1,0–1,5 m (0,40); ceviz bahçesi 1,7–2,4 m (0,50); nar ve incir satırı yok. Fernández, J. E., Moreno, F., Cabrera, F., Arrue, J. L., Martín-Aranda, J. (1991), "Drip irrigation, soil characteristics and the root distribution and root activity of olive trees", *Plant and Soil* 133: 239–251 (yalnız özeti ve künyesi görüldü; 7 × 7 m, 20 yaşlı zeytin; damla kurulunca kök ıslak bölgede toplanır; ~0,8 m'de sert kireçli tabakalı killi toprakta kök daha geniş hacme yayılır). Aynı ekibin 1992 tarihli minirizotron çalışması (kıraçta kök gövdeden uzakta da büyür, damlada ıslak alanda kalır; yalnız arama özetinde görüldü, başlık ve dergi doğrulanmadı). UF/IFAS turunçgil kök sağlığı yayımları (sağlıklı ağaçta saçak köklerin %64–82'si damla ve mini yağmurlamanın sulanan alanında; mini yağmurlamada %80'i ıslak alanın üst ~25 cm'sinde; yalnız arama özeti görüldü, yayın numarası ve sayılar doğrulanmadı; Florida'nın kumlu toprakları için). İncir kökü için bulunan sayıların çoğu güvenilir olmayan bahçecilik sitelerindendir; kullanılmadı. Kaynaksız: türlerin `full_size_crown_m`'si, bütün yarıçap katsayıları, nar ve incir derinlikleri, turunçgil ve elmanın kıraç satırı, ceviz sınırları (8,0 / 5,0 / 2,5 m), `diger`'in ortanca kuralı, yaygın anaç varsayımları, `unknown_irrigation_as` değerleri (yöre bilgisi).
 
