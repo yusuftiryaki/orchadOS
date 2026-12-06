@@ -1,5 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { dayMonthLocative, formatTl, istanbulDay, longDate, shortDate, vatPercent } from "./format";
+import {
+  dayMonthLocative,
+  formatTl,
+  istanbulDay,
+  longDate,
+  planRanges,
+  shortDate,
+  vatPercent,
+} from "./format";
 
 describe("service formatting", () => {
   it("writes prices as whole lira, kuruş only when there are any", () => {
@@ -47,6 +55,30 @@ describe("service formatting", () => {
       "1 Ekim'de",
       "1 Kasım'da",
       "1 Aralık'ta",
+    ]);
+  });
+});
+
+describe("planned time ranges (robot working hours 07:00-24:00)", () => {
+  it("shows local clocks Turkish style, midnight as 24.00, and keeps the evening flag", () => {
+    expect(
+      planRanges([
+        {
+          day: "2026-06-21",
+          starts_at: "2026-06-21T15:00:00Z",
+          ends_at: "2026-06-21T21:00:00Z",
+          evening: true,
+        },
+        {
+          day: "2026-06-22",
+          starts_at: "2026-06-22T04:00:00Z",
+          ends_at: "2026-06-22T09:30:00Z",
+          evening: false,
+        },
+      ]),
+    ).toEqual([
+      { day: "2026-06-21", from: "18.00", to: "24.00", evening: true },
+      { day: "2026-06-22", from: "07.00", to: "12.30", evening: false },
     ]);
   });
 });

@@ -167,6 +167,15 @@ export const servicesText = {
     confirmed: "Onaylanan tutar (KDV dahil)",
     notConfirmed: "Tutarı ve iş gününü onayladığımızda burada görünür.",
     scheduled: "İş günü",
+    // Robot working hours 07:00-24:00 (spec 2026-12-06 §6): the planned
+    // time range per working day, and the evening note.
+    plannedHours: "Planlanan saat",
+    planRange: (day: string, from: string, to: string) => `${day}, ${from}–${to}`,
+    eveningMark: "akşam, hava karardıktan sonra da",
+    eveningNotice:
+      "Bu işte robot hava karardıktan sonra da çalışacak; robotlarımız hava uygunsa 07.00–24.00 arasında çalışır. O gün saat 18.00'de size kısa bir haber, ertesi sabah 08.00'de ne bittiğini ve ne kaldığını bildiren bir özet göndeririz. Bekçinize ve komşularınıza haber vermenizi rica ederiz.",
+    quietHours:
+      "Gece 22.00 ile sabah 08.00 arasında robot ve iş planı mesajı göndermeyiz; o saatlere düşen mesajlar sabah 08.00'de gelir.",
     completed: "İşin yapıldığı gün",
     payment: "Ödeme",
     paid: (date: string) => `Ödeme alındı (${date})`,

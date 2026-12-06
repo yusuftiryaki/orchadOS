@@ -4,6 +4,7 @@ import { fetchAll, isUuid } from "@/lib/supabase/query";
 import type { Client } from "@/lib/supabase/types";
 import { areaGeometry, type AreaGeometry } from "./coverage";
 import { ownWorkDays, ownWorkQueryRange, OWN_WORK_KINDS } from "./independence";
+import type { PlanRangeRow } from "./format";
 import type { ServiceOffer } from "./offers";
 import {
   ROBOT_MODEL_COLUMNS,
@@ -341,4 +342,25 @@ export async function getOwnerCoverage(
   return covered && boundary && typeof row.ratio === "number"
     ? { ratio: row.ratio, covered, boundary }
     : null;
+}
+
+// The planned time ranges of a scheduled request (its committed or
+// dispatched plan assignment), one per working day, with whether the range
+// runs past the parcel's sunset. Empty when the planner has not laid it out
+// (ops dated it by hand), the caller cannot see it or the call failed.
+export async function getServicePlan(supabase: Client, requestId: string): Promise<PlanRangeRow[]> {
+  if (!isUuid(requestId)) return [];
+  const { data, error } = await supabase.rpc("service_request_plan", { p_request_id: requestId });
+  // The time ranges are extra: a failure (say, the function not deployed yet)
+  // must not take the request page down; the page shows the day only.
+  if (error) {
+    console.error("service_request_plan failed:", error.code ?? "unknown");
+    return [];
+  }
+  return (data ?? []).map((r) => ({
+    day: r.day,
+    starts_at: r.starts_at,
+    ends_at: r.ends_at,
+    evening: r.evening,
+  }));
 }

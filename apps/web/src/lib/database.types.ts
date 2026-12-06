@@ -9813,6 +9813,16 @@ export type Database = {
         };
         Returns: string;
       };
+      service_request_plan: {
+        Args: { p_request_id: string };
+        Returns: {
+          day: string;
+          ends_at: string;
+          evening: boolean;
+          starts_at: string;
+          sunset_at: string;
+        }[];
+      };
       service_robot_offers: {
         Args: { p_parcel_id: string; p_service_type_id: string };
         Returns: {
@@ -10004,7 +10014,7 @@ export type Database = {
       measurement_subject: "tree" | "slot" | "zone" | "parcel";
       metric_value_type: "numeric" | "scale" | "category" | "boolean";
       notification_channel: "sms" | "whatsapp";
-      notification_status: "pending" | "sent" | "failed";
+      notification_status: "pending" | "sent" | "failed" | "superseded";
       notification_template:
         | "report_ready"
         | "critical_finding"
@@ -10028,7 +10038,9 @@ export type Database = {
         | "service_completed"
         | "service_cancelled"
         | "service_postponed"
-        | "service_unavailable";
+        | "service_unavailable"
+        | "robot_evening_notice"
+        | "robot_morning_summary";
       operation_kind:
         | "mowing"
         | "spraying"
@@ -10295,7 +10307,7 @@ export const Constants = {
       measurement_subject: ["tree", "slot", "zone", "parcel"],
       metric_value_type: ["numeric", "scale", "category", "boolean"],
       notification_channel: ["sms", "whatsapp"],
-      notification_status: ["pending", "sent", "failed"],
+      notification_status: ["pending", "sent", "failed", "superseded"],
       notification_template: [
         "report_ready",
         "critical_finding",
@@ -10320,6 +10332,8 @@ export const Constants = {
         "service_cancelled",
         "service_postponed",
         "service_unavailable",
+        "robot_evening_notice",
+        "robot_morning_summary",
       ],
       operation_kind: [
         "mowing",

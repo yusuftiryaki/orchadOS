@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   MAX_ATTEMPTS,
+  ROBOT_NOTICE_MAX,
   decideRetry,
   formatDayTr,
   portalLink,
@@ -298,13 +299,28 @@ const EVERY_TEMPLATE: Record<Template, string | null> = {
   service_cancelled: "H-2026-000001",
   service_postponed: "H-2026-000001",
   service_unavailable: "H-2026-000001",
+  robot_evening_notice: null,
+  robot_morning_summary: null,
+};
+
+// Robot notices render from items, not from a ref.
+const ROBOT_VARS: Partial<Record<Template, Record<string, unknown>>> = {
+  robot_evening_notice: {
+    path: "/portal/hizmetler",
+    items: [{ parcel: "Şark Kıraç", service: "ilaçlama", from: "19:30", to: "23:00" }],
+  },
+  robot_morning_summary: {
+    path: "/portal/hizmetler",
+    items: [{ parcel: "Şark Kıraç", service: "ilaçlama", outcome: "done" }],
+  },
 };
 
 describe("service messages carry no promotion", () => {
   const PROMOTION = /kampanya|indirim|fırsat|avantaj|hediye|yeni paket|tanıtım/i;
 
   it.each(Object.entries(EVERY_TEMPLATE))("%s", (template, ref) => {
-    const out = renderNotification(template, { ...VARS, ...(ref ? { ref } : {}) }, BASE);
+    const vars = ROBOT_VARS[template as Template] ?? { ...VARS, ...(ref ? { ref } : {}) };
+    const out = renderNotification(template, vars, BASE);
     expect(out.ok).toBe(true);
     expect(out.ok && out.body).not.toMatch(PROMOTION);
   });
@@ -475,5 +491,134 @@ describe("service requests (IP15, H06 service messages)", () => {
       ok: false,
       error: "invalid_link",
     });
+  });
+});
+
+describe("robot evening notice and morning summary (07:00-24:00, spec §6)", () => {
+  const evening = (items: unknown, more?: number) =>
+    renderNotification(
+      "robot_evening_notice",
+      { path: "/portal/hizmetler", items, ...(more === undefined ? {} : { more }) },
+      BASE,
+    );
+  const morning = (items: unknown, more?: number) =>
+    renderNotification(
+      "robot_morning_summary",
+      { path: "/portal/hizmetler", items, ...(more === undefined ? {} : { more }) },
+      BASE,
+    );
+
+  it("evening: one job names the time range, the parcel and the service, and the reminder", () => {
+    expect(
+      evening([{ parcel: "Şark Kıraç", service: "ilaçlama", from: "19:30", to: "23:00" }]),
+    ).toEqual({
+      ok: true,
+      body:
+        "orchadOS: Bu akşam 19.30–23.00 arası Şark Kıraç parselinde ilaçlama var; robot hava karardıktan sonra da çalışacak. " +
+        "Bekçinize ve komşularınıza haber vermenizi rica ederiz. Ayrıntı: https://portal.example.test/portal/hizmetler",
+    });
+  });
+
+  it("evening: several jobs in one message, midnight as 24.00, the rest counted", () => {
+    const out = evening(
+      [
+        { parcel: "Şark Kıraç", service: "ilaçlama", from: "19:30", to: "23:00" },
+        { parcel: "Dere", service: "toprak işleme", from: "18:00", to: "24:00" },
+      ],
+      3,
+    );
+    expect(out).toEqual({
+      ok: true,
+      body:
+        "orchadOS: Bu akşam robotlar hava karardıktan sonra da çalışacak: 19.30–23.00 arası Şark Kıraç parselinde ilaçlama; " +
+        "18.00–24.00 arası Dere parselinde toprak işleme (ve 3 iş daha). " +
+        "Bekçinize ve komşularınıza haber vermenizi rica ederiz. Ayrıntı: https://portal.example.test/portal/hizmetler",
+    });
+  });
+
+  it("evening: a missing service reads 'robot işi'", () => {
+    const out = evening([{ parcel: "Dere", from: "20:00", to: "22:00" }]);
+    expect(out.ok && out.body).toContain("Dere parselinde robot işi var");
+  });
+
+  it("evening: invalid items are refused", () => {
+    for (const items of [
+      undefined,
+      [],
+      [{ parcel: "Dere", from: "22:00", to: "20:00" }],
+      [{ parcel: "Dere", from: "20:00", to: "25:00" }],
+      [{ parcel: "", from: "20:00", to: "22:00" }],
+      [{ parcel: "Dere", service: "Ilaçlama!", from: "20:00", to: "22:00" }],
+      Array.from({ length: 6 }, () => ({ parcel: "Dere", from: "20:00", to: "22:00" })),
+    ]) {
+      expect(evening(items)).toEqual({ ok: false, error: "invalid_vars" });
+    }
+    expect(evening([{ parcel: "Dere", from: "20:00", to: "22:00" }], 0)).toEqual({
+      ok: false,
+      error: "invalid_vars",
+    });
+    expect(
+      renderNotification(
+        "robot_evening_notice",
+        { path: "/somewhere", items: [{ parcel: "Dere", from: "20:00", to: "22:00" }] },
+        BASE,
+      ),
+    ).toEqual({ ok: false, error: "invalid_link" });
+  });
+
+  it("morning: what was done, what remains, whether there was a problem", () => {
+    expect(
+      morning([
+        { parcel: "Tepe", service: "ilaçlama", outcome: "problem" },
+        { parcel: "Yamaç", service: "ilaçlama", outcome: "not_done" },
+        { parcel: "Dere", service: "toprak işleme", outcome: "continues" },
+        { parcel: "Şark Kıraç", service: "ilaçlama", outcome: "done" },
+      ]),
+    ).toEqual({
+      ok: true,
+      body:
+        "orchadOS: Dün akşamki robot işleri: Tepe parselinde ilaçlama tamamlanamadı, bir sorun oldu; ekibimiz ilgileniyor; " +
+        "Yamaç parselinde ilaçlama yapılamadı, yeni günü bildireceğiz; Dere parselinde toprak işleme sürüyor, bugün devam edecek; " +
+        "Şark Kıraç parselinde ilaçlama bitti. Ayrıntı: https://portal.example.test/portal/hizmetler",
+    });
+  });
+
+  it("morning: 'Sorun olmadı' when everything went as planned", () => {
+    const out = morning([
+      { parcel: "Şark Kıraç", service: "ilaçlama", outcome: "done" },
+      { parcel: "Dere", service: "toprak işleme", outcome: "continues" },
+    ]);
+    expect(out.ok && out.body).toContain("bugün devam edecek. Sorun olmadı. Ayrıntı:");
+  });
+
+  it("morning: unknown outcomes are refused and nothing names the robot's internals", () => {
+    expect(morning([{ parcel: "Dere", outcome: "battery_low" }])).toEqual({
+      ok: false,
+      error: "invalid_vars",
+    });
+    const out = morning([{ parcel: "Dere", outcome: "problem" }]);
+    expect(out.ok && out.body).not.toMatch(/MARABA|batarya|hata kodu|robot_/i);
+  });
+
+  it("five long items: the body stays within the limit, the rest is counted", () => {
+    const parcel = "Uzun Adlı Bir Parsel Kırk Karakterlik Ad";
+    const ev = evening(
+      Array.from({ length: 5 }, () => ({
+        parcel,
+        service: "toprak işleme",
+        from: "18:00",
+        to: "24:00",
+      })),
+      2,
+    );
+    const mo = morning(
+      Array.from({ length: 5 }, () => ({ parcel, service: "toprak işleme", outcome: "problem" })),
+    );
+    expect(ev.ok && ev.body.length).toBeLessThanOrEqual(ROBOT_NOTICE_MAX);
+    expect(mo.ok && mo.body.length).toBeLessThanOrEqual(ROBOT_NOTICE_MAX);
+    // 5 + 2 jobs: those that did not fit are added to "ve N iş daha".
+    const shown = ev.ok ? ev.body.split("arası").length - 1 : 0;
+    expect(shown).toBeLessThan(5);
+    expect(ev.ok && ev.body).toContain(`(ve ${5 + 2 - shown} iş daha)`);
   });
 });

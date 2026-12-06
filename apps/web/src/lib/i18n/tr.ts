@@ -2470,6 +2470,7 @@ export const tr = {
       pending: "Bekliyor",
       sent: "Gönderildi",
       failed: "Başarısız",
+      superseded: "Sabah özetine katıldı",
     } as Record<string, string>,
     template: {
       report_ready: "Rapor hazır",
@@ -2495,6 +2496,8 @@ export const tr = {
       service_cancelled: "Hizmet talebi iptal edildi",
       service_postponed: "Hizmet işi ertelendi",
       service_unavailable: "Kiralama için robot sağlanamadı",
+      robot_evening_notice: "Akşam robot işi haberi",
+      robot_morning_summary: "Gece robot işi sabah özeti",
     } as Record<string, string>,
     channel: {
       sms: "SMS",
@@ -2519,6 +2522,8 @@ export const tr = {
       invalid_link: "Bağlantı oluşturulamadı",
       unknown_template: "Bilinmeyen şablon",
       provider_unreachable: "Sağlayıcıya ulaşılamadı",
+      // Robot notices past their time (evening 22:00, morning summary noon).
+      expired: "Süresi doldu, gönderilmedi",
     } as Record<string, string>,
     providerError: (code: string) => `Sağlayıcı hatası (${code})`,
   },
