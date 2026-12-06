@@ -1308,6 +1308,67 @@ Senaryo yoksa konum gerçek konumdur (`fixed`), bağlantı hep vardır. `gnss-si
 | `notes` | aktarım, bitiş nedeni, hız kaynağı, robot dosyası, koşullar ve tohum |
 | `run_id` | sahne, senaryo, `t0_sim_s`, kayıt yolu ve ilk ve son örneğin özeti |
 
+## Simülasyon paketi
+
+Alıcıya giden tek arşiv: bir parselin bir taramasından (yaz ve kış taramaları ayrı paket) ya da bir türetilmiş sahneden. Kod `services/pipeline/src/orchados_pipeline/sim/package.py` (yerleşim, manifest, doğrulama, gizlilik) ve `sim/truth.py` (doğru cevap dosyaları); kavram [simulasyon-sahneleri.md](simulasyon-sahneleri.md) §3.1. Komutlar: `sim package <sahne> --out <paket.zip|klasör> [--scenarios <klasör>] [--session <oturum>] [--include-raw] [--georef] [--tools <bağlam>] [--version 1.0.0] [--supersedes <eski paket>] [--change <satır>]`, `sim package verify|info|scenario <paket>`.
+
+```
+<paket>/                          zip'te tek kök klasör: orchados-sim-<scene_id>-v<sürüm>/
+  manifest.json                   orchados.sim_package/1
+  README.md                       alıcı için (İngilizce): içerik, çerçeve ve birimler, çalıştırma, tahmin olan değerler
+  CHANGELOG.md                    bu sürümün kaydı (ve yerini aldığı paket)
+  world/                          parça 1: sim export'un sahne klasörü (scene.json, materials.json, gazebo/, usd/)
+  world/validation.json           parça 5: doğrulama karnesi (varsa; scene.json onu gösterdiği için world/ içinde)
+  sensor/                         parça 2 (isteğe bağlı, --include-raw, --georef ister)
+    mcap/                         lidar/raw/ olduğu gibi (bag*/…mcap, metadata.yaml), recording.json kimlikleri gizli
+    gnss/gnss.ubx, gnss/events.csv
+    ppk/trajectory.json           işlenmiş kökteki en yeni yörünge
+    panoramas/*.jpg
+    sensor.json                   orchados.sim_sensor/1: içerik ve çerçeveler
+  ground_truth/                   parça 3
+    trees.json                    orchados.sim_truth_trees/1
+    labels.geojson                orchados.sim_truth_labels/1 (GeoJSON geometrisi, yerel metre)
+    cloud_labelled.ply            sınıf ve ağaç indisli bulut (truth-labels-v1)
+    cloud_labelled.json           orchados.sim_truth_cloud/1: öznitelikler, sınıf sayıları, kural
+    georef.json                   yalnız --georef: yerel çerçevenin WGS84 başlangıcı
+  scenarios/                      parça 4: scenario generate çıktısı (catalog.json, scenarios/<id>.json, worlds/<id>/world.sdf)
+  tools/                          isteğe bağlı: çalışma imajının Docker bağlamı (deploy/sim/stage.sh)
+```
+
+**`manifest.json`** (`orchados.sim_package/1`):
+
+| Alan | Anlamı |
+| --- | --- |
+| `package_id` | `scene_id`, `package_version` ve dosya listesinin (README ve CHANGELOG hariç; onlar kimliği yazar) özetinin ilk 16 onaltılık hanesi |
+| `package_version` | Sahnenin paket çizgisinde `MAJOR.MINOR.PATCH`; `supersedes` önceki paketin kimliği, sürümü ve değişen ürün sürümleri |
+| `created_utc`, `producer` | Oluşturma zamanı (kimliğe girmez), hat adı ve sürümü |
+| `georef` | Pakette coğrafi koordinat var mı (`--georef`) |
+| `scene` | `scene_id`, `kind` (`scan`, `derived`), `season`, `scan_date`, `method`, `materials_version`, `materials_calibrated`, `formats`, `surface_class`, `ground_state`, `trees`, `validated` |
+| `parts` | `world`, `sensor`, `ground_truth`, `scenarios`, `validation` (zorunlu anahtarlar) ve `tools`: `present`, `path`, `files`, yoksa ya da eksikse `reason`, `notes` |
+| `products` | Her ürünün `product`, `method`, `version` üçlüsü: paket, sahne, malzeme, bulut (kayıt yöntemi), senaryolar, `gnss-sim-v1`, puanlama, dağılımlar, karne, doğru cevap ve etiketler, LiDAR taç ölçümü |
+| `guesses` | Tahmin olan değer kümeleri (`materials-v0`, `gnss-sim-v1`, `scoring-v1`, `distributions-v0`, sentetik bulut) ve doğrulanıp doğrulanmadığı |
+| `empty_fields` | Doğru cevapta bu paketin dolduramadığı alanlar ve nedeni |
+| `quickstart` | Hızlı başlangıç senaryosu: ilk kuru, engelsiz, RTK sabit biçme senaryosu (`scenario_id`, `name`, `reason`) |
+| `files` | `manifest.json` dışındaki her dosya: `path`, `sha256`, `size` |
+
+**Doğru cevap dosyaları:**
+
+- **Çerçeve:** her şey sahnenin yerel çerçevesinde (`scene_local_enu_m`: metre, x doğu, y kuzey, z yukarı, bulutun başlangıcından); Gazebo, USD ve `scene.json` ile aynı. `labels.geojson` GeoJSON geometri türlerini yerel metreyle kullanır (RFC 7946'nın WGS84'ü değil); `orchados:frame` bunu söyler.
+- **`trees.json`:** ağaç başına `index` (bulutun `tree_index`'i), `tree_id`, `slot_code`, `row` ve `place_in_row` (slot kodundan `S<sıra>-<yer>`, okunamazsa sıra yönüne dik konumdan, 2 m boşluk yeni sıra), `position_m` (sahnenin buluttan oturttuğu gövde tabanı), `inventory_position_m` (oturumun `trees.json`'u: üçgenleme; sentetik ve türetilmiş oturumda üreticinin konumu), `size_class` (türetilmişte), `trunk` (`diameter_m`, `height_m`, `measured`: varsayılan çapta `false`, `lean_deg`: ölçülmez, hep boş), `crown` (`diameter_m`, `height_m`, `kind`, `mesh`; az noktada boş), `lidar_crown` (oturumun `crown.json`'u varsa metrik başına değer, birim, belirsizlik).
+- **`labels.geojson`:** `role` özelliğiyle `boundary`, `no_go`, `entry`, `row` (sıradaki ağaçlardan en küçük kareler doğrusu, uçları en dıştaki ağaçlarda; `tree_ids` sıralı), `surface` (oturumda `surfaces.geojson` varsa ondan, `source: session`; yoksa sınırın tamamı sahnenin tek sınıfıyla, `source: scene_default`), `tree` (nokta, `trunk_diameter_m`).
+- **`cloud_labelled.ply`:** ikili little-endian; `float x, y, z` (yerel metre), varsa `float intensity`, `uchar class` (0 etiketsiz, 1 zemin, 2 gövde, 3 taç), `int tree_index` (`trees.json` indisi, yoksa -1). Kural `truth-labels-v1`: zemin yüzeyi sahne dışa aktarımındaki gibi buluttan yeniden kurulur; yüzeyden ±0,15 m zemin; üstünde, gövde yüksekliğine kadar ve oturtulan yarıçap + 0,10 m içinde gövde; taç yarıçapı + 0,25 m içinde taç. Elle etiketleme değildir.
+
+**Gizlilik kuralları** (paket yazılırken uygulanır, `verify` yeniden tarar):
+
+- Sahip kimliği hiçbir pakete girmez: JSON'da `owner*`, `phone`, `email`, `parcel_name`, `org_id`, `org_name`, `lead_user_id`, `crew_user_ids`, `user_id` dolu olamaz. Oturumun kök `session.json`'u (org ve personel kimlikleri) hiç kopyalanmaz.
+- Veritabanı kimlikleri (`session_id`, `parcel_id`) `scene.json`'da, karnede ve `recording.json`'da `"withheld"` yazılır. Ağaç kimlikleri (`tree_id`, opak UUID) kalır: SDF link adlarında ve ağ dosyalarında geçer.
+- `--georef` olmadan coğrafi koordinat yok: `lat`, `lon`, `latitude`, `longitude`, `origin_*` dolu olamaz, `georef` boş olmalı, her `.geojson` `orchados:frame` taşımalı, SDF ve USD'de `spherical_coordinates` ya da enlem ve boylam etiketi olamaz. `--georef` ile dışa aktarılmış sahne (`scene.georef` dolu; kesin güneş açıları da yeri verir) `--georef`'siz paketlenmez. `sensor/` yalnız `--georef` ile: ham GNSS, PPK yörüngesi ve MCAP doğası gereği koordinattır.
+- `catalog.json`'un `scene_dir`'i derleme makinesinin yolu yerine `../world` olur.
+
+**`verify`:** manifest şeması; her dosyanın varlığı, boyutu ve sha256'sı; listede olmayan dosya; `package_id`; parçaların yolları; `scene.json`'un gösterdiği ağlar ve karne; `world.sdf`, her model ve her senaryo dünyasındaki `model://` URI'lerinin `world/gazebo/models/` altında `model.config` ve `model.sdf`'i olan bir modele, göreli ağ URI'lerinin dosyaya çıkması; USD'nin `@…@` varlıkları; katalog şeması, `scene_id`, sayı, her senaryonun dosyası, dünyası ve içerik kimliği; doğru cevabın şeması ve bulutun nokta sayısı ve ağaç indisleri; gizlilik. Bir sorun bile çıkış kodu 1.
+
+**Zip:** sıralı girdiler, sabit zaman damgası (1980-01-01), deflate; aynı girdiden aynı bayt. Paketler üzerine yazılmaz: dolu klasöre ya da var olan zip'e yazmak reddedilir.
+
 ## Açık noktalar
 
 - Kamera jiroskop verisi (ince zaman eşleme) henüz sözleşmede yok.

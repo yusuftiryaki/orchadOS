@@ -43,6 +43,24 @@ Bir sahne paketi bir parselin bir taramasından üretilir ve şu katmanları ta�
 
 **Koordinatlar.** Sahne yerel bir çerçevede verilir. Gerçek coğrafi konumun pakette olup olmayacağı açık sorudur (§13).
 
+### 3.1 Paket: beş parça (6 Aralık 2026)
+
+Sahip ürünü şöyle tanımladı: **parsel başına, tarama başına bir paket** (yaz ve kış taramaları ayrı paket), beş parçalı. Alıcı tek arşivi indirir ve kendi Linux makinesinde yaklaşık 10 dakikada bir senaryoyu bizim sınama robotumuzla koşup puan alır. `orchados-pipeline sim package` bu arşivi yazar, `sim package verify` sınar; yerleşim ve manifest sözleşmesi [arayuzler.md](arayuzler.md) "Simülasyon paketi"nde.
+
+| Parça | Klasör | Biçim | Bugün |
+| --- | --- | --- | --- |
+| 1. Simülasyon dünyası | `world/` | `sim export`'un sahne klasörü: Gazebo SDF 1.10 (dünya ve modeller), OpenUSD (`usd/scene.usda`), `scene.json`, `materials.json` | Var |
+| 2. Gerçek sensör kaydı | `sensor/` | ROS 2 MCAP (LiDAR, IMU, ham UBX), `gnss.ubx`, PPK yörüngesi (`trajectory.json`, WGS84), panoramalar | Kod var (`--include-raw`, yalnız `--georef` ile); gerçek kayıt yok, sentetik pakette boş |
+| 3. Doğru cevap | `ground_truth/` | `trees.json` (ağaç başına konum, gövde çapı, taç boyu ve çapı, sıra), `labels.geojson` (sınır, geçilmez bölge, giriş, sıra çizgileri, zemin sınıfları; yerel metre), `cloud_labelled.ply` (nokta başına sınıf ve ağaç indisi) | Var; değerler sahne dışa aktarımının buluttan ölçtüğüdür, bağımsız ölçüm değil |
+| 4. Senaryo seti ve puanlama | `scenarios/` | `scenario generate`: 200 senaryo, dünyaları, `catalog.json`; puanlama aracı `tools/`'taki imajda (`score`) | Var |
+| 5. Doğrulama karnesi | `world/validation.json` | `field validate` (`orchados.sim_validation/1`) | Kod var; gerçek saha koşusu olmadığı için demo paketinde yok |
+
+Ayrıca `tools/`: çalışma imajının Docker bağlamı (ROS 2 Jazzy, Gazebo Harmonic, hattın sahne, senaryo ve puanlama komutları; `deploy/sim/`). Alıcı imajı bizim repomuz olmadan bu klasörden kurar; imaj hiçbir kayıt deposuna gönderilmez.
+
+**Seçilen biçimler.** Robotik ekiplerinin araçlarıyla açılanlar: GeoJSON geometrisi ve JSON (yerel metre), öznitelikli ikili PLY (Open3D, PCL, CloudCompare okur), SDF ve USD, ROS 2 MCAP. Her şey sahnenin yerel çerçevesinde; coğrafi başlangıç yalnız `--georef` ile `ground_truth/georef.json`'da (§13, soru 6 açık kalıyor: varsayılan koordinatsız).
+
+**Sentetik ve türetilmiş pakette boş kalan alanlar** (manifestin `empty_fields`'ı her pakette ayrıca yazar): gövde eğikliği (`lean_deg`, hiç ölçülmüyor); LiDAR taç ölçümü (`lidar_crown`, oturumda `crown.json` yoksa); bulutta gövdesi bulunamayan ağacın çapı (varsayılan, `measured: false`); az noktalı ağacın tacı; geçilmez bölge (parsel kaydında yoksa); zemin sınıfı (sahne tek sınıf, `--surface`; saha koşusunun `surfaces.geojson`'u varsa ondan); sensör kaydı; doğrulama karnesi. Türetilmiş pakette konumlar ve boylar `distributions-v0`'dan çekilmiştir, hiçbir bahçede ölçülmemiştir.
+
 ## 4. Veriden sahneye: neler hazır, neler eksik
 
 | Adım | Durum |
@@ -316,7 +334,7 @@ python3.11 -m venv ~/isaac && ~/isaac/bin/pip install "isaacsim[all,extscache]==
 
 Çıktı: JSON rapor (`/tmp/isaac-check/report.json`), `render/rgb_0000.png` ve bölütleme görüntüsü, sonunda `PASS` ya da `FAIL`. Seçenekler ve GPU'suz Newton denemesi `services/pipeline/README.md` "Simülasyon sahneleri"nde.
 
-### 14.6 Kendi robotun (ROS 2)
+### 14.7 Kendi robotun (ROS 2)
 
 Alıcı kendi ROS 2 robotunu (URDF, xacro ya da SDF; Gazebo Harmonic eklentileri ya da `gz_ros2_control`) ve kendi gezinme yığınını sahneye koyar ve tek başlatma komutuyla puanlanabilir koşu alır. Paket `services/sim-ros/orchados_sim/` (ROS 2 Jazzy, `ament_python`; boru hattını içe aktarmaz; ROS 2 Jazzy, `ros-jazzy-ros-gz` ve numpy yeter, paketleme dalının Docker kalıbına girer). Alıcıya dönük kılavuz paketin `README.md`'sinde (İngilizce), konu sözleşmesi [arayuzler.md](arayuzler.md) "Simülasyon: kendi robotun"da.
 
@@ -353,6 +371,24 @@ Kayıt 5,7 MB (315 sn). Paketin kendi Gazebo testi (`test_launch_gazebo.py`, 20 
 **Doğrulanmadı:** gerçek bir alıcı robotu ve gezinme yığını (Nav2, robot_localization; yalnız örnek denetleyici denendi); `gz_ros2_control` ile robot; SDF dosyasıyla gelen robot (yol yazılı, birim testte sınandı, Gazebo'da açılmadı); `package://` ağ yolları; kamera ve LiDAR'lı robot (`systems:=sensors`, başsız işleme); `canopy_degraded` senaryosu; gerçek zaman çarpanı 1'den farklı koşu (`rtf:=`); bir makinede paralel koşu (`GZ_PARTITION`). Çarpma etiketleri Gazebo'da tek bir elle sürülmüş denemede görüldü (`trunk`); iki uçtan uca koşuda temas olmadı.
 
 **Alıcının kendisinin yapacağı:** robotunun Gazebo konularını köprülemek (`bridge:=` YAML ya da `gz_ros2_control`), yığınını `use_sim_time` ile başlatmak; konumunu `/orchados/gnss/*`'tan almak (kendi NavSat sensörü kusursuz konum verir); bağlantı kopunca robotu kendisi durdurmak; isterse `/orchados/robot/events` (`stop`, `task_complete`), teker hızı ve güç yayımlamak; görevin yolunu sahneden ve senaryodan kendisi planlamak.
+
+### 14.8 Alıcı paketi (6 Aralık 2026)
+
+| Sıra | Komut | Çıktı |
+| --- | --- | --- |
+| 1 | `deploy/sim/stage.sh baglam` | Çalışma imajının Docker bağlamı: `Dockerfile`, `entrypoint.sh`, hattın wheel'i, kilitli bağımlılıklar (`requirements.txt`) |
+| 2 | `sim package sahne --out paket.zip --scenarios senaryolar --session demo --tools baglam` | Paket (§3.1): `manifest.json`, `README.md`, `CHANGELOG.md`, `world/`, `ground_truth/`, `scenarios/`, `tools/` |
+| 3 | `sim package verify paket.zip` | Sağlama toplamları, şema, iç başvurular, gizlilik; sorun varsa çıkış 1 |
+| 4 | `sim package info paket.zip` | Parçalar ve hızlı başlangıç senaryosu |
+| 5 | Alıcı: `unzip paket.zip && cd orchados-sim-*/ && docker build -t orchados-sim tools/ && docker run --rm -v "$PWD":/pkg:ro -v "$PWD/out":/out orchados-sim quickstart` | Doğrulama, hızlı başlangıç senaryosunun 300 sn'lik sürüşü (`out/run-<id>.json`), puanı (`out/score-<id>.json`) |
+
+Seçenekler: `--include-raw` (sensör kaydı; `--georef` ister), `--georef` (coğrafi başlangıç), `--version` (`MAJOR.MINOR.PATCH`), `--supersedes <eski paket>` ve `--change <satır>` (CHANGELOG). İmajın komutları (`verify`, `list`, `drive`, `score`, `quickstart`, `shell`) ve kendi robot yuvası: `deploy/sim/README.md`. `scripts/sim-demo.sh` sonunda demo sahnesinin paketini (`package.zip`) ve türetilmiş sahnenin paketini yazıp doğrular.
+
+**Ölçülenler** (sentetik veri, 4 çekirdekli bulut makinesi): demo sahnesinin paketi (70 ağaç, 200 senaryo, 479 bin noktalı etiketli bulut, `tools/` dahil) zip olarak 12,7 MB, açılmış 35 MB, 566 dosya; paketleme 4,4 s, doğrulama 0,9 s. Türetilmiş sahnenin paketi (13 ağaç, senaryosuz) 13,7 MB. İmaj 5,95 GB (`ROS_GZ_PACKAGES` daraltılırsa 4,5 GB); ilk kurulum 2,5–4,5 dk, paketin `tools/`'undan önbellekli kurulum 36 s. İmajda `quickstart`: doğrulama 1,2 s, hızlı başlangıç senaryosunun sürüşü 301 s duvar saati (296 s simülasyon, 2963 örnek, 133 m, gerçek zaman oranı ~1), puan 1,0 s; toplam ~5 dk. Puan: bağlantı kopmasında `stopped`, sınır ihlali 0, temas 0, tahmini konum hatası p50 2,3 cm, p95 4,9 cm; kapsama %1,2 ile kaldı (300 sn sınırı yüzünden; bütün parseli biçmek ~1 saat simülasyon ister).
+
+**Doğrulanmayanlar:** gerçek tarama paketi; `--include-raw` yalnız sahte küçük MCAP ve UBX dosyalarıyla (testte) denendi; USD'nin Isaac Sim'de açılması; imajın başka makinede (yalnız bu bulut makinesinde ve CI'da) çalışması; alıcının kendi robotuyla puanlama.
+
+**Gerçek bir alıcıdan önce eksikler:** gerçek bir taramanın paketi (ve sahibin onayı); lisans ve kullanım şartları metni (pakette yok); pakette hattın kodu (wheel) bulunması kararı (`tools/` isteğe bağlı); imaj boyutu (5,95 GB); kendi robot paketinin (`claude/sim-kendi-robotun`) imajın `/opt/orchados/robot_ws` yuvasına oturtulması; malzemenin ve `gnss-sim-v1`'in sahada ölçülmesi; doğrulama karnesi için aynı parselde gerçek MARABA-I koşusu.
 
 ## Kaynaklar
 
