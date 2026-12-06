@@ -292,8 +292,9 @@ const SOIL_FRAGMENT = /* glsl */ `
   // at angle (radians below the outward horizontal), lanes spacing metres
   // apart, bent by noise, broken into segments (about segments noise
   // cells per metre along the lane) where the noise is under keep, tapering
-  // to a point at both ends (root tips).
-  float strokes(vec2 q, float angle, float spacing, float seed, float keep, float halfWidth, float segments) {
+  // to a point at both ends (root tips), never thinner on screen than
+  // minPx pixels (half width) so distant strokes do not vanish.
+  float strokes(vec2 q, float angle, float spacing, float seed, float keep, float halfWidth, float segments, float minPx) {
     vec2 dir = vec2(cos(angle), sin(angle));
     vec2 nrm = vec2(-dir.y, dir.x);
     float along = dot(q, dir);
@@ -306,7 +307,7 @@ const SOIL_FRAGMENT = /* glsl */ `
     float dist = abs(k - lane) * spacing;
     float seg = vnoise(vec2(along * segments + lane * 17.3, lane * 3.1 + seed));
     float taper = smoothstep(keep, keep + 0.12, seg);
-    float w = max(halfWidth, 0.6 * px) * taper;
+    float w = max(halfWidth, minPx * px) * taper;
     return clamp((w - dist) / px + 0.5, 0.0, 1.0) * step(0.001, taper);
   }
   // root-zone-display.ts edgeFade.
@@ -341,13 +342,13 @@ const SOIL_FRAGMENT = /* glsl */ `
       }
       vec2 qu = vec2(r, d);
       float fu = max(
-        max(strokes(qu, 0.10, 0.075, 1.3, 0.38, 0.006, 2.6), strokes(qu, 0.55, 0.11, 7.9, 0.55, 0.0045, 2.6)),
-        max(strokes(qu, -0.30, 0.13, 4.1, 0.62, 0.0035, 2.6), strokes(qu, 1.10, 0.16, 9.7, 0.68, 0.0035, 2.6))
+        max(strokes(qu, 0.10, 0.075, 1.3, 0.38, 0.006, 2.6, 0.6), strokes(qu, 0.55, 0.11, 7.9, 0.55, 0.0045, 2.6, 0.6)),
+        max(strokes(qu, -0.30, 0.13, 4.1, 0.62, 0.0035, 2.6, 0.6), strokes(qu, 1.10, 0.16, 9.7, 0.68, 0.0035, 2.6, 0.6))
       );
       vec2 qd = vec2(r, below);
       float fd = max(
-        strokes(qd, 1.45, 0.16, 2.6, 0.42, 0.011, 1.1),
-        strokes(qd, 1.85, 0.22, 5.3, 0.5, 0.008, 1.4)
+        strokes(qd, 1.45, 0.13, 2.6, 0.30, 0.016, 1.1, 1.2),
+        strokes(qd, 1.85, 0.18, 5.3, 0.40, 0.012, 1.4, 1.2)
       );
       // root-zone-display.ts rootCoverage.
       float vu = upper * (uUnderlay + (1.0 - uUnderlay) * fu);

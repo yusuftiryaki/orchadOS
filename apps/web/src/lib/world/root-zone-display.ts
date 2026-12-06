@@ -16,7 +16,7 @@ type Zone = Extract<RootZone, { kind: "zone" }>;
 
 // 13.12: strong enough to read as a shape, still not a hard contour.
 export const UPPER_MAX_OPACITY = 0.85;
-export const DEEP_MAX_OPACITY = 0.6;
+export const DEEP_MAX_OPACITY = 0.8;
 // The outer share of both layers fading to nothing.
 export const EDGE_FADE_FRACTION = 0.15;
 // Between the hair-root strokes the zone is tinted at this share of its
