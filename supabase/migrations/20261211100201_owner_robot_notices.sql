@@ -150,9 +150,12 @@ $$;
 comment on function private.notification_quiet_release(text, timestamptz) is
   'Quiet hours: p_at, or 08:00 local after it when a held template would go between 22:00 and 08:00.';
 
+-- Security definer: the service role and other writers of the queue have no
+-- execute on the private helpers.
 create function private.notification_quiet_hours()
 returns trigger
 language plpgsql
+security definer
 set search_path = ''
 as $$
 begin
