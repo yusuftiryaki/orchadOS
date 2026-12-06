@@ -315,3 +315,8 @@
   font-weight: 600;
   vertical-align: middle;
 }
+
+/* One planned time range per working day (owner request page). */
+.planRange {
+  display: block;
+}

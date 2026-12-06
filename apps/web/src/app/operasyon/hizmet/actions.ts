@@ -330,6 +330,35 @@ export async function saveRobotNoteAction(
   done(`${opsHref.parcel(parcel.id)}?bilgi=robot_note_saved#robot`);
 }
 
+// workability-v3 (§4.2): the parcel's night flags, written directly under row
+// level security (field staff and ops of the org).
+export async function saveNightSettingAction(
+  _prev: BoFormState,
+  form: FormData,
+): Promise<BoFormState> {
+  const supabase = await context();
+  const read = formReader(form);
+  const parcelId = read("parcel_id");
+  if (!isUuid(parcelId)) return notFound;
+  const { data: parcel } = await supabase
+    .from("parcel")
+    .select("id, org_id")
+    .eq("id", parcelId)
+    .maybeSingle();
+  if (!parcel) return notFound;
+  const { error } = await supabase.from("parcel_night_setting").upsert(
+    {
+      parcel_id: parcel.id,
+      org_id: parcel.org_id,
+      night_spraying_blocked: read("night_spraying_blocked") === "on",
+      night_irrigated: read("night_irrigated") === "on",
+    },
+    { onConflict: "parcel_id" },
+  );
+  if (error) return fail(serviceFailureOf(error));
+  done(`${opsHref.parcel(parcel.id)}?bilgi=night_setting_saved#gece`);
+}
+
 // Fleet planner (owner decision 7): the amount of an unpriced request, once,
 // so the planner can commit it. ops_set_service_quote takes only a requested
 // request without an estimate; the day stays the planner's.

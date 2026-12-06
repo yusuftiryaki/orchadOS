@@ -229,3 +229,24 @@
     min-width: 0;
   }
 }
+
+/* workability-v3: hour slots of the open day. */
+.slots {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.slots li {
+  padding: 0 var(--space-1);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+  font-variant-numeric: tabular-nums;
+}
+
+.slots li[data-cls="risky"] {
+  border-style: dashed;
+}

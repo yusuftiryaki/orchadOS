@@ -1,5 +1,7 @@
+import { aggregateHours, hourIso, toSlots, type SlotRun } from "./aggregate.ts";
 import { mudThreshold, mudUnknown, mudVerdict, snowPossible, wetness } from "./mud.ts";
-import { PARAMS } from "./params.ts";
+import { assessHourV3, type RobotActivity } from "./night.ts";
+import { PARAMS, PARAMS_V3, WORKABILITY_VERSION_V3 } from "./params.ts";
 import { assessHour, curedGrass, deltaT, frostBlocked, type HourResult } from "./rules.ts";
 import { Series } from "./series.ts";
 import { sunTimes, type SunTimes } from "./sun.ts";
@@ -18,7 +20,7 @@ import {
   type ReasonValues,
   type Verdict,
 } from "./types.ts";
-import { workWindows, type WorkWindow } from "./windows.ts";
+import { robotWindow, workWindows, type WorkWindow } from "./windows.ts";
 
 // The rule engine workability-v1 (docs/uzman-ajan-onerileri.md section 9):
 // today and the next nine days of one parcel and activity. Pure: the same
@@ -79,6 +81,15 @@ interface WindowResult {
   caps: ReasonCode[];
   // Rain data is missing but does not cap (walk).
   mudUnknownInfo: boolean;
+  // workability-v3: mud is an hour rule (the "mud" code of the hours), not
+  // the window's.
+  hourlyMud?: boolean;
+  // workability-v3: the night frost rule counts from this hour (the previous
+  // sunset).
+  nightFrom?: number;
+  // workability-v3: codes of the slots not tied to an hour (short_window of
+  // a spraying run too short for the job).
+  slotCodes?: ReasonCode[];
 }
 
 // Null: some hour of the window has no forecast.
@@ -158,7 +169,7 @@ function thawHour(ctx: Context, w: WindowResult, day: number): number | null {
   const end = dayStart(day) + 24;
   for (let h = w.hours[0].hour + 1; h < end; h++) {
     if (!ctx.series.temp(h)) return null;
-    if (!frostBlocked(ctx.series, h, day)) return localHour(h);
+    if (!frostBlocked(ctx.series, h, day, w.nightFrom ?? null)) return localHour(h);
   }
   return null;
 }
@@ -205,6 +216,10 @@ function reasonValues(ctx: Context, code: ReasonCode, w: WindowResult, day: numb
     }
     case "dry_grass_fire":
       return { hour: localHour(flagged[0].hour) };
+    case "evening_frost":
+      return { t: Math.min(...flagged.map((h) => h.data.t)) };
+    case "frost_after":
+      return { hours: PARAMS_V3.frostAfter.hours };
     case "forecast_stale":
       return { ageHours: Math.floor(ctx.ageHours) };
     default:
@@ -222,7 +237,7 @@ const LEVEL_RANK: Record<ReasonLevel, number> = {
 function reasonsOf(ctx: Context, w: WindowResult, day: number, coarse: boolean): Reason[] {
   const levels = new Map<ReasonCode, ReasonLevel>();
   if (w.verdict !== "suitable") {
-    if (w.mud.verdict !== "suitable")
+    if (w.mud.verdict !== "suitable" && !w.hourlyMud)
       levels.set("mud", w.mud.verdict === "unsuitable" ? "blocking" : "risk");
     for (const h of w.hours) {
       for (const code of REASON_CODES) {
@@ -237,6 +252,7 @@ function reasonsOf(ctx: Context, w: WindowResult, day: number, coarse: boolean):
       levels.set("short_window", "blocking");
     else if (w.base === "risky" && !w.hours.some((h) => h.cls !== "ok"))
       levels.set("short_window", "risk");
+    for (const code of w.slotCodes ?? []) if (!levels.has(code)) levels.set(code, "risk");
     for (const cap of w.caps) levels.set(cap, "risk");
   }
   if (w.mudUnknownInfo) levels.set("mud_unknown", "info");
@@ -332,10 +348,99 @@ export function assessDays(input: EngineInput): DayAssessment[] {
     wetness: wetness(series, today),
     ageHours,
   };
-  return offsets.map((o) => assessDay(ctx, o, lat, lon));
+  const v3 = input.version === WORKABILITY_VERSION_V3 && input.activity !== "scan";
+  return offsets.map((o) => (v3 ? assessDayV3(ctx, o, lat, lon) : assessDay(ctx, o, lat, lon)));
 }
 
 // session.scan_platform → class of the mud rule (9.1); empty: wheeled.
 export function mudClassOf(platform: string | null): MudClass {
   return platform === "walk" ? "walk" : "wheeled";
+}
+
+// workability-v3 (docs/uzman-ajan-onerileri.md §14): one window per robot
+// activity in 07:00-24:00, the night rules of night.ts, mud hour by hour, and
+// the day from its hour slots (aggregate.ts) instead of hours in a row.
+
+function longestSlot(runs: SlotRun[], cls?: "ok"): SlotRun | null {
+  let best: SlotRun | null = null;
+  for (const r of runs) if ((!cls || r.cls === cls) && (!best || r.length > best.length)) best = r;
+  return best;
+}
+
+function assessDayV3(ctx: Context, offset: number, lat: number, lon: number): DayAssessment {
+  const day = ctx.today + offset;
+  const { series, input } = ctx;
+  const activity = input.activity as RobotActivity;
+  const cured = activity !== "spraying" && curedGrass(series, day);
+  const window = robotWindow(activity, day, lat, lon);
+  const sun = sunTimes(day, lat, lon);
+  const night = { sun, prevSunset: sunTimes(day - 1, lat, lon).sunset, flags: input.flags ?? {} };
+  const mudAt = (hour: number) =>
+    Math.min(
+      PARAMS.mud.capMm,
+      exact(ctx.wetness[offset] + series.rainBetween(dayStart(day), hour).mm),
+    );
+
+  const hours: HourResult[] = [];
+  for (const h of window.hours) {
+    if (h < ctx.firstHour) continue;
+    const result = assessHourV3(series, h, day, activity, cured, night, mudAt(h), ctx.mudClass);
+    if (!result) return missingDay(ctx.today, offset);
+    hours.push(result);
+  }
+
+  const first = hours[0]?.hour ?? Math.max(Math.ceil(window.start), ctx.firstHour);
+  const sameDay = series.rainBetween(dayStart(day), first);
+  const caps: ReasonCode[] = [];
+  if (snowPossible(series, day)) caps.push("snow_possible");
+  if (mudUnknown(series, ctx.today, day, sameDay.complete)) caps.push("mud_unknown");
+  if (ctx.ageHours > PARAMS.age.staleHours) caps.push("forecast_stale");
+  if (offset >= PARAMS.trendFromDay) caps.push("trend_only");
+
+  // Today with the window cut by the clock: the hours left keep their slots
+  // even when too few for the day's verdict (aggregate.ts, package P).
+  const partial = offset === 0 && ctx.firstHour > Math.ceil(window.start);
+  const agg = aggregateHours(hours, activity, caps, input.sprayHours, partial);
+  // The wettest hour (mud only grows through the day).
+  const last = hours[hours.length - 1]?.hour ?? first;
+  const m = mudAt(last);
+  const mud: DayMud = { m, verdict: mudVerdict(m, ctx.mudClass) };
+  const okRun = longestRun(hours, (h) => h.cls === "ok");
+  const usableRun = longestRun(hours, (h) => h.cls !== "blocked");
+  const result: WindowResult = {
+    window,
+    hours,
+    verdict: agg.verdict,
+    base: agg.base,
+    okRun,
+    usableRun,
+    mud,
+    caps,
+    mudUnknownInfo: false,
+    hourlyMud: true,
+    nightFrom: night.prevSunset,
+    slotCodes: agg.shortOk ? ["short_window"] : [],
+  };
+  const best =
+    agg.verdict === "unsuitable"
+      ? null
+      : agg.verdict === "suitable"
+        ? longestSlot(agg.runs, "ok")
+        : longestSlot(agg.runs);
+  const sixHourly = hours.some((h) => h.data.res === 6);
+  const confidence: Confidence =
+    offset >= PARAMS.trendFromDay ? "low" : sixHourly ? "medium" : "high";
+  return {
+    offset,
+    day: dayString(day),
+    verdict: agg.verdict,
+    confidence,
+    bestWindow: best
+      ? { window: window.key, from: localHour(best.from), to: localHour(best.from) + best.length }
+      : null,
+    reasons: reasonsOf(ctx, result, day, confidence === "medium"),
+    mud,
+    slots: toSlots(agg.runs),
+    sunset: hourIso(sun.sunset),
+  };
 }

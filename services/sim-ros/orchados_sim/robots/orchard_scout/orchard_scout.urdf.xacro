@@ -1,0 +1,120 @@
+<?xml version="1.0"?>
+<!--
+  orchard_scout: the example "buyer robot" of orchados_sim. A small differential
+  robot (0.56 x 0.42 m, 18 kg, wheel radius 0.10 m), deliberately different from
+  orchadOS's probe_robot in size and topic names. Gazebo Harmonic plugins:
+  DiffDrive on gz topic /scout/cmd_vel, odometry on /scout/odom (bridged to ROS by
+  config/orchard_scout_bridge.yaml). It has no GNSS sensor: its position comes from
+  the harness's /orchados/gnss/* contract topics.
+-->
+<robot name="orchard_scout" xmlns:xacro="http://www.ros.org/wiki/xacro">
+  <xacro:arg name="cmd_vel_topic" default="/scout/cmd_vel"/>
+  <xacro:arg name="odom_topic" default="/scout/odom"/>
+
+  <xacro:property name="chassis_l" value="0.56"/>
+  <xacro:property name="chassis_w" value="0.42"/>
+  <xacro:property name="chassis_h" value="0.14"/>
+  <xacro:property name="chassis_z" value="0.17"/>
+  <xacro:property name="chassis_m" value="15.0"/>
+  <xacro:property name="wheel_r" value="0.10"/>
+  <xacro:property name="wheel_w" value="0.05"/>
+  <xacro:property name="wheel_sep" value="0.48"/>
+  <xacro:property name="wheel_m" value="1.2"/>
+  <xacro:property name="caster_r" value="0.05"/>
+  <xacro:property name="caster_x" value="0.22"/>
+  <xacro:property name="caster_m" value="0.3"/>
+
+  <link name="base_link">
+    <inertial>
+      <origin xyz="0 0 ${chassis_z}"/>
+      <mass value="${chassis_m}"/>
+      <inertia ixx="${chassis_m/12*(chassis_w**2+chassis_h**2)}" ixy="0" ixz="0"
+               iyy="${chassis_m/12*(chassis_l**2+chassis_h**2)}" iyz="0"
+               izz="${chassis_m/12*(chassis_l**2+chassis_w**2)}"/>
+    </inertial>
+    <visual>
+      <origin xyz="0 0 ${chassis_z}"/>
+      <geometry><box size="${chassis_l} ${chassis_w} ${chassis_h}"/></geometry>
+      <material name="scout_blue"><color rgba="0.15 0.35 0.75 1"/></material>
+    </visual>
+    <collision>
+      <origin xyz="0 0 ${chassis_z}"/>
+      <geometry><box size="${chassis_l} ${chassis_w} ${chassis_h}"/></geometry>
+    </collision>
+  </link>
+
+  <xacro:macro name="wheel" params="side y">
+    <link name="wheel_${side}">
+      <inertial>
+        <mass value="${wheel_m}"/>
+        <inertia ixx="${wheel_m*(3*wheel_r**2+wheel_w**2)/12}" ixy="0" ixz="0"
+                 iyy="${wheel_m*wheel_r**2/2}" iyz="0"
+                 izz="${wheel_m*(3*wheel_r**2+wheel_w**2)/12}"/>
+      </inertial>
+      <visual>
+        <origin rpy="${-pi/2} 0 0"/>
+        <geometry><cylinder radius="${wheel_r}" length="${wheel_w}"/></geometry>
+        <material name="scout_black"><color rgba="0.1 0.1 0.1 1"/></material>
+      </visual>
+      <collision>
+        <origin rpy="${-pi/2} 0 0"/>
+        <geometry><cylinder radius="${wheel_r}" length="${wheel_w}"/></geometry>
+      </collision>
+    </link>
+    <joint name="wheel_${side}_joint" type="continuous">
+      <parent link="base_link"/>
+      <child link="wheel_${side}"/>
+      <origin xyz="0 ${y} ${wheel_r}"/>
+      <axis xyz="0 1 0"/>
+    </joint>
+    <gazebo reference="wheel_${side}">
+      <mu1>1.0</mu1>
+      <mu2>1.0</mu2>
+    </gazebo>
+  </xacro:macro>
+
+  <xacro:macro name="caster" params="name x">
+    <link name="${name}">
+      <inertial>
+        <mass value="${caster_m}"/>
+        <inertia ixx="${2/5*caster_m*caster_r**2}" ixy="0" ixz="0"
+                 iyy="${2/5*caster_m*caster_r**2}" iyz="0" izz="${2/5*caster_m*caster_r**2}"/>
+      </inertial>
+      <collision><geometry><sphere radius="${caster_r}"/></geometry></collision>
+      <visual><geometry><sphere radius="${caster_r}"/></geometry></visual>
+    </link>
+    <joint name="${name}_joint" type="fixed">
+      <parent link="base_link"/>
+      <child link="${name}"/>
+      <!-- 1 cm above the drive wheels' contact plane, so the drive wheels keep ground
+           contact on uneven ground -->
+      <origin xyz="${x} 0 ${caster_r + 0.01}"/>
+    </joint>
+    <gazebo reference="${name}">
+      <mu1>0.01</mu1>
+      <mu2>0.01</mu2>
+    </gazebo>
+  </xacro:macro>
+
+  <xacro:wheel side="left" y="${wheel_sep/2}"/>
+  <xacro:wheel side="right" y="${-wheel_sep/2}"/>
+  <xacro:caster name="caster_front" x="${caster_x}"/>
+  <xacro:caster name="caster_rear" x="${-caster_x}"/>
+
+  <gazebo>
+    <plugin filename="gz-sim-diff-drive-system" name="gz::sim::systems::DiffDrive">
+      <left_joint>wheel_left_joint</left_joint>
+      <right_joint>wheel_right_joint</right_joint>
+      <wheel_separation>${wheel_sep}</wheel_separation>
+      <wheel_radius>${wheel_r}</wheel_radius>
+      <max_linear_acceleration>1.0</max_linear_acceleration>
+      <max_angular_acceleration>2.0</max_angular_acceleration>
+      <topic>$(arg cmd_vel_topic)</topic>
+      <odom_topic>$(arg odom_topic)</odom_topic>
+      <frame_id>scout/odom</frame_id>
+      <child_frame_id>scout/base_link</child_frame_id>
+      <odom_publish_frequency>20</odom_publish_frequency>
+      <tf_topic>/scout/tf</tf_topic>
+    </plugin>
+  </gazebo>
+</robot>

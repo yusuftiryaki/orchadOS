@@ -1989,7 +1989,8 @@ test.describe("tree card 3D", () => {
     await expect(toggle).toHaveAttribute("aria-pressed", "true");
     const label = page.getByTestId("tree-3d-roots-label");
     await expect(label).toContainText("Kök bölgesi · şematik, ölçülmedi");
-    await expect(label).toContainText("root-zone-v1");
+    // root-zone-v2 names the species; the demo parcels are pistachio.
+    await expect(label).toContainText("root-zone-v2 · Antep fıstığı");
     // The demo parcel's irrigation is known: no "sulama bilinmiyor".
     await expect(label).not.toContainText("sulama bilinmiyor");
     await expect(page.getByTestId("tree-3d-soil-note")).toHaveText("Toprak görseldir.");
@@ -2041,6 +2042,10 @@ test.describe("tree card 3D", () => {
     await expect(practical).toContainText("Genel bilgi:");
     await expect(practical).toContainText("Damla sulamalı bahçede");
     await expect(practical).not.toContainText("Kıraç bahçede");
+    // root-zone-v2's closing sentence (13.13.8).
+    await expect(practical).toContainText(
+      "Ne ve ne kadar verileceğine bir ziraat mühendisine ya da ilçe tarım müdürlüğüne danışın.",
+    );
 
     // Kept across a visit switch.
     const picker = page.getByTestId("tree-3d-visit");

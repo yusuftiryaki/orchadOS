@@ -1234,6 +1234,8 @@ export type Database = {
           station_network_enabled: boolean;
           updated_at: string;
           updated_by: string | null;
+          work_end_hour: number;
+          work_start_hour: number;
         };
         ComputedFields: never;
         Insert: {
@@ -1245,6 +1247,8 @@ export type Database = {
           station_network_enabled?: boolean;
           updated_at?: string;
           updated_by?: string | null;
+          work_end_hour?: number;
+          work_start_hour?: number;
         };
         Update: {
           fleet_planner_enabled?: boolean;
@@ -1255,6 +1259,8 @@ export type Database = {
           station_network_enabled?: boolean;
           updated_at?: string;
           updated_by?: string | null;
+          work_end_hour?: number;
+          work_start_hour?: number;
         };
         Relationships: [
           {
@@ -2498,6 +2504,45 @@ export type Database = {
           },
         ];
       };
+      parcel_night_setting: {
+        Row: {
+          created_at: string;
+          night_irrigated: boolean;
+          night_spraying_blocked: boolean;
+          org_id: string;
+          parcel_id: string;
+          updated_at: string;
+          updated_by: string | null;
+        };
+        ComputedFields: never;
+        Insert: {
+          created_at?: string;
+          night_irrigated?: boolean;
+          night_spraying_blocked?: boolean;
+          org_id: string;
+          parcel_id: string;
+          updated_at?: string;
+          updated_by?: string | null;
+        };
+        Update: {
+          created_at?: string;
+          night_irrigated?: boolean;
+          night_spraying_blocked?: boolean;
+          org_id?: string;
+          parcel_id?: string;
+          updated_at?: string;
+          updated_by?: string | null;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "parcel_night_setting_parcel_id_org_id_fkey";
+            columns: ["parcel_id", "org_id"];
+            isOneToOne: false;
+            referencedRelation: "parcel";
+            referencedColumns: ["id", "org_id"];
+          },
+        ];
+      };
       parcel_robot_note: {
         Row: {
           created_at: string;
@@ -3069,6 +3114,7 @@ export type Database = {
           started_at: string;
           status: string;
           trigger: string;
+          workability_version: string | null;
         };
         ComputedFields: never;
         Insert: {
@@ -3086,6 +3132,7 @@ export type Database = {
           started_at?: string;
           status?: string;
           trigger: string;
+          workability_version?: never;
         };
         Update: {
           commit_day?: string | null;
@@ -3102,6 +3149,7 @@ export type Database = {
           started_at?: string;
           status?: string;
           trigger?: string;
+          workability_version?: never;
         };
         Relationships: [
           {
@@ -9774,6 +9822,16 @@ export type Database = {
         };
         Returns: string;
       };
+      service_request_plan: {
+        Args: { p_request_id: string };
+        Returns: {
+          day: string;
+          ends_at: string;
+          evening: boolean;
+          starts_at: string;
+          sunset_at: string;
+        }[];
+      };
       service_robot_offers: {
         Args: { p_parcel_id: string; p_service_type_id: string };
         Returns: {
@@ -9965,7 +10023,7 @@ export type Database = {
       measurement_subject: "tree" | "slot" | "zone" | "parcel";
       metric_value_type: "numeric" | "scale" | "category" | "boolean";
       notification_channel: "sms" | "whatsapp";
-      notification_status: "pending" | "sent" | "failed";
+      notification_status: "pending" | "sent" | "failed" | "superseded";
       notification_template:
         | "report_ready"
         | "critical_finding"
@@ -9989,7 +10047,9 @@ export type Database = {
         | "service_completed"
         | "service_cancelled"
         | "service_postponed"
-        | "service_unavailable";
+        | "service_unavailable"
+        | "robot_evening_notice"
+        | "robot_morning_summary";
       operation_kind:
         | "mowing"
         | "spraying"
@@ -10256,7 +10316,7 @@ export const Constants = {
       measurement_subject: ["tree", "slot", "zone", "parcel"],
       metric_value_type: ["numeric", "scale", "category", "boolean"],
       notification_channel: ["sms", "whatsapp"],
-      notification_status: ["pending", "sent", "failed"],
+      notification_status: ["pending", "sent", "failed", "superseded"],
       notification_template: [
         "report_ready",
         "critical_finding",
@@ -10281,6 +10341,8 @@ export const Constants = {
         "service_cancelled",
         "service_postponed",
         "service_unavailable",
+        "robot_evening_notice",
+        "robot_morning_summary",
       ],
       operation_kind: [
         "mowing",

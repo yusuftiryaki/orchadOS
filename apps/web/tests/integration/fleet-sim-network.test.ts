@@ -1,4 +1,4 @@
-import { writeFileSync } from "node:fs";
+import { appendFileSync, writeFileSync } from "node:fs";
 import { createClient } from "@supabase/supabase-js";
 import { afterAll, beforeAll, describe, expect, inject, it } from "vitest";
 import { addDays, todayIn } from "@/lib/operations/visits";
@@ -12,13 +12,15 @@ import { FAIR, recordDryPast, recordRun } from "../forecast-fixture";
 // `load --network` twice, the nightly plan (relocation proposals), then
 // `run --network --fast --approve-relocations` over four simulated working
 // days: the robots' clock moves with the planner's (the planner's own code,
-// every ten minutes from 07:00 to 19:00 and at 20:00; the hosted project runs
-// it from pg_cron), the fake robots walk their routes at the model's speed,
+// every ten minutes over the org's working hours 07:00-24:00, the nightly
+// plan at 20:00 while the robots work; the hosted project runs it from
+// pg_cron), the fake robots walk their routes at the model's speed,
 // charge, refuse orders while charging and take the dock route of their jobs
 // on a low battery. Then: no station over its charge slots at any instant,
 // nothing off the route, a robot day with a charging stop between two
 // walks, a relocation proposed, approved and walked, jobs done in more than
-// one region. FLEET_SIM_REPORT=<file> writes the day's summary there;
+// one region, work after 19:00, every robot docked by midnight.
+// FLEET_SIM_REPORT=<file> writes the day's summary there;
 // FLEET_SIM_KEEP=1 leaves the org for `fleet-sim status --network`.
 
 const env = inject("supabase");
@@ -73,6 +75,15 @@ async function planOnce(lines: string[]) {
       },
       now: () => new Date(clock),
       log: () => undefined,
+      trace: process.env.FLEET_SIM_TRACE
+        ? (input, output) => {
+            if (output.pauseMissionIds.length + output.resumeMissionIds.length > 0)
+              appendFileSync(
+                process.env.FLEET_SIM_TRACE as string,
+                `${JSON.stringify({ input, pause: output.pauseMissionIds, resume: output.resumeMissionIds })}\n`,
+              );
+          }
+        : undefined,
     },
     NET_ORG_ID,
     "tick",
@@ -200,24 +211,24 @@ describe("fleet-sim --network", () => {
         await approvals();
         for (const day of [D1, D2, D3, D4]) {
           await recordRun(CELL, { now: new Date(local(day, "07:00")).toISOString(), values: FAIR });
-          for (let m = 7 * 60; m <= 19 * 60; m += 10) {
+          // Every ten minutes to midnight; at 20:00 the nightly plan while
+          // the robots still work. A fresh forecast every hour, as the
+          // hosted weather-forecast job (minute 23) keeps it: work after
+          // 17:00 (night mowing) is not held as forecast_stale.
+          for (let m = 7 * 60; m < 24 * 60; m += 10) {
             clock = local(day, hhmm(m));
             // The robots catch up with the clock, then the planner runs.
             await pause(250);
+            if (m % 60 === 0 && m > 7 * 60)
+              await recordRun(CELL, { now: new Date(clock).toISOString(), values: FAIR });
             await tick(day);
             await plan(lines);
+            if (m === 20 * 60) await approvals();
           }
-          clock = local(day, "20:00");
+          // Midnight: the next day's first run (nothing goes out before 07:00).
+          clock = local(day, "00:00") + 24 * 3_600_000;
           await pause(250);
-          await recordRun(CELL, { now: new Date(clock).toISOString(), values: FAIR });
           await plan(lines);
-          await approvals();
-          // The evening: the legs still go until midnight (fleet-legs).
-          for (const h of ["20:30", "21:00", "22:00", "23:00", "23:50"]) {
-            clock = local(day, h);
-            await pause(250);
-            await tick(day);
-          }
         }
       },
     });
@@ -262,7 +273,41 @@ describe("fleet-sim --network", () => {
       result.tally.every((t) => t.errors === 0),
       `${text}\n${log}`,
     ).toBe(true);
-    expect(report.runs.methods).toEqual(["planner-v3"]);
+    // workability-v3's hour slots (planner-v3.1): mowing from 07:00 or
+    // sunrise + 30 minutes to midnight (night mowing on, the product
+    // owner's decision); walks and charging go on to midnight.
+    expect(report.runs.methods).toEqual(["planner-v3.1"]);
+    const versions = await psql(
+      DB_URL,
+      `select string_agg(distinct coalesce(workability_version, '-'), ',') from public.plan_run
+       where org_id = '${NET_ORG_ID}' and started_at >= '${result.started.toISOString()}';`,
+    );
+    expect(versions.trim()).toBe("workability-v3");
+    // Working hours 07:00-24:00 (work after 19:00 only where its slots
+    // reach it: report.evening_work), every robot docked a minute before
+    // midnight on every day.
+    expect(report.work_hours).toEqual({ start: 7, end: 24 });
+    // A robot day not docked at its end only when the planner told ops it
+    // had no place for the night that day (no_berth: every station within
+    // its battery full with its residents' places, a known limit of the
+    // station network's rules; see the PR), or that a job out past its
+    // last slot had no place at its dock station for the night and goes
+    // home after it (capacity / overrun_no_berth; a far home is reached
+    // after midnight). Any other (a job past midnight, a walk refused after
+    // a job ended at the parcel) fails.
+    for (const u of report.day_end_undocked ?? []) {
+      const warned = await psql(
+        DB_URL,
+        `select count(*) from public.plan_warning w join public.robot rb on rb.id = w.robot_id
+         where w.org_id = '${NET_ORG_ID}' and rb.name = '${u.robot}'
+           and (w.code = 'no_berth' or (w.code = 'capacity' and w.detail ->> 'why' = 'overrun_no_berth'))
+           and w.detail ->> 'day' = '${u.day}';`,
+      );
+      expect(Number(warned), `${u.robot} ${u.day} not docked\n${text}`).toBeGreaterThan(0);
+    }
+    // No job runs past midnight (a robot slower than planned is paused at
+    // the end of the day and resumed in the morning).
+    expect(report.off_hours_work?.points, text).toBe(0);
     // No station over its charge slots at any instant: by the robots' own
     // dockings and by their tracks.
     for (const d of result.docked)

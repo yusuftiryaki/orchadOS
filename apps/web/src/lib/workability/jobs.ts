@@ -34,6 +34,7 @@ export interface JobForecast {
   // On foot, when the platform is not chosen and the verdict differs.
   walk: DayAssessment | null;
   source: string | null;
+  version: string | null;
 }
 
 export function visitJobs(visits: Visit[], orgIds: Set<string>, from: string, to: string): Job[] {
@@ -59,9 +60,11 @@ export function visitJobs(visits: Visit[], orgIds: Set<string>, from: string, to
     }));
 }
 
-// Service operations the engine has rules for.
+// Service operations the engine has rules for (robot services: workability-v3).
 export const serviceActivity = (operationKind: string | undefined): Activity | null =>
-  operationKind === "mowing" ? "mowing" : null;
+  operationKind === "mowing" || operationKind === "spraying" || operationKind === "tillage"
+    ? operationKind
+    : null;
 
 // Scheduled service requests of the user's ops orgs.
 export async function serviceJobs(
@@ -123,6 +126,7 @@ export function jobForecasts(jobs: Job[], forecasts: Map<string, ParcelForecast>
         day,
         walk: walk && day && walk.verdict !== day.verdict ? walk : null,
         source: days?.source ?? null,
+        version: days?.version ?? null,
       };
     })
     .sort(

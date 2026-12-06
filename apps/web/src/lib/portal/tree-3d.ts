@@ -1,6 +1,7 @@
 import { pickCloud } from "@/lib/lidar/pick-cloud";
 import type { HealthClass } from "@/lib/map/tree-style";
 import { seasonOfMonth } from "@/lib/expert/season";
+import { effectiveSpecies } from "@/lib/species";
 import {
   CROWN_FALLBACK_MONTHS,
   monthsBefore,
@@ -102,8 +103,11 @@ export interface Tree3d {
   initialVisitId: string;
   // Tour visits with a 3D world (newest first): "Bahçede gör" opens one.
   worldVisitIds: string[];
-  // The parcel's irrigation (the schematic root zone, 13.2).
+  // The parcel's irrigation and the tree's and the parcel's own species
+  // (the schematic root zone, 13.13.2; null: not set).
   irrigation: Irrigation;
+  treeSpecies: string | null;
+  parcelSpecies: string | null;
 }
 
 export interface SignedTreeClouds {
@@ -287,17 +291,19 @@ export function visitCrownDiameter(
 // when the visit has one (crownFallbackFor: its own values were missing, or
 // a winter scan with a leafy-season crown within 18 months), else from its
 // own crown values. The label names the fallback scan's day only for a
-// crown diameter taken from it.
+// crown diameter taken from it. The species is the tree's effective one
+// (its own, else the parcel's; 13.13.2).
 export function visitRootZone(
   visit: Pick<Tree3dVisit, "crown" | "crownFallback" | "generalClass">,
-  irrigation: Irrigation,
+  site: Pick<Tree3d, "irrigation" | "treeSpecies" | "parcelSpecies">,
 ): RootZone {
   const fallback = visit.crownFallback;
   const values = fallback?.values ?? visit.crown;
   return rootZone({
+    species: effectiveSpecies({ species: site.treeSpecies }, { species: site.parcelSpecies }),
     crownDiameterM: values?.diameterM?.value ?? null,
     treeHeightM: values?.heightM?.value ?? null,
-    irrigation,
+    irrigation: site.irrigation,
     generalClass: visit.generalClass,
     crownFromVisitDate: fallback?.visitDate ?? null,
   });

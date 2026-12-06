@@ -9,6 +9,8 @@ import {
   softMaxDistance,
 } from "./soil-view";
 import type { V3 } from "./tree-focus";
+import { rootZone } from "./root-zone";
+import { soilBlockDepth, soilBlockRadius } from "./root-zone-display";
 
 // The soil block's cut quarter, fade and camera pull-back (docs/3d-dunya.md §13).
 
@@ -151,5 +153,84 @@ describe("softMaxDistance", () => {
     expect(softMaxDistance(10, 15, 20)).toEqual({ max: 15, target: 10 });
     expect(softMaxDistance(10, 15, 12)).toEqual({ max: 12, target: 10 });
     expect(softMaxDistance(10, 9, 15)).toEqual({ max: 10, target: null });
+  });
+});
+
+// root-zone-v2 (13.13.10/5): the pull-back frames the largest walnut (R1 8,
+// D2 2.5: block radius 8.6 m, depth 3.1 m) and a small citrus tree alike.
+describe("soilPullBack frames every species' zone", () => {
+  const inView = (position: V3, target: V3, p: V3, fovDeg: number, aspect: number) => {
+    const f = [target[0] - position[0], target[1] - position[1], target[2] - position[2]];
+    const n = Math.hypot(f[0], f[1], f[2]);
+    const fw = f.map((v) => v / n);
+    // right = forward × up, up' = right × forward
+    const r0 = [fw[1], -fw[0], 0];
+    const rn = Math.hypot(r0[0], r0[1]);
+    const right = r0.map((v) => v / rn);
+    const up = [
+      right[1] * fw[2] - right[2] * fw[1],
+      right[2] * fw[0] - right[0] * fw[2],
+      right[0] * fw[1] - right[1] * fw[0],
+    ];
+    const d = [p[0] - position[0], p[1] - position[1], p[2] - position[2]];
+    const z = d[0] * fw[0] + d[1] * fw[1] + d[2] * fw[2];
+    const x = d[0] * right[0] + d[1] * right[1] + d[2] * right[2];
+    const y = d[0] * up[0] + d[1] * up[1] + d[2] * up[2];
+    const tv = Math.tan((fovDeg * Math.PI) / 360);
+    return z > 0 && Math.abs(y / z) <= tv + 1e-9 && Math.abs(x / z) <= tv * aspect + 1e-9;
+  };
+
+  it.each([
+    ["walnut, crown 12 m, rainfed", "ceviz", 12, "rainfed", 9],
+    ["walnut, crown 10 m, irrigated", "ceviz", 10, "irrigated", 8],
+    ["lemon, crown 1.5 m, irrigated", "limon", 1.5, "irrigated", 2],
+    ["generic, crown 3 m", "diger", 3, "irrigated", 3],
+  ] as const)("%s", (_, species, crown, irrigation, height) => {
+    const zone = rootZone({
+      species,
+      crownDiameterM: crown,
+      treeHeightM: height,
+      irrigation,
+      generalClass: null,
+      crownFromVisitDate: null,
+    });
+    const blockRadius = soilBlockRadius(zone, crown / 2 + 1);
+    const depth = soilBlockDepth(zone);
+    if (species === "ceviz" && crown === 12) {
+      expect(blockRadius).toBeCloseTo(8.6, 9);
+      expect(depth).toBeCloseTo(3.1, 9);
+    }
+    for (const aspect of [1440 / 900, 390 / 300, 0.75]) {
+      const fovDeg = 50;
+      const { position, target } = soilPullBack({
+        camera: [0, -crown * 2, height],
+        treeTop: height,
+        treeHalfWidth: crown / 2,
+        blockRadius,
+        blockTop: 0,
+        blockBottom: -depth,
+        fovDeg,
+        aspect,
+      });
+      const frameBottom = -0.8 * depth;
+      // The tree top, the deep layer's bottom and the block's rim at the top
+      // and at the framed depth: both sides, the far side and the outer
+      // edges of the two cut faces (the quarter towards the camera is cut
+      // away, so its rim straight ahead is not drawn).
+      const points: V3[] = [
+        [0, 0, height],
+        [0, 0, -("D2" in zone ? zone.D2 : 0)],
+      ];
+      for (const z of [0, frameBottom])
+        for (const [e, n] of [
+          [blockRadius, 0],
+          [-blockRadius, 0],
+          [0, blockRadius],
+          [blockRadius * Math.SQRT1_2, -blockRadius * Math.SQRT1_2],
+          [-blockRadius * Math.SQRT1_2, -blockRadius * Math.SQRT1_2],
+        ])
+          points.push([e, n, z]);
+      for (const p of points) expect(inView(position, target, p, fovDeg, aspect)).toBe(true);
+    }
   });
 });
