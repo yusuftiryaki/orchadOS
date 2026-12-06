@@ -82,8 +82,10 @@ def test_example_robot_in_a_tiny_scenario(tmp_path):
     t = [s["t_s"] for s in samples]
     x = [s["x"] for s in samples]
     y = [s["y"] for s in samples]
-    assert all(s["link"] is False for s in samples if 5.0 <= s["t_s"] < 8.0)
-    assert all(s["gnss_quality"] == "float" for s in samples if 12.0 <= s["t_s"] < 15.0)
+    # t_s is rounded to 0.1 ms; the condition used the unrounded run time, so a sample
+    # right at a window edge may be on either side of it.
+    assert all(s["link"] is False for s in samples if 5.01 <= s["t_s"] < 7.99)
+    assert all(s["gnss_quality"] == "float" for s in samples if 12.01 <= s["t_s"] < 14.99)
 
     def dist(t0: float, t1: float) -> float:
         idx = [i for i, ti in enumerate(t) if t0 <= ti <= t1]
