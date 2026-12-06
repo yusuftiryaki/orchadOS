@@ -226,6 +226,38 @@ describe("evening pause and morning resume at the end hour (planner-v2)", () => 
   });
 });
 
+describe("a job over days with a short last day (fleet sim, night mowing)", () => {
+  // Day two is ten minutes (07:53-08:03): planned end minus the pause lead
+  // is its start, so the paused job was never resumed and sat at its dock
+  // station all day (its place given to another robot).
+  const r = request("big", { areaM2: 9000, earliest: TODAY });
+  const a = assignment({
+    requestId: "big",
+    status: "dispatched",
+    dayCount: 2,
+    slots: [
+      { day: TODAY, start: at(TODAY, "07:00"), end: at(TODAY, "23:40") },
+      { day: day(1), start: at(day(1), "07:53"), end: at(day(1), "08:03") },
+    ],
+    missionId: "m-1",
+  });
+  const paused = robot("r-1", {
+    openMission: { missionId: "m-1", requestId: "big", status: "paused", pausedBy: "planner" },
+  });
+  const run = (now: string) =>
+    plan(input({ now, mode: "event", robots: [paused], requests: [r], assignments: [a] }))
+      .resumeMissionIds;
+
+  it("is resumed in its slot, and after it on its last day", () => {
+    expect(run(at(day(1), "07:50"))).toEqual([]);
+    expect(run(at(day(1), "08:00"))).toEqual(["m-1"]);
+    // A run missed the slot: the last day still finishes it.
+    expect(run(at(day(1), "09:00"))).toEqual(["m-1"]);
+    // Not in the minutes before the day's end.
+    expect(run(at(day(1), "23:55"))).toEqual([]);
+  });
+});
+
 describe("the nightly plan at 20:00 while robots work (planner-v2)", () => {
   // 20:30: one robot out on a job, another with a committed job tonight,
   // a third paused on its job over days; a new request comes.

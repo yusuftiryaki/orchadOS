@@ -314,6 +314,10 @@ class Planner {
       dayEnd: (day: number) => this.dayEnd(day),
       notBefore: (robotId: string, day: number, from: number) => this.notBefore(robotId, day, from),
       hasWork: (robotId: string, day: number) => this.hasWork(robotId, day),
+      keptWork: (robotId: string, day: number) => {
+        const rd = this.days.get(`${robotId}|${day}`);
+        return !!rd && (rd.exclusive !== null || rd.placed.some((p) => p.frozen));
+      },
       homeCentredPresence: (stationId: string, day: number) =>
         this.homeCentredPresence(stationId, day),
     };
@@ -2338,6 +2342,12 @@ class Planner {
         const lastDay = a.slots?.[a.slots.length - 1]?.day === todayStr;
         // Docked by the day's planned end: paused that much before it.
         const end = toMin(slot.end) - this.pauseLead(robot.id, request);
+        // On its last day the job is finished, not docked by the slot's end:
+        // resumed in or after its slot until the day's own pause lead (found
+        // by the fleet sim with night mowing: a ten-minute last day, 07:53-
+        // 08:03, had no run between its start and its end minus the lead,
+        // and the paused robot sat at its dock station all day).
+        const lastResumeEnd = this.dayEnd(this.today) - this.pauseLead(robot.id, request, true);
         // Out over the night (the evening pause did not come before
         // midnight): paused before the morning.
         const overnight =
@@ -2367,7 +2377,7 @@ class Planner {
           m.pausedBy === "planner" &&
           working &&
           this.nowMin >= toMin(slot.start) &&
-          this.nowMin < end &&
+          this.nowMin < (lastDay ? lastResumeEnd : end) &&
           (gaps === null || this.inSlot(gaps, this.nowMin + RESUME_LEAD_MIN))
         ) {
           const v = request ? this.verdict(request, this.today) : null;

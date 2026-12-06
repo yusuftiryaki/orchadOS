@@ -10,7 +10,7 @@
 -- One transaction.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(134);
+select plan(137);
 
 select testing.reset_to_seed();
 
@@ -862,6 +862,27 @@ select is(private.fleet_leg_wait_why((select l from public.plan_leg l where l.ro
   and l.day = pg_temp.d1() + 5 and l.seq = 2)), 'station_full', 'leg_waiting: why station_full');
 update public.station set charge_slots = 2 where id = pg_temp.id('D');
 select ok(pg_temp.ready_at_d(), 'dock_full: with a place left beside it');
+-- A work order out holds a place at its dock station (order.dock) for as
+-- long as it is out, docked or not: a job slower than its plan still
+-- charges there on its dock trips (20261211100400).
+update public.station set charge_slots = 1 where id = pg_temp.id('D');
+update public.robot_state set mission_state = 'running', state = jsonb_build_object('transit', true, 'dock', null)
+where robot_id = '92900000-0000-4000-8000-0000000000d1';
+insert into public.robot_mission (org_id, robot_id, service_request_id, session_id, parcel_id, boundary_id,
+  site, mission, status, kind, dock)
+select x.org_id, '92900000-0000-4000-8000-0000000000d1', x.service_request_id, x.session_id, x.parcel_id,
+  x.boundary_id, x.site, x.mission, 'running', 'service',
+  jsonb_build_object('station', 'ST-' || left(pg_temp.id('D')::text, 8), 'route', 'R-x')
+from public.robot_mission x where x.kind = 'service' order by x.dispatched_at limit 1;
+select ok(not pg_temp.ready_at_d(), 'order_dock: not into the place of a work order out that docks there');
+update public.robot_mission set dock = jsonb_build_object('station', 'ST-' || left(pg_temp.id('H')::text, 8), 'route', 'R-x')
+where robot_id = '92900000-0000-4000-8000-0000000000d1';
+select ok(pg_temp.ready_at_d(), 'order_dock: an order that docks elsewhere holds nothing here');
+update public.robot_mission set status = 'done', finished_at = now(),
+  dock = jsonb_build_object('station', 'ST-' || left(pg_temp.id('D')::text, 8), 'route', 'R-x')
+where robot_id = '92900000-0000-4000-8000-0000000000d1';
+select ok(pg_temp.ready_at_d(), 'order_dock: a done order holds nothing');
+update public.station set charge_slots = 2 where id = pg_temp.id('D');
 
 -- A walk that ends docked needs its minutes plus 5 % (a robot at a parcel
 -- below its reserve still gets to a charger); other legs plus 15 %.

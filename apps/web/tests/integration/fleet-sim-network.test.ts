@@ -290,13 +290,17 @@ describe("fleet-sim --network", () => {
     // A robot day not docked at its end only when the planner told ops it
     // had no place for the night that day (no_berth: every station within
     // its battery full with its residents' places, a known limit of the
-    // station network's rules; see the PR). Any other (a job past midnight,
-    // a walk refused after a job ended at the parcel) fails.
+    // station network's rules; see the PR), or that a job out past its
+    // last slot had no place at its dock station for the night and goes
+    // home after it (capacity / overrun_no_berth; a far home is reached
+    // after midnight). Any other (a job past midnight, a walk refused after
+    // a job ended at the parcel) fails.
     for (const u of report.day_end_undocked ?? []) {
       const warned = await psql(
         DB_URL,
         `select count(*) from public.plan_warning w join public.robot rb on rb.id = w.robot_id
-         where w.org_id = '${NET_ORG_ID}' and rb.name = '${u.robot}' and w.code = 'no_berth'
+         where w.org_id = '${NET_ORG_ID}' and rb.name = '${u.robot}'
+           and (w.code = 'no_berth' or (w.code = 'capacity' and w.detail ->> 'why' = 'overrun_no_berth'))
            and w.detail ->> 'day' = '${u.day}';`,
       );
       expect(Number(warned), `${u.robot} ${u.day} not docked\n${text}`).toBeGreaterThan(0);
