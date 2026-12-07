@@ -15,6 +15,7 @@ import {
   type Report,
   type RobotTally,
 } from "../../src/lib/fleet-sim/config.ts";
+import { simRuns, simWeek, type SimDayKind } from "../../src/lib/fleet-sim/weather.ts";
 import { FakeRobot } from "../../tests/support/fake-robot.ts";
 
 // The fleet sim's database and robot work (docs/superpowers/specs/
@@ -121,6 +122,53 @@ async function newPasswords(
   );
   if (Number(changed) !== robots.length) throw new Error("could not set the sim robots' passwords");
   return passwords;
+}
+
+export interface RefreshResult {
+  org_id: string;
+  /** Scheduled requests whose days passed without the robots, cancelled. */
+  cancelled: number;
+  visits_cancelled: number;
+  visits_added: number;
+  visits_open: number;
+  /** Cells with the synthetic forecast; cells_shared: left alone (another org's parcel in them). */
+  cells: { lat: number; lon: number }[];
+  cells_shared: { lat: number; lon: number }[];
+  /** Today and the next nine days of the sim's weather. */
+  week: { day: string; kind: SimDayKind }[];
+}
+
+/**
+ * The daily refresh of a sim org (refresh.sql: stale work, planned visits,
+ * the synthetic cells), then the synthetic forecast of each cell
+ * (lib/fleet-sim/weather.ts) through record_weather_forecast, the Edge
+ * Function's way.
+ */
+export async function refreshSim(
+  dbUrl: string,
+  org: string,
+  now = new Date(),
+): Promise<RefreshResult> {
+  const sql = [
+    "begin;",
+    `select set_config('fleet_sim.org', ${lit(org)}, true);`,
+    readFileSync(join(here, "refresh.sql"), "utf8"),
+    "commit;",
+  ].join("\n");
+  const r = JSON.parse(lastLine(await psql(dbUrl, sql))) as Omit<RefreshResult, "week">;
+  const { past, current } = simRuns(now);
+  if (r.cells.length) {
+    const calls = r.cells.flatMap((c) =>
+      [past, current].map(
+        (run) =>
+          `select public.record_weather_forecast(${lit(
+            JSON.stringify({ ...run, grid_lat: c.lat, grid_lon: c.lon }),
+          )}::jsonb);`,
+      ),
+    );
+    await psql(dbUrl, ["begin;", ...calls, "commit;"].join("\n"));
+  }
+  return { ...r, week: simWeek(now) };
 }
 
 export async function simReport(dbUrl: string, since: Date): Promise<Report> {

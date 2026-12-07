@@ -18,7 +18,7 @@ export const NET_OPS_ID = "f6000000-0000-4000-8000-000000000502";
 export const MAX_HOURS = 5.5;
 export const DEFAULT_HOURS = 4;
 
-export type Command = "load" | "run" | "status";
+export type Command = "load" | "refresh" | "run" | "status";
 
 export type PrepTanks = "auto" | "off";
 
@@ -112,6 +112,7 @@ function intIn(value: string, name: string, min: number, max: number): number {
 
 export const USAGE = `usage: fleet-sim load [--parcels 20..30] [--robots 1..8]
        fleet-sim load --network
+       fleet-sim refresh [--network]
        fleet-sim run [--hours N (default ${DEFAULT_HOURS}, at most ${MAX_HOURS})] [--fast]
                      [--prep-tanks auto|off (default auto)] [--camera]
        fleet-sim run --network [--hours N] [--fast] [--approve-relocations]
@@ -121,7 +122,8 @@ environment: SUPABASE_URL, FLEET_SIM_DB_URL (psql URL; password in PGPASSWORD),
 
 export function parseArgs(argv: string[]): Args {
   const [command, ...rest] = argv;
-  if (command !== "load" && command !== "run" && command !== "status") throw new UsageError(USAGE);
+  if (command !== "load" && command !== "refresh" && command !== "run" && command !== "status")
+    throw new UsageError(USAGE);
   const args: Args = {
     command,
     hours: DEFAULT_HOURS,
@@ -533,4 +535,37 @@ export function formatNetworkReport(
   lines.push(`warnings since: ${counts(r.warnings_since)}`);
   lines.push(...extra);
   return lines.join("\n");
+}
+
+/** What `fleet-sim refresh` did (scripts/fleet-sim/refresh.sql and the forecast). */
+export interface RefreshSummary {
+  org_id: string;
+  cancelled: number;
+  visits_cancelled: number;
+  visits_added: number;
+  visits_open: number;
+  cells: { lat: number; lon: number }[];
+  cells_shared: { lat: number; lon: number }[];
+  week: { day: string; kind: string }[];
+}
+
+const WEATHER_WORD: Record<string, string> = {
+  fair: "fair",
+  rain: "rain",
+  wind: "wind",
+  cold: "cold night (hot day in summer)",
+};
+
+export function formatRefresh(title: string, r: RefreshSummary): string {
+  const cell = (c: { lat: number; lon: number }) => `${c.lat}/${c.lon}`;
+  return [
+    `## ${title}`,
+    `org ${r.org_id}: ${r.cancelled} scheduled request(s) whose days passed without the robots cancelled`,
+    `visits: ${r.visits_added} added, ${r.visits_cancelled} past ones cancelled, ${r.visits_open} planned ahead`,
+    `synthetic forecast: ${r.cells.length ? r.cells.map(cell).join(", ") : "no cell"}` +
+      (r.cells_shared.length
+        ? `; left on the real forecast (another org's parcel in the cell): ${r.cells_shared.map(cell).join(", ")}`
+        : ""),
+    `weather: ${r.week.map((d) => `${d.day.slice(5)} ${WEATHER_WORD[d.kind] ?? d.kind}`).join(", ")}`,
+  ].join("\n");
 }

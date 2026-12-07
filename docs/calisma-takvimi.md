@@ -21,7 +21,7 @@ Uyulan koşullar:
 - **Gizlilik:** Parselin konumu gönderilmez; 0,1°'lik hücrenin merkezi gönderilir (İP19 ile aynı grid), varsa hücrenin yüksekliğiyle.
 - **Atıf:** Görünen her yerde "Tahmin: MET Norway verisinden (CC BY 4.0), orchadOS tarafından işlendi", lisans ve kaynak bağlantısıyla.
 
-Demo org'unun parselleri ve `passive` parseller için tahmin çekilmez. Testler ve yerel geliştirme `synthetic` kaynağı kullanır.
+Demo org'unun parselleri ve `passive` parseller için tahmin çekilmez. Testler ve yerel geliştirme `synthetic` kaynağı kullanır. Test projesindeki filo simülasyonu org'larının hücreleri (`private.forecast_synthetic_cell`, aşağıda) MET Norway'den çekilmez; onların tahmini `fleet-sim refresh`'in yazdığı sentetik koşudur.
 
 ## 2. Veri
 
@@ -30,6 +30,7 @@ Tablolar `private` şemasındadır (API rolü doğrudan okumaz), `private.attach
 | Tablo | Sütunlar |
 | --- | --- |
 | `private.weather_forecast` | Bir hücrenin bir tahmin koşusu. Ekleme-yalnız (`private.forbid_mutation`). `id`, `source` (`met_norway`, `synthetic`), `grid_lat`, `grid_lon` (numeric(9,6)), `issued_at` (`meta.updated_at`), `fetched_at`, `elevation_m` (cevaptaki yükseklik), `steps` (jsonb, aşağıda), `first_at`, `last_at`, `method_version`, `created_at`. Tekil: (`source`, `grid_lat`, `grid_lon`, `issued_at`) |
+| `private.forecast_synthetic_cell` | Filo simülasyonunun sentetik hava hücreleri (test projesi; pilotta boş): `grid_lat`, `grid_lon` (anahtar), `org_id`, `note`, `created_at`. Yalnız `fleet-sim refresh` yazar (veritabanı sahibi olarak `psql` ile), yalnız hücredeki bütün parseller sim org'unun ise. Kayıtlı hücrede `work_forecast` yalnız `synthetic` koşuyu okur (daha yeni `met_norway` koşusu olsa da), son 30 günün yağışı ERA5-Land günlük satırlarından değil sentetik koşudan gelir ve saatlik iş hücreyi çekmez (migration `20261211100500_sim_synthetic_weather.sql`). Hava deseni: `apps/web/src/lib/fleet-sim/weather.ts` |
 | `private.weather_forecast_fetch` | Hücre başına çekme durumu (güncellenir): (`source`, `grid_lat`, `grid_lon`) anahtar, `last_attempt_at`, `last_success_at`, `expires_at`, `last_modified` (metin, aynen geri gönderilir), `last_status` (`ok`, `not_modified`, `error`), `http_status`, `error` (kısa kod) |
 
 `steps` bir dizidir, zamana göre artan; her adım: `at` (UTC ISO), `h` (1 ya da 6), `t` (°C), `rh` (%), `w` (10 m rüzgâr, m/s), `p` (adımın yağışı, mm), isteğe bağlı `fog` (%), `cloud` (bulutluluk, %, MET `cloud_area_fraction`; `workability-v3`'ten beri, ayrıştırma sürümü `met-locationforecast-2.0-complete/2`; eski koşularda yoktur), `tn` ve `tx` (6 saatlik en düşük, en yüksek), `sym` (`symbol_code`). Adım `next_1_hours` varsa `h=1`, yoksa `next_6_hours` varsa `h=6`; ikisi de yoksa (son satır) yazılmaz. Bir koşu yaklaşık 85 adımdır.
@@ -55,7 +56,7 @@ Hepsi security definer, `set search_path = ''`, açık yetkiler.
 | `recent[]` | Son 48 saatin saatlik serisi: `at`, `t`, `rh`, `p`; her saat için o saatten önce çıkmış en yeni koşunun adımı (6 saatlik adımda `p`/6). Kapsanmayan saat yoktur |
 | `rain[]` | Son 30 yerel gün (bugün hariç): `day`, `p` (mm), `t_mean`, `source` (`era5_land`, `forecast`; sentetik ortamda `synthetic`). Gün gün: geçerli `weather_daily` satırı (`private.weather_daily_asof`, aynı hücre); yoksa o günün 00.00'ından önce çıkmış ve günü tam kapsayan en yeni koşu (6 saatlik adım yerel güne orantılı bölünür); yoksa gün listede yoktur |
 
-`met_norway` varsa o, yoksa `synthetic` koşu kullanılır; `met_norway` hücresinde yağış geçmişi `synthetic` günlük satırdan alınmaz.
+`met_norway` varsa o, yoksa `synthetic` koşu kullanılır; `met_norway` hücresinde yağış geçmişi `synthetic` günlük satırdan alınmaz. `private.forecast_synthetic_cell`'de kayıtlı hücrede yalnız `synthetic` koşu kullanılır ve yağış geçmişine `era5_land` satırı girmez.
 
 ## 4. Edge Function `weather-forecast`
 

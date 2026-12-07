@@ -2,9 +2,10 @@ name: fleet-sim
 
 # Tries the fleet planner on the hosted test project with a simulated fleet
 # (docs/superpowers/specs/2026-12-03-robot-aksam-donus-design.md §3,
-# docs/deployment.md › Filo planlayıcısı › Test projesinde deneme). Manual
-# only; the test project only: there is no pilot option, and the pilot's ref
-# (PILOT_SUPABASE_URL) is refused by this workflow and by the CLI.
+# docs/deployment.md › Filo planlayıcısı › Test projesinde deneme). Manual,
+# and every morning (daily, below); the test project only: there is no pilot
+# option, and the pilot's ref (PILOT_SUPABASE_URL) is refused by this
+# workflow and by the CLI.
 #
 # - load: the synthetic "Filo sim" org (station, robots with their accounts,
 #   parcels with approved boundaries and located trees, priced requests with
@@ -23,6 +24,20 @@ name: fleet-sim
 #   requests from /operasyon/filo with a synthetic JPEG and pause themselves
 #   once per order (an obstacle, a minute) with an automatic photo. Run it in
 #   working hours (07:00-19:00 Istanbul) the day after a load.
+# - refresh: the daily upkeep of the org (scripts/fleet-sim/refresh.sql):
+#   scheduled work whose day passed without the robots is cancelled, periodic
+#   scan visits are planned on days 1, 3, 5 and 8 (the work calendar), and its
+#   forecast cells get the sim's synthetic weather instead of the real one
+#   (apps/web/src/lib/fleet-sim/weather.ts; migration
+#   20261211100500_sim_synthetic_weather.sql): mostly fair, a rainy, a windy
+#   and a cold day a week, fixed by date.
+# - daily: load, refresh, load (new requests where refresh cancelled), then
+#   run for `hours` (5.5 when scheduled), for both
+#   orgs side by side ("Filo sim" with prep_tanks auto and the camera, "Filo
+#   sim ağ" with approve_relocations). Scheduled every day at 04:00 UTC
+#   (07:00 Istanbul), so the work calendar and the plan always have current
+#   work, weather and robots: the nightly plan (20:00) commits tomorrow, the
+#   morning run carries it out.
 # - status: plan runs, assignments, warnings, missions (read only).
 # - network (station network, docs/superpowers/specs/2026-12-05-istasyon-
 #   agi-design.md §10): load, run and status target the separate org "Filo
@@ -41,12 +56,14 @@ name: fleet-sim
 # to the steps that need them.
 
 on:
+  schedule:
+    - cron: "0 4 * * *"
   workflow_dispatch:
     inputs:
       action:
-        description: "load, run or status"
+        description: "load, refresh, run, daily (load, refresh and run for both orgs) or status"
         type: choice
-        options: [load, run, status]
+        options: [load, refresh, run, daily, status]
         default: status
       hours:
         description: "run: hours (more than 0, at most 5.5)"
@@ -62,7 +79,7 @@ on:
         type: boolean
         default: false
       network:
-        description: "load, run and status target the station network org \"Filo sim ağ\" (not \"Filo sim\")"
+        description: "load, refresh, run and status target the station network org \"Filo sim ağ\" (not \"Filo sim\"); daily does both"
         type: boolean
         default: false
       approve_relocations:
@@ -85,13 +102,18 @@ jobs:
     # A 5.5 hour run and its setup.
     timeout-minutes: 350
     environment: test
+    strategy:
+      fail-fast: false
+      # daily (and the schedule): both orgs side by side; else the one asked for.
+      matrix:
+        network: ${{ fromJSON((github.event_name == 'schedule' || inputs.action == 'daily') && '[false, true]' || (inputs.network && '[true]' || '[false]')) }}
     env:
-      ACTION: ${{ inputs.action }}
-      HOURS: ${{ inputs.hours }}
-      PREP_TANKS: ${{ inputs.prep_tanks }}
-      CAMERA: ${{ inputs.camera }}
-      NETWORK: ${{ inputs.network }}
-      APPROVE_RELOCATIONS: ${{ inputs.approve_relocations }}
+      ACTION: ${{ github.event_name == 'schedule' && 'daily' || inputs.action }}
+      HOURS: ${{ github.event_name == 'schedule' && '5.5' || inputs.hours }}
+      PREP_TANKS: ${{ inputs.prep_tanks || 'auto' }}
+      CAMERA: ${{ github.event_name == 'schedule' || inputs.camera }}
+      NETWORK: ${{ matrix.network }}
+      APPROVE_RELOCATIONS: ${{ github.event_name == 'schedule' || inputs.approve_relocations }}
     steps:
       - name: Check the secrets and refuse the pilot
         env:
@@ -160,7 +182,7 @@ jobs:
           echo "FLEET_SIM_DB_URL=$url" >> "$GITHUB_ENV"
           psql --version
 
-      - name: fleet-sim ${{ inputs.action }}${{ inputs.network && ' --network' || '' }}
+      - name: fleet-sim ${{ github.event_name == 'schedule' && 'daily' || inputs.action }}${{ matrix.network && ' --network' || '' }}
         env:
           PGPASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
@@ -168,15 +190,28 @@ jobs:
           PILOT_SUPABASE_URL: ${{ secrets.PILOT_SUPABASE_URL }}
           FLEET_SIM_SUMMARY: ${{ github.step_summary }}
         run: |
-          args=("$ACTION")
-          if [ "$NETWORK" = true ]; then
-            args+=(--network)
-            if [ "$ACTION" = run ]; then
-              args+=(--hours "$HOURS")
-              if [ "$APPROVE_RELOCATIONS" = true ]; then args+=(--approve-relocations); fi
+          # One fleet-sim command; daily runs load, refresh and run in turn.
+          sim() {
+            local action=$1
+            local args=("$action")
+            if [ "$NETWORK" = true ]; then
+              args+=(--network)
+              if [ "$action" = run ]; then
+                args+=(--hours "$HOURS")
+                if [ "$APPROVE_RELOCATIONS" = true ]; then args+=(--approve-relocations); fi
+              fi
+            elif [ "$action" = run ]; then
+              args+=(--hours "$HOURS" --prep-tanks "${PREP_TANKS:-auto}")
+              if [ "$CAMERA" = true ]; then args+=(--camera); fi
             fi
-          elif [ "$ACTION" = run ]; then
-            args+=(--hours "$HOURS" --prep-tanks "${PREP_TANKS:-auto}")
-            if [ "$CAMERA" = true ]; then args+=(--camera); fi
+            pnpm --filter web fleet-sim "${args[@]}"
+          }
+          if [ "$ACTION" = daily ]; then
+            # load again after refresh: new requests where refresh cancelled.
+            sim load
+            sim refresh
+            sim load
+            sim run
+          else
+            sim "$ACTION"
           fi
-          pnpm --filter web fleet-sim "${args[@]}"
