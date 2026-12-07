@@ -109,6 +109,20 @@ describe("parseArgs", () => {
     expect(() => parseArgs(["load", "--parcels", "40"])).toThrow(/--parcels/);
   });
 
+  it("takes commit-today, with --network and nothing else", () => {
+    expect(parseArgs(["commit-today"]).command).toBe("commit-today");
+    expect(parseArgs(["commit-today", "--network"]).network).toBe(true);
+    expect(() => parseArgs(["commit-today", "--hours", "2"])).toThrow(/unknown option/);
+    expect(() => parseArgs(["commit-today", "--fast"])).toThrow(/unknown option/);
+  });
+
+  it("takes refresh, with --network and nothing else", () => {
+    expect(parseArgs(["refresh"]).command).toBe("refresh");
+    expect(parseArgs(["refresh", "--network"]).network).toBe(true);
+    expect(() => parseArgs(["refresh", "--hours", "2"])).toThrow(/unknown option/);
+    expect(() => parseArgs(["refresh", "--parcels", "24"])).toThrow(/unknown option/);
+  });
+
   it("takes --camera for run only", () => {
     expect(parseArgs(["run", "--camera"]).camera).toBe(true);
     expect(() => parseArgs(["load", "--camera"])).toThrow(/unknown option/);

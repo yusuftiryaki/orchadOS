@@ -7,6 +7,13 @@
 //                                               fake robots (every service), real time by default;
 //                                               --camera: a front camera, synthetic photos, one
 //                                               self-pause per order with an automatic photo
+//   fleet-sim refresh [--network]               the daily upkeep of a sim org: work whose day
+//                                               passed without the robots cancelled, planned
+//                                               visits for the work calendar, a synthetic
+//                                               forecast for its cells (lib/fleet-sim/weather.ts)
+//   fleet-sim commit-today [--network]          today's work now: the planner's own code on a
+//                                               clock set to last night 20:05 commits today
+//                                               (the nightly plan does it for tomorrow only)
 //   fleet-sim status                            plan runs, assignments, warnings
 //   fleet-sim load --network                    the station network org "Filo sim ağ" (§10 of
 //                                               2026-12-05-istasyon-agi-design.md), re-runnable
@@ -27,13 +34,26 @@
 
 import { appendFileSync } from "node:fs";
 import {
+  formatCommitToday,
   formatNetworkReport,
+  formatRefresh,
   formatReport,
+  NET_ORG_ID,
   parseArgs,
+  SIM_ORG_ID,
   resolveTarget,
   UsageError,
 } from "../../src/lib/fleet-sim/config.ts";
-import { loadNetwork, loadSim, networkReport, runNetworkSim, runSim, simReport } from "./sim.ts";
+import {
+  commitToday,
+  loadNetwork,
+  loadSim,
+  networkReport,
+  refreshSim,
+  runNetworkSim,
+  runSim,
+  simReport,
+} from "./sim.ts";
 
 function emit(text: string) {
   console.log(text);
@@ -47,6 +67,26 @@ async function main(): Promise<number> {
   const where = target.kind === "local" ? "the local stack" : `project ${target.ref}`;
   const dbUrl = process.env.FLEET_SIM_DB_URL!.trim();
 
+  if (args.command === "refresh") {
+    const org = args.network ? NET_ORG_ID : SIM_ORG_ID;
+    emit(
+      formatRefresh(
+        `fleet-sim refresh${args.network ? " --network" : ""} on ${where}`,
+        await refreshSim(dbUrl, org),
+      ),
+    );
+    return 0;
+  }
+  if (args.command === "commit-today") {
+    const org = args.network ? NET_ORG_ID : SIM_ORG_ID;
+    emit(
+      formatCommitToday(
+        `fleet-sim commit-today${args.network ? " --network" : ""} on ${where}`,
+        await commitToday(dbUrl, org),
+      ),
+    );
+    return 0;
+  }
   if (args.network) return network(args, where, dbUrl);
 
   if (args.command === "load") {

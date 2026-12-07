@@ -4,7 +4,15 @@ import { addDays, todayIn } from "@/lib/operations/visits";
 import { formatReport, SIM_ORG_ID } from "@/lib/fleet-sim/config";
 import type { Client } from "@/lib/supabase/types";
 import { planOrg } from "../../../../supabase/functions/_shared/planner/handler.ts";
-import { loadSim, psql, runSim, simReport } from "../../scripts/fleet-sim/sim.ts";
+import {
+  commitToday,
+  lastNight,
+  loadSim,
+  psql,
+  refreshSim,
+  runSim,
+  simReport,
+} from "../../scripts/fleet-sim/sim.ts";
 import { FAIR, recordDryPast, recordRun } from "../forecast-fixture";
 import { serviceClient } from "./fixtures";
 
@@ -68,6 +76,10 @@ async function purge() {
        where source = 'synthetic' and grid_lat = ${CELL.lat} and grid_lon = ${CELL.lon};
      delete from private.weather_forecast_fetch
        where source = 'synthetic' and grid_lat = ${CELL.lat} and grid_lon = ${CELL.lon};
+     delete from private.weather_forecast
+       where source = 'met_norway' and method_version = 'fleet-sim-test'
+         and grid_lat = ${CELL.lat} and grid_lon = ${CELL.lon};
+     delete from private.forecast_synthetic_cell where org_id = '${SIM_ORG_ID}';
      commit;`,
   );
 }
@@ -105,7 +117,8 @@ beforeAll(async () => {
 });
 
 afterAll(async () => {
-  await purge();
+  // FLEET_SIM_KEEP=1 leaves the org to look at (then `pnpm fleet-sim status`).
+  if (!process.env.FLEET_SIM_KEEP) await purge();
 });
 
 describe("fleet-sim", () => {
@@ -395,4 +408,162 @@ describe("fleet-sim, every service", () => {
     expect(text).toContain("tree_tillage: open");
     expect(text).toContain("recorded by the sim's station identity");
   }, 180_000);
+});
+
+// The daily refresh (scripts/fleet-sim/refresh.sql, lib/fleet-sim/weather.ts;
+// migration 20261211100500_sim_synthetic_weather.sql): last of all, as it
+// turns the sim's cell to its own synthetic weather.
+describe("fleet-sim refresh", () => {
+  it("cancels work whose day passed, plans visits and gives the cell the sim's weather", async () => {
+    await loadSim(DB_URL, { parcels: 24, robots: 4, target: "local" });
+    // A request ops dated yesterday that nobody did.
+    const stale = (
+      await psql(
+        DB_URL,
+        `with r as (
+           select r.id, r.parcel_id from public.service_request r
+           join public.service_type t on t.id = r.service_type_id
+           where r.org_id = '${SIM_ORG_ID}' and r.status = 'requested' and t.operation_kind = 'mowing'
+           order by r.number limit 1),
+         s as (
+           insert into public.session (org_id, parcel_id, kind, status, planned_date)
+           select '${SIM_ORG_ID}', r.parcel_id, 'mowing', 'planned', '${addDays(today, -1)}' from r
+           returning id)
+         update public.service_request x
+         set status = 'scheduled', scheduled_date = '${addDays(today, -1)}', session_id = s.id
+         from r, s where x.id = r.id returning x.id;`,
+      )
+    ).trim();
+    // A real forecast run in the cell, newer than the sim's: never read there.
+    const now = new Date();
+    const hour = Math.floor(now.getTime() / 3_600_000) * 3_600_000;
+    await psql(
+      DB_URL,
+      `select public.record_weather_forecast('${JSON.stringify({
+        source: "met_norway",
+        grid_lat: CELL.lat,
+        grid_lon: CELL.lon,
+        status: "ok",
+        http_status: 200,
+        issued_at: new Date(hour).toISOString(),
+        fetched_at: new Date(hour).toISOString(),
+        elevation_m: 900,
+        method_version: "fleet-sim-test",
+        steps: [{ at: new Date(hour).toISOString(), h: 1, t: 30, rh: 20, w: 15, p: 9 }],
+      })}'::jsonb);`,
+    );
+
+    const r = await refreshSim(DB_URL, SIM_ORG_ID, now);
+    expect(r.cancelled).toBeGreaterThanOrEqual(1);
+    expect(r.cells).toEqual([CELL]);
+    expect(r.cells_shared).toEqual([]);
+    expect(r.visits_open).toBe(4);
+    expect(r.week).toHaveLength(10);
+    const status = await psql(
+      DB_URL,
+      `select status || '/' || coalesce(cancel_reason, '') from public.service_request where id = '${stale}';`,
+    );
+    expect(status.trim()).toMatch(/^cancelled\/Filo sim: günü geçti/);
+    const visits = await psql(
+      DB_URL,
+      `select string_agg(planned_date::text, ',' order by planned_date) from public.session
+       where org_id = '${SIM_ORG_ID}' and status = 'planned' and kind = 'periodic_scan' and notes like 'fleet-sim%';`,
+    );
+    expect(visits.trim()).toBe([1, 3, 5, 8].map((d) => addDays(today, d)).join(","));
+
+    // The cell reads the sim's run, not the newer real one.
+    const cell = JSON.parse(
+      (await psql(DB_URL, `select private.forecast_cell(${CELL.lat}, ${CELL.lon}, now());`)).trim(),
+    ) as { source: string; steps: unknown[]; recent: unknown[]; rain: unknown[] };
+    expect(cell.source).toBe("synthetic");
+    expect(cell.steps.length).toBeGreaterThan(60);
+    expect(cell.recent.length).toBeGreaterThanOrEqual(47);
+    expect(cell.rain).toHaveLength(30);
+
+    // Again the same day: nothing new, the forecast written again.
+    const again = await refreshSim(DB_URL, SIM_ORG_ID, now);
+    expect(again).toMatchObject({ cancelled: 0, visits_added: 0, visits_open: 4, cells: [CELL] });
+  }, 60_000);
+});
+
+// commit-today (scripts/fleet-sim/sim.ts): as on the test project, last
+// night's plan has run and committed nothing for today; commit-today commits
+// today's work with the planner's own code on last night's clock, and the
+// planner of the day sends it to the robots.
+describe("fleet-sim commit-today", () => {
+  const yesterday = addDays(today, -1);
+
+  beforeAll(async () => {
+    await purge();
+  });
+
+  it("commits today's work after last night's plan and the day's planner sends it", async () => {
+    await loadSim(DB_URL, { parcels: 24, robots: 4, target: "local" });
+    await recordDryPast(CELL, local(yesterday, "19:00").toISOString());
+    await recordRun(CELL, { now: local(yesterday, "20:00").toISOString(), values: FAIR });
+    const nightly = await plan(local(yesterday, "20:00"));
+    expect(nightly.every((r) => !r.error)).toBe(true);
+    const committedBy = () =>
+      psql(
+        DB_URL,
+        `select count(*) from public.plan_assignment
+         where org_id = '${SIM_ORG_ID}' and status = 'committed' and start_day = '${today}';`,
+      );
+    // The requests were made today: last night's plan had nothing for today.
+    expect(Number(await committedBy())).toBe(0);
+    // Made yesterday instead (early performance: from today).
+    await psql(
+      DB_URL,
+      `begin; set local session_replication_role = replica;
+       update public.service_request set created_at = '${local(yesterday, "12:00").toISOString()}'
+       where org_id = '${SIM_ORG_ID}';
+       commit;`,
+    );
+
+    const r = await commitToday(DB_URL, SIM_ORG_ID);
+    expect(r.today).toBe(today);
+    expect(r.as_of).toBe(local(yesterday, "20:05").toISOString());
+    expect(lastNight(new Date()).toISOString()).toBe(r.as_of);
+    expect(r.committed.weed_mowing ?? 0, JSON.stringify(r)).toBeGreaterThan(0);
+    expect(r.not_today.created_today).toBe(0);
+    expect(Number(await committedBy())).toBeGreaterThan(0);
+    const run = (
+      await psql(
+        DB_URL,
+        `select status || '/' || commit_day || '/' || reason || '/' || (now_at = '${r.as_of}')
+         from public.plan_run where id = '${r.run_id}';`,
+      )
+    ).trim();
+    expect(run).toBe(`done/${today}/fleet_sim_commit_today/true`);
+    // Nothing went out with it.
+    expect(
+      Number(
+        await psql(
+          DB_URL,
+          `select count(*) from public.robot_mission where org_id = '${SIM_ORG_ID}';`,
+        ),
+      ),
+    ).toBe(0);
+    // Again: the same work stays committed.
+    const again = await commitToday(DB_URL, SIM_ORG_ID);
+    expect(JSON.stringify(again.committed)).toBe(JSON.stringify(r.committed));
+
+    // The morning's forecast (the jobs go out on one of the last 12 hours).
+    await recordRun(CELL, { now: local(today, "09:00").toISOString(), values: FAIR });
+    const lines: string[] = [];
+    const result = await runSim({
+      dbUrl: DB_URL,
+      url: env.url,
+      anonKey: env.anonKey,
+      hours: 0.012, // ~43 s
+      fast: true,
+      log: (line) => lines.push(line),
+      onStarted: async () => {
+        const morning = await plan(local(today, "10:00"));
+        expect(morning.every((x) => !x.error)).toBe(true);
+      },
+    });
+    const done = result.tally.reduce((n, t) => n + t.done, 0);
+    expect(done, lines.join("\n")).toBeGreaterThan(0);
+  }, 120_000);
 });

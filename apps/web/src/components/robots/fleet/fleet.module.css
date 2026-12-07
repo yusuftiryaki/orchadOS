@@ -72,7 +72,8 @@
 }
 
 .attention,
-.robots {
+.robots,
+.stations {
   display: flex;
   flex-direction: column;
   gap: var(--space-2);
@@ -164,6 +165,16 @@
   background: var(--color-info);
 }
 
+.dot[data-tone="station"] {
+  border-radius: 2px;
+  background: var(--color-info);
+}
+
+.dot[data-tone="station-full"] {
+  border-radius: 2px;
+  background: var(--color-warning);
+}
+
 .dot[data-tone="stale"] {
   background: transparent;
   border: 2px dashed var(--color-muted);
@@ -199,6 +210,56 @@
 
 .link {
   font-size: var(--text-sm);
+}
+
+/* The station panel: groups of robots and planned stops. */
+.group {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.groupTitle {
+  margin: 0;
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+
+.plainList {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.inlineLink {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--color-accent);
+  font: inherit;
+  text-align: left;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  text-decoration-thickness: 1px;
+  cursor: pointer;
+}
+
+.inlineLink:hover {
+  color: var(--color-accent-hover);
+}
+
+.time {
+  font-variant-numeric: tabular-nums;
+}
+
+.links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  margin: 0;
 }
 
 /* The camera block (spec §5) goes here once package C mounts it. */

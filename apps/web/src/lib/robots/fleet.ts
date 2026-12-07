@@ -5,6 +5,7 @@ import type { Client } from "@/lib/supabase/types";
 import { OPEN_MISSION_STATUSES, type MissionCommand, type MissionStatus } from "./data";
 import { chunkPoints, type TrackPoint } from "./fleet-paint";
 import { siteRoute } from "./fleet-transit";
+import { addDays, todayIn } from "@/lib/operations/visits";
 import { parseRobotState, type CameraKind, type RobotState, type SnapshotReason } from "./protocol";
 
 // Reads of the fleet map (/operasyon/filo, spec 2026-12-04-filo-haritasi-design.md
@@ -49,10 +50,29 @@ export interface FleetCommand extends MissionCommand {
 
 export interface FleetStation {
   id: string;
+  // Optional for older callers (a reply from before the station panel).
+  orgId?: string;
   name: string;
   lat: number;
   lon: number;
   chargeSlots: number;
+  // Station network: a depot (charging, chemical storage, tank filling) or a
+  // charge station; whether products are stored there.
+  kind?: "depot" | "charge";
+  chemicalStorage?: boolean;
+}
+
+// A planned stop at a station (station network plan_leg: charge, refill or
+// the night) of yesterday or today that has not ended: the station panel's
+// "today" list.
+export interface FleetStationLeg {
+  id: string;
+  robotId: string;
+  stationId: string;
+  kind: "charge" | "refill" | "night";
+  status: string;
+  startAt: string;
+  endAt: string;
 }
 
 export interface FleetParcel {
@@ -95,6 +115,9 @@ export interface FleetSnapshot {
   // robots under an approved or walking relocation (a badge).
   network: FleetEdge[];
   relocations: FleetRelocation[];
+  // Station network: the stops planned at stations that have not ended
+  // (optional: a reply from before the station panel has none).
+  stationLegs?: FleetStationLeg[];
   // When the server read it.
   readAt: string;
 }
@@ -110,6 +133,8 @@ export interface FleetRelocation {
   status: "approved" | "in_progress";
   toStationId: string;
 }
+
+const STATION_LEG_KINDS = ["charge", "refill", "night"] as const;
 
 // Recent commands (the panel, "command unreached"); a pending one is always
 // kept. The self-pause rule needs only each mission's latest pause or resume,
@@ -260,7 +285,8 @@ export async function loadFleet(
   const autoSnapshots = loadAutoSnapshots(supabase, alerts, now);
   // Handled at once: an error is thrown below, after the other reads.
   autoSnapshots.catch(() => {});
-  const [robots, states, models, missions, stations, edges, relocations] = await Promise.all([
+  const today = todayIn(now);
+  const [robots, states, models, missions, stations, edges, relocations, legs] = await Promise.all([
     supabase
       .from("robot")
       .select("id, org_id, name, robot_model_id, home_station_id")
@@ -277,7 +303,7 @@ export async function loadFleet(
       .order("dispatched_at"),
     supabase
       .from("station")
-      .select("id, name, location, charge_slots")
+      .select("id, org_id, name, location, charge_slots, kind, chemical_storage")
       .eq("active", true)
       .order("name"),
     supabase.from("transit_edge").select("id, org_id, path").eq("status", "approved"),
@@ -285,8 +311,17 @@ export async function loadFleet(
       .from("robot_relocation")
       .select("robot_id, status, to_station_id")
       .in("status", ["approved", "in_progress"]),
+    // Yesterday's too: last night's stop runs into this morning.
+    supabase
+      .from("plan_leg")
+      .select("id, robot_id, station_id, kind, status, start_at, end_at")
+      .in("day", [addDays(today, -1), today])
+      .in("kind", [...STATION_LEG_KINDS])
+      .not("status", "in", "(failed,skipped)")
+      .gt("end_at", now.toISOString())
+      .order("start_at"),
   ]);
-  for (const r of [robots, states, models, missions, stations, edges, relocations])
+  for (const r of [robots, states, models, missions, stations, edges, relocations, legs])
     if (r.error) throw r.error;
 
   const stateOf = new Map(states.data!.map((s) => [s.robot_id, s]));
@@ -381,7 +416,18 @@ export async function loadFleet(
     stations: stations.data!.flatMap((s) => {
       const p = pointOf(s.location);
       return p
-        ? [{ id: s.id, name: s.name, lat: p.lat, lon: p.lon, chargeSlots: s.charge_slots }]
+        ? [
+            {
+              id: s.id,
+              orgId: s.org_id,
+              name: s.name,
+              lat: p.lat,
+              lon: p.lon,
+              chargeSlots: s.charge_slots,
+              kind: s.kind === "depot" ? ("depot" as const) : ("charge" as const),
+              chemicalStorage: s.chemical_storage,
+            },
+          ]
         : [];
     }),
     tracks: [...tracks.values()],
@@ -394,6 +440,21 @@ export async function loadFleet(
       status: r.status === "in_progress" ? "in_progress" : "approved",
       toStationId: r.to_station_id,
     })),
+    stationLegs: legs.data!.flatMap((l) =>
+      l.station_id && (STATION_LEG_KINDS as readonly string[]).includes(l.kind)
+        ? [
+            {
+              id: l.id,
+              robotId: l.robot_id,
+              stationId: l.station_id,
+              kind: l.kind as FleetStationLeg["kind"],
+              status: l.status,
+              startAt: l.start_at,
+              endAt: l.end_at,
+            },
+          ]
+        : [],
+    ),
     autoSnapshots: await autoSnapshots,
     readAt: now.toISOString(),
   };
