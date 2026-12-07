@@ -192,15 +192,15 @@ jobs:
         run: |
           # One fleet-sim command; daily runs load, refresh and run in turn.
           sim() {
-            local action=$1
-            local args=("$action")
+            local cmd=$1
+            local args=("$cmd")
             if [ "$NETWORK" = true ]; then
               args+=(--network)
-              if [ "$action" = run ]; then
+              if [ "$cmd" = run ]; then
                 args+=(--hours "$HOURS")
                 if [ "$APPROVE_RELOCATIONS" = true ]; then args+=(--approve-relocations); fi
               fi
-            elif [ "$action" = run ]; then
+            elif [ "$cmd" = run ]; then
               args+=(--hours "$HOURS" --prep-tanks "${PREP_TANKS:-auto}")
               if [ "$CAMERA" = true ]; then args+=(--camera); fi
             fi
