@@ -3,7 +3,10 @@ import { randomBytes } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import type { ForecastPayload } from "../../../../supabase/functions/_shared/planner/handler.ts";
+import type { PlannerInput } from "../../../../supabase/functions/_shared/planner/types.ts";
 import {
+  type CommitTodaySummary,
   dockPeaks,
   NET_OPS_ID,
   NET_ORG_ID,
@@ -169,6 +172,162 @@ export async function refreshSim(
     await psql(dbUrl, ["begin;", ...calls, "commit;"].join("\n"));
   }
   return { ...r, week: simWeek(now) };
+}
+
+/** Yesterday 20:05 Istanbul (UTC+3): the nightly plan's moment for today. */
+export function lastNight(now: Date): Date {
+  const local = new Date(now.getTime() + 3 * 3_600_000);
+  return new Date(
+    Date.UTC(local.getUTCFullYear(), local.getUTCMonth(), local.getUTCDate() - 1, 17, 5),
+  );
+}
+
+interface Claim {
+  skipped?: string;
+  run_id?: string;
+  input?: Omit<PlannerInput, "verdicts"> & { commit: boolean };
+  forecast?: ForecastPayload;
+}
+
+/**
+ * `fleet-sim commit-today`: today's work for a sim org now, instead of after
+ * tonight's plan. The planner never commits the same day; here its own code
+ * runs on a clock set to yesterday 20:05 (as the nightly plan that should have
+ * committed today), on the sim's synthetic weather as it stood then:
+ * fleet_planner_claim with that clock (the run is recorded with it), the
+ * engine with the commit on (the real nightly of yesterday has run, which
+ * would otherwise keep today closed), fleet_planner_apply with commit_day
+ * today. Nothing is sent or paused by this run (its clock is in the past);
+ * the planner of every ten minutes sends today's jobs as the robots come
+ * online. A request made today still waits for tomorrow (its earliest day).
+ * Sim orgs only.
+ */
+export async function commitToday(
+  dbUrl: string,
+  org: string,
+  now = new Date(),
+): Promise<CommitTodaySummary> {
+  if (org !== SIM_ORG_ID && org !== NET_ORG_ID) throw new Error(`${org} is not a sim org`);
+  const asOf = lastNight(now);
+  const today = new Date(now.getTime() + 3 * 3_600_000).toISOString().slice(0, 10);
+
+  // The synthetic forecast as it stood last night (the cells refresh gave the
+  // sim), and as it stands now: the jobs go out only on a forecast of the
+  // last 12 hours.
+  const cells = JSON.parse(
+    lastLine(
+      await psql(
+        dbUrl,
+        `select coalesce(json_agg(json_build_object('lat', c.grid_lat, 'lon', c.grid_lon)), '[]')
+         from private.forecast_synthetic_cell c where c.org_id = ${lit(org)};`,
+      ),
+    ),
+  ) as { lat: number; lon: number }[];
+  if (cells.length) {
+    const runs = [simRuns(asOf).current, simRuns(now).current];
+    await psql(
+      dbUrl,
+      [
+        "begin;",
+        ...cells.flatMap((c) =>
+          runs.map(
+            (run) =>
+              `select public.record_weather_forecast(${lit(
+                JSON.stringify({ ...run, grid_lat: c.lat, grid_lon: c.lon }),
+              )}::jsonb);`,
+          ),
+        ),
+        "commit;",
+      ].join("\n"),
+    );
+  }
+
+  // The planner of every ten minutes may be running: a few seconds' wait.
+  let claim: Claim = {};
+  for (let attempt = 0; attempt < 12; attempt++) {
+    claim = JSON.parse(
+      lastLine(
+        await psql(
+          dbUrl,
+          `select public.fleet_planner_claim(${lit(org)}::uuid, 'manual', ${lit(asOf.toISOString())}::timestamptz);`,
+        ),
+      ),
+    ) as Claim;
+    if (claim.skipped !== "busy") break;
+    await new Promise((done) => setTimeout(done, 5_000));
+  }
+  if (claim.skipped || !claim.run_id || !claim.input)
+    throw new Error(`planner: ${claim.skipped ?? "empty claim"}`);
+  const runId = claim.run_id;
+  try {
+    // Loaded here: under tsx the planner's files (outside this package) are
+    // CommonJS, whose named exports a static import does not always see.
+    const { plan } = await import("../../../../supabase/functions/_shared/planner/engine.ts");
+    const { DEFAULT_SLOT_FNS, multiServiceInputs, slotInputs, verdictsFrom } =
+      await import("../../../../supabase/functions/_shared/planner/handler.ts");
+    const claimed = { ...claim.input, commit: true, nightlyDone: false };
+    const base: PlannerInput = {
+      ...claimed,
+      verdicts: verdictsFrom(claim.forecast, claimed.now),
+      ...multiServiceInputs(claimed, claim.forecast, true),
+    };
+    const output = plan({ ...base, ...slotInputs(claimed, claim.forecast, DEFAULT_SLOT_FNS) });
+    // Its clock is last night: nothing goes out, nothing is paused or resumed.
+    const result = { ...output, dispatchRequestIds: [], pauseMissionIds: [], resumeMissionIds: [] };
+    await psql(
+      dbUrl,
+      [
+        "begin;",
+        `update public.plan_run set commit_day = ${lit(today)}::date, reason = 'fleet_sim_commit_today'
+         where id = ${lit(runId)}::uuid and status = 'running';`,
+        `select public.fleet_planner_apply(${lit(runId)}::uuid, ${lit(JSON.stringify(result))}::jsonb);`,
+        "commit;",
+      ].join("\n"),
+    );
+    const warnings: Record<string, number> = {};
+    for (const w of output.warnings) warnings[w.code] = (warnings[w.code] ?? 0) + 1;
+    const counts = JSON.parse(
+      lastLine(
+        await psql(
+          dbUrl,
+          `with mine as (
+             select r.id, t.code, (r.created_at at time zone 'Europe/Istanbul')::date as made,
+                    exists (select 1 from public.plan_assignment a
+                            where a.service_request_id = r.id and a.start_day = ${lit(today)}::date
+                              and a.status in ('committed', 'dispatched')) as today
+             from public.service_request r
+             join public.service_type t on t.id = r.service_type_id
+             where r.org_id = ${lit(org)}::uuid and r.status in ('requested', 'scheduled'))
+           select json_build_object(
+             'committed', coalesce((select json_object_agg(code, n) from (
+                 select code, count(*) n from mine where today group by code) x), '{}'),
+             'created_today', (select count(*) from mine where not today and made = ${lit(today)}::date),
+             'other', (select count(*) from mine where not today and made <> ${lit(today)}::date));`,
+        ),
+      ),
+    ) as { committed: Record<string, number>; created_today: number; other: number };
+    // Today's work goes out with the next planner run, not in ten minutes.
+    await psql(
+      dbUrl,
+      `select private.fleet_planner_poke(${lit(org)}::uuid, 'fleet_sim_commit_today');`,
+    );
+    return {
+      org_id: org,
+      run_id: runId,
+      as_of: asOf.toISOString(),
+      today,
+      committed: counts.committed,
+      not_today: { created_today: counts.created_today, other: counts.other },
+      warnings,
+    };
+  } catch (err) {
+    const why = err instanceof Error ? err.message.slice(0, 60) : "error";
+    await psql(
+      dbUrl,
+      `select public.fleet_planner_fail(${lit(runId)}::uuid, ${lit(why.replace(/[^a-z0-9_ :]/gi, "_"))});`,
+    ).catch(() => undefined);
+    throw err;
+  }
 }
 
 export async function simReport(dbUrl: string, since: Date): Promise<Report> {
