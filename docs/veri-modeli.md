@@ -969,7 +969,7 @@ Geçmişi canlandırma ([gecmisi-canlandirma.md](gecmisi-canlandirma.md)) için 
 
 ## Hava tahmini (İP20)
 
-Saha işini planlamak için 9 günlük tahmin; yalnız personel okur. Tahmin ölçüm değildir: `measurement`'a, `weather_daily`'ye ve karneye girmez. Tablolar `private.weather_forecast` (ekleme-yalnız koşu arşivi) ve `private.weather_forecast_fetch` (çekme durumu), fonksiyonlar ve çıktı biçimi: [calisma-takvimi.md](calisma-takvimi.md) §2–3 (sözleşmenin kaynağı orasıdır). `workability-v3`: adımlar isteğe bağlı bulutluluk `cloud` (%, MET `cloud_area_fraction`) taşır; yeni sütun yoktur (`steps` jsonb), eski koşularda alan yoktur ve motor açık gökyüzü sayar. Parselin gece işaretleri `public.parcel_night_setting`'te (yukarıda, hizmet katmanı).
+Saha işini planlamak için 9 günlük tahmin; yalnız personel okur. Tahmin ölçüm değildir: `measurement`'a, `weather_daily`'ye ve karneye girmez. Tablolar `private.weather_forecast` (ekleme-yalnız koşu arşivi), `private.weather_forecast_fetch` (çekme durumu) ve `private.forecast_synthetic_cell` (test projesinde filo simülasyonunun sentetik hava hücreleri; pilotta boş), fonksiyonlar ve çıktı biçimi: [calisma-takvimi.md](calisma-takvimi.md) §2–3 (sözleşmenin kaynağı orasıdır). `workability-v3`: adımlar isteğe bağlı bulutluluk `cloud` (%, MET `cloud_area_fraction`) taşır; yeni sütun yoktur (`steps` jsonb), eski koşularda alan yoktur ve motor açık gökyüzü sayar. Parselin gece işaretleri `public.parcel_night_setting`'te (yukarıda, hizmet katmanı).
 
 ## MVP tablolarından geçiş
 
