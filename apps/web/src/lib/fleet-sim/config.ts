@@ -18,7 +18,7 @@ export const NET_OPS_ID = "f6000000-0000-4000-8000-000000000502";
 export const MAX_HOURS = 5.5;
 export const DEFAULT_HOURS = 4;
 
-export type Command = "load" | "refresh" | "run" | "status";
+export type Command = "load" | "refresh" | "commit-today" | "run" | "status";
 
 export type PrepTanks = "auto" | "off";
 
@@ -113,6 +113,7 @@ function intIn(value: string, name: string, min: number, max: number): number {
 export const USAGE = `usage: fleet-sim load [--parcels 20..30] [--robots 1..8]
        fleet-sim load --network
        fleet-sim refresh [--network]
+       fleet-sim commit-today [--network]
        fleet-sim run [--hours N (default ${DEFAULT_HOURS}, at most ${MAX_HOURS})] [--fast]
                      [--prep-tanks auto|off (default auto)] [--camera]
        fleet-sim run --network [--hours N] [--fast] [--approve-relocations]
@@ -122,7 +123,13 @@ environment: SUPABASE_URL, FLEET_SIM_DB_URL (psql URL; password in PGPASSWORD),
 
 export function parseArgs(argv: string[]): Args {
   const [command, ...rest] = argv;
-  if (command !== "load" && command !== "refresh" && command !== "run" && command !== "status")
+  if (
+    command !== "load" &&
+    command !== "refresh" &&
+    command !== "commit-today" &&
+    command !== "run" &&
+    command !== "status"
+  )
     throw new UsageError(USAGE);
   const args: Args = {
     command,
@@ -567,5 +574,38 @@ export function formatRefresh(title: string, r: RefreshSummary): string {
         ? `; left on the real forecast (another org's parcel in the cell): ${r.cells_shared.map(cell).join(", ")}`
         : ""),
     `weather: ${r.week.map((d) => `${d.day.slice(5)} ${WEATHER_WORD[d.kind] ?? d.kind}`).join(", ")}`,
+  ].join("\n");
+}
+
+/** What `fleet-sim commit-today` did (scripts/fleet-sim/sim.ts commitToday). */
+export interface CommitTodaySummary {
+  org_id: string;
+  run_id: string;
+  /** The planner's clock: yesterday 20:05 Istanbul. */
+  as_of: string;
+  today: string;
+  /** Today's committed assignments by service code (this run's and earlier). */
+  committed: Record<string, number>;
+  /** Open requests that cannot be done today, by why. */
+  not_today: { created_today: number; other: number };
+  warnings: Record<string, number>;
+}
+
+export function formatCommitToday(title: string, r: CommitTodaySummary): string {
+  const counts = (o: Record<string, number>) =>
+    Object.keys(o).length
+      ? Object.entries(o)
+          .sort(([a], [b]) => a.localeCompare(b))
+          .map(([k, n]) => `${k} ${n}`)
+          .join(", ")
+      : "none";
+  return [
+    `## ${title}`,
+    `org ${r.org_id}: planned as of ${r.as_of} (the nightly plan for ${r.today}), run ${r.run_id}`,
+    `committed for today: ${counts(r.committed)}`,
+    `open requests not for today: ${r.not_today.created_today} made today (earliest tomorrow), ` +
+      `${r.not_today.other} other (weather, capacity, prescription, later window)`,
+    `warnings: ${counts(r.warnings)}`,
+    "The planner (every ten minutes) sends today's jobs as the robots come online: run `fleet-sim run` now.",
   ].join("\n");
 }

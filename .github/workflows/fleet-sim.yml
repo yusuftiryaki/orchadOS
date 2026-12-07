@@ -38,6 +38,12 @@ name: fleet-sim
 #   (07:00 Istanbul), so the work calendar and the plan always have current
 #   work, weather and robots: the nightly plan (20:00) commits tomorrow, the
 #   morning run carries it out.
+# - commit-today: today's work now instead of after tonight's plan (the
+#   planner's own code on a clock set to last night 20:05 commits today; the
+#   planner of every ten minutes sends it as the robots come online). For a
+#   look on the same day; the same-day rule is unchanged for real orgs.
+# - today: daily with commit-today before the run, for both orgs: the plan and
+#   the fleet map show robots at work within the hour.
 # - status: plan runs, assignments, warnings, missions (read only).
 # - network (station network, docs/superpowers/specs/2026-12-05-istasyon-
 #   agi-design.md §10): load, run and status target the separate org "Filo
@@ -61,9 +67,9 @@ on:
   workflow_dispatch:
     inputs:
       action:
-        description: "load, refresh, run, daily (load, refresh and run for both orgs) or status"
+        description: "load, refresh, commit-today, run, daily (load, refresh and run for both orgs), today (daily with commit-today) or status"
         type: choice
-        options: [load, refresh, run, daily, status]
+        options: [load, refresh, commit-today, run, daily, today, status]
         default: status
       hours:
         description: "run: hours (more than 0, at most 5.5)"
@@ -79,7 +85,7 @@ on:
         type: boolean
         default: false
       network:
-        description: "load, refresh, run and status target the station network org \"Filo sim ağ\" (not \"Filo sim\"); daily does both"
+        description: "load, refresh, commit-today, run and status target the station network org \"Filo sim ağ\" (not \"Filo sim\"); daily and today do both"
         type: boolean
         default: false
       approve_relocations:
@@ -104,9 +110,9 @@ jobs:
     environment: test
     strategy:
       fail-fast: false
-      # daily (and the schedule): both orgs side by side; else the one asked for.
+      # daily, today (and the schedule): both orgs side by side; else the one asked for.
       matrix:
-        network: ${{ fromJSON((github.event_name == 'schedule' || inputs.action == 'daily') && '[false, true]' || (inputs.network && '[true]' || '[false]')) }}
+        network: ${{ fromJSON((github.event_name == 'schedule' || inputs.action == 'daily' || inputs.action == 'today') && '[false, true]' || (inputs.network && '[true]' || '[false]')) }}
     env:
       ACTION: ${{ github.event_name == 'schedule' && 'daily' || inputs.action }}
       HOURS: ${{ github.event_name == 'schedule' && '5.5' || inputs.hours }}
@@ -206,11 +212,12 @@ jobs:
             fi
             pnpm --filter web fleet-sim "${args[@]}"
           }
-          if [ "$ACTION" = daily ]; then
+          if [ "$ACTION" = daily ] || [ "$ACTION" = today ]; then
             # load again after refresh: new requests where refresh cancelled.
             sim load
             sim refresh
             sim load
+            if [ "$ACTION" = today ]; then sim commit-today; fi
             sim run
           else
             sim "$ACTION"
