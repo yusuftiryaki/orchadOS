@@ -29,12 +29,13 @@ import make_test_stl as S  # noqa: E402
 
 OUT = S.OUT / "test-duzeni-kilavuz.pdf"
 A4 = (8.27, 11.69)
-TITLE = "OK-MEK-001 Rev C · 3D baskılı test düzeni (40×40 sigma profil, kanal 8)"
+TITLE = "OK-MEK-001 Rev C · 3D baskılı test düzeni (40×40 sigma profil, kanal 8, alüminyum LiDAR kolu)"
 
 # colours
 PETG = {"T0": "#d9d6cf", "T1": "#c9d3dc", "T2": "#d8cfc2", "T3": "#c2d6c4",
         "T4": "#dccfd8", "T5": "#d6d3c2"}
 ALU = "#a9b4be"
+ALU_DARK = "#7d8893"
 DEV = "#4a4f55"
 
 
@@ -49,8 +50,8 @@ def plate_mounted(m, z_bottom):
 
 
 PROFILE_HALF = S.PROFILE / 2
-T4_Z, T5_Z = 80.0, 280.0          # bottom edges of the plates (OKU.txt)
-CAMERA = (955.0, 1079.0)          # approx. camera body, z range
+T4_Z, T5_Z = 100.0, 300.0         # bottom edges of the plates (OKU.txt)
+CAMERA = (S.TUBE_TOP + 25, S.TUBE_TOP + 149)   # approx. camera body, z range
 
 
 def profile():
@@ -61,8 +62,26 @@ def profile():
     return p
 
 
+def arm():
+    z0, z1 = S.ARM_Z0, S.ARM_TOP
+    zm = (z0 + z1) / 2
+    a = S.box(S.ARM_X0, S.ARM_X1, -20, 20, z0, z1)
+    for s in (-1, 1):             # slots along x
+        a -= S.box(S.ARM_X0 - 1, S.ARM_X1 + 1, -4, 4, (z1 if s > 0 else z0) - 3, (z1 if s > 0 else z0) + 3)
+        a -= S.box(S.ARM_X0 - 1, S.ARM_X1 + 1, s * 20 - 3, s * 20 + 3, zm - 4, zm + 4)
+    return a
+
+
+def brackets():
+    """The two corner brackets (approximate wedges, 40 legs, 35 wide)."""
+    b = S.BRACKET
+    up = S.prism_xz([(20, S.ARM_TOP), (20 + b, S.ARM_TOP), (20, S.ARM_TOP + b)], -17.5, 17.5)
+    lo = S.prism_xz([(20, S.ARM_Z0), (20, S.ARM_Z0 - b), (20 + b, S.ARM_Z0)], -17.5, 17.5)
+    return [up, lo]
+
+
 def devices():
-    l2 = S.box(150 - 37.5, 150 + 37.5, -37.5, 37.5, S.BASE_T - 1, S.BASE_T + 64)
+    l2 = S.box(S.L2_X - 37.5, S.L2_X + 37.5, -37.5, 37.5, S.L2_BASE_Z, S.L2_BASE_Z + 65)
     cam = S.box(-23, 23, -19, 19, *CAMERA)
     ant = S.cyl_z(0, 0, S.POST_TOP + S.TOP_T, S.POST_TOP + S.TOP_T + 22, 30)
     f9p = S.box(-SO - 8.75 - 12, -SO - 8.75, -24, 24, S.CAP_Z0 + 2, S.CAP_Z0 + 56)
@@ -75,7 +94,9 @@ SO = S.SO
 def assembly(with_devices=True):
     items = [
         (profile(), ALU),
-        (S.lidar_base(), PETG["T1"]),
+        (arm(), ALU),
+        *[(b, ALU_DARK) for b in brackets()],
+        (S.lidar_plate(), PETG["T1"]),
         (S.head(), PETG["T2"]),
         (S.antenna_collar().translate((0, 0, S.POST_TOP + S.TOP_T)), PETG["T3"]),
         (plate_mounted(S.battery_plate(), T4_Z), PETG["T4"]),
@@ -178,7 +199,7 @@ def page(pdf_pages, n, total, heading):
     fig.add_artist(plt.Line2D([0.05, 0.95], [0.938, 0.938], color="#333", lw=0.8))
     fig.add_artist(plt.Line2D([0.05, 0.95], [0.035, 0.035], color="#333", lw=0.5))
     fig.text(0.05, 0.02, "Robotta kullanılmaz · ayrı kalibrasyon kaydı · ölçüler mm, "
-             "yükseklikler T1'in alt yüzünden", fontsize=7, color="#555")
+             "yükseklikler omurganın alt ucundan", fontsize=7, color="#555")
     fig.text(0.95, 0.02, f"{date.today():%d.%m.%Y} · sayfa {n}/{total}", fontsize=7,
              color="#555", ha="right")
     return fig
@@ -261,21 +282,23 @@ def page_overview(pdf):
     ax = fig.add_axes([0.04, 0.06, 0.40, 0.86])
     render(ax, assembly(), SIDE, pad=0)
     ax.set_xlim(-120, 470)
-    ax.set_ylim(-40, 1180)
-    hx = 215
+    ax.set_ylim(-40, 1250)
+    hx = 250
+    t = S.TUBE_TOP
     marks = [
-        (S.TUBE_TOP, "930  profilin üst ucu (T2'nin tavanı)"),
-        (S.POST_TOP + S.TOP_T + 8, "≈1114  anten tabanı"),
-        (1040, "≈1040  kamera merkezi"),
-        (S.CAMERA_SEAT, "950  kamera tablası"),
-        (S.CAP_Z0, "860  T2 kovanının altı"),
-        (T5_Z + 220, "500  T5 üst kenarı"),
-        (T5_Z, "280  T5 alt kenarı"),
-        (T4_Z + 180, "260  T4 üst kenarı"),
-        (T4_Z, "80  T4 alt kenarı"),
-        (S.BASE_SLEEVE_TOP, "70  T1 kovanının üstü"),
-        (42, "≈42  LiDAR merkezi"),
-        (0, "0  T1 alt yüzü = profilin alt ucu"),
+        (t, f"{t:.0f}  omurganın üst ucu (T2'nin tavanı)"),
+        (S.ANTENNA_BASE_Z, f"≈{S.ANTENNA_BASE_Z:.0f}  anten tabanı"),
+        (S.CAMERA_MID_Z, f"≈{S.CAMERA_MID_Z:.0f}  kamera merkezi"),
+        (S.CAMERA_SEAT, f"{S.CAMERA_SEAT:.0f}  kamera tablası"),
+        (S.CAP_Z0, f"{S.CAP_Z0:.0f}  T2 kovanının altı"),
+        (T5_Z + 220, f"{T5_Z + 220:.0f}  T5 üst kenarı"),
+        (T5_Z, f"{T5_Z:.0f}  T5 alt kenarı"),
+        (T4_Z + 180, f"{T4_Z + 180:.0f}  T4 üst kenarı"),
+        (T4_Z, f"{T4_Z:.0f}  T4 alt kenarı"),
+        (S.L2_MID_Z, f"≈{S.L2_MID_Z:.0f}  LiDAR gövdesinin ortası"),
+        (S.L2_BASE_Z, f"{S.L2_BASE_Z:.0f}  L2 tabanı = bulutun orijini"),
+        (S.ARM_Z0, f"{S.ARM_Z0:.0f}–{S.ARM_TOP:.0f}  LiDAR kolu (200 mm profil)"),
+        (0, "0  omurganın alt ucu"),
     ]
     used = []
     for z, label in marks:
@@ -283,26 +306,28 @@ def page_overview(pdf):
         while any(abs(yy - u) < 26 for u in used):
             yy += 26 if z > 600 else -26
         used.append(yy)
-        ax.annotate(label, xy=(150 if label.startswith("≈42") else 20, z), xytext=(hx, yy),
-                    fontsize=6.8, va="center",
+        x = S.L2_X + 37 if "L2" in label or "LiDAR" in label else (S.ARM_X1 if "kolu" in label else 20)
+        ax.annotate(label, xy=(x, z), xytext=(hx, yy), fontsize=6.8, va="center",
                     arrowprops=dict(arrowstyle="-", lw=0.4, color="#666", shrinkA=0, shrinkB=0))
-    ax.text(150, -30, "L2 (yaklaşık)", fontsize=6.5, ha="center", color="#333")
-    ax.text(-110, 1150, "yandan (sol tarafından); ileri → sağ", fontsize=7, color="#333")
+    ax.text(S.L2_X, -30, "L2 (yaklaşık)", fontsize=6.5, ha="center", color="#333")
+    ax.text(-110, 1225, "yandan (sol tarafından); ileri → sağ", fontsize=7, color="#333")
 
     y = 0.91
     x = 0.50
+    lever_x = S.L2_X / 1000
+    lever_z = (S.ANTENNA_BASE_Z - S.L2_BASE_Z) / 1000
     y = paragraph(fig, x, y, [
         "**Düzen",
-        "Omurga 40×40 sigma profil (kanal 8), 930 mm. Profile delik",
-        "delinmez: parçalar kanala giren çekiçli T somunlara M5 vidayla",
-        "tutulur. Kovanlarda ön (+x) ve sol (+y) yüzde ikişer vida; vidalar",
-        "profili kovanın o köşesine çeker, parça söküp takınca aynı yere",
-        "oturur. Takılınca kit tek parçadır.",
+        "İki parça 40×40 sigma profil (kanal 8), uçları gönyesinde:",
+        f"{S.TUBE_TOP:.0f} mm dikey omurga ve {S.ARM_LEN:.0f} mm yatay LiDAR kolu. Kol",
+        "omurganın ön yüzüne iki köşe bağlantısıyla (biri üstte, biri altta)",
+        "bağlanır; LiDAR'ın yükünü alüminyum taşır. Profillere delik",
+        "delinmez: parçalar çekiçli T somunlara M5 vidayla tutulur.",
         "",
     ])
     y = table(fig, x, y, ["Parça", "Yerine geçtiği", "Görev"], [
         ["T0 kovan deneme", "—", "ölçü denemesi, ilk basılır"],
-        ["T1 lidar ayağı", "1.2 + yuva", "L2 yuvası, boydan boya kovan"],
+        ["T1 lidar plakası", "1.2", "L2 yuvası, kolun ucunda"],
         ["T2 kafa ve kafes", "1.3–1.8", "kamera, anten, F9P"],
         ["T3 anten bileziği", "1.11", "anteni ortalar"],
         ["T4 akü plakası", "1.10", "arka kanalda kayar"],
@@ -311,17 +336,20 @@ def page_overview(pdf):
     y -= 0.015
     y = paragraph(fig, x, y, [
         "**Kaldıraç kolu (yaklaşık, ölçülüp kayda yazılır)",
-        "LiDAR merkezinden anten tabanına: 0,15 m geri, 1,07 m yukarı.",
+        f"L2 tabanının merkezinden (bulutun orijini O, kılavuz s. 10)",
+        f"anten tabanına: {tr(lever_x, 2)} m geri, {tr(lever_z, 2)} m yukarı.",
         "Faz merkezi için antenin kılavuzundaki yükseklik eklenir.",
         "",
         "**LiDAR yüksekliği",
-        "LiDAR yerden 0,6 m'de olacaksa T1'in altı yerden ≈ 558 mm'de.",
-        "0,9 m denemesi: T1 profil boyunca 300 mm yukarı kaydırılır",
-        "(kovan 300–370); T4 ve T5 altına ya da üstüne alınır. Her T1",
-        "konumu ayrı bir geometri, ayrı kalibrasyon kaydıdır.",
+        f"LiDAR gövdesinin ortası yerden 0,6 m'de olacaksa omurganın",
+        f"alt ucu yerden ≈ {600 - S.L2_MID_Z:.0f} mm'de; kamera ≈ "
+        f"{tr((600 - S.L2_MID_Z + S.CAMERA_MID_Z) / 1000, 2)} m.",
+        "0,9 m denemesi: kol, iki köşe bağlantısıyla birlikte omurganın",
+        "ön kanalında 300 mm yukarı kaydırılır; T4 ve T5 yerinde kalır.",
+        "Her kol konumu ayrı bir geometri, ayrı kalibrasyon kaydıdır.",
         "",
         "**Kompakt düzen",
-        "630 mm profil: kamera ve anten 300 mm aşağıda.",
+        "700 mm omurga: kamera ve anten 300 mm aşağıda.",
         "",
         "**Ne için, ne için değil",
         "Masa, elde taşıma ve araba testleri; cihaz ölçülerinin teyidi.",
@@ -329,6 +357,11 @@ def page_overview(pdf):
         "alüminyum kitle yapılır. Oturumlar test diye işaretlenir.",
     ])
     save(pdf, fig)
+
+
+def tr(x, n):
+    """Number with a decimal comma."""
+    return f"{x:.{n}f}".replace(".", ",")
 
 
 def widen(ax, left=0.0, right=0.0):
@@ -340,37 +373,39 @@ def widen(ax, left=0.0, right=0.0):
 def page_views(pdf):
     fig = page(pdf, 2, TOTAL, "Montaj görünüşleri")
     items = assembly()
-    top = clip(items, 840, 1200)
-    bottom = clip(items, -5, 520)
+    t, z0 = S.TUBE_TOP, S.CAP_Z0
+    top = clip(items, z0 - 20, t + 270)
+    bottom = clip(items, -5, 560)
     L, R = 0.36, 0.64
 
     ax = fig.add_axes([0.02, 0.49, 0.48, 0.43])
     render(ax, top, ISO)
     widen(ax, left=0.7)
     ax.set_title("Üst, önden-soldan: T2, T3, kamera, anten", fontsize=8)
-    note(ax, ISO, (0, 0, 1128), "anten (yaklaşık)\nT3 bileziğinde", L, 0.93)
-    note(ax, ISO, (0, -19, 1060), "kamera (yaklaşık)", L, 0.70)
-    note(ax, ISO, (0, SO, 895), "M5 vida, sol yüz", L, 0.30)
-    note(ax, ISO, (0, SO, 870), "M5 vida, sol yüz", L, 0.22)
-    note(ax, ISO, (SO, 0, 895), "M5 vida, ön yüz", L, 0.12)
-    note(ax, ISO, (SO, 0, 870), "M5 vida, ön yüz", L, 0.04)
+    note(ax, ISO, (0, 0, S.ANTENNA_BASE_Z + 14), "anten (yaklaşık)\nT3 bileziğinde", L, 0.93)
+    note(ax, ISO, (0, -19, t + 130), "kamera (yaklaşık)", L, 0.70)
+    note(ax, ISO, (0, SO, z0 + 35), "M5 vida, sol yüz", L, 0.30)
+    note(ax, ISO, (0, SO, z0 + 10), "M5 vida, sol yüz", L, 0.22)
+    note(ax, ISO, (SO, 0, z0 + 35), "M5 vida, ön yüz", L, 0.12)
+    note(ax, ISO, (SO, 0, z0 + 10), "M5 vida, ön yüz", L, 0.04)
 
     ax = fig.add_axes([0.50, 0.49, 0.48, 0.43])
     render(ax, top, ISO_REAR)
     widen(ax, right=0.7)
     ax.set_title("Üst, arkadan-sağdan", fontsize=8)
-    note(ax, ISO_REAR, (-41, 0, 1078), "anten kablosu Ø10\n(arka dikme)", R, 0.80)
-    note(ax, ISO_REAR, (52, 0, 1010), "B14 yan vida (M6),\nkamerayı yandan tutar", R, 0.55)
-    note(ax, ISO_REAR, (-SO - 20, 0, 900), "F9P (yaklaşık): köpük bant\nve kayış, kafanın arkasında", R, 0.22)
+    note(ax, ISO_REAR, (-41, 0, S.Z_COAX), "anten kablosu Ø10\n(arka dikme)", R, 0.80)
+    note(ax, ISO_REAR, (52, 0, S.Z_B14), "B14 yan vida (M6),\nkamerayı yandan tutar", R, 0.55)
+    note(ax, ISO_REAR, (-SO - 20, 0, z0 + 40), "F9P (yaklaşık): köpük bant\nve kayış, kafanın arkasında", R, 0.22)
 
     ax = fig.add_axes([0.02, 0.05, 0.48, 0.42])
     render(ax, bottom, ISO)
     widen(ax, left=0.7)
-    ax.set_title("Alt, önden-soldan: T1, L2, T4, T5", fontsize=8)
-    note(ax, ISO, (0, SO, 55), "M5 vida, sol yüz (25 ve 55)", L, 0.35)
-    note(ax, ISO, (SO, 0, 55), "M5 vida, ön yüz (25 ve 55)", L, 0.27)
-    note(ax, ISO, (150, 0, 74), "L2 (yaklaşık); ileri ekseni\nT1'deki oka bakar", L, 0.12)
-    note(ax, ISO, (0, -45, 10), "4 × Ø8,5 (90 × 90) ve 2 pim\ndeliği: tahta ya da 2.2", L, 0.03)
+    ax.set_title("Alt, önden-soldan: kol, köşe bağlantıları, T1, L2", fontsize=8)
+    note(ax, ISO, (S.L2_X, 0, S.L2_BASE_Z + 60), "L2 (yaklaşık); ileri ekseni\nT1'deki oka bakar", L, 0.88)
+    note(ax, ISO, (S.L2_X + 9.76, 23.56, S.ARM_TOP), "L2'nin 2 M3 vidası, alttan;\nkolun iki yanından", L, 0.62)
+    note(ax, ISO, (30, 0, S.ARM_TOP + 10), "üst köşe bağlantısı", L, 0.42)
+    note(ax, ISO, (30, 0, S.ARM_Z0 - 10), "alt köşe bağlantısı", L, 0.25)
+    note(ax, ISO, (120, -20, S.ARM_Z0 + 20), "LiDAR kolu: 200 mm profil,\nomurganın ön yüzüne dayanır", L, 0.08)
 
     ax = fig.add_axes([0.50, 0.05, 0.48, 0.42])
     render(ax, bottom, ISO_REAR)
@@ -378,18 +413,18 @@ def page_views(pdf):
     ax.set_title("Alt, arkadan-sağdan: plakalar arka kanalda", fontsize=8)
     note(ax, ISO_REAR, (-SO, 0, T5_Z + 190), "T5: 2 havşa vida, T somuna", R, 0.80)
     note(ax, ISO_REAR, (-SO, 0, T4_Z + 150), "T4: 2 havşa vida, T somuna", R, 0.50)
-    note(ax, ISO_REAR, (-SO + 3, 25, S.BASE_SLEEVE_TOP), "T1'in kovanı (0–70)", R, 0.25)
+    note(ax, ISO_REAR, (-20, 0, 10), "omurganın alt ucu (z 0)", R, 0.15)
     save(pdf, fig)
 
 
 PARTS = [
-    ("T0_kovan_deneme", S.fit_test, ISO, "T0", "68 × 52 × 20", "PLA", "4", "%30", "1",
+    ("T0_kovan_deneme", S.fit_test, ISO, "T0", "68 × 52 × 20", "PLA/PETG", "4", "%30", "1",
      "ilk basılır; profil, T somun ve 1/4\" somun denenir"),
-    ("T1_lidar_ayagi", S.lidar_base, ISO, "T1", "245 × 120 × 70", "PETG", "5", "%40", "1",
-     "plaka tablada; brim en çok 5 mm"),
-    ("T2_kafa_kafes", S.head, ISO, "T2", "116 × 52 × 246", "PETG", "6", "%40", "1 (+1 PLA)",
+    ("T1_lidar_plakasi", S.lidar_plate, ISO, "T1", "80 × 96 × 8", "PETG", "5", "%40", "1",
+     "yuva yüzü yukarıda"),
+    ("T2_kafa_kafes", S.head, ISO, "T2", "116 × 52 × 246", "PETG", "6", "%40", "1 (+1 deneme)",
      "kovanın açık ucu tablada"),
-    ("T3_anten_bilezigi", S.antenna_collar, ISO, "T3", "Ø40 × 15", "PETG", "5", "%30", "1 (+1 PLA)",
+    ("T3_anten_bilezigi", S.antenna_collar, ISO, "T3", "Ø40 × 15", "PETG", "5", "%30", "1 (+1 deneme)",
      "iç çap anten + 0,5"),
     ("T4_aku_plakasi", lambda: plate_mounted(S.battery_plate(), 0), ISO_REAR, "T4", "100 × 180 × 14",
      "PETG", "5", "%30", "1", "cihaz yüzü tablada"),
@@ -414,40 +449,47 @@ def page_parts(pdf):
         "**Atölyeye",
         "Dosyalar ölçeklenmez, döndürülmez, destek eklenmez; STL'ler baskı yönünde. 0,4 mm meme, 0,2 mm katman,",
         "alt ve üst 6 katman, gyroid dolgu. PETG (ASA varsa daha iyi), açık gri ya da doğal renk; PLA güneşte yumuşar,",
-        "yalnız ölçü denemesi için. Önce T0, sonra T2 ve T3 PLA ile; uyarsa hepsi PETG. Toplam ≈ 0,7 kg PETG + 0,2 kg PLA.",
+        "yalnız ölçü denemesi için. Önce T0, sonra T2 ve T3 (PLA ya da PETG); uyarsa hepsi PETG. Toplam ≈ 0,5 kg PETG.",
         "Kabul: profil T0'a elle kayarak girer ve sallanmaz. Sıkı ya da boşsa betikte kovan ölçüsü (SOCK) değişir.",
     ], fs=7.5, lh=0.016)
     save(pdf, fig)
 
 
 def page_details(pdf):
-    fig = page(pdf, 4, TOTAL, "Ayrıntılar: T1 ve T2")
-    # T1 top view
+    fig = page(pdf, 4, TOTAL, "Ayrıntılar: kol, T1 ve T2")
+    # arm + T1 from above
     ax = fig.add_axes([0.05, 0.62, 0.90, 0.30])
-    render(ax, [(S.lidar_base(), PETG["T1"])], TOP)
-    ax.set_xlim(-260, 420)
-    ax.set_ylim(-125, 105)
-    ax.set_title("T1 üstten (ileri → sağ, sol → yukarı)", fontsize=8)
+    items = [(profile(), ALU), (arm(), ALU), *[(b, ALU_DARK) for b in brackets()],
+             (S.lidar_plate(), PETG["T1"])]
+    render(ax, clip(items, -5, S.ARM_TOP + S.PLATE_T + 0.5), TOP)
+    ax.set_xlim(-140, 400)
+    ax.set_ylim(-95, 80)
+    ax.set_title("Kol ve T1 üstten (ileri → sağ, sol → yukarı)", fontsize=8)
     v = TOP
-    L, R = 0.28, 0.73
-    # engraved features are flat from above: outline the L2 seat and the arrow
-    sx, sy = [112.2, 187.8, 187.8, 112.2, 112.2], [-37.8, -37.8, 37.8, 37.8, -37.8]
-    ax.plot(sx, sy, ls="--", lw=0.6, color="#333")
-    ar = [(118, 47), (165, 47), (165, 43), (180, 50), (165, 57), (165, 53), (118, 53), (118, 47)]
+    L, R = 0.22, 0.80
+    lx, h = S.L2_X, S.L2_HALF
+    ax.plot([lx - h, lx + h, lx + h, lx - h, lx - h], [-h, -h, h, h, -h], ls="--", lw=0.6, color="#333")
+    ar = [(150, 41.5), (190, 41.5), (190, 40), (204, 43.5), (190, 47), (190, 45.5), (150, 45.5), (150, 41.5)]
     ax.plot([a for a, _ in ar], [b for _, b in ar], lw=0.6, color="#333")
-    dim(ax, v.p((-55, -60, 0)), v.p((190, -60, 0)), -22, "245")
-    dim(ax, v.p((0, -60, 0)), v.p((150, -60, 0)), -45, "150: profil ekseninden L2 merkezine")
-    dim(ax, v.p((190, -60, 0)), v.p((190, 60, 0)), 12, "120", vertical=True)
-    dim(ax, v.p((-45, 60, 0)), v.p((45, 60, 0)), 12, "90")
-    note(ax, v, (-45, 45, 10), "4 × Ø8,5, 90 × 90\n(M8: tahta ya da 2.2)", L, 0.85)
-    note(ax, v, (0, 0, 70), "profil geçişi 40,5 □", L, 0.55)
-    note(ax, v, (0, -45, 10), "2 × Ø6,2 pim:\n(45, 0) ve (0, −45)", L, 0.25)
-    note(ax, v, (172, 50, 10), "ok: L2'nin ileri ekseni", R, 0.92)
-    note(ax, v, (150, 20, 10), "L2 yuvası 75,6 □, 1 derin;\nL2'nin 4 × M3 deliği yerinde\nØ3,4 delinir, alttan M3×14", R, 0.60)
-    ax.text(0.5, -0.02, "M5 vidalar: ön (+x) ve sol (+y) yüzde, kanal ortasında, alt yüzden 25 ve 55 mm "
-            "(yandan görünüş: sayfa 2)", fontsize=7, transform=ax.transAxes, ha="center", va="top")
+    dim(ax, v.p((S.ARM_X0, -48, 0)), v.p((S.ARM_X1, -48, 0)), -22, f"{S.ARM_LEN:.0f}: kol (profil)")
+    dim(ax, v.p((0, -48, 0)), v.p((lx, -48, 0)), -40, f"{lx:.0f}: omurga ekseninden L2 merkezine")
+    dim(ax, v.p((S.ARM_X1, -48, 0)), v.p((S.ARM_X1, 48, 0)), 10, "96", vertical=True)
+    dim(ax, v.p((lx - 40, 48, 0)), v.p((S.ARM_X1, 48, 0)), 8, "80")
+    note(ax, v, (35, 0, S.ARM_TOP + 20), "üst köşe bağlantısı\n(alttaki aynı yerde, kolun altında)", L, 0.80)
+    note(ax, v, (0, 0, S.TUBE_TOP), "omurga 40 × 40", L, 0.35)
+    for i, x in enumerate(S.T1_SCREWS_X):
+        note(ax, v, (x, 0, S.ARM_TOP + S.PLATE_T), f"havşa M5×14, x {x:.0f}", R if i else 0.62, 0.95 if i else 0.08)
+    sx, sy = S.L2_SCREWS[0]
+    note(ax, v, (lx + sx, sy, S.ARM_TOP + S.PLATE_T), "2 × Ø3,4: L2'ye alttan M3×12\n(kolun yanından)", R, 0.62)
+    sx, sy = S.L2_SCREWS[1]
+    note(ax, v, (lx + sx, sy, S.ARM_TOP + S.PLATE_T), "", R, 0.62)
+    note(ax, v, (lx + 20, -20, S.ARM_TOP + S.PLATE_T), "L2 yuvası 75,6 □, 1 derin;\nkablo çıkışı geriye", R, 0.30)
+    ax.text(0.5, -0.02, "L2'nin öbür iki deliği kolun üstüne gelir, kullanılmaz (kılavuz s. 8: 4 × M3, Ø51, "
+            "−22,5° + k·90°). Önce T1 kola, sonra L2 T1'e takılır.",
+            fontsize=7, transform=ax.transAxes, ha="center", va="top")
 
     head = [(S.head(), PETG["T2"])]
+    t, z0 = S.TUBE_TOP, S.CAP_Z0
     ax = fig.add_axes([0.03, 0.05, 0.46, 0.53])
     render(ax, head, FRONT)
     ax.set_xlim(-200, 60)
@@ -455,11 +497,11 @@ def page_details(pdf):
     v = FRONT
     L = 0.60
     note(ax, v, (0, 0, S.POST_TOP + S.TOP_T), "SMA geçişi Ø6,5 ve\n2 × Ø3,4 (T3 vidaları)", L, 0.95, ha="right")
-    note(ax, v, (0, 0, 945), "1/4\"-20 saplama; somunu\ntavandaki altıgen yuvada\n(profil takılmadan önce)", L, 0.45, ha="right")
-    note(ax, v, (0, 0, 895), "M5 vida, z 895", L, 0.17, ha="right")
-    note(ax, v, (0, 0, 870), "M5 vida, z 870", L, 0.07, ha="right")
-    dim(ax, v.p((0, SO, S.CAP_Z0)), v.p((0, SO, S.POST_TOP + S.TOP_T)), 22, "246 (z 860–1106)",
-        vertical=True)
+    note(ax, v, (0, 0, t + 15), "1/4\"-20 saplama; somunu\ntavandaki altıgen yuvada\n(profil takılmadan önce)", L, 0.45, ha="right")
+    note(ax, v, (0, 0, z0 + 35), f"M5 vida, z {z0 + 35:.0f}", L, 0.17, ha="right")
+    note(ax, v, (0, 0, z0 + 10), f"M5 vida, z {z0 + 10:.0f}", L, 0.07, ha="right")
+    dim(ax, v.p((0, SO, z0)), v.p((0, SO, S.POST_TOP + S.TOP_T)), 22,
+        f"246 (z {z0:.0f}–{S.POST_TOP + S.TOP_T:.0f})", vertical=True)
 
     ax = fig.add_axes([0.51, 0.05, 0.46, 0.53])
     render(ax, head, LEFT)
@@ -467,66 +509,73 @@ def page_details(pdf):
     ax.set_title("T2 soldan (+y yüzü; arka → sağ)", fontsize=8, loc="left")
     v = LEFT
     R = 0.56
-    note(ax, v, (-41, 0, 1078), "anten kablosu Ø10", R, 0.85, ha="left")
-    note(ax, v, (52, 0, 1010), "B14 M6 vida yuvası;\nsomun +y'den sürülür", R, 0.65, ha="left")
-    note(ax, v, (0, 10, 950), "kamera tablası z 950", R, 0.45, ha="left")
-    note(ax, v, (-SO - 4, SO, 889), "F9P yeri ve kayış tüneli", R, 0.27, ha="left")
-    note(ax, v, (0, SO, 895), "M5 vida, z 895", R, 0.17, ha="left")
-    note(ax, v, (0, SO, 870), "M5 vida, z 870", R, 0.07, ha="left")
+    note(ax, v, (-41, 0, S.Z_COAX), "anten kablosu Ø10", R, 0.85, ha="left")
+    note(ax, v, (52, 0, S.Z_B14), "B14 M6 vida yuvası;\nsomun +y'den sürülür", R, 0.65, ha="left")
+    note(ax, v, (0, 10, S.CAMERA_SEAT), f"kamera tablası z {S.CAMERA_SEAT:.0f}", R, 0.45, ha="left")
+    note(ax, v, (-SO - 4, SO, z0 + 29), "F9P yeri ve kayış tüneli", R, 0.27, ha="left")
+    note(ax, v, (0, SO, z0 + 35), f"M5 vida, z {z0 + 35:.0f}", R, 0.17, ha="left")
+    note(ax, v, (0, SO, z0 + 10), f"M5 vida, z {z0 + 10:.0f}", R, 0.07, ha="left")
     save(pdf, fig)
 
 
 def page_assembly(pdf):
     fig = page(pdf, 5, TOTAL, "Bağlantı elemanları ve kurulum")
     y = table(fig, 0.05, 0.915, ["Malzeme", "Ölçü", "Adet", "Nerede"], [
-        ["Sigma profil", "40×40, kanal 8, 930 mm", "1", "iki ucu gönyesinde kesilmiş"],
-        ["Çekiçli T somun", "kanal 8, M5", "12 (+4)", "T1 4, T2 4, T4 2, T5 2"],
-        ["İmbus vida + geniş pul", "M5×14, DIN 912 + DIN 9021", "8 (+2)", "T1, T2"],
-        ["Havşa başlı vida", "M5×14, DIN 7991", "4 (+1)", "T4, T5"],
-        ["İmbus vida + pul", "M3×14", "4", "L2 → T1 (alttan)"],
+        ["Sigma profil", f"40×40, kanal 8, {S.TUBE_TOP:.0f} mm", "1", "omurga; uçları gönyesinde"],
+        ["Sigma profil", f"40×40, kanal 8, {S.ARM_LEN:.0f} mm", "1", "LiDAR kolu; uçları gönyesinde"],
+        ["Köşe bağlantısı (döküm)", "40×40, kanal 8, vida ve somunuyla", "2", "kol ↔ omurga, üstte ve altta"],
+        ["Çekiçli T somun", "kanal 8, M5", "10 (+4)", "T1 2, T2 4, T4 2, T5 2"],
+        ["İmbus vida + geniş pul", "M5×14, DIN 912 + DIN 9021", "4 (+1)", "T2"],
+        ["Havşa başlı vida", "M5×14, DIN 7991", "6 (+1)", "T1, T4, T5"],
+        ["İmbus vida", "M3×12, DIN 912 (pulsuz)", "2 (+2)", "L2 → T1 (alttan)"],
         ["İmbus vida", "M3×12", "2", "üst plaka → T3 (B16)"],
         ["Somun / saplama", "1/4\"-20 somun, 25 mm saplama", "1 / 1", "T2 tavanı (B9), Loctite 243"],
         ["Kilit halkası", "1/4\"-20 tırtıllı", "1", "kamera altı (B10)"],
         ["Tırtıllı vida + somun", "M6×25, kauçuk uçlu", "2 + 2", "kamera yan tutucu (B14)"],
         ["SMA panel geçişi", "antenin fişine uygun", "1", "üst plaka Ø6,5 (B15)"],
-        ["M8 cıvata + somun + pul", "tahta kalınlığı + 25", "4", "yalnız tahtaya bağlarken"],
         ["Cırt, köpük bant, kayış,", "20 mm, 1–2 mm, 25 mm,", "", "F9P, akü, kablolar"],
         ["kablo bağı (UV)", "200 mm", "", ""],
     ], [0.21, 0.27, 0.09, 0.33])
     y -= 0.008
     paragraph(fig, 0.05, y, [
         "Paslanmaz A2/A4 tercih (robotta pusula var; alışkanlık). Paslanmaz T somun bulunmazsa çinko kaplı olur.",
-        "Vida 6 mm duvardan sonra profile ≈7 mm girer; kanal dibine dayanırsa (T0'da görülür) M5×12 kullanın.",
+        "M5 vida 6–7 mm duvardan sonra profile ≈7 mm girer; kanal dibine dayanırsa (T0'da görülür) M5×12 kullanın.",
+        "M3 başı kolun yan yüzünü ≈0,8 mm farkla geçer; pul konmaz.",
     ], fs=7, lh=0.015)
-    y -= 0.04
+    y -= 0.055
     steps = [
         "**Kurulum sırası",
         "1.  T0 denemesi: profil elle kayarak girer, sallanmaz; M5 vida T somunu kanal dibine dayanmadan sıkar;",
         "     1/4\" somun yuvaya düşer.",
-        "2.  L2 → T1: L2'yi yuvaya koyun, ileri ekseni T1'deki oka baksın. Delik yerlerini L2'nin tabanından aktarıp",
-        "     Ø3,4 delin; alttan M3×14 + pul.",
-        "3.  1/4\"-20 somunu T2'nin tavanındaki altıgen yuvaya koyun. Saplamayı Loctite 243 ile vidalayın, üstüne B10.",
-        "4.  T3'ü üst plakaya alttan M3×12 ile; SMA geçişini Ø6,5 deliğe; anten kablosu arka dikmedeki Ø10 delikten.",
-        "5.  T2'yi profilin üst ucuna sonuna kadar geçirin: profil tavana dayanır. Ön ve sol yüze dört M5 vidayı T somunla",
-        "     takın; kovanı profile bastırıp vidaları çapraz sırayla sıkın.",
-        "6.  T1'i alttan geçirin: alt yüzü profilin ucuyla aynı hizada, ok ileri (profilin ön yüzü). Dört M5 vida.",
-        "7.  T4 ve T5'i arka kanala havşa vidalarla: alt kenarları ≈ 80 ve ≈ 280 mm.",
-        "8.  Kamerayı kafese yandan sokun, B14 vidalarla tutturun; F9P arka yüzde köpük bant ve kayışla; akü ve kutu",
+        f"2.  Kol: {S.ARM_LEN:.0f} mm'lik profilin ucunu omurganın ön yüzüne dayayın; kolun altı omurganın alt ucundan "
+        f"{S.ARM_Z0:.0f} mm",
+        "     yukarıda. Üstte ve altta birer köşe bağlantısı (iç köşelere). Gönyeyle dik tutup vidaları sıkın.",
+        f"3.  T1: kolun üst kanalına iki T somun; T1'i ucu kolun ucuyla aynı hizada koyup iki havşa M5×14 ile sıkın.",
+        "4.  L2 → T1: L2'yi yuvaya koyun, kablo çıkışı geriye (omurgaya), ileri ekseni T1'deki oka baksın.",
+        "     Kolun iki yanındaki deliklerden alttan iki M3×12. Öbür iki delik kolun üstünde kalır.",
+        "5.  1/4\"-20 somunu T2'nin tavanındaki altıgen yuvaya koyun. Saplamayı Loctite 243 ile vidalayın, üstüne B10.",
+        "6.  T3'ü üst plakaya alttan M3×12 ile; SMA geçişini Ø6,5 deliğe; anten kablosu arka dikmedeki Ø10 delikten.",
+        "7.  T2'yi omurganın üst ucuna sonuna kadar geçirin: profil tavana dayanır. Ön ve sol yüze dört M5 vida;",
+        "     kovanı profile bastırıp vidaları çapraz sırayla sıkın.",
+        f"8.  T4 ve T5'i arka kanala havşa vidalarla: alt kenarları ≈ {T4_Z:.0f} ve ≈ {T5_Z:.0f} mm.",
+        "9.  Kamerayı kafese yandan sokun, B14 vidalarla tutturun; F9P arka yüzde köpük bant ve kayışla; akü ve kutu",
         "     plakalara. Kabloları kablo bağıyla toplayın; LiDAR'ın görüşünün önünden geçmesin.",
-        "9.  Hiza çizgisi: her parçanın üst kenarına profil üzerinde boya kalemiyle çizgi çekin.",
-        "10. Ölçün ve kaydedin: LiDAR merkezi ile anten tabanı arasını metreyle ölçün (≈ 0,15 m geri, 1,07 m yukarı);",
-        "     bu düzen için ayrı kalibrasyon kaydı açın (lidar_to_antenna_m, valid_from).",
+        "10. Hiza çizgisi: kolun ve her parçanın kenarına profil üzerinde boya kalemiyle çizgi çekin.",
+        "11. Ölçün ve kaydedin: L2 tabanının merkezi ile anten tabanı arasını metreyle ölçün "
+        f"(≈ {tr(S.L2_X / 1000, 2)} m geri,",
+        f"     {tr((S.ANTENNA_BASE_Z - S.L2_BASE_Z) / 1000, 2)} m yukarı); bu düzen için ayrı kalibrasyon kaydı açın "
+        "(lidar_to_antenna_m, valid_from).",
         "",
         "**Her taramadan önce",
-        "Hiza çizgileri yerinde · vidalar sıkı · kamera kafeste oynamıyor · anten bileziğe boşluksuz oturuyor.",
+        "Hiza çizgileri yerinde · vidalar sıkı · kol omurgaya dik · kamera kafeste oynamıyor · anten boşluksuz.",
         "",
         "**Taşıma ve mola",
-        "Profilden, T5 ile T2 arasından tutun; LiDAR kolundan ya da kafadan değil. Kit gövdenin yanında, dik, ok ileri.",
+        "Omurgadan, T5 ile T2 arasından tutun; LiDAR kolundan ya da kafadan değil. Kit gövdenin yanında, dik, ok ileri.",
         "Mola verirken kiti dik ve açık gökyüzünde bırakın; yan yatırmayın. Kayıt açık kalabilir.",
         "",
         "**Arabada",
-        "T1 alt konumdayken alt yüzü bağlantı yüzüdür: 4 × M8 ile arabadaki tahtaya. Profil ayrıca T5'in üstünden bir",
-        "dikmeye (sigma köşe bağlantısı ya da kelepçe) bağlanır, plastik T1 kitin bütün momentini taşımasın.",
+        "Omurganın alt ucu arabadaki tahtaya oturur; arka ya da yan kanaldan bir köşe bağlantısıyla tahtaya cıvatalanır.",
+        "Omurga ayrıca T5'in üstünden bir dikmeye (köşe bağlantısı ya da kelepçe) bağlanır.",
     ]
     paragraph(fig, 0.05, y, steps, fs=7.5, lh=0.0158)
     save(pdf, fig)

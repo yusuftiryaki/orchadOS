@@ -14,111 +14,135 @@ NE İÇİN, NE İÇİN DEĞİL
   valid_from / valid_to). Oturumlar test diye işaretlenir, alüminyum kitin verisiyle karışmaz.
 
 DÜZEN
-  Omurga: 40x40 sigma profil, kanal 8, 930 mm. Profil kamera kafesine kadar çıkar;
-  çizimdeki Ø20 boynun (1.4) yerini de alır. Kameranın altında 40 mm'lik profil görünür,
-  panoramanın alt (maskeli) bölgesinde kalır.
-  Profile delik delinmez. Her parça kanala giren T somunlara M5 vidayla tutulur:
-  kovanlarda ön (+x, LiDAR tarafı) ve sol (+y) yüzde ikişer vida. Vidalar profili kovanın
-  o köşesine çeker; parça söküp takınca aynı yere oturur.
-  Kit takılınca tek parçadır: borudan tutup taşınınca hepsi birlikte hareket eder.
+  İki parça 40x40 sigma profil, kanal 8, uçları gönyesinde (tam 90°) kesilmiş:
+    omurga      1000 mm, dikey. Kamera kafesine kadar çıkar; çizimdeki Ø20 boynun (1.4)
+                yerini de alır. Kameranın altında 40 mm'lik profil görünür, panoramanın
+                alt (maskeli) bölgesinde kalır.
+    LiDAR kolu   200 mm, yatay. Ucu omurganın ön yüzüne dayanır; omurgaya iki döküm köşe
+                bağlantısıyla (40x40, kanal 8) bağlanır: biri kolun üstündeki, biri altındaki
+                iç köşede. LiDAR'ın yükünü alüminyum taşır; baskılı T1 kolun üstüne düz oturur.
+  Profillere delik delinmez. Her parça kanala giren T somunlara vidayla tutulur. T2'nin
+  kovanında ön (+x) ve sol (+y) yüzde ikişer vida: vidalar profili kovanın o köşesine çeker;
+  parça söküp takınca aynı yere oturur.
+  Kit takılınca tek parçadır: omurgadan tutup taşınınca hepsi birlikte hareket eder.
 
   Parça               Yerine geçtiği   Baskı ölçüsü (mm)   Not
   T0_kovan_deneme     (deneme)         68 x 52 x 20        ilk basılır: profil elle kayarak girmeli, vida
                                                            T somunu sıkmalı, 1/4" somun yuvaya düşmeli
-  T1_lidar_ayagi      1.2 + yuva       245 x 120 x 70      boydan boya kovan (profil içinden geçer); L2 yuvası
-                                                           profilden 150 ileride; 90x90 Ø8,5 ve 2 x Ø6,2 delikleri
-                                                           1.2 ile aynı (2.2'ye de oturur)
-  T2_kafa_kafes       1.3–1.8          116 x 52 x 246      başlık: profilin üst ucu tavana dayanır; 1/4" somun
-                                                           yuvası, kafes, B14 somun yuvaları, SMA deliği,
-                                                           arkada F9P yeri ve kayış tüneli
+  T1_lidar_plakasi    1.2              80 x 96 x 8         kolun ucunda; L2 yuvası, 2 havşa M5 (yuvanın
+                                                           tabanında, L2'nin altında), L2 için 2 x Ø3,4
+  T2_kafa_kafes       1.3–1.8          116 x 52 x 246      başlık: omurganın üst ucu tavana dayanır; 1/4"
+                                                           somun yuvası, kafes, B14 somun yuvaları, SMA
+                                                           deliği, arkada F9P yeri ve kayış tüneli
   T3_anten_bilezigi   1.11             Ø40 x 15            iç çap = anten çapı + 0,5 (ANTENNA_D = 30)
   T4_aku_plakasi      1.10             100 x 180 x 14      arka kanalda kayar; adaptör delikleri yerinde
                                                            delinir; kayış yarıkları
   T5_kutu_plakasi     1.9              150 x 220 x 14      arka kanalda kayar; kutunun köşe delikleri
                                                            yerinde delinir
 
-  STL'ler baskı yönündedir; destek gerekmez (en uzun köprü T1'de 40,5, T2'nin üst plakasında 42).
+  STL'ler baskı yönündedir; destek gerekmez (en uzun köprü T2'nin üst plakasında, 42).
+
+L2'NİN DELİKLERİ (kılavuz 2024.10 v1.1, s. 8 ve 10)
+  Tabanda 4 x M3, 6 mm derin, Ø51 çemberde; L2'nin +X ekseninden (kablo çıkışının tersi)
+  -22,5°, 67,5°, 157,5°, 247,5°'de. L2'nin +X'i ileri (+x) bakar, kablo çıkışı geriye,
+  omurgaya. Bu yönde iki delik alüminyum kolun üstüne gelir: alttan vida girmez, kullanılmaz.
+  Öbür ikisi kolun iki yanında kalır (L2 merkezinden (9,8; 23,6) ve (-9,8; -23,6)); L2 bu
+  iki vidayla ve T1'deki yuvayla tutulur. M3 başı kolun yan yüzünü ≈0,8 mm farkla geçer.
+  Bulutun orijini (O) L2'nin taban merkezidir; kaldıraç kolu buradan ölçülür.
 
 BASKI
-  Malzeme: PETG (sahaya çıkan her parça). PLA yalnız ölçü denemesi için: güneşte 50–55 °C'de yumuşar.
-  Önce T0'ı, sonra T2 ve T3'ü PLA'yla basıp profili, kamerayı, anteni ve F9P'yi deneyin; sonra PETG.
+  Malzeme: PETG (sahaya çıkan her parça). PLA yalnız ölçü denemesi için: güneşte 50–55 °C'de
+  yumuşar. PLA yoksa denemeler de PETG ile basılır.
+  Önce T0'ı, sonra T2 ve T3'ü basıp profili, kamerayı, anteni ve F9P'yi deneyin.
   0,2 mm katman, 5 duvar (T2'de 6), alt/üst 6 katman, %40 gyroid (T1, T2), %30 (T3–T5).
-  T1 tablaya 245 mm ile sığıyor; kenar (brim) en çok 5 mm.
-  Toplam yaklaşık 0,7 kg PETG.
+  Toplam yaklaşık 0,5 kg PETG.
+  Siyah PETG güneşte çok ısınır; yazın sahaya çıkacak T1 ve T2 için açık renk ya da şeffaf.
 
 PROFİL VE YERLEŞİM
-  Sigma profil 40x40, kanal 8, 930 mm; iki ucu gönyesinde kesilmiş (T2'nin tavanına ve
-  tahtaya düz otursun). İsteğe bağlı: alt uca M8 diş (profilin merkez deliği) açtırılırsa
-  kit arabaya o uçtan da bağlanabilir.
+  Ölçüler omurganın alt ucundan:
+    alt köşe bağlantısı   10–50 (kolun altındaki iç köşe)
+    LiDAR kolu            50–90
+    üst köşe bağlantısı   90–130
+    T1                    90–98 (kolun üstünde; ucu kolun ucuyla aynı hizada)
+    T4                    yaklaşık 100–280 (arka kanal)
+    T5                    yaklaşık 300–520 (arka kanal)
+    T2                    930–1176 (omurganın üst ucu tavana dayanır)
+  T4 ve T5 arka kanalda kayar; yükseklikleri serbesttir. Ön kanalı yalnız köşe
+  bağlantıları kullanır.
 
-  Ölçüler profilin alt ucundan:
-    T1 alt konum   alt yüzü profilin ucuyla aynı hizada (0–70)        LiDAR göz hizası düzeninde ≈ 0,6 m
-    T4             yaklaşık 80–260
-    T5             yaklaşık 280–500
-    T2             üst uç: profil tavana dayanır (860–930 arası kovan)
-  T4 ve T5 arka kanalda kayar; yükseklikleri serbesttir, yalnız T1'in kovanının (üst kenarı 70)
-  üstünde kalmalıdırlar.
+  LiDAR ≈ 0,9 m karşılaştırması: kol, iki köşe bağlantısıyla birlikte omurganın ön kanalında
+  300 mm yukarı kaydırılır (kol 350–390). T4 ve T5 arka kanalda, yerinde kalır. Omurga kolun
+  altından sarkar; bu konumda kit tahtaya değil, elde ya da kelepçeyle taşınır. Her kol
+  konumu ayrı bir geometridir: ayrı kalibrasyon kaydı.
 
-  T1 üst konum (LiDAR ≈ 0,9 m karşılaştırması): T1 profil boyunca 300 mm yukarı kaydırılır
-  (kovan 300–370). T4 ve T5 ya altına (0–300 arası, T4 sığar) ya da üstüne (380–860 arası)
-  alınır. Profil T1'in altından 300 mm sarkar; bu konumda kit tahtaya değil, elde ya da
-  profilden kelepçeyle taşınır. Her T1 konumu ayrı bir geometridir: ayrı kalibrasyon kaydı.
+  Kompakt düzen (kamera ve anten 300 mm aşağıda) için ayrı bir 700 mm omurga.
 
-  Hiza çizgisi: Her parçanın üst kenarına profil üzerinde boya kalemiyle çizgi çekin;
-  her taramadan önce bakın. Kayan parça kaldıraç kolunu sessizce değiştirir.
+  Hiza çizgisi: kolun ve her parçanın kenarına profil üzerinde boya kalemiyle çizgi
+  çekin; her taramadan önce bakın. Kayan parça kaldıraç kolunu sessizce değiştirir.
 
 BAĞLANTI ELEMANLARI (paslanmaz A2/A4 tercih; robotta pusula var, test düzeninde de aynı alışkanlık)
-  Çekiçli T somun, kanal 8, M5               12 (+4 yedek)   öne yerleştirilir, vida sıkılınca döner
-                                                              ve kilitlenir; paslanmazı yoksa çinko
-                                                              kaplı da olur (düzen robota takılmaz)
-  M5 x 14 imbus (DIN 912) + geniş pul        8   T1 (4), T2 (4)
+  Sigma profil 40x40, kanal 8: 1000 mm ve 200 mm, uçları gönyesinde
+  Köşe bağlantısı 40x40, kanal 8, döküm   2   kendi vida ve T somunlarıyla (takım)
+  Çekiçli T somun, kanal 8, M5               10 (+4 yedek)   T1 (2), T2 (4), T4 (2), T5 (2); öne
+                                                              yerleştirilir, vida sıkılınca döner ve
+                                                              kilitlenir; paslanmazı yoksa çinko kaplı
+  M5 x 14 imbus (DIN 912) + geniş pul        4   T2
     (DIN 9021)
-  M5 x 14 havşa başlı (DIN 7991)             4   T4 (2), T5 (2); başlar plakanın cihaz yüzüyle aynı hizada
-    Vida 6 mm duvardan sonra profile ~7–8 mm girer. Kanal dibine dayanırsa (T0'da görülür)
+  M5 x 14 havşa başlı (DIN 7991)             6   T1 (2), T4 (2), T5 (2); başlar plakanın yüzüyle
+                                                 aynı hizada (T1'de L2'nin yuvasının tabanında)
+    Vida 6–7 mm duvardan sonra profile ~7 mm girer. Kanal dibine dayanırsa (T0'da görülür)
     M5 x 12 kullanın.
-  M3 x 14 imbus + pul                        4   L2'yi T1'e bağlar (plaka yuvada 9 mm, L2'nin dişi 6 mm)
+  M3 x 12 imbus (DIN 912), pulsuz            2 (+2)   L2'yi T1'e bağlar, alttan, kolun iki yanından
+                                                     (plaka yuvada 7 mm, L2'nin dişi 6 mm)
   1/4"-20 somun                              1   T2 kovan tavanındaki altıgen yuvaya, profil takılmadan önce
   1/4"-20 saplama 25 mm (B9), Loctite 243    1   somundan yukarı; kamera tabanı ile arasında B10
   1/4"-20 tırtıllı kilit halkası (B10)       1
   M6 x 25 tırtıllı vida, kauçuk uçlu (B14)   2   + 2 M6 somun (dikmelerin dışındaki yuvalara, +y'den sürülür)
   SMA panel geçişi (B15)                     1   üst plakada Ø6,5
   M3 x 12 imbus (B16)                        2   üst plakanın altından bileziğe, vida kendi dişini açar
-  M8 + somun + pul (tahta kalınlığı + 25)    4   yalnız T1'i tahtaya ya da alüminyum 2.2'ye bağlarken
   Cırt bant 20 mm, köpük bant, akü kayışı 25 mm, UV dayanımlı kablo bağı
 
 TAKMA SIRASI
-  1. 1/4"-20 somunu T2'nin tavanındaki yuvaya koyun, T2'yi profilin üst ucuna sonuna kadar geçirin.
-  2. T1'i alttan geçirin (ok yönü ileri, profilin ön yüzü), T4 ve T5'i arka kanala yerleştirin.
-  3. T somunları vidaya birkaç tur takıp kanala sokun; vidayı sıkınca somun döner ve kilitlenir.
-     Önce kovanı profile bastırın, sonra iki yüzdeki vidaları sırayla sıkın.
-  4. Hiza çizgilerini çekin; kaldıraç kolunu (LiDAR merkezi ile anten tabanı) metreyle ölçüp
-     kalibrasyon kaydına yazın.
+  1. Kol: 200 mm'lik profilin ucunu omurganın ön yüzüne dayayın; kolun altı omurganın alt
+     ucundan 50 mm yukarıda. İç köşelere üstte ve altta birer köşe bağlantısı; kolu gönyeyle
+     omurgaya dik tutup vidaları sıkın.
+  2. T1: kolun üst kanalına iki T somun; T1'in ön kenarı kolun ucuyla aynı hizada, ok ileri.
+     İki havşa M5 x 14.
+  3. L2: yuvaya koyun, kablo çıkışı geriye (omurgaya), ileri ekseni oka baksın. Alttan, kolun
+     iki yanındaki deliklerden iki M3 x 12.
+  4. 1/4"-20 somunu T2'nin tavanındaki yuvaya koyun, T2'yi omurganın üst ucuna sonuna kadar
+     geçirin. T somunları vidaya birkaç tur takıp kanala sokun; vidayı sıkınca somun döner ve
+     kilitlenir. Önce kovanı profile bastırın, sonra iki yüzdeki vidaları sırayla sıkın.
+  5. T4 ve T5'i arka kanala yerleştirin.
+  6. Hiza çizgilerini çekin; kaldıraç kolunu (L2'nin taban merkezi ile anten tabanı) metreyle
+     ölçüp kalibrasyon kaydına yazın.
 
-YÜKSEKLİKLER (T1 alt konumda, T1'in alt yüzünden; çizimle neredeyse aynı)
-  LiDAR merkezi ≈ 42 (çizimde 40,5; plaka 8 yerine 10)
-  kamera merkezi ≈ 1040 (kamera tabanı 955 + 85 varsayımı)
-  anten tabanı ≈ 1114 (çizimde 1112)
-  LiDAR yerden 600'de olacaksa T1'in altı yerden ≈ 558'de olur.
-  T1 üst konumda LiDAR 300 mm yukarıdadır; kamera ve anten yerinde kalır.
-  Kompakt düzen (kamera ve anten 300 mm aşağıda) için ayrı bir 630 mm profil.
+YÜKSEKLİKLER (omurganın alt ucundan)
+  L2 tabanı (bulutun orijini) 97, L2 gövdesinin ortası ≈ 130
+  kamera merkezi ≈ 1110 (kamera tabanı 1025 + 85 varsayımı)
+  anten tabanı ≈ 1184
+  Kaldıraç kolu, L2 tabanının merkezinden anten tabanına: ≈ 0,18 m geri, 1,09 m yukarı.
+  LiDAR gövdesinin ortası yerden 600'de olacaksa omurganın alt ucu yerden ≈ 470'te olur;
+  kamera ≈ 1,58 m, anten tabanı ≈ 1,65 m.
 
 ELDE TAŞIMA
-  Profilden, T5 ile T2 arasından tutun; LiDAR kolundan ya da kafadan değil. Kit gövdenin
-  yanında, dik, LiDAR'daki ok yürüme yönünde. Anten baş hizasındadır: kolu yana açık tutun.
+  Omurgadan, T5 ile T2 arasından tutun; LiDAR kolundan ya da kafadan değil. Kit gövdenin
+  yanında, dik, T1'deki ok yürüme yönünde. Tutma yeri yerden ≈ 1,0–1,4 m'de; uzun taramada
+  omurgaya bağlı bir omuz askısı kolu rahatlatır. Anten baş hizasındadır: kolu yana açık tutun.
   Mola verirken kiti dik ve açık gökyüzünde bırakın (yan yatırmayın); kayıt açık kalabilir.
 
 ARABAYA BAĞLAMA
-  T1 alt konumdayken T1'in alt yüzü kitin bağlantı yüzüdür; profilin ucu da aynı yüzdedir.
-  4 x M8 ile arabaya bağlı bir tahtaya oturur. Tahta kitin parçası değildir, kitle araba
-  arasındaki ara parçadır (alüminyumdaki K2 direği ve 2.2 flanşının yerine).
-  Ayrıca profil arabadaki bir dikmeye, T5'in üstünde bir yerden sigma köşe bağlantısıyla ya
-  da kelepçeyle bağlanır. Bu destek taşıyıcı tarafındadır; sensörlerin birbirine göre yerini
-  değiştirmez, ama T1'in plastik plakasının kitin bütün momentini taşımasını önler.
+  Omurganın alt ucu arabaya bağlı bir tahtaya oturur ve arka ya da yan kanaldan bir köşe
+  bağlantısıyla tahtaya cıvatalanır. Tahta kitin parçası değildir, kitle araba arasındaki
+  ara parçadır (alüminyumdaki K2 direği ve 2.2 flanşının yerine). Ayrıca omurga arabadaki bir
+  dikmeye, T5'in üstünde bir yerden köşe bağlantısıyla ya da kelepçeyle bağlanır. Bu destek
+  taşıyıcı tarafındadır; sensörlerin birbirine göre yerini değiştirmez.
 
 KESMEDEN / BASMADAN ÖNCE TEYİT
-  L2'nin 4 x M3 deliğinin yeri (kılavuzun çiziminden ya da LiDAR'ın tabanından şablonla):
-  ölçülünce make_test_stl.py'de L2_HOLES doldurulur; yoksa T1'e yerinde Ø3,4 delinir.
-  L2'nin ileri ekseni T1'deki ok yönüne (+x) bakar.
+  L2'nin delikleri kılavuzun çiziminden alındı (yukarıda); T1'i basmadan önce L2'nin
+  tabanında bir kez cetvelle bakın (karşılıklı iki delik arası 51).
   Satıcının profilinin dış ölçüsü ve kanal derinliği: T0 ile görülür.
+  Köşe bağlantısının bacağı 40 mm'den uzunsa kolun altındaki boşluk (50) yetmeyebilir:
+  betikte ARM_Z0 büyütülür.
   Anten çapı (ANTENNA_D), kameranın 1/4" yuvası ve lens yüksekliği, F9P kalınlığı: T2 ve T3'ün
-  PLA denemesinde görülür.
+  deneme baskısında görülür.

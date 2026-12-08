@@ -7,21 +7,21 @@
 Run: uv run docs/kit-mekanik/uretim/make_test_stl.py
 
 The printed rig replaces the welded K1 block of direk-imalat.html (OK-MEK-001 Rev C)
-for bench, hand-carried and cart tests only. One straight 40x40 T-slot profile
-(slot 8, "sigma profil") is the spine; everything on it is printed. The profile
-runs up to the camera cage (it also replaces the Ø20 neck 1.4), so the camera and
-antenna heights follow the drawing.
+for bench, hand-carried and cart tests only. Two pieces of 40x40 T-slot profile
+(slot 8, "sigma profil") carry everything: a 1000 mm upright spine and a 200 mm
+horizontal LiDAR arm, joined by two die-cast corner brackets (40x40, slot 8), one
+above and one below the arm. The aluminium takes the LiDAR's bending load; the
+printed LiDAR plate only sits flat on the arm. The spine runs up to the camera
+cage (it also replaces the Ø20 neck 1.4).
 
-Nothing is drilled into the profile: every part is held by M5 screws into T-nuts
-(slot 8, hammer-head nuts that drop in from the front). The sleeves carry two
-screws on each of two neighbouring faces (+x and +y), which pull the profile into
-that corner of the bore, so a part goes back to the same place after refitting.
-The LiDAR base is a through-sleeve: it can sit flush with the profile's bottom end
-(the profile then stands on the carrier) or slide up the profile.
+Nothing is drilled into the profiles: every part is held by M5 screws into T-nuts
+(slot 8, hammer-head nuts that drop in from the front). The head's sleeve carries
+two screws on each of two neighbouring faces (+x and +y), which pull the profile
+into that corner of the bore, so it goes back to the same place after refitting.
 
-Axes as in the drawing: x forward, y left, z up. z = 0 is the underside of the
-LiDAR base (same as the underside of 1.2). Each part is modelled in its mounted
-position and then turned into its print orientation and dropped onto the bed.
+Axes as in the drawing: x forward, y left, z up. z = 0 is the spine's bottom end,
+x = y = 0 its axis. Each part is modelled in its mounted position and then turned
+into its print orientation and dropped onto the bed.
 """
 from functools import reduce
 from math import sqrt
@@ -41,16 +41,49 @@ SO = SOCK / 2 + SW             # sleeve outer half width = 26.25
 M5 = 5.5                       # clearance for the M5 screws into the T-nuts
 WASHER = 15.0                  # DIN 9021 M5 washer, outer diameter (clearance check)
 
-BASE_T = 10.0                  # LiDAR base plate thickness
-BASE_SLEEVE_TOP = 70.0         # the base's sleeve: z 0..70, the profile passes through
-TUBE_TOP = 930.0               # top end of the profile (eye-level layout; length 930)
-CAP_Z0 = 860.0                 # bottom of the head's sleeve
-CAMERA_SEAT = 950.0            # top of the crossbar (as on the drawing)
-POST_TOP = 1100.0
+# Spine and arm (two profile pieces, ends cut square)
+TUBE_TOP = 1000.0              # spine length; its top end bears on the head's ceiling
+ARM_LEN = 200.0                # LiDAR arm, from the spine's front face forward
+ARM_X0 = PROFILE / 2           # the arm butts against the spine's front face
+ARM_X1 = ARM_X0 + ARM_LEN      # = 220
+ARM_Z0 = 50.0                  # underside of the arm; room for the lower bracket below it
+ARM_TOP = ARM_Z0 + PROFILE     # = 90
+BRACKET = 40.0                 # corner bracket leg (40 series); checked against ARM_Z0
+
+# LiDAR plate (T1) and the L2 on it
+PLATE_T = 8.0                  # T1 thickness
+SEAT_D = 1.0                   # depth of the L2 seat in T1
+L2_HALF = 37.8                 # seat half width (L2 base 75 + 0.6)
+L2_X = ARM_X1 - 40.0           # L2 centre: the plate ends flush with the arm = 180
+L2_BASE_Z = ARM_TOP + PLATE_T - SEAT_D   # L2 underside = point-cloud origin O = 97
+L2_MID_Z = L2_BASE_Z + 32.5    # mid-height of the 65 mm body
+# L2 bottom: 4 x M3 (6 deep) on a Ø51 circle at -22.5° + k·90° from the L2's +X
+# (manual 2024.10 v1.1, p. 8; +X = away from the outlet, p. 10). The L2's +X points
+# forward (+x). Two holes sit over the arm and cannot take a screw from below; the
+# two beside the arm hold the L2 (with the seat).
+L2_HOLE_R = 25.5
+L2_HOLES = [(round(L2_HOLE_R * np.cos(np.radians(a)), 2), round(L2_HOLE_R * np.sin(np.radians(a)), 2))
+            for a in (-22.5, 67.5, 157.5, 247.5)]
+L2_SCREWS = [(x, y) for x, y in L2_HOLES if abs(y) > PROFILE / 2]
+M3_HEAD = 5.5                  # DIN 912 M3 head diameter
+T1_SCREWS_X = (L2_X - 20.0, L2_X + 20.0)   # countersunk M5 into T-nuts in the arm's top slot
+
+# Head (T2), relative to the spine's top end
+CAP_Z0 = TUBE_TOP - 70.0       # bottom of the head's sleeve
+CAMERA_SEAT = TUBE_TOP + 20.0  # top of the crossbar
+POST_TOP = TUBE_TOP + 170.0
 TOP_T = 6.0
+Z_B14 = TUBE_TOP + 80.0        # camera side screws (M6)
+Z_COAX = TUBE_TOP + 148.0      # antenna cable through the rear post
+CAMERA_MID_Z = TUBE_TOP + 110.0   # camera base + 85 (assumed)
+ANTENNA_BASE_Z = POST_TOP + TOP_T + 8.0
 
 ANTENNA_D = 30.0               # ANT-M7 measured diameter; bore = d + 0.5 (drawing p. 9)
-L2_HOLES = []                  # [(x, y), ...] relative to the L2 centre, once measured
+
+assert ARM_Z0 >= BRACKET + 5, "no room for the lower bracket under the arm"
+assert len(L2_SCREWS) == 2
+for _x, _y in L2_SCREWS:      # screw heads pass beside the arm when fitted from below
+    assert abs(_y) - M3_HEAD / 2 >= PROFILE / 2 + 0.5, (_x, _y)
 
 
 # ---------------------------------------------------------------- helpers
@@ -111,39 +144,30 @@ def slot_screws(zs):
     return holes
 
 
-# ---------------------------------------------------------------- A: LiDAR base
-def lidar_base():
-    """Replaces 1.2: plate with the L2 seat 150 mm ahead of the profile, through-sleeve.
+# ---------------------------------------------------------------- A: LiDAR plate
+def lidar_plate():
+    """T1: flat plate on top of the arm's front end, L2 seat on top.
 
-    Keeps 1.2's 90x90 pattern (Ø8.5) and the two Ø6.2 pin holes, so the same part
-    also sits on an aluminium K2 flange (2.2) later (base flush with the profile end).
+    Two countersunk M5 (DIN 7991) go into T-nuts in the arm's top slot; their heads
+    sit flush in the seat floor, under the L2, so the plate goes on first. The L2
+    then drops into the seat and is held by two M3 screws from below, through the
+    plate's wings beside the arm.
     """
-    x0, x1, hy = -55.0, 190.0, 60.0
-    plate = box(x0, x1, -hy, hy, 0, BASE_T)
-    sl_top = BASE_SLEEVE_TOP
-    body = plate + sleeve(BASE_T, sl_top)
-    # ribs: two forward to the L2 seat, two back, one on each side
-    ribs = []
-    for y in (-18, 18):
-        ribs.append(prism_xz([(SO - 1, BASE_T), (108, BASE_T), (SO - 1, sl_top - 5)], y - 3, y + 3))
-        ribs.append(prism_xz([(-SO + 1, BASE_T), (-SO + 1, sl_top - 5), (x0 + 3, BASE_T)], y - 3, y + 3))
-    for s in (-1, 1):
-        ribs.append(prism_yz([(s * (SO - 1), BASE_T), (s * (hy - 3), BASE_T), (s * (SO - 1), sl_top - 5)], -17, -11))
-    body = union(body, *ribs)
-    cut = slot_screws((25, 55))
-    cut.append(box(-SOCK / 2, SOCK / 2, -SOCK / 2, SOCK / 2, -1, BASE_T + 1))   # through
-    for x in (-45, 45):
-        for y in (-45, 45):
-            cut.append(cyl_z(x, y, -1, BASE_T + 1, 8.5))
-    for x, y in ((45, 0), (0, -45)):
-        cut.append(cyl_z(x, y, -1, BASE_T + 1, 6.2))
-    # L2 seat: 75.6 square, 1 mm deep, forward arrow engraved beside it, centre dimple
-    cut.append(box(150 - 37.8, 150 + 37.8, -37.8, 37.8, BASE_T - 1, BASE_T + 1))
-    cut.append(cyl_z(150, 0, BASE_T - 2, BASE_T + 1, 2, 16))
-    arrow = ccw([(118, 47), (165, 47), (165, 43), (180, 50), (165, 57), (165, 53), (118, 53)])
-    cut.append(arrow.extrude(1.2).translate((0, 0, BASE_T - 0.8)))
-    for x, y in L2_HOLES:
-        cut.append(cyl_z(150 + x, y, -1, BASE_T + 1, 3.4))
+    x0, x1, hy = L2_X - 40.0, ARM_X1, 48.0
+    z0, z1 = ARM_TOP, ARM_TOP + PLATE_T
+    body = box(x0, x1, -hy, hy, z0, z1)
+    cut = [box(L2_X - L2_HALF, L2_X + L2_HALF, -L2_HALF, L2_HALF, z1 - SEAT_D, z1 + 1)]
+    floor = z1 - SEAT_D
+    cut.append(cyl_z(L2_X, 0, floor - 1, z1 + 1, 2, 16))                 # centre dimple
+    for x in T1_SCREWS_X:
+        cut.append(cyl_z(x, 0, z0 - 1, z1 + 1, M5))
+        # 90° countersink, Ø10.4 at the seat floor
+        cut.append(Manifold.cylinder(3.0, 2.7, 5.7, circular_segments=SEG).translate((x, 0, floor - 2.5)))
+    for x, y in L2_SCREWS:
+        cut.append(cyl_z(L2_X + x, y, z0 - 1, z1 + 1, 3.4))
+    # forward arrow on the left margin, beside the seat
+    arrow = ccw([(150, 41.5), (190, 41.5), (190, 40), (204, 43.5), (190, 47), (190, 45.5), (150, 45.5)])
+    cut.append(arrow.extrude(1.2).translate((0, 0, z1 - 0.8)))
     return body - union(*cut)
 
 
@@ -166,8 +190,8 @@ def head():
         parts.append(prism_xz([(s * px0, POST_TOP - 15), (s * px0, POST_TOP), (s * (px0 - 15), POST_TOP)], -10, 10))
         # boss for the side screw (B14, M6) with a chamfer underneath
         bx0, bx1 = sorted((s * px1, s * (px1 + 12)))
-        parts.append(box(bx0, bx1, -10, 10, 1000, 1020))
-        parts.append(prism_xz([(s * px1, 988), (s * px1, 1000), (s * (px1 + 12), 1000)], -10, 10))
+        parts.append(box(bx0, bx1, -10, 10, Z_B14 - 10, Z_B14 + 10))
+        parts.append(prism_xz([(s * px1, Z_B14 - 22), (s * px1, Z_B14 - 10), (s * (px1 + 12), Z_B14 - 10)], -10, 10))
     parts.append(box(-px1, px1, -10, 10, POST_TOP, POST_TOP + TOP_T))   # top plate (1.7)
     # F9P seat on the rear face: foam tape on the outer face, strap through the tunnel
     parts.append(box(-SO - 8.75, -SO + 1, -SO, SO, z0, z0 + 58))
@@ -179,12 +203,12 @@ def head():
     cut.append(hexagon(0, 0, zt - 1, zt + 6, 11.4))
     cut.append(cyl_z(0, 0, zt, CAMERA_SEAT + 1, 6.6))
     # side screws B14: M6 along x, nut slot open towards +y
-    cut.append(cyl_x(0, 1010, -70, 70, 6.5))
+    cut.append(cyl_x(0, Z_B14, -70, 70, 6.5))
     for s in (-1, 1):
         nx0, nx1 = sorted((s * (px1 + 3.5), s * (px1 + 9)))
-        cut.append(box(nx0, nx1, -5.9, 11, 1010 - 5.15, 1010 + 5.15))
+        cut.append(box(nx0, nx1, -5.9, 11, Z_B14 - 5.15, Z_B14 + 5.15))
     # coax hole through the rear post (Ø10 along x, below the top plate)
-    cut.append(cyl_x(0, 1078, -60, -20, 10))
+    cut.append(cyl_x(0, Z_COAX, -60, -20, 10))
     # top plate: SMA bulkhead (B15) and the two collar screws (B16)
     cut.append(cyl_z(0, 0, POST_TOP - 1, POST_TOP + TOP_T + 1, 6.5))
     for x in (-17.6, 17.6):
@@ -264,7 +288,7 @@ def write_stl(m, path):
 PARTS = {
     # name: (builder, print orientation as rotation in degrees)
     "T0_kovan_deneme": (fit_test, (0, 0, 0)),
-    "T1_lidar_ayagi": (lidar_base, (0, 0, 0)),
+    "T1_lidar_plakasi": (lidar_plate, (0, 0, 0)),
     "T2_kafa_kafes": (head, (0, 0, 0)),          # sleeve opening down on the bed
     "T3_anten_bilezigi": (antenna_collar, (0, 0, 0)),
     "T4_aku_plakasi": (battery_plate, (0, 0, 0)),
