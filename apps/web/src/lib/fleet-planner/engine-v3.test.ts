@@ -2342,6 +2342,62 @@ describe("planner-v3: review scenarios", () => {
       expect(assignment(out, "n")!.reason.path).toMatchObject({ dock_station_id: "C" });
     });
   });
+
+  it("a committed job choosing another dock station counts the dispatched jobs of robots laid out after it", () => {
+    // Found by the fleet sim (station network): k's own dock station B was
+    // full (r3 lives there); C, as near, held r2's dispatched job (its order
+    // docks there), but r2's day was laid out after r1's, so C looked free:
+    // k moved to C, three robots on two places. B and C have one place each.
+    const k = {
+      ...kept("k", "r1", [span(TODAY, "12:00", "15:00")], "committed"),
+      dockStationId: "B",
+    };
+    const d = {
+      ...kept("d", "r2", [span(TODAY, "07:00", "18:00")], "dispatched"),
+      dockStationId: "C",
+    };
+    const out = plan(
+      input({
+        stations: [
+          station("A", { chargeSlots: 4 }),
+          station("B", { chargeSlots: 1 }),
+          station("C", { chargeSlots: 1 }),
+        ],
+        robots: [
+          robot("r1", "A"),
+          robot("r2", "A", {
+            openMission: running("d"),
+            anchor: { nodeId: "e-p-d", at: at(TODAY, "08:00"), batteryMin: 100 },
+          }),
+          robot("r3", "B"),
+        ],
+        requests: [
+          request("k", {
+            areaM2: 1200,
+            status: "scheduled",
+            scheduledDate: TODAY,
+            earliest: TODAY,
+          }),
+          request("d", {
+            areaM2: 9000,
+            status: "scheduled",
+            scheduledDate: TODAY,
+            earliest: TODAY,
+          }),
+        ],
+        nodes: [sNode("A"), sNode("B"), sNode("C"), eNode("p-k"), eNode("p-d")],
+        edges: [
+          edge("n-A", "n-B", 1),
+          edge("n-B", "e-p-k", 0.2),
+          edge("e-p-k", "n-C", 0.2),
+          edge("n-C", "e-p-d", 0.2),
+        ],
+        assignments: [k, d],
+      }),
+    );
+    // Neither has a place: k keeps its own (warned), C stays r2's.
+    expect(assignment(out, "k")!.reason.path).toMatchObject({ dock_station_id: "B" });
+  });
 });
 
 // Found by the fleet sim (package D): a job ops moved to a robot and day
