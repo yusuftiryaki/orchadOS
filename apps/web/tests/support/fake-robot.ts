@@ -84,7 +84,13 @@ export interface FakeRobotOptions {
   /**
    * While waiting for an order, holding or paused: robot_report_state every
    * this many ms, as the agent's state keeps a robot online for the planner
-   * (silent for 15 minutes = offline). Default 0: off.
+   * (silent for 15 minutes = offline). On a virtual clock also as soon as
+   * the clock moved (waiting for an order, the clock is checked every
+   * CLOCK_POLL_MS): the planner and the minute job read the robot's state at
+   * the clock they run at, as the agent's state every few seconds keeps it
+   * current against the minute job (a state from the clock's previous step
+   * kept a charged robot CHARGING and its last walk of the day went a step
+   * late, past midnight). Default 0: off.
    */
   heartbeatMs?: number;
   /**
@@ -256,6 +262,8 @@ export class FakeRobot {
   // Last automatic photo per reason: at most one in two minutes (spec §5.6).
   private readonly lastAuto = new Map<string, number>();
   private lastBeat = 0;
+  // The virtual clock at the last beat (null: none yet, or no virtual clock).
+  private lastBeatClock: number | null = null;
   private readonly client: SupabaseClient;
   private channel: RealtimeChannel | null = null;
   // Applied or answered action ids; queued ones wait to be applied; checking:
@@ -872,7 +880,15 @@ export class FakeRobot {
       const left = Math.min(until, this.stopAt ?? until) - Date.now();
       if (left <= 0) throw new Error("fake robot: no order");
       await this.beat(() => this.idleState());
-      await this.sleep(Math.min(left, this.opts.pollIntervalMs), () => this.nudged);
+      if (this.clock) {
+        // On a virtual clock: a beat as soon as the clock moves; the order
+        // is still fetched on a nudge or every pollIntervalMs.
+        const fetchAt = Date.now() + Math.min(left, this.opts.pollIntervalMs);
+        while (!this.nudged && !this.stopped && Date.now() < fetchAt) {
+          await this.sleep(Math.min(fetchAt - Date.now(), CLOCK_POLL_MS), () => this.nudged);
+          if (!this.nudged && !this.stopped) await this.beat(() => this.idleState());
+        }
+      } else await this.sleep(Math.min(left, this.opts.pollIntervalMs), () => this.nudged);
       via = this.nudged ? "live" : "poll";
       this.nudged = false;
       if (this.stopped) throw new Error("fake robot: stopped");
@@ -997,10 +1013,19 @@ export class FakeRobot {
     }
   }
 
-  /** robot_report_state when heartbeatMs has passed since the last beat. */
+  /**
+   * robot_report_state when heartbeatMs has passed since the last beat, or
+   * the virtual clock moved.
+   */
   private async beat(state: () => Record<string, unknown>) {
-    if (this.opts.heartbeatMs <= 0 || Date.now() - this.lastBeat < this.opts.heartbeatMs) return;
+    const moved = this.clock !== null && this.clock() !== this.lastBeatClock;
+    if (
+      this.opts.heartbeatMs <= 0 ||
+      (!moved && Date.now() - this.lastBeat < this.opts.heartbeatMs)
+    )
+      return;
     this.lastBeat = Date.now();
+    this.lastBeatClock = this.clock ? this.clock() : null;
     await this.rpc("robot_report_state", { p_state: state() });
   }
 

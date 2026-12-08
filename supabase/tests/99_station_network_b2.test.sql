@@ -10,7 +10,7 @@
 -- One transaction.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(137);
+select plan(143);
 
 select testing.reset_to_seed();
 
@@ -910,6 +910,46 @@ select pg_temp.robot_state(jsonb_build_object('transit', true, 'dock', 'ST-' || 
   'battery', jsonb_build_object('soc', 0.05, 'supervisor', 'NORMAL')));
 select is(private.fleet_leg_wait_why((select l from public.plan_leg l where l.robot_id = pg_temp.id('robot')
   and l.day = pg_temp.d1() + 5 and l.seq = 2)), null, 'leg_waiting: not while docked');
+
+-- ---------------------------------------------------------------------------
+-- 10. Found by the fleet sim: a walk still under way that docks at a station
+-- starts the replanned day with the battery the robot will have there (its
+-- reported battery less the walk left), not a full one: a full one dropped
+-- the charging stop it walked there for and gave its place to another robot
+-- (four robots at a three-place station).
+-- ---------------------------------------------------------------------------
+
+delete from public.plan_leg where robot_id = pg_temp.id('robot') and day = pg_temp.d1() + 5;
+insert into public.plan_leg (org_id, robot_id, day, seq, kind, from_node, to_node, edge_ids, edge_dirs, start_at,
+  end_at, status, station_id, mission_id)
+values ('b0000000-0000-4000-8000-000000000001', pg_temp.id('robot'), pg_temp.d1() + 5, 1, 'transit',
+  pg_temp.id('nE'), pg_temp.id('nH'), array[pg_temp.id('e1')], array[false], now() - interval '10 minutes',
+  now() + interval '30 minutes', 'dispatched', pg_temp.id('H'), pg_temp.id('dockm'));
+select pg_temp.robot_state('{"transit": true, "dock": null, "battery": {"soc": 0.5, "supervisor": "NORMAL"}}');
+select is(private.fleet_robot_anchor(pg_temp.id('robot'), pg_temp.d1() + 5, now()) ->> 'nodeId',
+  pg_temp.id('nH')::text, 'anchor_under_way: the station the walk docks at');
+select is((private.fleet_robot_anchor(pg_temp.id('robot'), pg_temp.d1() + 5, now()) ->> 'batteryMin')::numeric,
+  30::numeric, 'anchor_under_way: the reported battery less the 30 minutes still to walk');
+select pg_temp.robot_state('{"transit": true, "dock": null, "battery": {"soc": 0.1, "supervisor": "NORMAL"}}');
+select is((private.fleet_robot_anchor(pg_temp.id('robot'), pg_temp.d1() + 5, now()) ->> 'batteryMin')::numeric,
+  0::numeric, 'anchor_under_way: never below empty');
+-- Past its planned end (the robot slower than planned): nothing more taken off.
+update public.plan_leg set end_at = now() - interval '5 minutes'
+where robot_id = pg_temp.id('robot') and day = pg_temp.d1() + 5 and seq = 1;
+select pg_temp.robot_state('{"transit": true, "dock": null, "battery": {"soc": 0.5, "supervisor": "NORMAL"}}');
+select is((private.fleet_robot_anchor(pg_temp.id('robot'), pg_temp.d1() + 5, now()) ->> 'batteryMin')::numeric,
+  60::numeric, 'anchor_under_way: past its end, the reported battery');
+-- No battery reported: the engine's own, as before.
+select pg_temp.robot_state('{"transit": true, "dock": null}');
+select is(private.fleet_robot_anchor(pg_temp.id('robot'), pg_temp.d1() + 5, now()) ->> 'batteryMin', null,
+  'anchor_under_way: no battery reported, none');
+-- A walk under way to a parcel's entry (not docking): the engine's own, as before.
+update public.plan_leg set station_id = null, to_node = pg_temp.id('nE'), from_node = pg_temp.id('nH'),
+  edge_dirs = array[true], end_at = now() + interval '30 minutes'
+where robot_id = pg_temp.id('robot') and day = pg_temp.d1() + 5 and seq = 1;
+select pg_temp.robot_state('{"transit": true, "dock": null, "battery": {"soc": 0.5, "supervisor": "NORMAL"}}');
+select is(private.fleet_robot_anchor(pg_temp.id('robot'), pg_temp.d1() + 5, now()) ->> 'batteryMin', null,
+  'anchor_under_way: a walk to a parcel keeps the engine''s own battery');
 
 select * from finish();
 rollback;
