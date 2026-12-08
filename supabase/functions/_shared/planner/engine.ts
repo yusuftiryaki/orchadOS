@@ -1251,7 +1251,7 @@ class Planner {
     ctx: RobotCtx,
     day: number,
     jobs: Placed[],
-    limit = this.dayEnd(day),
+    limit = this.dayEnd(day, ctx.robot.id),
     extra: Placed | null = null,
   ): Layout | null {
     const v3 = this.net(ctx);
@@ -1337,7 +1337,16 @@ class Planner {
       const win = this.win(job.request, day, pass);
       // Spraying is not spread over days inside hour slots (one run of slots).
       if (win && this.contiguous(job.request)) return null;
-      const mowed = this.mow(ctx, day, job, state, remaining, this.dayEnd(day), own, win);
+      const mowed = this.mow(
+        ctx,
+        day,
+        job,
+        state,
+        remaining,
+        this.dayEnd(day, ctx.robot.id),
+        own,
+        win,
+      );
       if (mowed <= 0) return null;
       remaining -= mowed;
       spans.push({ day, start: state.depart ?? start, end: state.cursor });
@@ -1872,7 +1881,7 @@ class Planner {
       const other = q.spans.find((x) => x.day === day);
       if (other && other.start < span.end && other.end > span.start) return { why: "robot_busy" };
     }
-    const layout = this.layOut(ctx, day, rd.placed, this.dayEnd(day), p);
+    const layout = this.layOut(ctx, day, rd.placed, this.dayEnd(day, ctx.robot.id), p);
     return layout ? { layout } : { why: "capacity" };
   }
 

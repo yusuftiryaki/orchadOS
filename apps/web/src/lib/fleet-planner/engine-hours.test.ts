@@ -688,6 +688,47 @@ const brief = (legs: PlannedLeg[]) =>
     (l) => `${l.kind}${l.stationId ? `@${l.stationId}` : ""} ${local(l.start)}-${local(l.end)}`,
   );
 
+describe("a network robot's planned day ends one planner run before midnight", () => {
+  it("a kept day too: its walk for the night ends by 23:50", () => {
+    // Found by the fleet sim: a kept job's day was laid out to midnight (the
+    // margin held only for new work), its walk home planned to 23:56; sent a
+    // few minutes late, the robot docked after midnight. Home a is 1 km (20
+    // minutes) from the parcel, b 0.3 km (6 minutes).
+    const r = nrequest("a", { earliest: TODAY, status: "scheduled", scheduledDate: TODAY });
+    const out = plan(
+      input({
+        mode: "event",
+        now: at(TODAY, "18:00"),
+        stations: [nstation("a"), nstation("b")],
+        robots: [
+          nrobot("r-1", "a", {
+            anchor: { nodeId: "e-p-a", at: at(TODAY, "18:00"), batteryMin: 120 },
+          }),
+        ],
+        requests: [r],
+        assignments: [
+          assignment({
+            requestId: "a",
+            status: "committed",
+            slots: [{ day: TODAY, start: at(TODAY, "18:00"), end: at(TODAY, "23:35") }],
+          }),
+        ],
+        network: {
+          nodes: [sNode("a"), sNode("b"), eNode("p-a")],
+          edges: [edge("n-a", "e-p-a", 1), edge("n-b", "e-p-a", 0.3)],
+        },
+        openRelocations: [],
+        relocationHistory: [],
+      }),
+    );
+    const legs = legsOf(out, TODAY);
+    const night = legs.find((l) => l.kind === "night");
+    expect(night?.stationId, JSON.stringify(brief(legs))).toBe("b");
+    for (const l of legs.filter((x) => x.kind !== "night"))
+      expect(local(l.end) <= "23:50", JSON.stringify(brief(legs))).toBe(true);
+  });
+});
+
 describe("working hours 07:00-24:00 (planner-v3)", () => {
   it("a day works into the evening and is docked at home by midnight", () => {
     // 6 hours of work on a 120/90 battery: one day to 24:00.
