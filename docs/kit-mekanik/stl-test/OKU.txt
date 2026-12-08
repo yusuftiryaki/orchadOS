@@ -144,7 +144,9 @@ ARABAYA BAĞLAMA
 KESMEDEN / BASMADAN ÖNCE TEYİT
   L2'nin delikleri kılavuzun çiziminden alındı (yukarıda); L2'nin tabanında cetvelle
   teyit edildi: karşılıklı iki delik arası 51 (8 Aralık 2026).
-  Satıcının profilinin dış ölçüsü ve kanal derinliği: T0 ile görülür.
+  Satıcının profilinin dış ölçüsü ve kanal derinliği: T0 ile görülür. Alınan profil 40,3 ölçüldü;
+  ilk T0 (kovan 40,5, baskıda 40,3) ancak zorla girdi. Kovan 40,8'e çıkarıldı (PROFILE_FIT,
+  8 Aralık 2026): baskıda ≈ 40,6, elle kayar.
   Köşe bağlantısının bacağı 40 mm'den uzunsa kolun altındaki boşluk (50) yetmeyebilir:
   betikte ARM_Z0 büyütülür.
   Anten çapı (ANTENNA_D), kameranın 1/4" yuvası ve lens yüksekliği, F9P kalınlığı: T2 ve T3'ün

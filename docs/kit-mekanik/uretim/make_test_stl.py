@@ -34,10 +34,13 @@ from manifold3d import CrossSection, Manifold
 OUT = Path(__file__).resolve().parent.parent / "stl-test"
 SEG = 64
 
-PROFILE = 40.0                 # 40x40 T-slot profile, slot 8
-SOCK = PROFILE + 0.5           # sleeve bore (PETG prints slightly tight)
+PROFILE = 40.0                 # 40x40 T-slot profile, slot 8 (nominal)
+PROFILE_FIT = 40.3             # measured on the supplied profile (2026-12-08)
+# Sleeve bore. PETG prints the bore about 0.2 under size (T0 at 40.5 came out 40.3,
+# and the 40.3 profile went in only by force), so 40.8 prints to about 40.6: 0.3 slide.
+SOCK = PROFILE_FIT + 0.5
 SW = 6.0                       # sleeve wall
-SO = SOCK / 2 + SW             # sleeve outer half width = 26.25
+SO = SOCK / 2 + SW             # sleeve outer half width = 26.4
 M5 = 5.5                       # clearance for the M5 screws into the T-nuts
 WASHER = 15.0                  # DIN 9021 M5 washer, outer diameter (clearance check)
 
