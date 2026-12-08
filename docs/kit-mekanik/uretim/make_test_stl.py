@@ -272,6 +272,28 @@ def fit_test():
         - cyl_y(0, h / 2, 0, SO + 1, M5)
 
 
+# ---------------------------------------------------------------- T0b: bore gauges
+GAUGE_BORES = (40.6, 40.7, 40.8, 40.9, 41.0)   # design bores; PETG prints ~0.2 under
+
+
+def bore_gauges():
+    """Five thin square rings, one per bore in GAUGE_BORES, for a quick fit check on
+    the profile (5 mm tall, about 10 minutes). Ring n carries n small notches on its
+    outer edge, counting from the smallest bore. The ring that slides on by hand
+    without play sets SOCK."""
+    h, wall, gap = 5.0, 3.0, 6.0
+    rings, x = [], 0.0
+    for n, b in enumerate(GAUGE_BORES, start=1):
+        o = b / 2 + wall
+        ring = box(-o, o, -o, o, 0, h) - box(-b / 2, b / 2, -b / 2, b / 2, -1, h + 1)
+        for k in range(n):                     # notches on the -y edge, 2 wide, 1.5 deep
+            nx = -o + 6 + k * 5
+            ring -= box(nx, nx + 2, -o - 1, -o + 1.5, -1, h + 1)
+        col, row = (n - 1) % 3, (n - 1) // 3
+        rings.append(ring.translate((col * (2 * o + gap), -row * (2 * o + gap), 0)))
+    return union(*rings)
+
+
 # ---------------------------------------------------------------- output
 def write_stl(m, path):
     mesh = m.to_mesh()
@@ -291,12 +313,16 @@ def write_stl(m, path):
 PARTS = {
     # name: (builder, print orientation as rotation in degrees)
     "T0_kovan_deneme": (fit_test, (0, 0, 0)),
+    "T0b_kovan_olcu_seti": (bore_gauges, (0, 0, 0)),
     "T1_lidar_plakasi": (lidar_plate, (0, 0, 0)),
     "T2_kafa_kafes": (head, (0, 0, 0)),          # sleeve opening down on the bed
     "T3_anten_bilezigi": (antenna_collar, (0, 0, 0)),
     "T4_aku_plakasi": (battery_plate, (0, 0, 0)),
     "T5_kutu_plakasi": (box_plate, (0, 0, 0)),
 }
+
+
+MULTI_BODY = {"T0b_kovan_olcu_seti"}   # separate rings on one plate
 
 
 def main():
@@ -306,7 +332,7 @@ def main():
     for name, (build, rot) in PARTS.items():
         m = build()
         assert m.status().name == "NoError", (name, m.status())
-        if m.decompose().__len__() != 1:
+        if name not in MULTI_BODY and len(m.decompose()) != 1:
             raise SystemExit(f"{name}: {len(m.decompose())} separate bodies")
         m = on_bed(m.rotate(rot))
         b = m.bounding_box()
