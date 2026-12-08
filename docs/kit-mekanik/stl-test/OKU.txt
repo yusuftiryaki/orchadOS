@@ -56,6 +56,9 @@ BASKI
   Önce T0'ı, sonra T2 ve T3'ü basıp profili, kamerayı, anteni ve F9P'yi deneyin.
   0,2 mm katman, 5 duvar (T2'de 6), alt/üst 6 katman, %40 gyroid (T1, T2), %30 (T3–T5).
   Toplam yaklaşık 0,5 kg PETG.
+  ElegooSlicer ayarları: uretim/elegooslicer/orchados-kit-petg-30.json ve -40.json
+  (Dosya > İçe aktar > Ayarları içe aktar; Elegoo'nun "0.20mm Standard @Elegoo CC2 0.4 nozzle"
+  ayarından türetildi). Yazıcı Centauri Carbon 2 0.4, filament PETG. T1 için %40, öbürleri %30.
   Siyah PETG güneşte çok ısınır; yazın sahaya çıkacak T1 ve T2 için açık renk ya da şeffaf.
 
 PROFİL VE YERLEŞİM
