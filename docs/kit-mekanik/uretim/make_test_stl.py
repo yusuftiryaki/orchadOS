@@ -273,11 +273,11 @@ def fit_test():
 
 
 # ---------------------------------------------------------------- T0b: bore gauges
-GAUGE_BORES = (40.6, 40.7, 40.8, 40.9, 41.0)   # design bores; PETG prints ~0.2 under
+GAUGE_BORES = (40.7, 40.8, 40.9)   # design bores; PETG prints ~0.2 under
 
 
 def bore_gauges():
-    """Five thin square rings, one per bore in GAUGE_BORES, for a quick fit check on
+    """Three thin square rings, one per bore in GAUGE_BORES, for a quick fit check on
     the profile (5 mm tall, about 10 minutes). Ring n carries n small notches on its
     outer edge, counting from the smallest bore. The ring that slides on by hand
     without play sets SOCK."""
