@@ -504,7 +504,7 @@ def page_details(pdf):
     v = FRONT
     L = 0.60
     note(ax, v, (0, 0, S.POST_TOP + S.TOP_T), "SMA geçişi Ø6,5 ve\n2 × Ø3,4 (T3 vidaları)", L, 0.95, ha="right")
-    note(ax, v, (0, 0, t + 15), "1/4\"-20 saplama; somunu\ntavandaki altıgen yuvada\n(profil takılmadan önce)", L, 0.45, ha="right")
+    note(ax, v, (0, 0, t + 15), "1/4\" adaptör (JJC GM1414);\nsomunu tablanın altındaki\nyuvada, soldan sürülür", L, 0.45, ha="right")
     note(ax, v, (0, 0, z0 + 35), f"M5 vida, z {z0 + 35:.0f}", L, 0.17, ha="right")
     note(ax, v, (0, 0, z0 + 10), f"M5 vida, z {z0 + 10:.0f}", L, 0.07, ha="right")
     dim(ax, v.p((0, SO, z0)), v.p((0, SO, S.POST_TOP + S.TOP_T)), 22,
@@ -539,9 +539,9 @@ def page_assembly(pdf):
         ["Anahtar, sigorta yuvası", "KCD1 (delik 19×13); 5×20 panel, Ø12, 3 A", "1 + 1", "T5 sağ duvarı"],
         ["İmbus vida", "M3×12, DIN 912 (pulsuz)", "2 (+2)", "L2 → T1 (alttan)"],
         ["İmbus vida", "M3×12", "2", "üst plaka → T3 (B16)"],
-        ["Somun / saplama", "1/4\"-20 somun, 25 mm saplama", "1 / 1", "T2 tavanı (B9), Loctite 243"],
-        ["Kilit halkası", "1/4\"-20 tırtıllı", "1", "kamera altı (B10)"],
-        ["Tırtıllı vida + somun", "M6×25, kauçuk uçlu", "2 + 2", "kamera yan tutucu (B14)"],
+        ["Adaptör + somun", "1/4\" erkek-erkek, yakalı (JJC GM1414); 1/4\"-20 somun", "1 + 1",
+         "kamera tablası; somun yuvası"],
+        ["Tırtıllı vida + somun", "M6×40, kauçuk uçlu", "2 + 2", "kamera yan tutucu (B14)"],
         ["SMA panel geçişi", "antenin fişine uygun", "1", "üst plaka Ø6,5 (B15)"],
         ["Cırt, köpük bant, kayış,", "20 mm, 1–2 mm, 25 mm,", "", "F9P, akü, kablolar;"],
         ["kablo bağı (UV)", "200 mm", "", "yapışkanlı cırt: T5 içi"],
@@ -563,7 +563,8 @@ def page_assembly(pdf):
         f"3.  T1: kolun üst kanalına iki T somun; T1'i ucu kolun ucuyla aynı hizada koyup iki havşa M5×14 ile sıkın.",
         "4.  L2 → T1: L2'yi yuvaya koyun, kablo çıkışı geriye (omurgaya), ileri ekseni T1'deki oka baksın.",
         "     Kolun iki yanındaki deliklerden alttan iki M3×12. Öbür iki delik kolun üstünde kalır.",
-        "5.  1/4\"-20 somunu T2'nin tavanındaki altıgen yuvaya koyun. Saplamayı Loctite 243 ile vidalayın, üstüne B10.",
+        "5.  1/4\"-20 somunu tablanın altındaki yuvaya soldan sürün; adaptörü elle, yakası tablaya oturana kadar",
+        "     vidalayın. Kamera adaptöre takılır; yönünü kafes ve B14 yan vidaları tutar.",
         "6.  T3'ü üst plakaya alttan M3×12 ile; SMA geçişini Ø6,5 deliğe; anten kablosu arka dikmedeki Ø10 delikten.",
         "7.  T2'yi omurganın üst ucuna sonuna kadar geçirin: profil tavana dayanır. Ön ve sol yüze dört M5 vida;",
         "     kovanı profile bastırıp vidaları çapraz sırayla sıkın.",

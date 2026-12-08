@@ -76,9 +76,11 @@ CAP_Z0 = TUBE_TOP - 70.0       # bottom of the head's sleeve
 CAMERA_SEAT = TUBE_TOP + 20.0  # top of the crossbar
 POST_TOP = TUBE_TOP + 170.0
 TOP_T = 6.0
-Z_B14 = TUBE_TOP + 80.0        # camera side screws (M6)
+Z_B14 = TUBE_TOP + 80.0        # camera side screws (M6 x 40: head at |x| 58, camera face at 25)
 Z_COAX = TUBE_TOP + 148.0      # antenna cable through the rear post
 CAMERA_MID_Z = TUBE_TOP + 110.0   # camera base + 85 (assumed)
+CAM_PLATE = 2.0                # plate between the adapter's collar and the nut
+CAM_NUT_AF, CAM_NUT_H = 11.4, 6.0   # pocket for a 1/4"-20 hex nut (7/16" = 11.1 AF, 5.6 thick)
 ANTENNA_BASE_Z = POST_TOP + TOP_T + 8.0
 
 ANTENNA_D = 30.0               # ANT-M7 measured diameter; bore = d + 0.5 (drawing p. 9)
@@ -202,9 +204,17 @@ def head():
 
     cut = slot_screws((z0 + 10, z0 + 35))                  # below the crossbar gussets
     cut.append(box(-SO - 6, -SO - 2.5, -SO - 1, SO + 1, z0 + 18, z0 + 40))   # strap tunnel 22 x 3.5
-    # camera: 1/4"-20 nut pocket from below + stud hole (B9, B10)
-    cut.append(hexagon(0, 0, zt - 1, zt + 6, 11.4))
+    # camera: a 1/4"-20 male-male adapter with a collar (JJC GM1414, 19 long, collar
+    # Ø16) stands on the seat; its lower thread goes through the 2 mm plate into a plain
+    # 1/4"-20 nut held in a hex pocket right under it. The nut slides in from the left (+y)
+    # before the adapter goes in; the pocket keeps it from turning, so
+    # the adapter is screwed in by hand until the collar sits on the plate. The camera's
+    # direction is then set by the cage posts and the B14 side screws, not by the thread.
+    # Works with a lower thread from about 4 mm long.
+    nut_z0 = CAMERA_SEAT - CAM_PLATE - CAM_NUT_H
     cut.append(cyl_z(0, 0, zt, CAMERA_SEAT + 1, 6.6))
+    cut.append(hexagon(0, 0, nut_z0, nut_z0 + CAM_NUT_H, CAM_NUT_AF).rotate((0, 0, 30)))
+    cut.append(box(-CAM_NUT_AF / 2, CAM_NUT_AF / 2, 0, 11, nut_z0, nut_z0 + CAM_NUT_H))
     # side screws B14: M6 along x, nut slot open towards +y
     cut.append(cyl_x(0, Z_B14, -70, 70, 6.5))
     for s in (-1, 1):
@@ -321,7 +331,8 @@ def box_lid():
 def fit_test():
     """Short slice of the sleeve with the camera nut pocket and one slot screw hole:
     print it first and check that the profile slides in by hand, the screw clamps
-    on a T-nut without bottoming in the slot, and the 1/4"-20 nut drops in."""
+    on a T-nut without bottoming in the slot (the nut pocket is left from an earlier
+    camera mount; T2 now takes the nut in a slide-in pocket under the seat)."""
     h = 20.0
     ring = sleeve(0, h) + box(SO - 1, SO + 16, -10, 10, 0, h)
     return ring - hexagon(SO + 8, 0, 4, h + 1, 11.4) - cyl_z(SO + 8, 0, -1, h + 1, 6.6) \
