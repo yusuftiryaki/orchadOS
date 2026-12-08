@@ -256,9 +256,65 @@ def battery_plate():
     return rear_plate(100, 180, (30, 150), slots)
 
 
-def box_plate():
-    """1.9: 150 x 220; the box's corner holes are drilled in place."""
-    return rear_plate(150, 220, (30, 190))
+# Electronics box (T5) on the profile's rear face: Pi 4 in its fan case, the two
+# DC-DC step-down modules and the SSD, stuck to the floor with adhesive hook-and-loop
+# tape, so nothing depends on their exact sizes. Not sealed: the rig is not used in rain.
+# Modelled like the rear plates: x across, y up the profile; here z = 0 is the floor's
+# back face on the profile and the box opens towards -z (away from the kit).
+BOX_W, BOX_L, BOX_H = 160.0, 240.0, 55.0   # outside; the lid adds LID_T
+BOX_WALL, BOX_FLOOR, LID_T = 3.0, 5.0, 3.0
+BOX_SCREWS_Y = (15.0, BOX_L - 15.0)       # countersunk M5 from inside into T-nuts
+BOX_BOSS = 10.0                           # corner posts for the lid's M3 screws
+BOX_BOSS_C = (BOX_W / 2 - BOX_WALL - BOX_BOSS / 2, BOX_WALL + BOX_BOSS / 2)
+
+
+def _box_corners():
+    cx, cy = BOX_BOSS_C
+    return [(sx * cx, y) for sx in (-1, 1) for y in (cy, BOX_L - cy)]
+
+
+def electronics_box():
+    """1.9: open box, 160 x 240 x 55, wall 3, floor 5 (inside 154 x 234 x 50).
+
+    - Two countersunk M5 in the floor on the slot centre line, heads flush with the
+      floor's inside, into T-nuts in the rear slot; the box slides along the slot.
+      Keep the floor around them clear, they are tightened from inside.
+    - Notches in the top edge of the bottom wall (110 x 25) and the top wall (60 x 20)
+      for the cables (battery in; LiDAR power and Ethernet, receiver USB out): lay
+      the cables in with their plugs on, the lid closes over them.
+    - Right wall: cut-out 19 x 13 for a small rocker switch (KCD1) and Ø12.5 for a
+      5 x 20 panel fuse holder.
+    - Vent slots in both side walls, four cable-tie anchors on the floor by the
+      bottom notch (strain relief), corner posts with Ø2.6 holes for M3 x 10
+      self-tapping screws (the lid).
+    """
+    w, l, h, t, f = BOX_W / 2, BOX_L, BOX_H, BOX_WALL, BOX_FLOOR
+    shell = box(-w, w, 0, l, -h, 0) - box(-w + t, w - t, t, l - t, -h - 1, -f)
+    posts = [box(x - BOX_BOSS / 2, x + BOX_BOSS / 2, y - BOX_BOSS / 2, y + BOX_BOSS / 2, -h, -f)
+             for x, y in _box_corners()]
+    anchors = [box(x - 4, x + 4, 18, 26, -f - 6, -f) for x in (-50, -28, 28, 50)]
+    body = union(shell, *posts, *anchors)
+    cut = [cyl_z(0, y, -f - 1, 1, M5) for y in BOX_SCREWS_Y]
+    cut += [Manifold.cylinder(3.0, 5.7, 2.7, circular_segments=SEG).translate((0, y, -f - 0.5))
+            for y in BOX_SCREWS_Y]
+    cut += [cyl_z(x, y, -h - 1, -f - 1, 2.6) for x, y in _box_corners()]
+    cut += [box(x - 5, x + 5, 20, 24, -f - 2.5, -f + 0.01) for x in (-50, -28, 28, 50)]  # tie tunnels
+    cut += [box(-55, 55, -1, t + 1, -h - 1, -h + 25),
+            box(-30, 30, l - t - 1, l + 1, -h - 1, -h + 20)]
+    cut += [box(w - t - 1, w + 1, 40 - 9.5, 40 + 9.5, -h / 2 - 6.5, -h / 2 + 6.5),
+            cyl_x(70, -h / 2, w - t - 1, w + 1, 12.5)]
+    cut += [box(x0, x0 + t + 2, y - 1.5, y + 1.5, -h + 12, -f - 8)
+            for y in np.arange(100, 211, 8) for x0 in (-w - 1, w - t - 1)]
+    return body - union(*cut)
+
+
+def box_lid():
+    """Flat lid, 160 x 240 x 3, four M3 clearance holes, vent slots over the middle."""
+    w, h = BOX_W / 2, BOX_H
+    lid = box(-w, w, 0, BOX_L, -h - LID_T, -h)
+    cut = [cyl_z(x, y, -h - LID_T - 1, -h + 1, 3.4) for x, y in _box_corners()]
+    cut += [box(-50, 50, y - 1.5, y + 1.5, -h - LID_T - 1, -h + 1) for y in np.arange(60, 181, 10)]
+    return lid - union(*cut)
 
 
 # ---------------------------------------------------------------- T0: fit test
@@ -318,7 +374,8 @@ PARTS = {
     "T2_kafa_kafes": (head, (0, 0, 0)),          # sleeve opening down on the bed
     "T3_anten_bilezigi": (antenna_collar, (0, 0, 0)),
     "T4_aku_plakasi": (battery_plate, (0, 0, 0)),
-    "T5_kutu_plakasi": (box_plate, (0, 0, 0)),
+    "T5_elektronik_kutusu": (electronics_box, (180, 0, 0)),   # floor on the bed
+    "T5b_kutu_kapagi": (box_lid, (0, 0, 0)),
 }
 
 

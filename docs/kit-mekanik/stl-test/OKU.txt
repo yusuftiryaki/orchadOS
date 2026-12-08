@@ -40,8 +40,13 @@ DÜZEN
   T3_anten_bilezigi   1.11             Ø40 x 15            iç çap = anten çapı + 0,5 (ANTENNA_D = 30)
   T4_aku_plakasi      1.10             100 x 180 x 14      arka kanalda kayar; adaptör delikleri yerinde
                                                            delinir; kayış yarıkları
-  T5_kutu_plakasi     1.9              150 x 220 x 14      arka kanalda kayar; kutunun köşe delikleri
-                                                           yerinde delinir
+  T5_elektronik_kutusu 1.9             160 x 240 x 55      açık kutu (iç 154 x 234 x 50), arka kanalda kayar:
+                                                           Pi (kendi kutusuyla), iki DC-DC, SSD tabana
+                                                           yapışkanlı cırtla; kablo çentikleri altta ve üstte,
+                                                           sağ duvarda anahtar (19 x 13) ve sigorta (Ø12,5),
+                                                           yanlarda hava yarıkları, tabanda kablo bağı köprüleri
+  T5b_kutu_kapagi     1.9              160 x 240 x 3       düz kapak, 4 x M3; ortada hava yarıkları
+                                                           Su geçirmez değil: test düzeni yağmurda kullanılmaz.
 
   STL'ler baskı yönündedir; destek gerekmez (en uzun köprü T2'nin üst plakasında, 42).
 
@@ -57,8 +62,8 @@ BASKI
   Malzeme: PETG (sahaya çıkan her parça). PLA yalnız ölçü denemesi için: güneşte 50–55 °C'de
   yumuşar. PLA yoksa denemeler de PETG ile basılır.
   Önce T0'ı, sonra T2 ve T3'ü basıp profili, kamerayı, anteni ve F9P'yi deneyin.
-  0,2 mm katman, 5 duvar (T2'de 6), alt/üst 6 katman, %40 gyroid (T1, T2), %30 (T3–T5).
-  Toplam yaklaşık 0,5 kg PETG.
+  0,2 mm katman, 5 duvar (T2'de 6), alt/üst 6 katman, %40 gyroid (T1, T2), %30 (T3–T5b).
+  Toplam yaklaşık 1 kg PETG (T5 ve T5b yarısı).
   ElegooSlicer ayarları: uretim/elegooslicer/orchados-kit-petg-30.json ve -40.json
   (Dosya > İçe aktar > Ayarları içe aktar; Elegoo'nun "0.20mm Standard @Elegoo CC2 0.4 nozzle"
   ayarından türetildi). Yazıcı Centauri Carbon 2 0.4, filament PETG. T1 için %40, öbürleri %30.
@@ -71,7 +76,7 @@ PROFİL VE YERLEŞİM
     üst köşe bağlantısı   90–130
     T1                    90–98 (kolun üstünde; ucu kolun ucuyla aynı hizada)
     T4                    yaklaşık 100–280 (arka kanal)
-    T5                    yaklaşık 300–520 (arka kanal)
+    T5                    yaklaşık 300–540 (arka kanal)
     T2                    930–1176 (omurganın üst ucu tavana dayanır)
   T4 ve T5 arka kanalda kayar; yükseklikleri serbesttir. Ön kanalı yalnız köşe
   bağlantıları kullanır.
@@ -94,8 +99,9 @@ BAĞLANTI ELEMANLARI (paslanmaz A2/A4 tercih; robotta pusula var, test düzenind
                                                               kilitlenir; paslanmazı yoksa çinko kaplı
   M5 x 14 imbus (DIN 912) + geniş pul        4   T2
     (DIN 9021)
-  M5 x 14 havşa başlı (DIN 7991)             6   T1 (2), T4 (2), T5 (2); başlar plakanın yüzüyle
+  M5 x 14 havşa başlı (DIN 7991)             4   T1 (2), T4 (2); başlar plakanın yüzüyle
                                                  aynı hizada (T1'de L2'nin yuvasının tabanında)
+  M5 x 12 havşa başlı (DIN 7991)             2   T5, kutunun içinden (taban 5 mm)
     Vida 6–7 mm duvardan sonra profile ~7 mm girer. Kanal dibine dayanırsa (T0'da görülür)
     M5 x 12 kullanın.
   M3 x 12 imbus (DIN 912), pulsuz            2 (+2)   L2'yi T1'e bağlar, alttan, kolun iki yanından
@@ -106,6 +112,10 @@ BAĞLANTI ELEMANLARI (paslanmaz A2/A4 tercih; robotta pusula var, test düzenind
   M6 x 25 tırtıllı vida, kauçuk uçlu (B14)   2   + 2 M6 somun (dikmelerin dışındaki yuvalara, +y'den sürülür)
   SMA panel geçişi (B15)                     1   üst plakada Ø6,5
   M3 x 12 imbus (B16)                        2   üst plakanın altından bileziğe, vida kendi dişini açar
+  M3 x 10 sac vidası (ya da M3 x 12 imbus)   4   T5b kapağı T5'in köşe direklerine; plastiğe kendi yolunu açar
+  Küçük kulisli anahtar KCD1 (delik 19 x 13) 1   T5 sağ duvarı, akü girişinde
+  5 x 20 panel sigorta yuvası (Ø12) + 3 A    1   T5 sağ duvarı
+  Yapışkanlı cırt bant 20–25 mm, ≈ 1 m           Pi, DC-DC'ler ve SSD T5'in tabanına
   Cırt bant 20 mm, köpük bant, akü kayışı 25 mm, UV dayanımlı kablo bağı
 
 TAKMA SIRASI
@@ -119,7 +129,9 @@ TAKMA SIRASI
   4. 1/4"-20 somunu T2'nin tavanındaki yuvaya koyun, T2'yi omurganın üst ucuna sonuna kadar
      geçirin. T somunları vidaya birkaç tur takıp kanala sokun; vidayı sıkınca somun döner ve
      kilitlenir. Önce kovanı profile bastırın, sonra iki yüzdeki vidaları sırayla sıkın.
-  5. T4 ve T5'i arka kanala yerleştirin.
+  5. T4 ve T5'i arka kanala yerleştirin. T5'in iki vidası kutunun içinden sıkılır: önce
+     kutuyu takın, sonra elektroniği yapıştırın. Kablolar alt ve üst çentiklerden fişleriyle
+     birlikte yatırılır, tabandaki köprülere kablo bağıyla tutturulur; kapak 4 x M3.
   6. Hiza çizgilerini çekin; kaldıraç kolunu (L2'nin taban merkezi ile anten tabanı) metreyle
      ölçüp kalibrasyon kaydına yazın.
 
