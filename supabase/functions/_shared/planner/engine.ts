@@ -108,6 +108,13 @@ export const READY_MARGIN_MIN = 10;
 // resumed then), so that the robot is docked by the end of working hours
 // (design 2026-12-06-calisma-saatleri §5).
 export const PAUSE_LEAD_MIN = 10;
+// A network robot's planned day ends this much before the end of working
+// hours (one planner run): a robot a few minutes behind its plan is still
+// docked by the end (found by the fleet sim: a job planned to end at 23:51
+// with a 6-minute walk to its night station ran 6 minutes over; the run at
+// 23:50 found it on time, the next was at midnight and the robot docked
+// after it). Home-centred robots (planner-v2) keep the end of working hours.
+export const DAY_END_MARGIN_MIN = 10;
 // A robot paused between two hour slots is resumed this much before the next
 // slot begins (its way back to the parcel).
 export const RESUME_LEAD_MIN = 10;
@@ -311,7 +318,7 @@ class Planner {
         return lastDay();
       },
       dayStart: (day: number) => this.dayStart(day),
-      dayEnd: (day: number) => this.dayEnd(day),
+      dayEnd: (day: number) => this.dayEnd(day) - DAY_END_MARGIN_MIN,
       notBefore: (robotId: string, day: number, from: number) => this.notBefore(robotId, day, from),
       hasWork: (robotId: string, day: number) => this.hasWork(robotId, day),
       keptWork: (robotId: string, day: number) => {
@@ -616,7 +623,11 @@ class Planner {
       // over days; its places held before the free requests are placed.
       const over = day === this.today ? this.overruns.get(robotId) : undefined;
       if (over && !v3.hasExplicit(robotId, day)) {
-        const span = { day, start: Math.max(this.nowMin, this.dayStart(day)), end: this.dayEnd(day) };
+        const span = {
+          day,
+          start: Math.max(this.nowMin, this.dayStart(day)),
+          end: this.dayEnd(day, robotId),
+        };
         if (span.end > span.start)
           v3.frozenMulti(ctx, { ...this.dayJob(ctx, over, null), frozen: span }, [span], true);
         continue;
@@ -808,8 +819,13 @@ class Planner {
     return dayStartMin(day) + this.input.workStartHour * 60;
   }
 
-  private dayEnd(day: number): number {
-    return dayStartMin(day) + this.input.workEndHour * 60;
+  // The end of the planned day: the end of working hours; for a robot on the
+  // station network (robotId given) one planner run before it
+  // (DAY_END_MARGIN_MIN): its work, walks and charging stops are laid out by
+  // it, and its evening pause is reckoned from it.
+  private dayEnd(day: number, robotId?: string): number {
+    const end = dayStartMin(day) + this.input.workEndHour * 60;
+    return robotId !== undefined && this.v3?.robots.has(robotId) ? end - DAY_END_MARGIN_MIN : end;
   }
 
   private verdict(request: Request, day: number): DayVerdict {
@@ -906,7 +922,7 @@ class Planner {
     return (
       this.downToday(ctx.robot) !== null ||
       ctx.robot.openMission?.pausedBy === "robot" ||
-      (ready !== undefined && ready >= this.dayEnd(day))
+      (ready !== undefined && ready >= this.dayEnd(day, ctx.robot.id))
     );
   }
 
@@ -1515,7 +1531,7 @@ class Planner {
         span &&
         a.dayCount === 1 &&
         this.nowMin > span.start &&
-        this.nowMin + (span.end - span.start) > this.dayEnd(this.today)
+        this.nowMin + (span.end - span.start) > this.dayEnd(this.today, a.robotId ?? undefined)
       )
         return "late_start";
     }
@@ -2285,7 +2301,7 @@ class Planner {
           // end, within the day (its last minutes are not cut). Before the
           // start: one past its days left out overnight.
           const endOfDay =
-            this.nowMin >= this.dayEnd(this.today) - this.pauseLead(robot.id, request, true);
+            this.nowMin >= this.dayEnd(this.today, robot.id) - this.pauseLead(robot.id, request, true);
           const late =
             last.day === todayStr
               ? endOfDay && this.nowMin >= toMin(last.end)
@@ -2318,7 +2334,7 @@ class Planner {
             m.status === "paused" &&
             m.pausedBy === "planner" &&
             working &&
-            this.nowMin < this.dayEnd(this.today) - this.pauseLead(robot.id, request, true) &&
+            this.nowMin < this.dayEnd(this.today, robot.id) - this.pauseLead(robot.id, request, true) &&
             (slotsToday === null || this.inSlot(slotsToday, this.nowMin + RESUME_LEAD_MIN))
           ) {
             const v = request ? this.verdict(request, this.today) : null;
@@ -2347,7 +2363,8 @@ class Planner {
         // by the fleet sim with night mowing: a ten-minute last day, 07:53-
         // 08:03, had no run between its start and its end minus the lead,
         // and the paused robot sat at its dock station all day).
-        const lastResumeEnd = this.dayEnd(this.today) - this.pauseLead(robot.id, request, true);
+        const lastResumeEnd =
+          this.dayEnd(this.today, robot.id) - this.pauseLead(robot.id, request, true);
         // Out over the night (the evening pause did not come before
         // midnight): paused before the morning.
         const overnight =
@@ -2356,8 +2373,22 @@ class Planner {
           this.nowMin < toMin(slot.start);
         // Out of its hour slots (between two, after the last: no mowing
         // after sunset): paused, resumed in a slot (today, or the next day).
+        // In the day's last hour workability-v3 has no whole hour left to
+        // assess (today comes empty): the hour under way is not the weather's
+        // gap, the job works to its planned end (found by the fleet sim: a job
+        // over days paused at 23:10, 43 minutes before its planned end; its
+        // next morning was not lengthened and its dock station's place went
+        // to another job at the planned end, three robots on two places). A
+        // job paused before stays paused (resumed only in a slot).
+        const lastHourUnassessed =
+          gaps !== null &&
+          gaps.length === 0 &&
+          Math.ceil(this.nowMin / 60) * 60 >= this.dayEnd(this.today);
         const between =
-          gaps !== null && this.nowMin >= toMin(slot.start) && !this.inSlot(gaps, this.nowMin);
+          gaps !== null &&
+          !lastHourUnassessed &&
+          this.nowMin >= toMin(slot.start) &&
+          !this.inSlot(gaps, this.nowMin);
         const active = m.status === "running" || m.status === "accepted";
         if (active && a.dayCount > 1 && ((!lastDay && this.nowMin >= end) || overnight)) {
           pauseMissionIds.push(m.missionId);
@@ -2433,7 +2464,7 @@ class Planner {
           break;
         const length = toMin(slot.end) - toMin(slot.start);
         // A single-day job that can no longer end today waits for a new day.
-        if (next.dayCount === 1 && this.nowMin + length > this.dayEnd(this.today)) break;
+        if (next.dayCount === 1 && this.nowMin + length > this.dayEnd(this.today, robot.id)) break;
         // Nor one that would run into a rental.
         if (rentalAt !== undefined && this.nowMin + length > rentalAt) break;
         if (request.spray) {
