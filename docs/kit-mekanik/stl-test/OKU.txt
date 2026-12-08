@@ -139,8 +139,8 @@ ARABAYA BAĞLAMA
   taşıyıcı tarafındadır; sensörlerin birbirine göre yerini değiştirmez.
 
 KESMEDEN / BASMADAN ÖNCE TEYİT
-  L2'nin delikleri kılavuzun çiziminden alındı (yukarıda); T1'i basmadan önce L2'nin
-  tabanında bir kez cetvelle bakın (karşılıklı iki delik arası 51).
+  L2'nin delikleri kılavuzun çiziminden alındı (yukarıda); L2'nin tabanında cetvelle
+  teyit edildi: karşılıklı iki delik arası 51 (8 Aralık 2026).
   Satıcının profilinin dış ölçüsü ve kanal derinliği: T0 ile görülür.
   Köşe bağlantısının bacağı 40 mm'den uzunsa kolun altındaki boşluk (50) yetmeyebilir:
   betikte ARM_Z0 büyütülür.
