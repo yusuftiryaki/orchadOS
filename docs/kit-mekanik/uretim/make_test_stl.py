@@ -92,7 +92,7 @@ CAM_PLATE = 2.0                # plate between the adapter's collar and the nut
 CAM_NUT_AF, CAM_NUT_H = 11.4, 6.0   # pocket for a 1/4"-20 hex nut (7/16" = 11.1 AF, 5.6 thick)
 ANTENNA_BASE_Z = POST_TOP + TOP_T + 8.0
 
-ANTENNA_D = 30.0               # ANT-M7 measured diameter; bore = d + 0.5 (drawing p. 9)
+ANTENNA_D = 28.0               # ANT-M7 base, measured 2026-12-09; bore = d + 0.5 (prints ~0.2 under)
 
 assert ARM_Z0 >= BRACKET + 5, "no room for the lower bracket under the arm"
 assert len(L2_SCREWS) == 2
