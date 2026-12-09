@@ -14,10 +14,10 @@ above and one below the arm. The aluminium takes the LiDAR's bending load; the
 printed LiDAR plate only sits flat on the arm. The spine runs up to the camera
 cage (it also replaces the Ø20 neck 1.4).
 
-Nothing is drilled into the profiles: every part is held by screws into T-nuts
-(slot 8): countersunk M5 for the flat parts (T1, T4, T5), M6 socket heads with
-washers for the head's sleeve (T2). The supplied nuts are flat sliding nuts that go
-in from a profile end, so they are slid into place before the part goes on. The head's sleeve carries
+Nothing is drilled into the profiles: every part is held by M6 x 16 socket head
+screws (DIN 912) into flat sliding nuts (slot 8, M6), the screw-and-nut sets the
+owner already has. The nuts go in from a profile end only, so they are slid into
+place before the part goes on. The head's sleeve carries
 two screws on each of two neighbouring faces (+x and +y), which pull the profile
 into that corner of the bore, so it goes back to the same place after refitting.
 
@@ -43,10 +43,14 @@ PROFILE_FIT = 40.3             # measured on the supplied profile (2026-12-08)
 SOCK = PROFILE_FIT + 0.5
 SW = 6.0                       # sleeve wall
 SO = SOCK / 2 + SW             # sleeve outer half width = 26.4
-M5 = 5.5                       # clearance for the countersunk M5 (T1, T4, T5)
-M6 = 6.6                       # clearance for the M6 socket heads in T2's sleeve
-# The supplied screw-and-nut sets are M6 (thread measured 5.7, 2026-12-09); the
-# countersunk screws bought for the flat parts are M5 and take M5 sliding nuts.
+M5 = 5.5                       # clearance for an M5 screw (T0 only)
+M6 = 6.6                       # clearance for the M6 x 16 socket heads everywhere
+# The supplied screw-and-nut sets are M6 x 16 socket heads on flat sliding nuts
+# (thread measured 5.7, 2026-12-09). Under the head every part keeps 5–7.6 mm of
+# material, so the screw reaches 8.4–11 mm into the slot: through the slot's lip and
+# the nut, as on the owner's own connection plates.
+M6_CB_D, M6_CB_H = 11.0, 6.5   # counterbore for the head (DIN 912 M6: Ø10 x 6)
+T1_UNDER_HEAD = 5.5            # T1 material under the sunk head
 
 # Spine and arm (two profile pieces, ends cut square)
 TUBE_TOP = 1000.0              # spine length; its top end bears on the head's ceiling
@@ -58,11 +62,11 @@ ARM_TOP = ARM_Z0 + PROFILE     # = 90
 BRACKET = 40.0                 # corner bracket leg (40 series); checked against ARM_Z0
 
 # LiDAR plate (T1) and the L2 on it
-PLATE_T = 8.0                  # T1 thickness
 SEAT_D = 1.0                   # depth of the L2 seat in T1
+PLATE_T = SEAT_D + M6_CB_H + T1_UNDER_HEAD   # T1 thickness = 13; the M6 heads sink below the seat
 L2_HALF = 37.8                 # seat half width (L2 base 75 + 0.6)
 L2_X = ARM_X1 - 40.0           # L2 centre: the plate ends flush with the arm = 180
-L2_BASE_Z = ARM_TOP + PLATE_T - SEAT_D   # L2 underside = point-cloud origin O = 97
+L2_BASE_Z = ARM_TOP + PLATE_T - SEAT_D   # L2 underside = point-cloud origin O = 102
 L2_MID_Z = L2_BASE_Z + 32.5    # mid-height of the 65 mm body
 # L2 bottom: 4 x M3 (6 deep) on a Ø51 circle at -22.5° + k·90° from the L2's +X
 # (manual 2024.10 v1.1, p. 8; +X = away from the outlet, p. 10). The L2's +X points
@@ -73,7 +77,8 @@ L2_HOLES = [(round(L2_HOLE_R * np.cos(np.radians(a)), 2), round(L2_HOLE_R * np.s
             for a in (-22.5, 67.5, 157.5, 247.5)]
 L2_SCREWS = [(x, y) for x, y in L2_HOLES if abs(y) > PROFILE / 2]
 M3_HEAD = 5.5                  # DIN 912 M3 head diameter
-T1_SCREWS_X = (L2_X - 20.0, L2_X + 20.0)   # countersunk M5 into T-nuts in the arm's top slot
+T1_SCREWS_X = (L2_X - 20.0, L2_X + 20.0)   # M6 socket heads, sunk, into sliding nuts in the arm's top slot
+T1_M3_GRIP = 7.0               # plate under the seat at the L2's screws: M3 x 12 gives 5 into the L2
 
 # Head (T2), relative to the spine's top end
 CAP_Z0 = TUBE_TOP - 70.0       # bottom of the head's sleeve
@@ -157,10 +162,11 @@ def slot_screws(zs):
 def lidar_plate():
     """T1: flat plate on top of the arm's front end, L2 seat on top.
 
-    Two countersunk M5 (DIN 7991) go into T-nuts in the arm's top slot; their heads
-    sit flush in the seat floor, under the L2, so the plate goes on first. The L2
-    then drops into the seat and is held by two M3 screws from below, through the
-    plate's wings beside the arm.
+    Two M6 socket heads go into sliding nuts in the arm's top slot; their heads sink
+    in counterbores below the seat floor, under the L2, so the plate goes on first.
+    The L2 then drops into the seat and is held by two M3 x 12 from below, through
+    the plate's wings beside the arm, counterbored from below so that 7 mm of plate
+    is left under the seat.
     """
     x0, x1, hy = L2_X - 40.0, ARM_X1, 48.0
     z0, z1 = ARM_TOP, ARM_TOP + PLATE_T
@@ -169,11 +175,11 @@ def lidar_plate():
     floor = z1 - SEAT_D
     cut.append(cyl_z(L2_X, 0, floor - 1, z1 + 1, 2, 16))                 # centre dimple
     for x in T1_SCREWS_X:
-        cut.append(cyl_z(x, 0, z0 - 1, z1 + 1, M5))
-        # 90° countersink, Ø10.4 at the seat floor
-        cut.append(Manifold.cylinder(3.0, 2.7, 5.7, circular_segments=SEG).translate((x, 0, floor - 2.5)))
+        cut.append(cyl_z(x, 0, z0 - 1, z1 + 1, M6))
+        cut.append(cyl_z(x, 0, floor - M6_CB_H, z1 + 1, M6_CB_D))
     for x, y in L2_SCREWS:
         cut.append(cyl_z(L2_X + x, y, z0 - 1, z1 + 1, 3.4))
+        cut.append(cyl_z(L2_X + x, y, z0 - 1, floor - T1_M3_GRIP, 6.5))
     # forward arrow on the left margin, beside the seat
     arrow = ccw([(150, 41.5), (190, 41.5), (190, 40), (204, 43.5), (190, 47), (190, 45.5), (150, 45.5)])
     cut.append(arrow.extrude(1.2).translate((0, 0, z1 - 0.8)))
@@ -244,30 +250,28 @@ def antenna_collar():
 
 # ---------------------------------------------------------------- D, E: rear plates
 def rear_plate(w, h, hole_z, slots=()):
-    """1.9 / 1.10: plate on the profile's rear face, ribs that straddle the profile.
+    """1.10: plate on the profile's rear face, ribs that straddle the profile.
 
     Modelled flat: x across (= y on the kit), y up the profile, z = thickness (towards
-    the profile). Countersunk M5 screws (DIN 7991) on the slot centre line into
-    T-nuts in the rear slot, heads flush with the device face; the plate slides
-    along the slot to any height.
+    the profile). M6 socket heads on the slot centre line into sliding nuts in the
+    rear slot; the heads stand on the device face, at the plate's ends, clear of the
+    device. The plate slides along the slot to any height.
     """
     t = 6.0
     plate = box(-w / 2, w / 2, 0, h, 0, t)
     ribs = [box(-27, -21, 0, h, t, t + 8), box(21, 27, 0, h, t, t + 8)]
     edge = [box(-w / 2, -w / 2 + 4, 0, h, t, t + 6), box(w / 2 - 4, w / 2, 0, h, t, t + 6)]
     body = union(plate, *ribs, *edge)
-    cut = [cyl_z(0, z, -1, t + 10, M5) for z in hole_z]
-    # 90° countersink, Ø10.4 at the device face
-    cut += [Manifold.cylinder(3.0, 5.7, 2.7, circular_segments=SEG).translate((0, z, -0.5))
-            for z in hole_z]
+    cut = [cyl_z(0, z, -1, t + 10, M6) for z in hole_z]
     cut += [box(x0, x1, y0, y1, -1, t + 10) for x0, x1, y0, y1 in slots]
     return body - union(*cut)
 
 
 def battery_plate():
-    """1.10: 100 x 180; adapter holes drilled in place; slots for the battery strap (B19)."""
+    """1.10: 100 x 180; adapter holes drilled in place; slots for the battery strap (B19).
+    The two screws sit 12 from the ends, outside the battery's footprint."""
     slots = [(-44, -40, 77, 103), (40, 44, 77, 103)]
-    return rear_plate(100, 180, (30, 150), slots)
+    return rear_plate(100, 180, (12, 168), slots)
 
 
 # Electronics box (T5) on the profile's rear face: Pi 4 in its fan case, the two
@@ -277,7 +281,7 @@ def battery_plate():
 # back face on the profile and the box opens towards -z (away from the kit).
 BOX_W, BOX_L, BOX_H = 160.0, 240.0, 55.0   # outside; the lid adds LID_T
 BOX_WALL, BOX_FLOOR, LID_T = 3.0, 5.0, 3.0
-BOX_SCREWS_Y = (15.0, BOX_L - 15.0)       # countersunk M5 from inside into T-nuts
+BOX_SCREWS_Y = (15.0, BOX_L - 15.0)       # M6 socket heads from inside into sliding nuts
 BOX_BOSS = 10.0                           # corner posts for the lid's M3 screws
 BOX_BOSS_C = (BOX_W / 2 - BOX_WALL - BOX_BOSS / 2, BOX_WALL + BOX_BOSS / 2)
 
@@ -290,9 +294,9 @@ def _box_corners():
 def electronics_box():
     """1.9: open box, 160 x 240 x 55, wall 3, floor 5 (inside 154 x 234 x 50).
 
-    - Two countersunk M5 in the floor on the slot centre line, heads flush with the
-      floor's inside, into T-nuts in the rear slot; the box slides along the slot.
-      Keep the floor around them clear, they are tightened from inside.
+    - Two M6 socket heads through the floor on the slot centre line, into sliding
+      nuts in the rear slot; the box slides along the slot. Keep the floor around
+      them clear, they are tightened from inside.
     - Notches in the top edge of the bottom wall (110 x 25) and the top wall (60 x 20)
       for the cables (battery in; LiDAR power and Ethernet, receiver USB out): lay
       the cables in with their plugs on, the lid closes over them.
@@ -308,9 +312,7 @@ def electronics_box():
              for x, y in _box_corners()]
     anchors = [box(x - 4, x + 4, 18, 26, -f - 6, -f) for x in (-50, -28, 28, 50)]
     body = union(shell, *posts, *anchors)
-    cut = [cyl_z(0, y, -f - 1, 1, M5) for y in BOX_SCREWS_Y]
-    cut += [Manifold.cylinder(3.0, 5.7, 2.7, circular_segments=SEG).translate((0, y, -f - 0.5))
-            for y in BOX_SCREWS_Y]
+    cut = [cyl_z(0, y, -f - 1, 1, M6) for y in BOX_SCREWS_Y]
     cut += [cyl_z(x, y, -h - 1, -f - 1, 2.6) for x, y in _box_corners()]
     cut += [box(x - 5, x + 5, 20, 24, -f - 2.5, -f + 0.01) for x in (-50, -28, 28, 50)]  # tie tunnels
     cut += [box(-55, 55, -1, t + 1, -h - 1, -h + 25),

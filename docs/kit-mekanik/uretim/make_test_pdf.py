@@ -417,8 +417,8 @@ def page_views(pdf):
     render(ax, bottom, ISO_REAR)
     widen(ax, right=0.7)
     ax.set_title("Alt, arkadan-sağdan: plakalar arka kanalda", fontsize=8)
-    note(ax, ISO_REAR, (-SO, 0, T5_Z + S.BOX_SCREWS_Y[1]), "T5: 2 havşa vida, içeriden", R, 0.80)
-    note(ax, ISO_REAR, (-SO, 0, T4_Z + 150), "T4: 2 havşa vida, T somuna", R, 0.50)
+    note(ax, ISO_REAR, (-SO, 0, T5_Z + S.BOX_SCREWS_Y[1]), "T5: 2 M6, içeriden", R, 0.80)
+    note(ax, ISO_REAR, (-SO, 0, T4_Z + 168), "T4: 2 M6, uçlarda", R, 0.50)
     note(ax, ISO_REAR, (-20, 0, 10), "omurganın alt ucu (z 0)", R, 0.15)
     save(pdf, fig)
 
@@ -426,7 +426,7 @@ def page_views(pdf):
 PARTS = [
     ("T0_kovan_deneme", S.fit_test, ISO, "T0", "68 × 52 × 20", "PLA/PETG", "4", "%30", "1",
      "ilk basılır; profil, T somun ve 1/4\" somun denenir"),
-    ("T1_lidar_plakasi", S.lidar_plate, ISO, "T1", "80 × 96 × 8", "PETG", "5", "%40", "1",
+    ("T1_lidar_plakasi", S.lidar_plate, ISO, "T1", "80 × 96 × 13", "PETG", "5", "%40", "1",
      "yuva yüzü yukarıda"),
     ("T2_kafa_kafes", S.head, ISO, "T2", "116 × 52 × 246", "PETG", "6", "%40", "1 (+1 deneme)",
      "kovanın açık ucu tablada"),
@@ -485,9 +485,9 @@ def page_details(pdf):
     note(ax, v, (35, 0, S.ARM_TOP + 20), "üst köşe bağlantısı\n(alttaki aynı yerde, kolun altında)", L, 0.80)
     note(ax, v, (0, 0, S.TUBE_TOP), "omurga 40 × 40", L, 0.35)
     for i, x in enumerate(S.T1_SCREWS_X):
-        note(ax, v, (x, 0, S.ARM_TOP + S.PLATE_T), f"havşa M5×14, x {x:.0f}", R if i else 0.62, 0.95 if i else 0.08)
+        note(ax, v, (x, 0, S.ARM_TOP + S.PLATE_T), f"M6×16 (baş cepte), x {x:.0f}", R if i else 0.62, 0.95 if i else 0.08)
     sx, sy = S.L2_SCREWS[0]
-    note(ax, v, (lx + sx, sy, S.ARM_TOP + S.PLATE_T), "2 × Ø3,4: L2'ye alttan M3×12\n(kolun yanından)", R, 0.62)
+    note(ax, v, (lx + sx, sy, S.ARM_TOP + S.PLATE_T), "2 × Ø3,4: L2'ye alttan M3×12\n(kolun yanından, alttan cepli)", R, 0.62)
     sx, sy = S.L2_SCREWS[1]
     note(ax, v, (lx + sx, sy, S.ARM_TOP + S.PLATE_T), "", R, 0.62)
     note(ax, v, (lx + 20, -20, S.ARM_TOP + S.PLATE_T), "L2 yuvası 75,6 □, 1 derin;\nkablo çıkışı geriye", R, 0.30)
@@ -531,9 +531,8 @@ def page_assembly(pdf):
         ["Sigma profil", f"40×40, kanal 8, {S.TUBE_TOP:.0f} mm", "1", "omurga; uçları gönyesinde"],
         ["Sigma profil", f"40×40, kanal 8, {S.ARM_LEN:.0f} mm", "1", "LiDAR kolu; uçları gönyesinde"],
         ["Köşe bağlantısı (döküm)", "40×40, kanal 8, vida ve somunuyla", "2", "kol ↔ omurga, üstte ve altta"],
-        ["Kayar somun (düz plaka)", "kanal 8, M6 / M5", "4 / 6", "M6: T2; M5: T1 2, T4 2, T5 2"],
-        ["İmbus vida + geniş pul", "M6, en az 16 boy, DIN 912 + DIN 9021", "4", "T2"],
-        ["Havşa başlı vida", "M5×14, DIN 7991", "6", "T1, T4, T5 (T5'te içeriden)"],
+        ["İmbus vida + kayar somun", "M6×16, DIN 912; kanal 8, düz plaka", "10", "T1 2, T2 4, T4 2, T5 2"],
+        ["Geniş pul", "M6, DIN 9021", "4", "T2"],
         ["Vida (plastiğe kendi yolunu açar)", "M3×10 sac vidası ya da M3×12", "4", "T5b kapak → T5"],
         ["Anahtar, sigorta yuvası", "KCD1 (delik 19×13); 5×20 panel, Ø12, 3 A", "1 + 1", "T5 sağ duvarı"],
         ["İmbus vida", "M3×12, DIN 912 (pulsuz)", "2 (+2)", "L2 → T1 (alttan)"],
@@ -559,7 +558,7 @@ def page_assembly(pdf):
         f"2.  Kol: {S.ARM_LEN:.0f} mm'lik profilin ucunu omurganın ön yüzüne dayayın; kolun altı omurganın alt ucundan "
         f"{S.ARM_Z0:.0f} mm",
         "     yukarıda. Üstte ve altta birer köşe bağlantısı (iç köşelere). Gönyeyle dik tutup vidaları sıkın.",
-        f"3.  T1: kolun ucundan üst kanala iki M5 kayar somun; T1'i ucu kolun ucuyla aynı hizada koyup iki havşa M5×14 ile sıkın.",
+        f"3.  T1: kolun ucundan üst kanala iki M6 kayar somun; T1'i ucu kolun ucuyla aynı hizada koyup iki M6×16 ile sıkın.",
         "4.  L2 → T1: L2'yi yuvaya koyun, kablo çıkışı geriye (omurgaya), ileri ekseni T1'deki oka baksın.",
         "     Kolun iki yanındaki deliklerden alttan iki M3×12. Öbür iki delik kolun üstünde kalır.",
         "5.  1/4\"-20 somunu tablanın altındaki yuvaya soldan sürün; adaptörü elle, yakası tablaya oturana kadar",
@@ -567,7 +566,7 @@ def page_assembly(pdf):
         "6.  T3'ü üst plakaya alttan M3×12 ile; SMA geçişini Ø6,5 deliğe; anten kablosu arka dikmedeki Ø10 delikten.",
         "7.  Üst uçtan ön ve sol kanala ikişer M6 kayar somun; T2'yi sonuna kadar geçirin (profil tavana dayanır); dört M6;",
         "     kovanı profile bastırıp vidaları çapraz sırayla sıkın.",
-        f"8.  Alt uçtan arka kanala dört M5 kayar somun; T4'ü ve T5'i havşa vidalarla (T5'te içeriden, elektronikten önce): alt kenarları ≈ {T4_Z:.0f}"
+        f"8.  Alt uçtan arka kanala dört M6 kayar somun; T4'ü ve T5'i M6×16 ile (T5'te içeriden, elektronikten önce): alt kenarları ≈ {T4_Z:.0f}"
         f" ve ≈ {T5_Z:.0f} mm.",
         "9.  Kamerayı kafese yandan sokun, B14 vidalarla tutturun; F9P arka yüzde köpük bant ve kayışla; akü T4'e kayışla.",
         "     Pi (kutusuyla), DC-DC'ler ve SSD T5'in tabanına yapışkanlı cırtla; kablolar alt ve üst çentikten, tabandaki",
