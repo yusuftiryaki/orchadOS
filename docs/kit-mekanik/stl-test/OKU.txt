@@ -29,16 +29,24 @@ DÜZEN
   Parça               Yerine geçtiği   Baskı ölçüsü (mm)   Not
   T0_kovan_deneme     (deneme)         68 x 52 x 20        ilk basılır: profil elle kayarak girmeli, vida
                                                            T somunu sıkmalı, 1/4" somun yuvaya düşmeli
+  T0b_kovan_olcu_seti (deneme)         ≈ 152 x 47 x 5      3 ince halka, iç ölçü 40,7 / 40,8 / 40,9 (çentik
+                                                           sayısı 1–3); profile elle kayıp sallanmayan halka
+                                                           SOCK'u belirler; ≈ 10 dakika
   T1_lidar_plakasi    1.2              80 x 96 x 8         kolun ucunda; L2 yuvası, 2 havşa M5 (yuvanın
                                                            tabanında, L2'nin altında), L2 için 2 x Ø3,4
-  T2_kafa_kafes       1.3–1.8          116 x 52 x 246      başlık: omurganın üst ucu tavana dayanır; 1/4"
-                                                           somun yuvası, kafes, B14 somun yuvaları, SMA
+  T2_kafa_kafes       1.3–1.8          116 x 52 x 246      başlık: omurganın üst ucu tavana dayanır; kamera
+                                                           tablasının altında 1/4" somun yuvası, kafes, B14 somun yuvaları, SMA
                                                            deliği, arkada F9P yeri ve kayış tüneli
   T3_anten_bilezigi   1.11             Ø40 x 15            iç çap = anten çapı + 0,5 (ANTENNA_D = 30)
   T4_aku_plakasi      1.10             100 x 180 x 14      arka kanalda kayar; adaptör delikleri yerinde
                                                            delinir; kayış yarıkları
-  T5_kutu_plakasi     1.9              150 x 220 x 14      arka kanalda kayar; kutunun köşe delikleri
-                                                           yerinde delinir
+  T5_elektronik_kutusu 1.9             160 x 240 x 55      açık kutu (iç 154 x 234 x 50), arka kanalda kayar:
+                                                           Pi (kendi kutusuyla), iki DC-DC, SSD tabana
+                                                           yapışkanlı cırtla; kablo çentikleri altta ve üstte,
+                                                           sağ duvarda anahtar (19 x 13) ve sigorta (Ø12,5),
+                                                           yanlarda hava yarıkları, tabanda kablo bağı köprüleri
+  T5b_kutu_kapagi     1.9              160 x 240 x 3       düz kapak, 4 x M3; ortada hava yarıkları
+                                                           Su geçirmez değil: test düzeni yağmurda kullanılmaz.
 
   STL'ler baskı yönündedir; destek gerekmez (en uzun köprü T2'nin üst plakasında, 42).
 
@@ -54,8 +62,11 @@ BASKI
   Malzeme: PETG (sahaya çıkan her parça). PLA yalnız ölçü denemesi için: güneşte 50–55 °C'de
   yumuşar. PLA yoksa denemeler de PETG ile basılır.
   Önce T0'ı, sonra T2 ve T3'ü basıp profili, kamerayı, anteni ve F9P'yi deneyin.
-  0,2 mm katman, 5 duvar (T2'de 6), alt/üst 6 katman, %40 gyroid (T1, T2), %30 (T3–T5).
-  Toplam yaklaşık 0,5 kg PETG.
+  0,2 mm katman, 5 duvar (T2'de 6), alt/üst 6 katman, %40 gyroid (T1, T2), %30 (T3–T5b).
+  Toplam yaklaşık 1 kg PETG (T5 ve T5b yarısı).
+  ElegooSlicer ayarları: uretim/elegooslicer/orchados-kit-petg-30.json ve -40.json
+  (Dosya > İçe aktar > Ayarları içe aktar; Elegoo'nun "0.20mm Standard @Elegoo CC2 0.4 nozzle"
+  ayarından türetildi). Yazıcı Centauri Carbon 2 0.4, filament PETG. T1 için %40, öbürleri %30.
   Siyah PETG güneşte çok ısınır; yazın sahaya çıkacak T1 ve T2 için açık renk ya da şeffaf.
 
 PROFİL VE YERLEŞİM
@@ -65,7 +76,7 @@ PROFİL VE YERLEŞİM
     üst köşe bağlantısı   90–130
     T1                    90–98 (kolun üstünde; ucu kolun ucuyla aynı hizada)
     T4                    yaklaşık 100–280 (arka kanal)
-    T5                    yaklaşık 300–520 (arka kanal)
+    T5                    yaklaşık 300–540 (arka kanal)
     T2                    930–1176 (omurganın üst ucu tavana dayanır)
   T4 ve T5 arka kanalda kayar; yükseklikleri serbesttir. Ön kanalı yalnız köşe
   bağlantıları kullanır.
@@ -88,18 +99,23 @@ BAĞLANTI ELEMANLARI (paslanmaz A2/A4 tercih; robotta pusula var, test düzenind
                                                               kilitlenir; paslanmazı yoksa çinko kaplı
   M5 x 14 imbus (DIN 912) + geniş pul        4   T2
     (DIN 9021)
-  M5 x 14 havşa başlı (DIN 7991)             6   T1 (2), T4 (2), T5 (2); başlar plakanın yüzüyle
+  M5 x 14 havşa başlı (DIN 7991)             4   T1 (2), T4 (2); başlar plakanın yüzüyle
                                                  aynı hizada (T1'de L2'nin yuvasının tabanında)
+  M5 x 12 havşa başlı (DIN 7991)             2   T5, kutunun içinden (taban 5 mm)
     Vida 6–7 mm duvardan sonra profile ~7 mm girer. Kanal dibine dayanırsa (T0'da görülür)
     M5 x 12 kullanın.
   M3 x 12 imbus (DIN 912), pulsuz            2 (+2)   L2'yi T1'e bağlar, alttan, kolun iki yanından
                                                      (plaka yuvada 7 mm, L2'nin dişi 6 mm)
-  1/4"-20 somun                              1   T2 kovan tavanındaki altıgen yuvaya, profil takılmadan önce
-  1/4"-20 saplama 25 mm (B9), Loctite 243    1   somundan yukarı; kamera tabanı ile arasında B10
-  1/4"-20 tırtıllı kilit halkası (B10)       1
-  M6 x 25 tırtıllı vida, kauçuk uçlu (B14)   2   + 2 M6 somun (dikmelerin dışındaki yuvalara, +y'den sürülür)
+  1/4" erkek-erkek yakalı adaptör            1   JJC GM1414 (19 mm, yaka Ø16); yakası kamera tablasına oturur
+  1/4"-20 (UNC) somun                        1   tablanın altındaki yuvaya soldan sürülür; metrik M6 olmaz
+  M6 x 40 tırtıllı vida, kauçuk uçlu (B14)   2   + 2 M6 somun (dikmelerin dışındaki yuvalara, +y'den sürülür);
+                                                 baş x = 58'de, kamera yüzü 25'te: 25 mm'lik vida yetişmez
   SMA panel geçişi (B15)                     1   üst plakada Ø6,5
   M3 x 12 imbus (B16)                        2   üst plakanın altından bileziğe, vida kendi dişini açar
+  M3 x 10 sac vidası (ya da M3 x 12 imbus)   4   T5b kapağı T5'in köşe direklerine; plastiğe kendi yolunu açar
+  Küçük kulisli anahtar KCD1 (delik 19 x 13) 1   T5 sağ duvarı, akü girişinde
+  5 x 20 panel sigorta yuvası (Ø12) + 3 A    1   T5 sağ duvarı
+  Yapışkanlı cırt bant 20–25 mm, ≈ 1 m           Pi, DC-DC'ler ve SSD T5'in tabanına
   Cırt bant 20 mm, köpük bant, akü kayışı 25 mm, UV dayanımlı kablo bağı
 
 TAKMA SIRASI
@@ -110,12 +126,18 @@ TAKMA SIRASI
      İki havşa M5 x 14.
   3. L2: yuvaya koyun, kablo çıkışı geriye (omurgaya), ileri ekseni oka baksın. Alttan, kolun
      iki yanındaki deliklerden iki M3 x 12.
-  4. 1/4"-20 somunu T2'nin tavanındaki yuvaya koyun, T2'yi omurganın üst ucuna sonuna kadar
+  4. T2'yi omurganın üst ucuna sonuna kadar
      geçirin. T somunları vidaya birkaç tur takıp kanala sokun; vidayı sıkınca somun döner ve
      kilitlenir. Önce kovanı profile bastırın, sonra iki yüzdeki vidaları sırayla sıkın.
-  5. T4 ve T5'i arka kanala yerleştirin.
+  5. T4 ve T5'i arka kanala yerleştirin. T5'in iki vidası kutunun içinden sıkılır: önce
+     kutuyu takın, sonra elektroniği yapıştırın. Kablolar alt ve üst çentiklerden fişleriyle
+     birlikte yatırılır, tabandaki köprülere kablo bağıyla tutturulur; kapak 4 x M3.
   6. Hiza çizgilerini çekin; kaldıraç kolunu (L2'nin taban merkezi ile anten tabanı) metreyle
      ölçüp kalibrasyon kaydına yazın.
+  7. Kamera: 1/4"-20 somunu tablanın altındaki altıgen yuvaya soldan sürün. Adaptörü
+     tabladaki delikten somuna elle, yakası tablaya oturana kadar vidalayın. Kamerayı adaptöre
+     takın; yönünü kafesin dikmeleri ve B14 yan vidaları tutar (dişin bittiği yer değil:
+     gerekirse yarım tur geri alın, sonra B14'leri sıkın).
 
 YÜKSEKLİKLER (omurganın alt ucundan)
   L2 tabanı (bulutun orijini) 97, L2 gövdesinin ortası ≈ 130
@@ -139,9 +161,12 @@ ARABAYA BAĞLAMA
   taşıyıcı tarafındadır; sensörlerin birbirine göre yerini değiştirmez.
 
 KESMEDEN / BASMADAN ÖNCE TEYİT
-  L2'nin delikleri kılavuzun çiziminden alındı (yukarıda); T1'i basmadan önce L2'nin
-  tabanında bir kez cetvelle bakın (karşılıklı iki delik arası 51).
-  Satıcının profilinin dış ölçüsü ve kanal derinliği: T0 ile görülür.
+  L2'nin delikleri kılavuzun çiziminden alındı (yukarıda); L2'nin tabanında cetvelle
+  teyit edildi: karşılıklı iki delik arası 51 (8 Aralık 2026).
+  Satıcının profilinin dış ölçüsü ve kanal derinliği: T0 ile görülür. Alınan profil 40,3 ölçüldü;
+  ilk T0 (kovan 40,5, baskıda 40,3) ancak zorla girdi. Kovan 40,8'e çıkarıldı (PROFILE_FIT,
+  8 Aralık 2026): baskıda ≈ 40,6, elle kayar.
+  Ölçü setiyle teyit edildi: 40,8 ve 40,9 halkalar elle kayıyor, sallanmıyor; 40,8'de kalındı.
   Köşe bağlantısının bacağı 40 mm'den uzunsa kolun altındaki boşluk (50) yetmeyebilir:
   betikte ARM_Z0 büyütülür.
   Anten çapı (ANTENNA_D), kameranın 1/4" yuvası ve lens yüksekliği, F9P kalınlığı: T2 ve T3'ün

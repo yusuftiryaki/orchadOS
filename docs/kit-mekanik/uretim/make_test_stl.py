@@ -34,10 +34,13 @@ from manifold3d import CrossSection, Manifold
 OUT = Path(__file__).resolve().parent.parent / "stl-test"
 SEG = 64
 
-PROFILE = 40.0                 # 40x40 T-slot profile, slot 8
-SOCK = PROFILE + 0.5           # sleeve bore (PETG prints slightly tight)
+PROFILE = 40.0                 # 40x40 T-slot profile, slot 8 (nominal)
+PROFILE_FIT = 40.3             # measured on the supplied profile (2026-12-08)
+# Sleeve bore. PETG prints the bore about 0.2 under size (T0 at 40.5 came out 40.3,
+# and the 40.3 profile went in only by force), so 40.8 prints to about 40.6: 0.3 slide.
+SOCK = PROFILE_FIT + 0.5
 SW = 6.0                       # sleeve wall
-SO = SOCK / 2 + SW             # sleeve outer half width = 26.25
+SO = SOCK / 2 + SW             # sleeve outer half width = 26.4
 M5 = 5.5                       # clearance for the M5 screws into the T-nuts
 WASHER = 15.0                  # DIN 9021 M5 washer, outer diameter (clearance check)
 
@@ -73,9 +76,11 @@ CAP_Z0 = TUBE_TOP - 70.0       # bottom of the head's sleeve
 CAMERA_SEAT = TUBE_TOP + 20.0  # top of the crossbar
 POST_TOP = TUBE_TOP + 170.0
 TOP_T = 6.0
-Z_B14 = TUBE_TOP + 80.0        # camera side screws (M6)
+Z_B14 = TUBE_TOP + 80.0        # camera side screws (M6 x 40: head at |x| 58, camera face at 25)
 Z_COAX = TUBE_TOP + 148.0      # antenna cable through the rear post
 CAMERA_MID_Z = TUBE_TOP + 110.0   # camera base + 85 (assumed)
+CAM_PLATE = 2.0                # plate between the adapter's collar and the nut
+CAM_NUT_AF, CAM_NUT_H = 11.4, 6.0   # pocket for a 1/4"-20 hex nut (7/16" = 11.1 AF, 5.6 thick)
 ANTENNA_BASE_Z = POST_TOP + TOP_T + 8.0
 
 ANTENNA_D = 30.0               # ANT-M7 measured diameter; bore = d + 0.5 (drawing p. 9)
@@ -199,9 +204,17 @@ def head():
 
     cut = slot_screws((z0 + 10, z0 + 35))                  # below the crossbar gussets
     cut.append(box(-SO - 6, -SO - 2.5, -SO - 1, SO + 1, z0 + 18, z0 + 40))   # strap tunnel 22 x 3.5
-    # camera: 1/4"-20 nut pocket from below + stud hole (B9, B10)
-    cut.append(hexagon(0, 0, zt - 1, zt + 6, 11.4))
+    # camera: a 1/4"-20 male-male adapter with a collar (JJC GM1414, 19 long, collar
+    # Ø16) stands on the seat; its lower thread goes through the 2 mm plate into a plain
+    # 1/4"-20 nut held in a hex pocket right under it. The nut slides in from the left (+y)
+    # before the adapter goes in; the pocket keeps it from turning, so
+    # the adapter is screwed in by hand until the collar sits on the plate. The camera's
+    # direction is then set by the cage posts and the B14 side screws, not by the thread.
+    # Works with a lower thread from about 4 mm long.
+    nut_z0 = CAMERA_SEAT - CAM_PLATE - CAM_NUT_H
     cut.append(cyl_z(0, 0, zt, CAMERA_SEAT + 1, 6.6))
+    cut.append(hexagon(0, 0, nut_z0, nut_z0 + CAM_NUT_H, CAM_NUT_AF).rotate((0, 0, 30)))
+    cut.append(box(-CAM_NUT_AF / 2, CAM_NUT_AF / 2, 0, 11, nut_z0, nut_z0 + CAM_NUT_H))
     # side screws B14: M6 along x, nut slot open towards +y
     cut.append(cyl_x(0, Z_B14, -70, 70, 6.5))
     for s in (-1, 1):
@@ -253,20 +266,99 @@ def battery_plate():
     return rear_plate(100, 180, (30, 150), slots)
 
 
-def box_plate():
-    """1.9: 150 x 220; the box's corner holes are drilled in place."""
-    return rear_plate(150, 220, (30, 190))
+# Electronics box (T5) on the profile's rear face: Pi 4 in its fan case, the two
+# DC-DC step-down modules and the SSD, stuck to the floor with adhesive hook-and-loop
+# tape, so nothing depends on their exact sizes. Not sealed: the rig is not used in rain.
+# Modelled like the rear plates: x across, y up the profile; here z = 0 is the floor's
+# back face on the profile and the box opens towards -z (away from the kit).
+BOX_W, BOX_L, BOX_H = 160.0, 240.0, 55.0   # outside; the lid adds LID_T
+BOX_WALL, BOX_FLOOR, LID_T = 3.0, 5.0, 3.0
+BOX_SCREWS_Y = (15.0, BOX_L - 15.0)       # countersunk M5 from inside into T-nuts
+BOX_BOSS = 10.0                           # corner posts for the lid's M3 screws
+BOX_BOSS_C = (BOX_W / 2 - BOX_WALL - BOX_BOSS / 2, BOX_WALL + BOX_BOSS / 2)
+
+
+def _box_corners():
+    cx, cy = BOX_BOSS_C
+    return [(sx * cx, y) for sx in (-1, 1) for y in (cy, BOX_L - cy)]
+
+
+def electronics_box():
+    """1.9: open box, 160 x 240 x 55, wall 3, floor 5 (inside 154 x 234 x 50).
+
+    - Two countersunk M5 in the floor on the slot centre line, heads flush with the
+      floor's inside, into T-nuts in the rear slot; the box slides along the slot.
+      Keep the floor around them clear, they are tightened from inside.
+    - Notches in the top edge of the bottom wall (110 x 25) and the top wall (60 x 20)
+      for the cables (battery in; LiDAR power and Ethernet, receiver USB out): lay
+      the cables in with their plugs on, the lid closes over them.
+    - Right wall: cut-out 19 x 13 for a small rocker switch (KCD1) and Ø12.5 for a
+      5 x 20 panel fuse holder.
+    - Vent slots in both side walls, four cable-tie anchors on the floor by the
+      bottom notch (strain relief), corner posts with Ø2.6 holes for M3 x 10
+      self-tapping screws (the lid).
+    """
+    w, l, h, t, f = BOX_W / 2, BOX_L, BOX_H, BOX_WALL, BOX_FLOOR
+    shell = box(-w, w, 0, l, -h, 0) - box(-w + t, w - t, t, l - t, -h - 1, -f)
+    posts = [box(x - BOX_BOSS / 2, x + BOX_BOSS / 2, y - BOX_BOSS / 2, y + BOX_BOSS / 2, -h, -f)
+             for x, y in _box_corners()]
+    anchors = [box(x - 4, x + 4, 18, 26, -f - 6, -f) for x in (-50, -28, 28, 50)]
+    body = union(shell, *posts, *anchors)
+    cut = [cyl_z(0, y, -f - 1, 1, M5) for y in BOX_SCREWS_Y]
+    cut += [Manifold.cylinder(3.0, 5.7, 2.7, circular_segments=SEG).translate((0, y, -f - 0.5))
+            for y in BOX_SCREWS_Y]
+    cut += [cyl_z(x, y, -h - 1, -f - 1, 2.6) for x, y in _box_corners()]
+    cut += [box(x - 5, x + 5, 20, 24, -f - 2.5, -f + 0.01) for x in (-50, -28, 28, 50)]  # tie tunnels
+    cut += [box(-55, 55, -1, t + 1, -h - 1, -h + 25),
+            box(-30, 30, l - t - 1, l + 1, -h - 1, -h + 20)]
+    cut += [box(w - t - 1, w + 1, 40 - 9.5, 40 + 9.5, -h / 2 - 6.5, -h / 2 + 6.5),
+            cyl_x(70, -h / 2, w - t - 1, w + 1, 12.5)]
+    cut += [box(x0, x0 + t + 2, y - 1.5, y + 1.5, -h + 12, -f - 8)
+            for y in np.arange(100, 211, 8) for x0 in (-w - 1, w - t - 1)]
+    return body - union(*cut)
+
+
+def box_lid():
+    """Flat lid, 160 x 240 x 3, four M3 clearance holes, vent slots over the middle."""
+    w, h = BOX_W / 2, BOX_H
+    lid = box(-w, w, 0, BOX_L, -h - LID_T, -h)
+    cut = [cyl_z(x, y, -h - LID_T - 1, -h + 1, 3.4) for x, y in _box_corners()]
+    cut += [box(-50, 50, y - 1.5, y + 1.5, -h - LID_T - 1, -h + 1) for y in np.arange(60, 181, 10)]
+    return lid - union(*cut)
 
 
 # ---------------------------------------------------------------- T0: fit test
 def fit_test():
     """Short slice of the sleeve with the camera nut pocket and one slot screw hole:
     print it first and check that the profile slides in by hand, the screw clamps
-    on a T-nut without bottoming in the slot, and the 1/4"-20 nut drops in."""
+    on a T-nut without bottoming in the slot (the nut pocket is left from an earlier
+    camera mount; T2 now takes the nut in a slide-in pocket under the seat)."""
     h = 20.0
     ring = sleeve(0, h) + box(SO - 1, SO + 16, -10, 10, 0, h)
     return ring - hexagon(SO + 8, 0, 4, h + 1, 11.4) - cyl_z(SO + 8, 0, -1, h + 1, 6.6) \
         - cyl_y(0, h / 2, 0, SO + 1, M5)
+
+
+# ---------------------------------------------------------------- T0b: bore gauges
+GAUGE_BORES = (40.7, 40.8, 40.9)   # design bores; PETG prints ~0.2 under
+
+
+def bore_gauges():
+    """Three thin square rings, one per bore in GAUGE_BORES, for a quick fit check on
+    the profile (5 mm tall, about 10 minutes). Ring n carries n small notches on its
+    outer edge, counting from the smallest bore. The ring that slides on by hand
+    without play sets SOCK."""
+    h, wall, gap = 5.0, 3.0, 6.0
+    rings, x = [], 0.0
+    for n, b in enumerate(GAUGE_BORES, start=1):
+        o = b / 2 + wall
+        ring = box(-o, o, -o, o, 0, h) - box(-b / 2, b / 2, -b / 2, b / 2, -1, h + 1)
+        for k in range(n):                     # notches on the -y edge, 2 wide, 1.5 deep
+            nx = -o + 6 + k * 5
+            ring -= box(nx, nx + 2, -o - 1, -o + 1.5, -1, h + 1)
+        col, row = (n - 1) % 3, (n - 1) // 3
+        rings.append(ring.translate((col * (2 * o + gap), -row * (2 * o + gap), 0)))
+    return union(*rings)
 
 
 # ---------------------------------------------------------------- output
@@ -288,12 +380,17 @@ def write_stl(m, path):
 PARTS = {
     # name: (builder, print orientation as rotation in degrees)
     "T0_kovan_deneme": (fit_test, (0, 0, 0)),
+    "T0b_kovan_olcu_seti": (bore_gauges, (0, 0, 0)),
     "T1_lidar_plakasi": (lidar_plate, (0, 0, 0)),
     "T2_kafa_kafes": (head, (0, 0, 0)),          # sleeve opening down on the bed
     "T3_anten_bilezigi": (antenna_collar, (0, 0, 0)),
     "T4_aku_plakasi": (battery_plate, (0, 0, 0)),
-    "T5_kutu_plakasi": (box_plate, (0, 0, 0)),
+    "T5_elektronik_kutusu": (electronics_box, (180, 0, 0)),   # floor on the bed
+    "T5b_kutu_kapagi": (box_lid, (0, 0, 0)),
 }
+
+
+MULTI_BODY = {"T0b_kovan_olcu_seti"}   # separate rings on one plate
 
 
 def main():
@@ -303,7 +400,7 @@ def main():
     for name, (build, rot) in PARTS.items():
         m = build()
         assert m.status().name == "NoError", (name, m.status())
-        if m.decompose().__len__() != 1:
+        if name not in MULTI_BODY and len(m.decompose()) != 1:
             raise SystemExit(f"{name}: {len(m.decompose())} separate bodies")
         m = on_bed(m.rotate(rot))
         b = m.bounding_box()
