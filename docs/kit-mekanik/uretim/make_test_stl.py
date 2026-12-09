@@ -241,10 +241,12 @@ def head():
 
 # ---------------------------------------------------------------- C: antenna collar
 def antenna_collar():
-    """1.11: Ø40 ring around the antenna, 2x M3 from below (screws cut their own thread)."""
+    """1.11: Ø40 ring around the antenna, 2x M3 x 12 machine screws from below that cut
+    their own thread in the PETG. Ø2.9 prints at about 2.7: the screw turns in with
+    the hex key (2.6 printed too tight, 2026-12-09)."""
     bore = ANTENNA_D + 0.5
     ring = cyl_z(0, 0, 0, 15, 40) - cyl_z(0, 0, -1, 16, bore)
-    holes = union(*(cyl_z(x, 0, -1, 8, 2.6, 24) for x in (-17.6, 17.6)))
+    holes = union(*(cyl_z(x, 0, -1, 8, 2.9, 24) for x in (-17.6, 17.6)))
     return ring - holes
 
 
