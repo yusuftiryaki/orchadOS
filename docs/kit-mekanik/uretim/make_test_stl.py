@@ -14,8 +14,10 @@ above and one below the arm. The aluminium takes the LiDAR's bending load; the
 printed LiDAR plate only sits flat on the arm. The spine runs up to the camera
 cage (it also replaces the Ø20 neck 1.4).
 
-Nothing is drilled into the profiles: every part is held by M5 screws into T-nuts
-(slot 8, hammer-head nuts that drop in from the front). The head's sleeve carries
+Nothing is drilled into the profiles: every part is held by screws into T-nuts
+(slot 8): countersunk M5 for the flat parts (T1, T4, T5), M6 socket heads with
+washers for the head's sleeve (T2). The supplied nuts are flat sliding nuts that go
+in from a profile end, so they are slid into place before the part goes on. The head's sleeve carries
 two screws on each of two neighbouring faces (+x and +y), which pull the profile
 into that corner of the bore, so it goes back to the same place after refitting.
 
@@ -41,8 +43,10 @@ PROFILE_FIT = 40.3             # measured on the supplied profile (2026-12-08)
 SOCK = PROFILE_FIT + 0.5
 SW = 6.0                       # sleeve wall
 SO = SOCK / 2 + SW             # sleeve outer half width = 26.4
-M5 = 5.5                       # clearance for the M5 screws into the T-nuts
-WASHER = 15.0                  # DIN 9021 M5 washer, outer diameter (clearance check)
+M5 = 5.5                       # clearance for the countersunk M5 (T1, T4, T5)
+M6 = 6.6                       # clearance for the M6 socket heads in T2's sleeve
+# The supplied screw-and-nut sets are M6 (thread measured 5.7, 2026-12-09); the
+# countersunk screws bought for the flat parts are M5 and take M5 sliding nuts.
 
 # Spine and arm (two profile pieces, ends cut square)
 TUBE_TOP = 1000.0              # spine length; its top end bears on the head's ceiling
@@ -143,9 +147,9 @@ def sleeve(z0, z1):
 
 
 def slot_screws(zs):
-    """M5 holes on the slot centre lines of the +x and +y faces, at the heights zs."""
-    holes = [cyl_x(0, z, 0, SO + 1, M5) for z in zs]
-    holes += [cyl_y(0, z, 0, SO + 1, M5) for z in zs]
+    """M6 holes on the slot centre lines of the +x and +y faces, at the heights zs."""
+    holes = [cyl_x(0, z, 0, SO + 1, M6) for z in zs]
+    holes += [cyl_y(0, z, 0, SO + 1, M6) for z in zs]
     return holes
 
 

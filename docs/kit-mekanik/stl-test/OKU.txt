@@ -94,16 +94,15 @@ PROFİL VE YERLEŞİM
 BAĞLANTI ELEMANLARI (paslanmaz A2/A4 tercih; robotta pusula var, test düzeninde de aynı alışkanlık)
   Sigma profil 40x40, kanal 8: 1000 mm ve 200 mm, uçları gönyesinde
   Köşe bağlantısı 40x40, kanal 8, döküm   2   kendi vida ve T somunlarıyla (takım)
-  Çekiçli T somun, kanal 8, M5               10 (+4 yedek)   T1 (2), T2 (4), T4 (2), T5 (2); öne
-                                                              yerleştirilir, vida sıkılınca döner ve
-                                                              kilitlenir; paslanmazı yoksa çinko kaplı
-  M5 x 14 imbus (DIN 912) + geniş pul        4   T2
-    (DIN 9021)
-  M5 x 14 havşa başlı (DIN 7991)             4   T1 (2), T4 (2); başlar plakanın yüzüyle
-                                                 aynı hizada (T1'de L2'nin yuvasının tabanında)
-  M5 x 12 havşa başlı (DIN 7991)             2   T5, kutunun içinden (taban 5 mm)
-    Vida 6–7 mm duvardan sonra profile ~7 mm girer. Kanal dibine dayanırsa (T0'da görülür)
-    M5 x 12 kullanın.
+  Kayar somun (düz plaka), kanal 8, M6       4   T2; alınan vida-somun takımı M6 (diş 5,7 ölçüldü,
+                                                 9 Aralık 2026)
+  Kayar somun (düz plaka), kanal 8, M5       6   T1 (2), T4 (2), T5 (2), havşa M5'ler için
+    Kayar somun kanala yalnız profilin ucundan girer: parçadan önce sürülür. T2 takılınca
+    omurganın üst ucu kapanır; arka kanala alt uçtan sürülür.
+  M6 imbus (DIN 912) + M6 geniş pul          4   T2; boy en az 16 (kovan duvarı 6 + pul + kanal ağzı
+    (DIN 9021, iç çap 6,4)                       + somun); 12'lik vida somuna yalnız birkaç diş tutar
+  M5 x 14 havşa başlı (DIN 7991)             6   T1 (2), T4 (2), T5 (2, kutunun içinden); başlar
+                                                 yüzeyle aynı hizada (T1'de L2'nin yuvasının tabanında)
   M3 x 12 imbus (DIN 912), pulsuz            2 (+2)   L2'yi T1'e bağlar, alttan, kolun iki yanından
                                                      (plaka yuvada 7 mm, L2'nin dişi 6 mm)
   1/4" erkek-erkek yakalı adaptör            1   JJC GM1414 (19 mm, yaka Ø16); yakası kamera tablasına oturur
@@ -122,14 +121,14 @@ TAKMA SIRASI
   1. Kol: 200 mm'lik profilin ucunu omurganın ön yüzüne dayayın; kolun altı omurganın alt
      ucundan 50 mm yukarıda. İç köşelere üstte ve altta birer köşe bağlantısı; kolu gönyeyle
      omurgaya dik tutup vidaları sıkın.
-  2. T1: kolun üst kanalına iki T somun; T1'in ön kenarı kolun ucuyla aynı hizada, ok ileri.
+  2. T1: kolun ucundan üst kanala iki M5 kayar somun sürün; T1'in ön kenarı kolun ucuyla aynı hizada, ok ileri.
      İki havşa M5 x 14.
   3. L2: yuvaya koyun, kablo çıkışı geriye (omurgaya), ileri ekseni oka baksın. Alttan, kolun
      iki yanındaki deliklerden iki M3 x 12.
-  4. T2'yi omurganın üst ucuna sonuna kadar
-     geçirin. T somunları vidaya birkaç tur takıp kanala sokun; vidayı sıkınca somun döner ve
-     kilitlenir. Önce kovanı profile bastırın, sonra iki yüzdeki vidaları sırayla sıkın.
-  5. T4 ve T5'i arka kanala yerleştirin. T5'in iki vidası kutunun içinden sıkılır: önce
+  4. Omurganın üst ucundan ön ve sol kanala ikişer M6 kayar somun sürün, sonra T2'yi üst uca
+     sonuna kadar geçirin. Somunları deliklerin altına getirip vidaları (pullu) takın. Önce
+     kovanı profile bastırın, sonra iki yüzdeki vidaları sırayla sıkın.
+  5. Omurganın alt ucundan arka kanala dört M5 kayar somun sürün; T4 ve T5'i bunlara takın. T5'in iki vidası kutunun içinden sıkılır: önce
      kutuyu takın, sonra elektroniği yapıştırın. Kablolar alt ve üst çentiklerden fişleriyle
      birlikte yatırılır, tabandaki köprülere kablo bağıyla tutturulur; kapak 4 x M3.
   6. Hiza çizgilerini çekin; kaldıraç kolunu (L2'nin taban merkezi ile anten tabanı) metreyle
