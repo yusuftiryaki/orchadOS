@@ -21,7 +21,8 @@ DÜZEN
     LiDAR kolu   200 mm, yatay. Ucu omurganın ön yüzüne dayanır; omurgaya iki döküm köşe
                 bağlantısıyla (40x40, kanal 8) bağlanır: biri kolun üstündeki, biri altındaki
                 iç köşede. LiDAR'ın yükünü alüminyum taşır; baskılı T1 kolun üstüne düz oturur.
-  Profillere delik delinmez. Her parça kanala giren T somunlara vidayla tutulur. T2'nin
+  Profillere delik delinmez. Her parça kanala uçtan sürülen M6 kayar somunlara M6 x 16
+  silindir başlı vidayla tutulur. T2'nin
   kovanında ön (+x) ve sol (+y) yüzde ikişer vida: vidalar profili kovanın o köşesine çeker;
   parça söküp takınca aynı yere oturur.
   Kit takılınca tek parçadır: omurgadan tutup taşınınca hepsi birlikte hareket eder.
@@ -32,8 +33,9 @@ DÜZEN
   T0b_kovan_olcu_seti (deneme)         ≈ 152 x 47 x 5      3 ince halka, iç ölçü 40,7 / 40,8 / 40,9 (çentik
                                                            sayısı 1–3); profile elle kayıp sallanmayan halka
                                                            SOCK'u belirler; ≈ 10 dakika
-  T1_lidar_plakasi    1.2              80 x 96 x 8         kolun ucunda; L2 yuvası, 2 havşa M5 (yuvanın
-                                                           tabanında, L2'nin altında), L2 için 2 x Ø3,4
+  T1_lidar_plakasi    1.2              80 x 96 x 13        kolun ucunda; L2 yuvası, 2 M6 (başlar yuvanın
+                                                           tabanının altında, cepte), L2 için 2 x Ø3,4
+                                                           (alttan cepli: yuvanın altında 7 mm kalır)
   T2_kafa_kafes       1.3–1.8          116 x 52 x 246      başlık: omurganın üst ucu tavana dayanır; kamera
                                                            tablasının altında 1/4" somun yuvası, kafes, B14 somun yuvaları, SMA
                                                            deliği, arkada F9P yeri ve kayış tüneli
@@ -74,7 +76,7 @@ PROFİL VE YERLEŞİM
     alt köşe bağlantısı   10–50 (kolun altındaki iç köşe)
     LiDAR kolu            50–90
     üst köşe bağlantısı   90–130
-    T1                    90–98 (kolun üstünde; ucu kolun ucuyla aynı hizada)
+    T1                    90–103 (kolun üstünde; ucu kolun ucuyla aynı hizada)
     T4                    yaklaşık 100–280 (arka kanal)
     T5                    yaklaşık 300–540 (arka kanal)
     T2                    930–1176 (omurganın üst ucu tavana dayanır)
@@ -94,17 +96,15 @@ PROFİL VE YERLEŞİM
 BAĞLANTI ELEMANLARI (paslanmaz A2/A4 tercih; robotta pusula var, test düzeninde de aynı alışkanlık)
   Sigma profil 40x40, kanal 8: 1000 mm ve 200 mm, uçları gönyesinde
   Köşe bağlantısı 40x40, kanal 8, döküm   2   kendi vida ve T somunlarıyla (takım)
-  Kayar somun (düz plaka), kanal 8, M6       4   T2; alınan vida-somun takımı M6 (diş 5,7 ölçüldü,
-                                                 9 Aralık 2026)
-  Kayar somun (düz plaka), kanal 8, M5       6   T1 (2), T4 (2), T5 (2), havşa M5'ler için
+  M6 x 16 imbus (DIN 912) + M6 kayar somun  10   alınan vida-somun takımı (diş 5,7 ölçüldü, 9 Aralık
+    (düz plaka, kanal 8)                         2026): T1 (2), T2 (4), T4 (2), T5 (2). Başın altında
+                                                 5–7,6 mm malzeme; vida kanala ≈ 8–11 mm girer
     Kayar somun kanala yalnız profilin ucundan girer: parçadan önce sürülür. T2 takılınca
     omurganın üst ucu kapanır; arka kanala alt uçtan sürülür.
-  M6 imbus (DIN 912) + M6 geniş pul          4   T2; boy en az 16 (kovan duvarı 6 + pul + kanal ağzı
-    (DIN 9021, iç çap 6,4)                       + somun); 12'lik vida somuna yalnız birkaç diş tutar
-  M5 x 14 havşa başlı (DIN 7991)             6   T1 (2), T4 (2), T5 (2, kutunun içinden); başlar
-                                                 yüzeyle aynı hizada (T1'de L2'nin yuvasının tabanında)
+  M6 geniş pul (DIN 9021, iç çap 6,4)        4   T2'nin kovanında; T1'de baş cepte, pul girmez
   M3 x 12 imbus (DIN 912), pulsuz            2 (+2)   L2'yi T1'e bağlar, alttan, kolun iki yanından
-                                                     (plaka yuvada 7 mm, L2'nin dişi 6 mm)
+                                                     (plaka alttan cepli, yuvanın altında 7 mm;
+                                                     L2'nin dişi 6 mm)
   1/4" erkek-erkek yakalı adaptör            1   JJC GM1414 (19 mm, yaka Ø16); yakası kamera tablasına oturur
   1/4"-20 (UNC) somun                        1   tablanın altındaki yuvaya soldan sürülür; metrik M6 olmaz
   M6 x 40 tırtıllı vida, kauçuk uçlu (B14)   2   + 2 M6 somun (dikmelerin dışındaki yuvalara, +y'den sürülür);
@@ -121,14 +121,14 @@ TAKMA SIRASI
   1. Kol: 200 mm'lik profilin ucunu omurganın ön yüzüne dayayın; kolun altı omurganın alt
      ucundan 50 mm yukarıda. İç köşelere üstte ve altta birer köşe bağlantısı; kolu gönyeyle
      omurgaya dik tutup vidaları sıkın.
-  2. T1: kolun ucundan üst kanala iki M5 kayar somun sürün; T1'in ön kenarı kolun ucuyla aynı hizada, ok ileri.
-     İki havşa M5 x 14.
+  2. T1: kolun ucundan üst kanala iki M6 kayar somun sürün; T1'in ön kenarı kolun ucuyla aynı
+     hizada, ok ileri. İki M6 x 16, başlar yuvanın tabanındaki ceplere gömülür.
   3. L2: yuvaya koyun, kablo çıkışı geriye (omurgaya), ileri ekseni oka baksın. Alttan, kolun
      iki yanındaki deliklerden iki M3 x 12.
   4. Omurganın üst ucundan ön ve sol kanala ikişer M6 kayar somun sürün, sonra T2'yi üst uca
      sonuna kadar geçirin. Somunları deliklerin altına getirip vidaları (pullu) takın. Önce
      kovanı profile bastırın, sonra iki yüzdeki vidaları sırayla sıkın.
-  5. Omurganın alt ucundan arka kanala dört M5 kayar somun sürün; T4 ve T5'i bunlara takın. T5'in iki vidası kutunun içinden sıkılır: önce
+  5. Omurganın alt ucundan arka kanala dört M6 kayar somun sürün; T4 ve T5'i bunlara takın. T5'in iki vidası kutunun içinden sıkılır: önce
      kutuyu takın, sonra elektroniği yapıştırın. Kablolar alt ve üst çentiklerden fişleriyle
      birlikte yatırılır, tabandaki köprülere kablo bağıyla tutturulur; kapak 4 x M3.
   6. Hiza çizgilerini çekin; kaldıraç kolunu (L2'nin taban merkezi ile anten tabanı) metreyle
@@ -139,11 +139,11 @@ TAKMA SIRASI
      gerekirse yarım tur geri alın, sonra B14'leri sıkın).
 
 YÜKSEKLİKLER (omurganın alt ucundan)
-  L2 tabanı (bulutun orijini) 97, L2 gövdesinin ortası ≈ 130
+  L2 tabanı (bulutun orijini) 102, L2 gövdesinin ortası ≈ 135
   kamera merkezi ≈ 1110 (kamera tabanı 1025 + 85 varsayımı)
   anten tabanı ≈ 1184
-  Kaldıraç kolu, L2 tabanının merkezinden anten tabanına: ≈ 0,18 m geri, 1,09 m yukarı.
-  LiDAR gövdesinin ortası yerden 600'de olacaksa omurganın alt ucu yerden ≈ 470'te olur;
+  Kaldıraç kolu, L2 tabanının merkezinden anten tabanına: ≈ 0,18 m geri, 1,08 m yukarı.
+  LiDAR gövdesinin ortası yerden 600'de olacaksa omurganın alt ucu yerden ≈ 465'te olur;
   kamera ≈ 1,58 m, anten tabanı ≈ 1,65 m.
 
 ELDE TAŞIMA
