@@ -39,7 +39,7 @@ DÜZEN
   T2_kafa_kafes       1.3–1.8          116 x 52 x 246      başlık: omurganın üst ucu tavana dayanır; kamera
                                                            tablasının altında 1/4" somun yuvası, kafes, B14 somun yuvaları, SMA
                                                            deliği, arkada F9P yeri ve kayış tüneli
-  T3_anten_bilezigi   1.11             Ø40 x 15            iç çap = anten çapı + 0,5 (ANTENNA_D = 30)
+  T3_anten_bilezigi   1.11             Ø40 x 15            iç çap = anten çapı + 0,5 (ANTENNA_D = 28, ölçüldü 9 Aralık)
   T4_aku_plakasi      1.10             100 x 180 x 14      arka kanalda kayar; adaptör delikleri yerinde
                                                            delinir; kayış yarıkları
   T5_elektronik_kutusu 1.9             160 x 240 x 55      açık kutu (iç 154 x 234 x 50), arka kanalda kayar:
@@ -66,7 +66,8 @@ BASKI
   Önce T0'ı, sonra T2 ve T3'ü basıp profili, kamerayı, anteni ve F9P'yi deneyin.
   0,2 mm katman, 5 duvar (T2'de 6), alt/üst 6 katman, %40 gyroid (T1, T2), %30 (T3–T5b).
   Toplam yaklaşık 1 kg PETG (T5 ve T5b yarısı).
-  ElegooSlicer ayarları: uretim/elegooslicer/orchados-kit-petg-30.json ve -40.json
+  ElegooSlicer ayarları: uretim/elegooslicer/orchados-kit-petg-30.json, -40.json ve
+  -40-duvar6.json (T2)
   (Dosya > İçe aktar > Ayarları içe aktar; Elegoo'nun "0.20mm Standard @Elegoo CC2 0.4 nozzle"
   ayarından türetildi). Yazıcı Centauri Carbon 2 0.4, filament PETG. T1 için %40, öbürleri %30.
   Siyah PETG güneşte çok ısınır; yazın sahaya çıkacak T1 ve T2 için açık renk ya da şeffaf.
@@ -168,5 +169,5 @@ KESMEDEN / BASMADAN ÖNCE TEYİT
   Ölçü setiyle teyit edildi: 40,8 ve 40,9 halkalar elle kayıyor, sallanmıyor; 40,8'de kalındı.
   Köşe bağlantısının bacağı 40 mm'den uzunsa kolun altındaki boşluk (50) yetmeyebilir:
   betikte ARM_Z0 büyütülür.
-  Anten çapı (ANTENNA_D), kameranın 1/4" yuvası ve lens yüksekliği, F9P kalınlığı: T2 ve T3'ün
-  deneme baskısında görülür.
+  Anten tabanının çapı kumpasla 28 ölçüldü (9 Aralık 2026); T3'ün iç çapı 28,5.
+  Kameranın 1/4" yuvası ve lens yüksekliği, F9P kalınlığı: T2'nin deneme baskısında görülür.

@@ -1,0 +1,21 @@
+{
+    "type": "process",
+    "name": "orchados kit PETG 0.20mm %40 duvar 6",
+    "inherits": "0.20mm Standard @Elegoo CC2 0.4 nozzle",
+    "from": "User",
+    "is_custom_defined": "0",
+    "print_settings_id": "orchados kit PETG 0.20mm %40 duvar 6",
+    "version": "1.5.3.5",
+    "compatible_printers": [
+        "Elegoo Centauri Carbon 2 0.4 nozzle"
+    ],
+    "layer_height": "0.2",
+    "wall_loops": "6",
+    "top_shell_layers": "6",
+    "bottom_shell_layers": "6",
+    "top_shell_thickness": "0",
+    "bottom_shell_thickness": "0",
+    "sparse_infill_pattern": "gyroid",
+    "sparse_infill_density": "40%",
+    "enable_support": "0"
+}
