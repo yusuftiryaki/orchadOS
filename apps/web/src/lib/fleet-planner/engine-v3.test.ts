@@ -2016,7 +2016,8 @@ describe("planner-v3: review scenarios", () => {
     });
 
     it("dispatched for a day, the chain anchored at the robot: holds it to its end", () => {
-      // n is kept on r1 today too (committed): both dock at B, one place.
+      // n is kept on r1 today too (committed), docking at B, one place: B
+      // stays k's, and n is laid out again at its hours with C (repairDocks).
       const k = kept("k", "r2", [span(TODAY, "07:00", "18:30")], "dispatched");
       const scene = network(k, TODAY, {
         openMission: running("k"),
@@ -2035,19 +2036,21 @@ describe("planner-v3: review scenarios", () => {
         ],
       });
       expect(assignment(out, "k")!.reason.path).toMatchObject({ dock_station_id: "B" });
-      expect(out.warnings).toContainEqual({
-        code: "capacity",
-        requestId: null,
-        robotId: null,
-        detail: { why: "charge_slots_exceeded", station_id: "B", day: TODAY, docked: 2 },
+      expect(assignment(out, "n")).toMatchObject({ robotId: "r1", status: "committed" });
+      expect(assignment(out, "n")!.reason).toMatchObject({
+        why: "dock_full",
+        path: { dock_station_id: "C" },
       });
+      expect(brief(legsOf(out, "r1", TODAY))).toContain("work 09:00-10:06");
+      expect(peakDocked(out, "B", TODAY)).toBeLessThanOrEqual(1);
+      expect(out.warnings.filter((w) => w.detail?.why === "charge_slots_exceeded")).toEqual([]);
     });
 
     it("out on it past its planned end today: holds its dock station on from now (fleet sim)", () => {
       // k was planned 07:00-12:00 and is still running at 13:00: its order
       // docks only at B (order.dock), so B's one place stays k's past its
       // planned end (V3_LATE_HOLD_MIN on from now). n, kept on r1 today from
-      // 13:15 and docking at B too, finds it taken.
+      // 13:15 and docking at B too, finds it taken: laid out again with C.
       const k = kept("k", "r2", [span(TODAY, "07:00", "12:00")], "dispatched");
       const late = (r2: Partial<Robot>) => {
         const scene = network(k, TODAY, {
@@ -2072,15 +2075,17 @@ describe("planner-v3: review scenarios", () => {
           ],
         });
       };
-      const overB = {
-        code: "capacity",
-        requestId: null,
-        robotId: null,
-        detail: { why: "charge_slots_exceeded", station_id: "B", day: TODAY, docked: 2 },
-      };
-      expect(late({ openMission: running("k") }).warnings).toContainEqual(overB);
+      const out = late({ openMission: running("k") });
+      expect(assignment(out, "n")!.reason).toMatchObject({
+        why: "dock_full",
+        path: { dock_station_id: "C" },
+      });
+      expect(out.warnings.filter((w) => w.detail?.why === "charge_slots_exceeded")).toEqual([]);
       // Its order done (no open mission): B is free after 12:00.
-      expect(late({ openMission: null }).warnings).not.toContainEqual(overB);
+      expect(assignment(late({ openMission: null }), "n")!.reason).toMatchObject({
+        why: "committed",
+        path: { dock_station_id: "B" },
+      });
     });
 
     it("a robot on its way to kept work holds no place before its day is laid out (fleet sim)", () => {
@@ -2176,7 +2181,8 @@ describe("planner-v3: review scenarios", () => {
       // Today's kept job docked at B (0.2 km), where r3 now lives (its one
       // place): C is free but 0.8 km further. The job's hours were laid out
       // with B's dock trips, and order.dock is its way back on a low
-      // battery: it keeps B (over its places, warned), not C.
+      // battery: it is not moved to C at its hours; its day is laid out
+      // again with C's dock trips (repairDocks), within the day.
       const k = {
         ...kept("k", "r2", [span(TODAY, "09:00", "18:30")], "committed"),
         dockStationId: "B",
@@ -2185,16 +2191,16 @@ describe("planner-v3: review scenarios", () => {
       const withResident = {
         ...scene,
         robots: [...scene.robots, robot("r3", "B", { modelId: OTHER })],
+        requests: scene.requests.map((r) => (r.id === "k" ? { ...r, areaM2: 1800 } : r)),
       };
       const out = plan(withResident);
-      expect(assignment(out, "k")!.reason.path).toMatchObject({ dock_station_id: "B" });
-      expect(out.warnings).toContainEqual(
-        expect.objectContaining({
-          code: "capacity",
-          detail: expect.objectContaining({ why: "charge_slots_exceeded", station_id: "B" }),
-        }),
-      );
-      // A free station as near (D, 0.3 km: 0.1 km further) takes it.
+      expect(assignment(out, "k")).toMatchObject({ robotId: "r2", startDay: TODAY, dayCount: 1 });
+      expect(assignment(out, "k")!.reason).toMatchObject({
+        why: "dock_full",
+        path: { dock_station_id: "C" },
+      });
+      expect(out.warnings.filter((w) => w.detail?.why === "charge_slots_exceeded")).toEqual([]);
+      // A free station as near (D, 0.3 km: 0.1 km further) takes it at its hours.
       const near = plan({
         ...withResident,
         stations: [...withResident.stations, station("D")],
@@ -2203,9 +2209,12 @@ describe("planner-v3: review scenarios", () => {
           edges: [...withResident.network!.edges, edge("e-p-k", "n-D", 0.3)],
         },
       });
-      expect(assignment(near, "k")!.reason.path).toMatchObject({ dock_station_id: "D" });
-      // D as near but full too (its resident): k stays at its own B, warned,
-      // not at the last one tried.
+      expect(assignment(near, "k")!.reason).toMatchObject({
+        why: "committed",
+        path: { dock_station_id: "D" },
+      });
+      // D as near but full too (its resident): not the last one tried at its
+      // hours; laid out again with C.
       const bothFull = plan({
         ...withResident,
         stations: [...withResident.stations, station("D", { chargeSlots: 1 })],
@@ -2215,7 +2224,10 @@ describe("planner-v3: review scenarios", () => {
           edges: [...withResident.network!.edges, edge("e-p-k", "n-D", 0.3)],
         },
       });
-      expect(assignment(bothFull, "k")!.reason.path).toMatchObject({ dock_station_id: "B" });
+      expect(assignment(bothFull, "k")!.reason).toMatchObject({
+        why: "dock_full",
+        path: { dock_station_id: "C" },
+      });
     });
 
     it("a lock ops put on a robot out on it that day does not take its place (fleet sim)", () => {
@@ -2395,8 +2407,67 @@ describe("planner-v3: review scenarios", () => {
         assignments: [k, d],
       }),
     );
-    // Neither has a place: k keeps its own (warned), C stays r2's.
-    expect(assignment(out, "k")!.reason.path).toMatchObject({ dock_station_id: "B" });
+    // Neither has a place at k's hours: C stays r2's; k is laid out again
+    // with A's dock trips (repairDocks).
+    expect(assignment(out, "k")!.reason).toMatchObject({
+      why: "dock_full",
+      path: { dock_station_id: "A" },
+    });
+    expect(out.warnings.filter((w) => w.detail?.why === "charge_slots_exceeded")).toEqual([]);
+  });
+
+  it("a committed job whose dock station has no place left starts when a place frees there", () => {
+    // Found by the fleet sim (station network): r5's dispatched job docks at
+    // S (its order's) until 13:00; r7 lives there; k, committed for 12:00 on
+    // r3 with S its only dock station, held a third place at a two-place
+    // station (charge_slots_exceeded). k now starts once r5 leaves S.
+    const k = {
+      ...kept("k", "r3", [span(TODAY, "12:00", "14:00")], "committed"),
+      dockStationId: "S",
+    };
+    const d = {
+      ...kept("d", "r5", [span(TODAY, "07:00", "13:00")], "dispatched"),
+      dockStationId: "S",
+    };
+    const out = plan(
+      input({
+        stations: [station("A", { chargeSlots: 4 }), station("S", { chargeSlots: 2 })],
+        robots: [
+          robot("r3", "A"),
+          robot("r5", "A", {
+            openMission: running("d"),
+            anchor: { nodeId: "e-p-d", at: at(TODAY, "08:00"), batteryMin: 100 },
+          }),
+          robot("r7", "S"),
+        ],
+        requests: [
+          request("k", { status: "scheduled", scheduledDate: TODAY, earliest: TODAY }),
+          request("d", {
+            areaM2: 9000,
+            status: "scheduled",
+            scheduledDate: TODAY,
+            earliest: TODAY,
+          }),
+        ],
+        nodes: [sNode("A"), sNode("S"), eNode("p-k"), eNode("p-d")],
+        // A is no dock station of k's (one way there and one way back).
+        edges: [
+          edge("n-A", "n-S", 1, false),
+          edge("n-S", "n-A", 1, false),
+          edge("n-S", "e-p-k", 0.2),
+          edge("n-S", "e-p-d", 0.2),
+        ],
+        assignments: [k, d],
+      }),
+    );
+    const a = assignment(out, "k")!;
+    expect(a.robotId).toBe("r3");
+    expect(a.status).toBe("committed");
+    expect(a.slots![0].day).toBe(TODAY);
+    // Out at 12:36, at work when r5 has left S.
+    expect(brief(legsOf(out, "r3", TODAY))).toContain("work 13:00-14:00");
+    expect(a.reason).toMatchObject({ why: "dock_full", path: { dock_station_id: "S" } });
+    expect(out.warnings.filter((w) => w.detail?.why === "charge_slots_exceeded")).toEqual([]);
   });
 });
 

@@ -161,6 +161,8 @@ interface Placed {
   // The pass it was placed in (hour slots: suitable takes ok slots only);
   // absent: kept from an earlier run (ok and risky slots).
   pass?: Pass;
+  // planner-v3 repairDocks: laid out to start no earlier (minute).
+  notBefore?: number;
 }
 
 interface RobotCtx {
@@ -451,13 +453,23 @@ class Planner {
         : null,
       dispatched: p.status === "dispatched",
       dock: p.from?.dockStationId ?? null,
-      ...(this.input.hourSlotsBy
+      ...(this.input.hourSlotsBy || p.notBefore !== undefined
         ? {
-            win: (d: number) => this.win(p.job.request, d, p.pass),
+            win: (d: number) => this.slotsFrom(p, d),
             contiguous: this.contiguous(p.job.request),
           }
         : {}),
     };
+  }
+
+  // A job's hour slots on `day`, from its notBefore on (repairDocks).
+  private slotsFrom(p: Placed, day: number): Interval[] | null {
+    const win = this.win(p.job.request, day, p.pass);
+    const t = p.notBefore;
+    if (t === undefined) return win;
+    return (win ?? [{ start: this.dayStart(day), end: this.dayEnd(day) }])
+      .filter((w) => w.end > t)
+      .map((w) => ({ start: Math.max(w.start, t), end: w.end }));
   }
 
   // planner-v3 layOut: the robot day on the network.
@@ -652,6 +664,78 @@ class Planner {
         this.layOut(ctx, day, rd.placed, Number.MAX_SAFE_INTEGER);
       if (layout?.plan) v3.setPlan(layout.plan);
     }
+  }
+
+  // A committed job of today keeps its hours and holds its dock station's
+  // place even when the station has none left (setFrozenWay): since it was
+  // laid out, a dispatched job's order docks there, or a robot must charge
+  // there (found by the fleet sim: a committed job held a third place at a
+  // two-place station where a robot sent out before charged and another
+  // lived). Such a job (not sent, not locked, one day) is laid out again on
+  // its robot's day, at its hours or from when a place frees at that
+  // station, else placed as a free request (another robot, or another day).
+  // The last laid out first (frozenNetDays' order), one at a time.
+  private repairDocks() {
+    const v3 = this.v3 as NetworkPlanning;
+    const done = new Set<string>();
+    for (;;) {
+      const over = new Set(
+        v3
+          .overbooked(this.homesMost())
+          .filter(([, day]) => day === this.today)
+          .map(([stationId]) => stationId),
+      );
+      if (over.size === 0) return;
+      let pick: { p: Placed; dock: string } | null = null;
+      for (const p of this.placed.values()) {
+        const id = p.job.request.id;
+        if (p.status !== "committed" || p.locked || !p.frozen || done.has(id)) continue;
+        const span = p.spans[0];
+        if (p.spans.length !== 1 || span.day !== this.today) continue;
+        const ctx = this.robots.get(p.robotId);
+        if (!ctx || !this.net(ctx)) continue;
+        const dock = v3.plan(p.robotId, this.today).ways.get(id)?.dockId ?? null;
+        if (!dock || !over.has(dock)) continue;
+        const start = Math.max(this.nowMin, span.start);
+        if (span.end <= start || v3.free(dock, start, span.end, p.robotId)) continue;
+        const later =
+          pick === null ||
+          p.robotId > pick.p.robotId ||
+          (p.robotId === pick.p.robotId && span.start > pick.p.spans[0].start);
+        if (later) pick = { p, dock };
+      }
+      if (!pick) return;
+      done.add(pick.p.job.request.id);
+      this.layOutAgain(v3, pick.p, pick.dock);
+    }
+  }
+
+  private layOutAgain(v3: NetworkPlanning, p: Placed, dock: string) {
+    const ctx = this.robots.get(p.robotId) as RobotCtx;
+    const day = this.today;
+    const rd = this.robotDay(p.robotId, day);
+    const rest = rd.placed.filter((x) => x !== p);
+    const from = Math.max(this.nowMin, p.spans[0].start);
+    p.frozen = false;
+    for (const t of [from, ...v3.leavesAt(dock, day, from, p.robotId)]) {
+      p.notBefore = t;
+      const layout = this.layOut(ctx, day, [...rest, p]);
+      if (!layout?.spans.has(p)) continue;
+      this.settle(ctx, day, layout);
+      // Its new hours are kept as they are from here on.
+      delete p.notBefore;
+      p.frozen = true;
+      p.reason = { rule: "kept", why: "dock_full", station_id: dock };
+      return;
+    }
+    delete p.notBefore;
+    rd.placed = rest;
+    this.placed.delete(p.job.request.id);
+    const layout =
+      this.layOut(ctx, day, rest) ?? this.layOut(ctx, day, rest, Number.MAX_SAFE_INTEGER);
+    if (layout) this.settle(ctx, day, layout);
+    else v3.dropPlan(p.robotId, day);
+    this.placeFree(p.job.request, p.from, day);
   }
 
   // Robot utilization over the next RELOCATION_WINDOW_DAYS days.
@@ -1668,7 +1752,10 @@ class Planner {
 
     // Rules 2-5: free requests by last day.
     for (const f of free) this.placeFree(f.request, f.from, f.keepDay);
-    if (this.v3) this.frozenNetDays();
+    if (this.v3) {
+      this.frozenNetDays();
+      this.repairDocks();
+    }
 
     return this.output(byId);
   }
