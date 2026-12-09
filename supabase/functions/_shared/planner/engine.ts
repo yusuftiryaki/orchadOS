@@ -600,10 +600,23 @@ class Planner {
   // placed, so their dock and night stations' places are taken first (found
   // by the fleet sim: laid out after, a new job docked where a kept job
   // charges all day).
+  // Days with a dispatched job come first: their dock stations are the
+  // orders' (order.dock), not chosen, and a kept job that chooses another
+  // dock station counts their places (found by the fleet sim: a committed
+  // job's own dock station was full, a dispatched job of a robot laid out
+  // after it held the other, which looked free; three robots on two places).
   private frozenNetDays(exclusiveOnly = false) {
     const v3 = this.v3 as NetworkPlanning;
     const seen = new Set<Placed>();
-    for (const [key, rd] of [...this.days.entries()].sort((a, b) => a[0].localeCompare(b[0]))) {
+    const dispatched = (key: string, rd: RobotDay) =>
+      rd.exclusive?.status === "dispatched" ||
+      rd.placed.some((p) => p.frozen && p.status === "dispatched") ||
+      (Number(key.split("|")[1]) === this.today && this.overruns.has(key.split("|")[0]));
+    const order = [...this.days.entries()]
+      .map(([key, rd]) => ({ key, rd, first: dispatched(key, rd) }))
+      .sort((a, b) => Number(b.first) - Number(a.first) || a.key.localeCompare(b.key))
+      .map((x) => [x.key, x.rd] as const);
+    for (const [key, rd] of order) {
       const [robotId, dayStr] = key.split("|");
       const day = Number(dayStr);
       const ctx = this.robots.get(robotId);
