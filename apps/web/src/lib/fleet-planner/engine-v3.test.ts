@@ -947,11 +947,12 @@ describe("planner-v3: late into a committed slot", () => {
       }),
     );
     // Not the frozen 20:49-23:43 hours (they would hold the robot at the
-    // parcel): from now, the rest tomorrow, docked at A before midnight.
+    // parcel): from now, the rest tomorrow, docked at A by the planned
+    // day's end (23:50, one planner run before midnight).
     const a = assignment(out, "a")!;
     expect(a.dayCount).toBe(2);
     expect(local(a.slots![0].start)).toBe("23:30");
-    expect(brief(legsOf(out, "r1", TODAY))).toEqual(["work 23:30-23:54", "night@A 23:54-07:00"]);
+    expect(brief(legsOf(out, "r1", TODAY))).toEqual(["work 23:30-23:44", "night@A 23:44-07:00"]);
   });
 });
 
@@ -2006,9 +2007,10 @@ describe("planner-v3: review scenarios", () => {
         }),
       );
       // Today r2 works on (at the parcel) and sleeps at its dock station B in
-      // the order: B (one place) is not free for anyone else today.
+      // the order: B (one place) is not free for anyone else today; to the
+      // planned day's end (one planner run before the end of working hours).
       const r2 = legsOf(out, "r2", TODAY);
-      expect(brief(r2)).toEqual(["work 08:00-19:00", "night@B 19:00-07:00"]);
+      expect(brief(r2)).toEqual(["work 08:00-18:50", "night@B 18:50-07:00"]);
       expect(r2[r2.length - 1]).toMatchObject({ requestId: "k", fromNode: "e-p-k", toNode: "n-B" });
       expect(peakDocked(out, "B", TODAY)).toBeLessThanOrEqual(1);
     });
