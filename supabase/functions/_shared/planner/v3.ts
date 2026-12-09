@@ -270,6 +270,12 @@ export class NetworkPlanning {
     return this.explicit.has(this.key(robotId, day));
   }
 
+  // The robot's day is a default day again (its laid-out day lost its job).
+  dropPlan(robotId: string, day: number) {
+    this.explicit.delete(this.key(robotId, day));
+    this.forget(robotId);
+  }
+
   setPlan(p: DayPlan) {
     this.explicit.set(this.key(p.robotId, p.day), p);
     // Default days of this robot start where its days end: computed again.
@@ -349,6 +355,15 @@ export class NetworkPlanning {
     for (let day = dayOfMin(start); day <= dayOfMin(end - 1); day++)
       found.push(...this.presenceAt(stationId, day, robotId));
     return peakOf(found, start, end) + 1 <= station.chargeSlots;
+  }
+
+  // When the other robots docked at `stationId` on `day` leave it after
+  // `from` (sorted, once each): the times a place may free there.
+  leavesAt(stationId: string, day: number, from: number, robotId: string): number[] {
+    const ends = this.presenceAt(stationId, day, robotId)
+      .map((p) => p.end)
+      .filter((t) => t > from && t < dayStartMin(day + 1));
+    return [...new Set(ends)].sort((a, b) => a - b);
   }
 
   // Stations whose docked robots exceed their places at some instant of a
