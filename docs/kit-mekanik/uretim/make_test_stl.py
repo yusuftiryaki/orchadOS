@@ -282,7 +282,7 @@ def battery_plate():
 # Modelled like the rear plates: x across, y up the profile; here z = 0 is the floor's
 # back face on the profile and the box opens towards -z (away from the kit).
 BOX_W, BOX_L, BOX_H = 160.0, 240.0, 55.0   # outside; the lid adds LID_T
-BOX_WALL, BOX_FLOOR, LID_T = 3.0, 5.0, 3.0
+BOX_WALL, BOX_FLOOR, LID_T = 3.0, 5.0, 2.0
 BOX_SCREWS_Y = (15.0, BOX_L - 15.0)       # M6 socket heads from inside into sliding nuts
 BOX_BOSS = 10.0                           # corner posts for the lid's M3 screws
 BOX_BOSS_C = (BOX_W / 2 - BOX_WALL - BOX_BOSS / 2, BOX_WALL + BOX_BOSS / 2)
@@ -327,11 +327,19 @@ def electronics_box():
 
 
 def box_lid():
-    """Flat lid, 160 x 240 x 3, four M3 clearance holes, vent slots over the middle."""
+    """Lid, 160 x 240 x 2: a solid 15 mm border over the walls and the four M3 holes,
+    an open grid in the middle (8 x 8 windows, 3 mm ribs) for the Pi's air. About half
+    the plastic and print time of a solid 3 mm lid; it carries nothing."""
     w, h = BOX_W / 2, BOX_H
     lid = box(-w, w, 0, BOX_L, -h - LID_T, -h)
     cut = [cyl_z(x, y, -h - LID_T - 1, -h + 1, 3.4) for x, y in _box_corners()]
-    cut += [box(-50, 50, y - 1.5, y + 1.5, -h - LID_T - 1, -h + 1) for y in np.arange(60, 181, 10)]
+    win, pitch, border = 8.0, 11.0, 15.0
+    nx = int((BOX_W - 2 * border + pitch - win) // pitch)
+    ny = int((BOX_L - 2 * border + pitch - win) // pitch)
+    x0 = -(nx * pitch - (pitch - win)) / 2
+    y0 = BOX_L / 2 - (ny * pitch - (pitch - win)) / 2
+    cut += [box(x0 + i * pitch, x0 + i * pitch + win, y0 + j * pitch, y0 + j * pitch + win,
+                -h - LID_T - 1, -h + 1) for i in range(nx) for j in range(ny)]
     return lid - union(*cut)
 
 
