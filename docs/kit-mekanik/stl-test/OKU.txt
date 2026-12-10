@@ -50,7 +50,8 @@ DÜZEN
                                                            yapışkanlı cırtla; kablo çentikleri altta ve üstte,
                                                            sağ duvarda anahtar (19 x 13) ve sigorta (Ø12,5),
                                                            yanlarda hava yarıkları, tabanda kablo bağı köprüleri
-  T5b_kutu_kapagi     1.9              160 x 240 x 3       düz kapak, 4 x M3; ortada hava yarıkları
+  T5b_kutu_kapagi     1.9              160 x 240 x 2       kapak, 4 x M3; kenarda 15 mm dolu, ortası ızgara
+                                                           (8 x 8 delik, 3 mm kaburga): hava ve yarı baskı süresi
                                                            Su geçirmez değil: test düzeni yağmurda kullanılmaz.
 
   STL'ler baskı yönündedir; destek gerekmez (en uzun köprü T2'nin üst plakasında, 42).

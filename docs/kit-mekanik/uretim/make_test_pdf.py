@@ -438,7 +438,7 @@ PARTS = [
      "PETG", "5", "%30", "1", "cihaz yüzü tablada"),
     ("T5_elektronik_kutusu", lambda: box_mounted(S.electronics_box(), 0), ISO_REAR, "T5", "160 × 240 × 55",
      "PETG", "5", "%30", "1", "taban tablada"),
-    ("T5b_kutu_kapagi", None, None, "T5", "160 × 240 × 3", "PETG", "5", "%30", "1", "düz"),
+    ("T5b_kutu_kapagi", None, None, "T5", "160 × 240 × 2", "PETG", "5", "%30", "1", "düz; ortası ızgara"),
 ]
 
 
