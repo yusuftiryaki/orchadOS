@@ -369,6 +369,27 @@ def bore_gauges():
     return union(*rings)
 
 
+# ---------------------------------------------------------------- T2b: printed camera nut
+CAM_INSERT_AF, CAM_INSERT_H = 11.0, 5.6       # fits CAM_NUT_AF x CAM_NUT_H with a slide fit
+CAM_INSERT_BORES = (5.4, 5.6, 5.8)            # design bores; print ~0.2 under
+
+
+def camera_nut_set():
+    """Three PETG hex inserts that take the place of the 1/4"-20 nut in T2's pocket under
+    the camera seat; the steel adapter (JJC GM1414) cuts its own thread in the bore.
+    The bores differ (1-3 dimples on top, smallest first): use the one the adapter
+    turns into by hand, firmly. Screw the adapter in once outside the cage to cut
+    the thread, then slide the insert into the pocket and screw the adapter in again."""
+    parts = []
+    for n, d in enumerate(CAM_INSERT_BORES, start=1):
+        x = (n - 1) * 16.0
+        ins = hexagon(x, 0, 0, CAM_INSERT_H, CAM_INSERT_AF) - cyl_z(x, 0, -1, CAM_INSERT_H + 1, d)
+        for k in range(n):                      # dimples on the top face, beside the bore
+            ins -= cyl_z(x - 2.0 + k * 2.0, -4.0, CAM_INSERT_H - 0.6, CAM_INSERT_H + 1, 1.2, 16)
+        parts.append(ins)
+    return union(*parts)
+
+
 # ---------------------------------------------------------------- output
 def write_stl(m, path):
     mesh = m.to_mesh()
@@ -391,6 +412,7 @@ PARTS = {
     "T0b_kovan_olcu_seti": (bore_gauges, (0, 0, 0)),
     "T1_lidar_plakasi": (lidar_plate, (0, 0, 0)),
     "T2_kafa_kafes": (head, (0, 0, 0)),          # sleeve opening down on the bed
+    "T2b_kamera_somunu_seti": (camera_nut_set, (0, 0, 0)),
     "T3_anten_bilezigi": (antenna_collar, (0, 0, 0)),
     "T4_aku_plakasi": (battery_plate, (0, 0, 0)),
     "T5_elektronik_kutusu": (electronics_box, (180, 0, 0)),   # floor on the bed
@@ -398,7 +420,7 @@ PARTS = {
 }
 
 
-MULTI_BODY = {"T0b_kovan_olcu_seti"}   # separate rings on one plate
+MULTI_BODY = {"T0b_kovan_olcu_seti", "T2b_kamera_somunu_seti"}   # separate pieces on one plate
 
 
 def main():
