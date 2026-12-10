@@ -111,8 +111,10 @@ BAĞLANTI ELEMANLARI (paslanmaz A2/A4 tercih; robotta pusula var, test düzenind
   M6 x 40 tırtıllı vida, kauçuk uçlu (B14)   2   + 2 M6 somun (dikmelerin dışındaki yuvalara, +y'den sürülür);
                                                  baş x = 58'de, kamera yüzü 25'te: 25 mm'lik vida yetişmez
   SMA panel geçişi (B15)                     1   üst plakada Ø6,5
-  M3 x 12 imbus (B16)                        2   üst plakanın altından bileziğe, vida kendi dişini açar
-  M3 x 10 sac vidası (ya da M3 x 12 imbus)   4   T5b kapağı T5'in köşe direklerine; plastiğe kendi yolunu açar
+  M3 x 12 imbus (B16)                        2   üst plakanın altından bileziğe; bilezikte Ø2,9 delik,
+                                                 cıvata alyanla çevrilince plastiğe kendi dişini açar
+  M3 x 12 imbus                              2–4 T5b kapağı T5'in köşe direklerine (Ø2,9; cıvata kendi dişini
+                                                 açar); çapraz iki köşe yeter
   Küçük kulisli anahtar KCD1 (delik 19 x 13) 1   T5 sağ duvarı, akü girişinde
   5 x 20 panel sigorta yuvası (Ø12) + 3 A    1   T5 sağ duvarı
   Yapışkanlı cırt bant 20–25 mm, ≈ 1 m           Pi, DC-DC'ler ve SSD T5'in tabanına

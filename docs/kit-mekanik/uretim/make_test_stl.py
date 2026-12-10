@@ -241,10 +241,12 @@ def head():
 
 # ---------------------------------------------------------------- C: antenna collar
 def antenna_collar():
-    """1.11: Ø40 ring around the antenna, 2x M3 from below (screws cut their own thread)."""
+    """1.11: Ø40 ring around the antenna, 2x M3 x 12 machine screws from below that cut
+    their own thread in the PETG. Ø2.9 prints at about 2.7: the screw turns in with
+    the hex key (2.6 printed too tight, 2026-12-09)."""
     bore = ANTENNA_D + 0.5
     ring = cyl_z(0, 0, 0, 15, 40) - cyl_z(0, 0, -1, 16, bore)
-    holes = union(*(cyl_z(x, 0, -1, 8, 2.6, 24) for x in (-17.6, 17.6)))
+    holes = union(*(cyl_z(x, 0, -1, 8, 2.9, 24) for x in (-17.6, 17.6)))
     return ring - holes
 
 
@@ -303,8 +305,8 @@ def electronics_box():
     - Right wall: cut-out 19 x 13 for a small rocker switch (KCD1) and Ø12.5 for a
       5 x 20 panel fuse holder.
     - Vent slots in both side walls, four cable-tie anchors on the floor by the
-      bottom notch (strain relief), corner posts with Ø2.6 holes for M3 x 10
-      self-tapping screws (the lid).
+      bottom notch (strain relief), corner posts with Ø2.9 holes in which M3 x 12
+      machine screws cut their own thread (the lid; two diagonal ones are enough).
     """
     w, l, h, t, f = BOX_W / 2, BOX_L, BOX_H, BOX_WALL, BOX_FLOOR
     shell = box(-w, w, 0, l, -h, 0) - box(-w + t, w - t, t, l - t, -h - 1, -f)
@@ -313,7 +315,7 @@ def electronics_box():
     anchors = [box(x - 4, x + 4, 18, 26, -f - 6, -f) for x in (-50, -28, 28, 50)]
     body = union(shell, *posts, *anchors)
     cut = [cyl_z(0, y, -f - 1, 1, M6) for y in BOX_SCREWS_Y]
-    cut += [cyl_z(x, y, -h - 1, -f - 1, 2.6) for x, y in _box_corners()]
+    cut += [cyl_z(x, y, -h - 1, -f - 1, 2.9) for x, y in _box_corners()]
     cut += [box(x - 5, x + 5, 20, 24, -f - 2.5, -f + 0.01) for x in (-50, -28, 28, 50)]  # tie tunnels
     cut += [box(-55, 55, -1, t + 1, -h - 1, -h + 25),
             box(-30, 30, l - t - 1, l + 1, -h - 1, -h + 20)]

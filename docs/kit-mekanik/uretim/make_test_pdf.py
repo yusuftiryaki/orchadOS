@@ -533,7 +533,7 @@ def page_assembly(pdf):
         ["Köşe bağlantısı (döküm)", "40×40, kanal 8, vida ve somunuyla", "2", "kol ↔ omurga, üstte ve altta"],
         ["İmbus vida + kayar somun", "M6×16, DIN 912; kanal 8, düz plaka", "10", "T1 2, T2 4, T4 2, T5 2"],
         ["Geniş pul", "M6, DIN 9021", "4", "T2"],
-        ["Vida (plastiğe kendi yolunu açar)", "M3×10 sac vidası ya da M3×12", "4", "T5b kapak → T5"],
+        ["İmbus vida (dişini kendi açar)", "M3×12, Ø2,9 deliğe", "2–4", "T5b kapak → T5, çapraz iki köşe yeter"],
         ["Anahtar, sigorta yuvası", "KCD1 (delik 19×13); 5×20 panel, Ø12, 3 A", "1 + 1", "T5 sağ duvarı"],
         ["İmbus vida", "M3×12, DIN 912 (pulsuz)", "2 (+2)", "L2 → T1 (alttan)"],
         ["İmbus vida", "M3×12", "2", "üst plaka → T3 (B16)"],
