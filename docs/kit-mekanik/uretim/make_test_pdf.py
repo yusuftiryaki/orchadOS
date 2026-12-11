@@ -40,23 +40,16 @@ DEV = "#4a4f55"
 
 
 # ---------------------------------------------------------------- geometry
-PLATE_T = 6.0
-
-
-def plate_mounted(m, z_bottom):
-    """Rear plates are modelled flat; put them on the profile's rear face."""
-    tf = np.array([[0, 0, 1, -PROFILE_HALF - PLATE_T], [1, 0, 0, 0], [0, 1, 0, z_bottom]], float)
-    return m.transform(tf)
 
 
 def box_mounted(m, z_bottom):
-    """The electronics box: floor's back face (model z = 0) on the profile's rear face."""
+    """The boxes (T4, T5): floor's back face (model z = 0) on the profile's rear face."""
     tf = np.array([[0, 0, 1, -PROFILE_HALF], [1, 0, 0, 0], [0, 1, 0, z_bottom]], float)
     return m.transform(tf)
 
 
 PROFILE_HALF = S.PROFILE / 2
-T4_Z, T5_Z = 100.0, 300.0         # bottom edges of the plates (OKU.txt)
+T4_Z, T5_Z = 100.0, 300.0         # bottom edges of the boxes (OKU.txt)
 CAMERA = (S.TUBE_TOP + 25, S.TUBE_TOP + 149)   # approx. camera body, z range
 
 
@@ -105,7 +98,8 @@ def assembly(with_devices=True):
         (S.lidar_plate(), PETG["T1"]),
         (S.head(), PETG["T2"]),
         (S.antenna_collar().translate((0, 0, S.POST_TOP + S.TOP_T)), PETG["T3"]),
-        (plate_mounted(S.battery_plate(), T4_Z), PETG["T4"]),
+        (box_mounted(S.battery_box(), T4_Z), PETG["T4"]),
+        (box_mounted(S.battery_lid(), T4_Z), PETG["T4"]),
         (box_mounted(S.electronics_box(), T5_Z), PETG["T5"]),
     ]
     if with_devices:
@@ -299,7 +293,7 @@ def page_overview(pdf):
         (S.CAP_Z0, f"{S.CAP_Z0:.0f}  T2 kovanının altı"),
         (T5_Z + S.BOX_L, f"{T5_Z + S.BOX_L:.0f}  T5 üst kenarı"),
         (T5_Z, f"{T5_Z:.0f}  T5 alt kenarı"),
-        (T4_Z + 180, f"{T4_Z + 180:.0f}  T4 üst kenarı"),
+        (T4_Z + S.BATT_L, f"{T4_Z + S.BATT_L:.0f}  T4 üst kenarı"),
         (T4_Z, f"{T4_Z:.0f}  T4 alt kenarı"),
         (S.L2_MID_Z, f"≈{S.L2_MID_Z:.0f}  LiDAR gövdesinin ortası"),
         (S.L2_BASE_Z, f"{S.L2_BASE_Z:.0f}  L2 tabanı = bulutun orijini"),
@@ -336,7 +330,7 @@ def page_overview(pdf):
         ["T1 lidar plakası", "1.2", "L2 yuvası, kolun ucunda"],
         ["T2 kafa ve kafes", "1.3–1.8", "kamera, anten, F9P"],
         ["T3 anten bileziği", "1.11", "anteni ortalar"],
-        ["T4 akü plakası", "1.10", "arka kanalda kayar"],
+        ["T4 akü kutusu", "1.10", "powerbank ve 4S; arka kanalda"],
         ["T5 elektronik kutusu", "1.9", "Pi, DC-DC, SSD; arka kanalda"],
     ], [0.15, 0.11, 0.19])
     y -= 0.015
@@ -418,7 +412,7 @@ def page_views(pdf):
     widen(ax, right=0.7)
     ax.set_title("Alt, arkadan-sağdan: plakalar arka kanalda", fontsize=8)
     note(ax, ISO_REAR, (-SO, 0, T5_Z + S.BOX_SCREWS_Y[1]), "T5: 2 M6, içeriden", R, 0.80)
-    note(ax, ISO_REAR, (-SO, 0, T4_Z + 168), "T4: 2 M6, uçlarda", R, 0.50)
+    note(ax, ISO_REAR, (-SO, 0, T4_Z + S.BATT_SCREWS_Y[1]), "T4: 2 M6, uçlarda", R, 0.50)
     note(ax, ISO_REAR, (-20, 0, 10), "omurganın alt ucu (z 0)", R, 0.15)
     save(pdf, fig)
 
@@ -434,8 +428,9 @@ PARTS = [
      "1/4\" somun yerine; delik 5,4/5,6/5,8"),
     ("T3_anten_bilezigi", S.antenna_collar, ISO, "T3", "Ø40 × 15", "PETG", "5", "%30", "1 (+1 deneme)",
      "iç çap anten + 0,5"),
-    ("T4_aku_plakasi", lambda: plate_mounted(S.battery_plate(), 0), ISO_REAR, "T4", "100 × 180 × 14",
-     "PETG", "5", "%30", "1", "cihaz yüzü tablada"),
+    ("T4_aku_kutusu", lambda: box_mounted(S.battery_box(), 0), ISO_REAR, "T4", "118 × 162 × 50",
+     "PETG", "5", "%30", "1", "taban tablada"),
+    ("T4b_aku_kapagi", None, None, "T4", "134 × 43 × 2", "PETG", "5", "%30", "1", "düz; yarım kapak"),
     ("T5_elektronik_kutusu", lambda: box_mounted(S.electronics_box(), 0), ISO_REAR, "T5", "160 × 240 × 55",
      "PETG", "5", "%30", "1", "taban tablada"),
     ("T5b_kutu_kapagi", None, None, "T5", "160 × 240 × 2", "PETG", "5", "%30", "1", "düz; ortası ızgara"),
@@ -535,7 +530,7 @@ def page_assembly(pdf):
         ["Köşe bağlantısı (döküm)", "40×40, kanal 8, vida ve somunuyla", "2", "kol ↔ omurga, üstte ve altta"],
         ["İmbus vida + kayar somun", "M6×16, DIN 912; kanal 8, düz plaka", "10", "T1 2, T2 4, T4 2, T5 2"],
         ["Geniş pul", "M6, DIN 9021", "4", "T2"],
-        ["İmbus vida (dişini kendi açar)", "M3×12, Ø2,9 deliğe", "2–4", "T5b kapak → T5, çapraz iki köşe yeter"],
+        ["İmbus vida (dişini kendi açar)", "M3×12, Ø2,9 deliğe", "4–6", "T5b → T5 (çapraz iki köşe yeter); T4b → T4 (2)"],
         ["Anahtar, sigorta yuvası", "KCD1 (delik 19×13); 5×20 panel, Ø12, 3 A", "1 + 1", "T5 sağ duvarı"],
         ["İmbus vida", "M3×12, DIN 912 (pulsuz)", "2 (+2)", "L2 → T1 (alttan)"],
         ["İmbus vida", "M3×12", "2", "üst plaka → T3 (B16)"],
@@ -570,7 +565,8 @@ def page_assembly(pdf):
         "     kovanı profile bastırıp vidaları çapraz sırayla sıkın.",
         f"8.  Alt uçtan arka kanala dört M6 kayar somun; T4'ü ve T5'i M6×16 ile (T5'te içeriden, elektronikten önce): alt kenarları ≈ {T4_Z:.0f}"
         f" ve ≈ {T5_Z:.0f} mm.",
-        "9.  Kamerayı kafese yandan sokun, B14 vidalarla tutturun; F9P arka yüzde köpük bant ve kayışla; akü T4'e kayışla.",
+        "9.  Kamerayı kafese yandan sokun, B14 vidalarla tutturun; F9P arka yüzde köpük bant ve kayışla; aküler T4'e:",
+        "     üst uçları T4b'nin altına sürülür, alt uçları alt duvara oturur; her bölmeye bir kayış, tabandaki yarıklardan.",
         "     Pi (kutusuyla), DC-DC'ler ve SSD T5'in tabanına yapışkanlı cırtla; kablolar alt ve üst çentikten, tabandaki",
         "     bağlama köprülerine kablo bağıyla; kapak dört M3 ile. Kablolar LiDAR'ın görüşünün önünden geçmesin.",
         "10. Hiza çizgisi: kolun ve her parçanın kenarına profil üzerinde boya kalemiyle çizgi çekin.",

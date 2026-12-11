@@ -250,30 +250,70 @@ def antenna_collar():
     return ring - holes
 
 
-# ---------------------------------------------------------------- D, E: rear plates
-def rear_plate(w, h, hole_z, slots=()):
-    """1.10: plate on the profile's rear face, ribs that straddle the profile.
+# ---------------------------------------------------------------- D: battery box
+# Battery box (T4) on the profile's rear face, below T5. Sized for the two packs on
+# hand (measured 11 Dec 2026): the MagSafe power bank 65 x 105 x 20 (the Pi) and the
+# 4S pack 40 x 75 x 40 (LiDAR through its step-down), side by side in two bays.
+# Modelled like T5: x across, y up the profile, z = 0 the floor's back face on the
+# profile, the box opens towards -z.
+BATT_BAYS = (67.0, 42.0)              # bay widths inside: power bank 65, 4S 40
+BATT_DIV, BATT_WALL, BATT_FLOOR = 2.5, 3.0, 5.5
+BATT_IN_L, BATT_IN_H = 112.0, 44.0    # inside length (up the profile) and depth
+BATT_TAB = 22.0                       # screw tabs beyond the end walls
+BATT_W = sum(BATT_BAYS) + BATT_DIV + 2 * BATT_WALL
+BATT_L = BATT_IN_L + 2 * BATT_WALL + 2 * BATT_TAB
+BATT_H = BATT_FLOOR + BATT_IN_H
+BATT_SCREWS_Y = (11.0, BATT_L - 11.0)
+BATT_LID = 40.0                       # the half lid covers the top 40 mm of the bays
+BATT_STRAP_Y = (48.0, 75.0)           # strap slots and groove, 25 mm strap
 
-    Modelled flat: x across (= y on the kit), y up the profile, z = thickness (towards
-    the profile). M6 socket heads on the slot centre line into sliding nuts in the
-    rear slot; the heads stand on the device face, at the plate's ends, clear of the
-    device. The plate slides along the slot to any height.
+
+def _batt_ears():
+    y = BATT_TAB + BATT_WALL + BATT_IN_L - 5
+    return [(s * (BATT_W / 2 + 4), y) for s in (-1, 1)]
+
+
+def battery_box():
+    """1.10: open box with two bays, 117.5 x 162 x 49.5.
+
+    - Two M6 socket heads on tabs beyond the end walls, on the slot centre line,
+      into sliding nuts in the rear slot; the box slides along the slot.
+    - The bottom wall carries the packs (the spine stands upright); the half lid
+      (T4b) holds their top ends; a 25 mm strap or 20 mm hook-and-loop strap per bay
+      holds them to the floor: down through a slot at each side of the bay, along
+      a groove in the floor's back face, up through the other slot.
+    - Cable notches in the top edges of both end walls; foam tape on the floor and
+      the walls takes up the slack.
+    - Ears outside the side walls at the top end with Ø2.9 holes for the lid's
+      M3 x 12 machine screws (they cut their own thread).
     """
-    t = 6.0
-    plate = box(-w / 2, w / 2, 0, h, 0, t)
-    ribs = [box(-27, -21, 0, h, t, t + 8), box(21, 27, 0, h, t, t + 8)]
-    edge = [box(-w / 2, -w / 2 + 4, 0, h, t, t + 6), box(w / 2 - 4, w / 2, 0, h, t, t + 6)]
-    body = union(plate, *ribs, *edge)
-    cut = [cyl_z(0, z, -1, t + 10, M6) for z in hole_z]
-    cut += [box(x0, x1, y0, y1, -1, t + 10) for x0, x1, y0, y1 in slots]
+    w, t, f, h = BATT_W / 2, BATT_WALL, BATT_FLOOR, BATT_H
+    y0, y1 = BATT_TAB, BATT_L - BATT_TAB                    # outside of the end walls
+    shell = box(-w, w, y0, y1, -h, 0) - box(-w + t, w - t, y0 + t, y1 - t, -h - 1, -f)
+    xd = -w + t + BATT_BAYS[0]                              # divider's left face
+    divider = box(xd, xd + BATT_DIV, y0, y1, -h, 0)
+    tabs = box(-25, 25, 0, BATT_L, -f, 0)
+    ears = [box(x - 4, x + 4, y - 5, y + 5, -h, 0) for x, y in _batt_ears()]
+    body = union(shell, divider, tabs, *ears)
+    cut = [cyl_z(0, y, -f - 1, 1, M6) for y in BATT_SCREWS_Y]
+    cut += [cyl_z(x, y, -h - 1, -h + 15, 2.9) for x, y in _batt_ears()]
+    sy0, sy1 = BATT_STRAP_Y
+    bays = [(-w + t, xd), (xd + BATT_DIV, w - t)]
+    for a, b in bays:
+        for x0 in (a + 0.5, b - 4.5):
+            cut.append(box(x0, x0 + 4, y0 + t + sy0, y0 + t + sy1, -f - 1, 1))
+    cut.append(box(bays[0][0] + 0.5, bays[1][1] - 0.5, y0 + t + sy0, y0 + t + sy1, -2.5, 1))
+    cut += [box(-40, 40, y - 1, y + t + 1, -h - 1, -h + 12) for y in (y0, y1 - t)]
     return body - union(*cut)
 
 
-def battery_plate():
-    """1.10: 100 x 180; adapter holes drilled in place; slots for the battery strap (B19).
-    The two screws sit 12 from the ends, outside the battery's footprint."""
-    slots = [(-44, -40, 77, 103), (40, 44, 77, 103)]
-    return rear_plate(100, 180, (12, 168), slots)
+def battery_lid():
+    """1.10: half lid, 133.5 x 43 x 2, over the top 40 mm of both bays and the ears;
+    two M3 x 12 into the ears. The packs slide in top end first, under the lid."""
+    w, h = BATT_W / 2 + 8, BATT_H
+    y1 = BATT_L - BATT_TAB
+    lid = box(-w, w, y1 - BATT_WALL - BATT_LID, y1, -h - 2, -h)
+    return lid - union(*(cyl_z(x, y, -h - 3, -h + 1, 3.4) for x, y in _batt_ears()))
 
 
 # Electronics box (T5) on the profile's rear face: Pi 4 in its fan case, the two
@@ -422,7 +462,8 @@ PARTS = {
     "T2_kafa_kafes": (head, (0, 0, 0)),          # sleeve opening down on the bed
     "T2b_kamera_somunu_seti": (camera_nut_set, (0, 0, 0)),
     "T3_anten_bilezigi": (antenna_collar, (0, 0, 0)),
-    "T4_aku_plakasi": (battery_plate, (0, 0, 0)),
+    "T4_aku_kutusu": (battery_box, (180, 0, 0)),      # floor on the bed
+    "T4b_aku_kapagi": (battery_lid, (0, 0, 0)),
     "T5_elektronik_kutusu": (electronics_box, (180, 0, 0)),   # floor on the bed
     "T5b_kutu_kapagi": (box_lid, (0, 0, 0)),
 }

@@ -43,8 +43,15 @@ DÜZEN
                                                            5,4 / 5,6 / 5,8 (üstte 1–3 nokta); adaptör deliğe
                                                            kendi dişini açar; elle sıkı dönen kullanılır
   T3_anten_bilezigi   1.11             Ø40 x 15            iç çap = anten çapı + 0,5 (ANTENNA_D = 28, ölçüldü 9 Aralık)
-  T4_aku_plakasi      1.10             100 x 180 x 14      arka kanalda kayar; adaptör delikleri yerinde
-                                                           delinir; kayış yarıkları
+  T4_aku_kutusu       1.10             118 x 162 x 50      iki bölmeli açık kutu, arka kanalda kayar (2 M6,
+                                                           uç dillerinde): sol bölme powerbank (65 x 105 x 20), sağ
+                                                           bölme 4S (40 x 75 x 40); iç 67 + 42 x 112 x 44. Akülerin
+                                                           ağırlığını alt duvar taşır; her bölmede 25 mm kayış ya da
+                                                           20 mm cırt için iki taban yarığı ve arkada oluk; iki uç
+                                                           duvarda kablo çentiği; boşluk köpük bantla alınır
+  T4b_aku_kapagi      1.10             134 x 43 x 2        yarım kapak: bölmelerin üst 40 mm'si, 2 x M3 x 12 kulaklara
+                                                           (Ø2,9, cıvata kendi dişini açar). Akü üst ucu önce, kapağın
+                                                           altına sürülür, alt ucu indirilir
   T5_elektronik_kutusu 1.9             160 x 240 x 55      açık kutu (iç 154 x 234 x 50), arka kanalda kayar:
                                                            Pi (kendi kutusuyla), iki DC-DC, SSD tabana
                                                            yapışkanlı cırtla; kablo çentikleri altta ve üstte,
@@ -82,7 +89,7 @@ PROFİL VE YERLEŞİM
     LiDAR kolu            50–90
     üst köşe bağlantısı   90–130
     T1                    90–103 (kolun üstünde; ucu kolun ucuyla aynı hizada)
-    T4                    yaklaşık 100–280 (arka kanal)
+    T4                    yaklaşık 100–262 (arka kanal)
     T5                    yaklaşık 300–540 (arka kanal)
     T2                    930–1176 (omurganın üst ucu tavana dayanır)
   T4 ve T5 arka kanalda kayar; yükseklikleri serbesttir. Ön kanalı yalnız köşe
@@ -120,6 +127,7 @@ BAĞLANTI ELEMANLARI (paslanmaz A2/A4 tercih; robotta pusula var, test düzenind
                                                  cıvata alyanla çevrilince plastiğe kendi dişini açar
   M3 x 12 imbus                              2–4 T5b kapağı T5'in köşe direklerine (Ø2,9; cıvata kendi dişini
                                                  açar); çapraz iki köşe yeter
+  M3 x 12 imbus                              2   T4b kapağı T4'ün kulaklarına (Ø2,9)
   Küçük kulisli anahtar KCD1 (delik 19 x 13) 1   T5 sağ duvarı, akü girişinde
   5 x 20 panel sigorta yuvası (Ø12) + 3 A    1   T5 sağ duvarı
   Yapışkanlı cırt bant 20–25 mm, ≈ 1 m           Pi, DC-DC'ler ve SSD T5'in tabanına
@@ -136,7 +144,10 @@ TAKMA SIRASI
   4. Omurganın üst ucundan ön ve sol kanala ikişer M6 kayar somun sürün, sonra T2'yi üst uca
      sonuna kadar geçirin. Somunları deliklerin altına getirip vidaları (pullu) takın. Önce
      kovanı profile bastırın, sonra iki yüzdeki vidaları sırayla sıkın.
-  5. Omurganın alt ucundan arka kanala dört M6 kayar somun sürün; T4 ve T5'i bunlara takın. T5'in iki vidası kutunun içinden sıkılır: önce
+  5. Omurganın alt ucundan arka kanala dört M6 kayar somun sürün; T4 ve T5'i bunlara takın. T4'ün vidaları
+     uç dillerinde. Aküler: tabana ve duvarlara köpük bant; akünün üst ucunu T4b'nin altına sürün,
+     alt ucunu alt duvara indirin; her bölmede kayışı tabandaki yarıklardan geçirip aküyü tabana bastırın.
+     T5'in iki vidası kutunun içinden sıkılır: önce
      kutuyu takın, sonra elektroniği yapıştırın. Kablolar alt ve üst çentiklerden fişleriyle
      birlikte yatırılır, tabandaki köprülere kablo bağıyla tutturulur; kapak 4 x M3.
   6. Hiza çizgilerini çekin; kaldıraç kolunu (L2'nin taban merkezi ile anten tabanı) metreyle
