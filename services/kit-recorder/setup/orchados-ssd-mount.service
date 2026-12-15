@@ -1,8 +1,14 @@
-# Started by setup/99-orchados-ssd.rules when the SSD appears; mounts it through
-# its fstab line. At boot the fstab line mounts it without this unit.
+# Started by setup/99-orchados-ssd.rules when the SSD appears; asks systemd to
+# start the mount unit of the SSD's fstab line (mnt-orchados\x2dssd.mount)
+# instead of calling mount(8) itself. The mount unit is ordered after its
+# systemd-fsck@ unit, so the SSD is never mounted while fsck is still running.
+# The rule also matches at boot (udev coldplug sends "add"): a raw mount here
+# then raced the boot fsck, which takes seconds after a power loss (journal
+# recovery), and systemd unmounted the SSD again. --no-block: the start job
+# joins the boot's own job for the mount instead of waiting on it here.
 [Unit]
 Description=orchadOS: mount the recording SSD (ORCHADOS-SSD)
 
 [Service]
 Type=oneshot
-ExecStart=/bin/sh -c 'mountpoint -q /mnt/orchados-ssd || mount /mnt/orchados-ssd'
+ExecStart=/bin/sh -c 'mountpoint -q /mnt/orchados-ssd || exec systemctl start --no-block "$$(systemd-escape --path --suffix=mount /mnt/orchados-ssd)"'

@@ -57,6 +57,12 @@ def test_ssd_hotplug_rule_mounts_by_label():
     assert "orchados-ssd-mount.service" in rule
     unit = (SETUP / "orchados-ssd-mount.service").read_text()
     assert "/mnt/orchados-ssd" in unit
+    # The unit starts systemd's mount unit (ordered after its fsck), never
+    # mount(8) directly: a raw mount at boot raced the SSD's fsck.
+    exec_start = next(l for l in unit.splitlines() if l.startswith("ExecStart="))
+    assert "systemctl start --no-block" in exec_start
+    assert "systemd-escape --path --suffix=mount" in exec_start
+    assert " mount /" not in exec_start
 
 
 def test_lidar_driver_unit_restarts_and_runs_with_ros():
