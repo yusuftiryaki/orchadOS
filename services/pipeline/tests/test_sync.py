@@ -164,3 +164,74 @@ def test_video_role_present(processed_run):
     from orchados_pipeline.models import Manifest, read_model
 
     assert read_model(Manifest, ctx.manifest_path).by_role(FileRole.video)
+
+
+def _dual_lens_video(path, qr_lens: int, n: int = 30, qr_until: int = 10, fps: int = 30):
+    """An .insv-like file: two video streams (one per lens), the QR seen by one lens only."""
+    import av
+
+    rng = np.random.default_rng(3)
+    with av.open(str(path), "w", format="mp4") as out:
+        streams = []
+        for _ in range(2):
+            s = out.add_stream("mpeg4", rate=fps)
+            s.codec_context.width, s.codec_context.height = 640, 640
+            s.codec_context.pix_fmt = "yuv420p"
+            s.codec_context.options = {"qmin": "2", "qmax": "4"}
+            streams.append(s)
+        for i in range(n):
+            for lens, s in enumerate(streams):
+                img = _background(640, 640, rng)
+                if lens == qr_lens and i < qr_until:
+                    img = _draw_qr(img, encode_qr_payload(10**12 + i * 33, "dual"))
+                for pkt in s.encode(av.VideoFrame.from_ndarray(img, format="bgr24")):
+                    out.mux(pkt)
+        for s in streams:
+            for pkt in s.encode():
+                out.mux(pkt)
+
+
+@pytest.mark.parametrize("qr_lens", [0, 1])
+def test_qr_is_found_by_either_lens_of_an_insv(tmp_path, qr_lens):
+    video = tmp_path / "video" / "VID_0001.insv"
+    video.parent.mkdir()
+    _dual_lens_video(video, qr_lens)
+    part = layout_parts(tmp_path, [("video/VID_0001.insv", probe(video))])[0]
+    obs = scan_qr(part, 0, 30, 1, "start", SyncParams())
+    assert [o.frame_index for o in obs] == list(range(10))
+    assert all(o.session_tag == "dual" for o in obs)
+
+
+def _counting_detect(monkeypatch):
+    from orchados_pipeline import sync
+
+    calls = []
+    real = sync._detect
+
+    def counted(detectors, frame):
+        calls.append(1)
+        return real(detectors, frame)
+
+    monkeypatch.setattr(sync, "_detect", counted)
+    return calls
+
+
+def test_qr_scan_is_coarse_then_fine_around_readings(synthetic_session, monkeypatch):
+    session, truth = synthetic_session
+    video = session / "video" / "VID_0001.mp4"
+    part = layout_parts(session, [("video/VID_0001.mp4", probe(video))])[0]
+    calls = _counting_detect(monkeypatch)
+    obs = scan_qr(part, 0, 48, 1, "start", SyncParams(qr_coarse_stride=5))
+    # Every QR frame is still read, but the frames far from a reading are skipped.
+    assert {o.frame_index for o in obs} == {i for i in truth.qr_frames if i < 48}
+    assert len(calls) < 40
+
+
+def test_qr_scan_without_a_code_only_looks_at_every_coarse_frame(synthetic_session, monkeypatch):
+    session, truth = synthetic_session
+    video = session / "video" / "VID_0001.mp4"
+    part = layout_parts(session, [("video/VID_0001.mp4", probe(video))])[0]
+    assert not {i for i in truth.qr_frames if 40 <= i < 100}
+    calls = _counting_detect(monkeypatch)
+    assert scan_qr(part, 40, 100, 1, "end", SyncParams(qr_coarse_stride=5)) == []
+    assert len(calls) == 12

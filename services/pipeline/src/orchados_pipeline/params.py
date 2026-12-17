@@ -28,6 +28,11 @@ class PositionParams(_Section):
 class SyncParams(_Section):
     qr_search_s: float = 20.0
     qr_frame_stride: int = 1
+    # The search windows are first read every qr_coarse_stride frames; only the
+    # frames around a reading are then read every qr_frame_stride frames. A QR
+    # is shown for seconds, so the coarse pass cannot miss it, and a window
+    # without a QR (e.g. no end QR) costs a fifth of a full scan.
+    qr_coarse_stride: int = 5
     # The phone refreshes the QR every qr_refresh_ms; the shown value is the
     # start of that interval, so half of it is added as the expected time.
     qr_refresh_ms: float = 100.0

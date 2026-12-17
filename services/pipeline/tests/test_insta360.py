@@ -37,6 +37,7 @@ def opt(name):
 inp, out = opt("-inputs"), opt("-image_sequence_dir")
 want = [int(x) for x in opt("-export_frame_index").split("-")]
 skip = int(os.environ.get("FAKE_SDK_SKIP", "0"))
+black = bool(os.environ.get("FAKE_SDK_BLACK"))
 cap = cv2.VideoCapture(inp)
 i = 0
 while want and cap.grab():
@@ -45,6 +46,8 @@ while want and cap.grab():
         if skip:
             skip -= 1
         else:
+            if black:  # what the real SDK writes when it has no OpenGL display
+                frame[:] = 0
             cv2.imwrite(os.path.join(out, "frame_%06d.jpg" % i), frame)
         want.remove(i)
     i += 1
@@ -62,7 +65,30 @@ def fake_sdk(tmp_path, monkeypatch):
     log = tmp_path / "sdk.log"
     monkeypatch.setenv("ORCHADOS_INSTA360_SDK", str(bindir))
     monkeypatch.setenv("FAKE_SDK_LOG", str(log))
+    monkeypatch.setenv("DISPLAY", ":fake")  # a display: the tool runs directly
     return log
+
+
+FAKE_XVFB = r"""#!{python}
+import os, sys
+args = sys.argv[1:]
+with open(os.environ["FAKE_SDK_LOG"], "a") as f:
+    f.write("xvfb-run " + " ".join(args) + "\n")
+while args and args[0].startswith("-"):
+    args = args[2:] if args[0] == "-s" else args[1:]
+os.execv(args[0], args)
+"""
+
+
+@pytest.fixture
+def fake_xvfb(tmp_path, monkeypatch):
+    bindir = tmp_path / "xvfb"
+    bindir.mkdir()
+    tool = bindir / "xvfb-run"
+    tool.write_text(FAKE_XVFB.replace("{python}", sys.executable))
+    tool.chmod(tool.stat().st_mode | stat.S_IEXEC)
+    monkeypatch.setenv("PATH", f"{bindir}{os.pathsep}{os.environ['PATH']}")
+    return tool
 
 
 @pytest.fixture
@@ -121,6 +147,35 @@ def test_missing_images_and_sdk_errors_are_reported(fake_sdk, synthetic_session,
             export_frames([video], [1], tmp_path / "o", Insta360Params())
     finally:
         del os.environ["FAKE_SDK_FAIL"]
+
+
+def test_blank_images_are_rejected(fake_sdk, synthetic_session, tmp_path, monkeypatch):
+    # Without an OpenGL display the real SDK exits 0 and writes black images.
+    session, _ = synthetic_session
+    monkeypatch.setenv("FAKE_SDK_BLACK", "1")
+    with pytest.raises(Insta360Error, match="blank"):
+        video = session / "video" / "VID_0001.mp4"
+        export_frames([video], [5, 20], tmp_path / "o", Insta360Params())
+
+
+def test_without_a_display_the_sdk_runs_under_xvfb(
+    fake_sdk, fake_xvfb, synthetic_session, tmp_path, monkeypatch
+):
+    session, _ = synthetic_session
+    monkeypatch.delenv("DISPLAY")
+    images = export_frames(
+        [session / "video" / "VID_0001.mp4"], [5], tmp_path / "o", Insta360Params()
+    )
+    assert sorted(images) == [5]
+    first, second = fake_sdk.read_text().splitlines()
+    assert first.startswith("xvfb-run -a ") and "MediaSDKTest" in first
+    assert "-export_frame_index 5" in second
+
+
+def test_with_a_display_xvfb_is_not_used(fake_sdk, fake_xvfb, synthetic_session, tmp_path):
+    session, _ = synthetic_session
+    export_frames([session / "video" / "VID_0001.mp4"], [5], tmp_path / "o", Insta360Params())
+    assert not any(line.startswith("xvfb-run") for line in fake_sdk.read_text().splitlines())
 
 
 def test_insv_session_is_stitched_frame_by_frame(fake_sdk, insv_session, tmp_path):

@@ -7,6 +7,8 @@
 # from ghcr.io. With the NVIDIA container toolkit (`docker run --gpus all`) the
 # driver libraries are mounted in and ffmpeg can use NVDEC/NVENC; without a GPU
 # everything runs on the CPU (the pipeline itself is CPU-only today).
+# Xvfb: the Insta360 Media SDK (mounted in, not part of this image) stitches with
+# OpenGL and needs an X display; the pipeline runs it under xvfb-run.
 
 FROM ghcr.io/astral-sh/uv:0.11.32 AS uv
 
@@ -25,6 +27,8 @@ RUN apt-get update \
         python3.12-venv \
         rtklib \
         tini \
+        xauth \
+        xvfb \
     && rm -rf /var/lib/apt/lists/*
 
 COPY --from=uv /uv /usr/local/bin/uv

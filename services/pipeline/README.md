@@ -143,6 +143,8 @@ Hattaki tüm zamanlar **GPS zamanı, GPS başlangıcından (1980-01-06 00:00:00)
 Biçim (`OQ1:<gps_time_ms>[:<oturum_etiketi>]`), yenileme hızı ve saha uygulaması kuralları: [docs/arayuzler.md → QR saat kodu](../../docs/arayuzler.md#qr-saat-kodu). Hattın tarafı:
 
 - Okunan değere yenileme aralığının yarısı (`sync.qr_refresh_ms / 2`) ve varsa `sync.qr_display_latency_ms` eklenir. Etiketi başka oturuma ait QR'lar elenir.
+- Arama penceresi önce her `sync.qr_coarse_stride` karede bir (vars. 5) okunur; yalnız okunan bir QR'ın çevresindeki kareler `sync.qr_frame_stride` adımıyla (vars. 1) tek tek okunur. QR saniyelerce gösterildiği için kaba geçiş onu kaçırmaz; QR'ı olmayan bir pencere (ör. bitiş QR'ı unutulmuşsa) tam taramanın beşte biri kadar sürer. 8K `.insv`'de bir karenin okunması ~1,7 sn'dir.
+- `.insv`'de her merceğin ayrı bir video izi vardır. QR önce birinci mercekte aranır; orada `sync.min_pairs`'ten az okuma varsa öbür mercek de taranır ve en çok okuma veren mercek kullanılır (ikinci iz PyAV ile okunur; OpenCV yalnız ilk izi okur).
 - Hat, okunan her kare için (kamera zamanı, GPS zamanı) çifti çıkarır ve doğrusal uydurma yapar. Başlangıç ve bitişin ikisinde de QR varsa kayma da hesaplanır, yoksa sadece ofset (`qr_offset_only`). Hiç QR okunamazsa hat durur; `sync.manual_offset_ns` parametresiyle elle ofset verilebilir.
 - `qr_sync` olayları uydurmada kullanılmaz, yalnızca çapraz kontrol içindir (`qr_sync_checks`; eşikler `sync.qr_event_max_diff_ms`, `sync.qr_event_video_max_gap_s`).
 
@@ -673,9 +675,9 @@ Testler: `uv run pytest tests/test_weather_derive.py tests/test_weather_sources.
 - **SDK repoda değil.** Lisans dosyası yok; repoya, herkese açık container imajına ve CI'a girmez. Yeri şöyle verilir: `ORCHADOS_INSTA360_SDK=<MediaSDKTest'in klasörü>`. Değişken yoksa SDK'nın `.deb` kurulumunun yeri denenir: `/opt/MediaSDK-3.1.5-linux/bin`. SDK yoksa `.insv` içeren bir oturum `ingest`'te durur.
 - **Parametreler** (`insta360`): `stitch_type` (`template`, `optflow` (varsayılan), `dynamicstitch`, `aistitch`), `output_size`, `cuda`, `model_root_dir`, `timeout_s`. `flowstate` (vars. açık, `-enable_flowstate`) ve `direction_lock` (vars. kapalı, `-enable_directionlock`): Studio dışa aktarmasıyla aynı ayar ([docs/bulut-isleme.md](../../docs/bulut-isleme.md#container)). FlowState ufku yatay tutar ve görüntü kameranın yönünü yumuşatarak izler; `heading_deg` de hareket yönünden ±1 sn'lik pencereyle yumuşatılarak hesaplanır ve hat panoramaları yatay varsayar (`projection.py`, `lidar world`). FlowState kapalıyken taşıyıcının yalpası ve sağa sola dönmesi görüntüde kalır; yön kilidi açıkken görüntü tek bir pusula yönüne sabitlenir ve `heading_deg` geçersiz olur.
 - **Meta veri:** `native/ins_meta_dump/` küçük bir C++ aracıdır; InsMetaData SDK'ya karşı `build.sh` ile derlenir. `.insv`'deki jiroskop, pozlama ve GPS verisini ve kamera seri numarasını JSON olarak verir. İnce zaman eşlemede (jiroskop) kullanılması sonraki iş.
-- **Denenmedi:** Yol, belgedeki komut satırına göre yazıldı; testler sahte bir `MediaSDKTest` ile koşar (`tests/test_insta360.py`). İlk gerçek kayıtta şunlar doğrulanmalı:
-    - dışa aktarılan dosyaların kare sırasına göre adlandırılması;
-    - panorama orta sütununun kamera önüne bakması ve ufkun yatay olması (FlowState açık); dönüşlerde FlowState'in yumuşatmasının hareket yönüne göre gecikmesi;
+- **Ekran:** SDK birleştirmeyi OpenGL ile yapar ve bir X ekranı ister. Ekransız makinede hata vermeden siyah görüntü yazar. Bu yüzden `DISPLAY` yoksa ve `xvfb-run` kuruluysa araç onun altında çalıştırılır (`apt install xvfb`; işlem imajında kurulu). Hat yine de neredeyse tamamen siyah görüntüleri reddeder (`Insta360Error`, "blank").
+- **İlk gerçek kayıt (2026-12-17, X4 Air, Media SDK 3.1.5, ekransız Ubuntu'da Xvfb ile):** dışa aktarılan dosyalar kare sırasına göre adlandırılıyor; ufuk yatay; kare başına birleştirme ~2,5 sn (işlemciyle; CUDA bayrağı sonucu değiştirmedi). Testler yine sahte bir `MediaSDKTest` ile koşar (`tests/test_insta360.py`). Hâlâ doğrulanacaklar (düz bir yürüyüş kaydında):
+    - panorama orta sütununun hareket yönüne bakması (ilk denemede taşıyıcı kitin çevresinde döndüğü için sonuç belirsiz); dönüşlerde FlowState'in yumuşatmasının gecikmesi;
     - netlik ölçümünün ham çift balıkgözü görüntüde anlamlı olması. Bant maskesi equirectangular için ayarlı.
 
 ## Bilinen sınırlar
