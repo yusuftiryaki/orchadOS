@@ -5,6 +5,7 @@ description = "orchadOS processing pipeline: ingest, positioning, time sync, fra
 readme = "README.md"
 requires-python = ">=3.12"
 dependencies = [
+    "av>=19.1.0",
     "cdsapi>=0.7.4",
     "gtsam>=4.3.0",
     "h5netcdf>=1.3",

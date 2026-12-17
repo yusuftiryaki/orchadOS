@@ -40,7 +40,7 @@
     - ya da sadece özel bir kayıt deposunda tutulan, SDK'lı bir türev imaj.
 
    `docs/bulut-isleme.md` güncellenir; Windows/Studio adımı yedek yol olarak kalır.
-5. **Doğrulama:** Gerçek bir `.insv` dosyasıyla. Kameradan bir deneme çekimi gerekiyor; bu yapılana kadar her şey "SDK ile derlendi, gerçek dosyayla denenmedi" diye işaretlenir.
+5. **Doğrulama:** Gerçek bir `.insv` dosyasıyla. İlk deneme 2026-12-17'de yapıldı (Hayat Parkı yürüyüşünün 28 sn'lik dilimi): ingest, konum, QR saat eşlemesi, kare seçimi ve SDK birleştirmesi çalıştı. Bulunanlar ve düzeltmeleri: SDK ekransız makinede siyah görüntü yazıyordu (Xvfb, boş görüntü reddi); QR yalnız bir mercekte aranıyordu (iki mercek); QR araması 8K'da çok yavaştı (kaba-ince tarama). Kalan: düz bir yürüyüşte panorama orta sütununun hareket yönüne bakması ([services/pipeline/README.md](../../services/pipeline/README.md#insta360-insv-kayıtları)).
 
 ## Sınırlar
 

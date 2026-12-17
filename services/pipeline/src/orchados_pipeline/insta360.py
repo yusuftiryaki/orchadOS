@@ -9,15 +9,17 @@ Only the selected frames are stitched: `MediaSDKTest -image_sequence_dir <dir>
 -export_frame_index 12-57-103` writes one equirectangular image per frame
 index. The pipeline never exports the whole 8K video.
 
-Status: built against the SDK's documented command line (example/main.cc in
-MediaSDK 3.1.5); NOT yet run on a real `.insv` file. Two things are assumed and
-must be checked on the first real recording (docs/gorevler/insta360-sdk.md):
-- the exported images sort in frame order by the number in their file name;
-- the image's centre column faces the camera front and the horizon is level.
-  FlowState is on and direction lock off (Insta360Params): the view is levelled
-  and follows the camera's yaw, smoothed, as `heading_deg` (the direction of
-  travel) assumes. The Studio export uses the same settings
-  (docs/bulut-isleme.md).
+The SDK stitches with OpenGL and needs an X display. Without one it exits 0
+and writes black images, so on a headless machine (no DISPLAY) the tool is run
+under `xvfb-run` when that is installed, and blank images are always rejected.
+
+Status: run on a real X4 Air `.insv` (MediaSDK 3.1.5, 2026-12-17): the exported
+images sort in frame order by the number in their file name and the horizon is
+level. Still to be checked on a straight walk (docs/gorevler/insta360-sdk.md):
+the image's centre column facing the direction of travel. FlowState is on and
+direction lock off (Insta360Params): the view is levelled and follows the
+camera's yaw, smoothed, as `heading_deg` (the direction of travel) assumes. The
+Studio export uses the same settings (docs/bulut-isleme.md).
 """
 
 from __future__ import annotations
@@ -28,12 +30,20 @@ import shutil
 import subprocess
 from pathlib import Path
 
+import cv2
+import numpy as np
+
 from .params import Insta360Params
 
 DEFAULT_SDK_BIN = Path("/opt/MediaSDK-3.1.5-linux/bin")
 TOOL = "MediaSDKTest"
 INSV = ".insv"
 _IMAGE_SUFFIXES = {".jpg", ".jpeg", ".png"}
+XVFB_RUN = "xvfb-run"
+XVFB_SCREEN = "-screen 0 1920x1080x24"
+# An exported image is blank when nearly all of it is (almost) black.
+BLANK_LEVEL = 10
+BLANK_SHARE = 0.9
 
 
 class Insta360Error(RuntimeError):
@@ -66,6 +76,21 @@ def require_tool() -> Path:
     return tool
 
 
+def display_wrapper() -> list[str]:
+    """`xvfb-run` prefix when there is no X display and Xvfb is installed, else []."""
+    if os.environ.get("DISPLAY"):
+        return []
+    xvfb = shutil.which(XVFB_RUN)
+    return [xvfb, "-a", "-s", XVFB_SCREEN] if xvfb else []
+
+
+def is_blank(path: Path) -> bool:
+    img = cv2.imread(str(path), cv2.IMREAD_REDUCED_GRAYSCALE_8)
+    if img is None:
+        return True
+    return float(np.mean(img <= BLANK_LEVEL)) > BLANK_SHARE
+
+
 def _frame_number(path: Path) -> int:
     nums = re.findall(r"\d+", path.stem)
     return int(nums[-1]) if nums else -1
@@ -83,7 +108,7 @@ def export_frames(
         shutil.rmtree(out_dir)
     out_dir.mkdir(parents=True)
     w, h = params.output_size
-    cmd = [str(tool), "-inputs", *[str(p) for p in inputs]]
+    cmd = [*display_wrapper(), str(tool), "-inputs", *[str(p) for p in inputs]]
     cmd += ["-image_sequence_dir", str(out_dir), "-image_type", "jpg"]
     cmd += ["-export_frame_index", "-".join(str(i) for i in wanted)]
     cmd += ["-output_size", f"{w}x{h}"]
@@ -112,4 +137,11 @@ def export_frames(
     )
     if len(images) != len(wanted):
         raise Insta360Error(f"{TOOL} wrote {len(images)} images for {len(wanted)} requested frames")
+    blank = [p.name for p in images if is_blank(p)]
+    if blank:
+        hint = "" if os.environ.get("DISPLAY") else f" (no DISPLAY: install {XVFB_RUN})"
+        raise Insta360Error(
+            f"{TOOL} wrote {len(blank)} blank images, e.g. {blank[0]}: "
+            f"it needs an OpenGL display{hint}"
+        )
     return dict(zip(wanted, images, strict=True))

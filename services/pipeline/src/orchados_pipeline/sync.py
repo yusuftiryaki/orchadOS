@@ -19,6 +19,7 @@ from .context import RunContext
 from .events import GnssEvent, read_events
 from .gpstime import utc_to_gps_ns
 from .ingest import EVENTS_PATH
+from .insta360 import is_insv
 from .models import (
     ClockModel,
     FileRole,
@@ -28,7 +29,7 @@ from .models import (
     Trajectory,
     write_model,
 )
-from .video import VideoPart, iter_frames, layout_parts
+from .video import VideoPart, iter_frames, layout_parts, lens_count
 
 # OQ1:<gps_time_ms>[:<session_tag>]
 QR_RE = re.compile(r"^OQ1:(\d{1,16})(?::([A-Za-z0-9_-]{1,36}))?$")
@@ -84,11 +85,50 @@ def decode_event_payload(text: str) -> tuple[int, str | None] | None:
 def scan_qr(
     part: VideoPart, first: int, last: int, stride: int, cluster: str, params
 ) -> list[QrObservation]:
+    """QR time codes in frames [first, last) of one video part.
+
+    Frames are read every `params.qr_coarse_stride` frames first, then every
+    `stride` frames around each reading.
+
+    An .insv holds one video stream per lens and the QR may have been shown to
+    either: when the first lens yields fewer than `min_pairs` readings, the
+    other lenses are scanned too and the lens with the most readings is used.
+    """
+    obs = _scan_lens(part, first, last, stride, cluster, params, 0)
+    if is_insv(part.path) and len(obs) < params.min_pairs:
+        for lens in range(1, lens_count(part.path)):
+            other = _scan_lens(part, first, last, stride, cluster, params, lens)
+            if len(other) > len(obs):
+                obs = other
+    return obs
+
+
+def _scan_lens(
+    part: VideoPart, first: int, last: int, stride: int, cluster: str, params, stream: int
+) -> list[QrObservation]:
+    stride = max(1, stride)
+    coarse = max(stride, params.qr_coarse_stride)
+    wanted = set(range(first, last, coarse))
+    obs = _scan_frames(part, wanted, first, last, cluster, params, stream)
+    if coarse > stride and obs:
+        near: set[int] = set()
+        for o in obs:
+            lo, hi = max(first, o.frame_index - coarse + 1), min(last, o.frame_index + coarse)
+            near.update(i for i in range(lo, hi) if (i - first) % stride == 0)
+        near -= wanted
+        if near:
+            obs += _scan_frames(part, near, min(near), max(near) + 1, cluster, params, stream)
+            obs.sort(key=lambda o: o.frame_index)
+    return obs
+
+
+def _scan_frames(
+    part: VideoPart, wanted: set[int], first: int, last: int, cluster: str, params, stream: int
+) -> list[QrObservation]:
     detectors = (cv2.QRCodeDetector(), cv2.QRCodeDetectorAruco())
-    wanted = set(range(first, last, max(1, stride)))
     bias_ns = round((params.qr_refresh_ms / 2 + params.qr_display_latency_ms) * 1e6)
     obs: list[QrObservation] = []
-    for idx, frame in iter_frames(part.path, wanted, start=first, stop=last):
+    for idx, frame in iter_frames(part.path, wanted, start=first, stop=last, stream=stream):
         text = _detect(detectors, frame)
         decoded = decode_qr_payload(text) if text else None
         if decoded is None:
