@@ -1,12 +1,14 @@
 -- Synthetic weather cells of the fleet sim (20261211100500_sim_synthetic_
 -- weather): the table and its privileges; a registered cell reads its
 -- synthetic run only (work_forecast), takes no ERA5-Land daily rain, and the
--- MET Norway job does not claim it; an unregistered cell is as before.
+-- MET Norway job does not claim it; an unregistered cell is as before. Its
+-- synthetic runs may be deleted (fleet-sim refresh), nothing else
+-- (20261211100800_sim_forecast_purge).
 -- Seed: org b0..01, parcel c0..01 (cell 37.0,37.5), ops a0..05. One
 -- transaction; fixed moments around 10 November 2026 and an explicit p_as_of.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(12);
+select plan(17);
 
 select testing.reset_to_seed();
 
@@ -91,6 +93,36 @@ select is(
    where (r ->> 't')::numeric <> 12),
   0, 'registered: the last hours from the synthetic run');
 select ok(not pg_temp.claims_cell(), 'registered: the forecast job leaves the cell alone');
+
+-- Deletes: the registered cell's synthetic run only.
+create function pg_temp.error_of(p_sql text) returns text language plpgsql
+as $$
+begin
+  execute p_sql;
+  return null;
+exception when others then
+  return sqlstate || ' ' || sqlerrm;
+end;
+$$;
+select is(pg_temp.error_of('delete from private.weather_forecast where source = ''met_norway'' and grid_lat = 37.0 and grid_lon = 37.5'),
+  'P0001 DELETE on private.weather_forecast is not allowed: table is insert-only',
+  'registered: its MET Norway run is not deleted');
+select is(pg_temp.error_of('update private.weather_forecast set elevation_m = 1 where source = ''synthetic'' and grid_lat = 37.0 and grid_lon = 37.5'),
+  'P0001 UPDATE on private.weather_forecast is not allowed: table is insert-only',
+  'registered: its synthetic run is not updated');
+select is(pg_temp.error_of('delete from private.weather_forecast where source = ''synthetic'' and grid_lat = 37.0 and grid_lon = 37.5'),
+  null, 'registered: its synthetic run is deleted');
+select is((select string_agg(source, ',') from private.weather_forecast where grid_lat = 37.0 and grid_lon = 37.5),
+  'met_norway', 'registered: only the MET Norway run is left');
+delete from private.forecast_synthetic_cell where grid_lat = 37.0 and grid_lon = 37.5;
+select public.record_weather_forecast(jsonb_build_object(
+  'source', 'synthetic', 'grid_lat', 37.0, 'grid_lon', 37.5, 'status', 'ok', 'http_status', 200,
+  'issued_at', '2026-10-10T00:00:00Z', 'fetched_at', '2026-10-10T00:10:00Z', 'elevation_m', 640,
+  'method_version', 'pgtap-1', 'steps', jsonb_build_array(jsonb_build_object(
+    'at', '2026-10-10T00:00:00Z', 'h', 6, 't', 12, 'rh', 60, 'w', 2, 'p', 0))));
+select is(pg_temp.error_of('delete from private.weather_forecast where source = ''synthetic'' and grid_lat = 37.0 and grid_lon = 37.5'),
+  'P0001 DELETE on private.weather_forecast is not allowed: table is insert-only',
+  'unregistered: a synthetic run is not deleted');
 
 select * from finish();
 rollback;
