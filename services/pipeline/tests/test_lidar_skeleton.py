@@ -84,7 +84,7 @@ def test_scaffolds_volume_and_trunk_match_truth(preset, seed):
     assert set(by_metric) == {"scaffold_branch_count", "wood_volume", "fractal_dimension"}
     for m in res.measurements:
         assert m.uncertainty is not None and m.uncertainty > 0
-        assert (m.method, m.method_version) == ("lidar_qsm", "0.1.0")
+        assert (m.method, m.method_version) == ("lidar_qsm", "0.1.1")
     assert by_metric["scaffold_branch_count"].unit == "count"
     assert by_metric["wood_volume"].unit == "m3"
     assert by_metric["fractal_dimension"].unit is None
@@ -143,7 +143,7 @@ def test_cli_synth_skeleton_end_to_end_is_deterministic(tmp_path, capsys):
     assert body["schema"] == "orchados.lidar_skeleton/1"
     assert body["producer"]["stage"] == "lidar_skeleton"
     assert body["producer"]["params_hash"] == SkeletonParams().params_hash()
-    assert (body["method"], body["method_version"]) == ("lidar_qsm", "0.1.0")
+    assert (body["method"], body["method_version"]) == ("lidar_qsm", "0.1.1")
     assert body["warnings"] == []
     truth = json.loads((dest / "lidar" / "truth.json").read_text())
     counts = {

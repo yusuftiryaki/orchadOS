@@ -114,7 +114,8 @@ from .cloud import TreeCloud, extract_trees, load_session_cloud, load_tree_posit
 from .models import LidarMeasurement, LidarReport, TreeQuality
 
 METHOD = "lidar_crown"
-METHOD_VERSION = "0.2.0"  # 0.2.0: adds crown_base_height
+# 0.2.0: adds crown_base_height; 0.2.1: ground plane seeded from the low cells (one-sided scans)
+METHOD_VERSION = "0.2.1"
 STAGE = "lidar_crown"
 REPORT_FILE = "crown.json"
 

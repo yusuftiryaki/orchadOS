@@ -177,7 +177,7 @@ def test_cli_pruning_with_different_origins(tmp_path, capsys):
     assert body["schema"] == "orchados.lidar_pruning/1"
     assert body["producer"]["stage"] == "lidar_pruning"
     assert body["producer"]["params_hash"] == PruningParams().params_hash()
-    assert (body["method"], body["method_version"]) == ("lidar_pruning", "0.1.0")
+    assert (body["method"], body["method_version"]) == ("lidar_pruning", "0.1.1")
     assert body["session_id"] == AFTER_ID
     assert body["before_session_id"] == before.meta.session_id
     assert body["cloud_after"]["origin_lat"] != body["cloud_before"]["origin_lat"]
