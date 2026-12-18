@@ -64,7 +64,7 @@ from .world import (
 )
 
 METHOD = "lidar_trees"
-METHOD_VERSION = "0.1.0"
+METHOD_VERSION = "0.1.1"  # 0.1.1: ground plane seeded from the low cells (one-sided scans)
 STAGE = "lidar_trees"
 SCHEMA = "orchados.tree_clouds/1"
 MAGIC = b"OTC1"

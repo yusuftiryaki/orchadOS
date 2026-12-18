@@ -105,7 +105,7 @@ def test_round_trip_and_layout(plot):
     ]
     for key in ("origin_lat", "origin_lon", "origin_height_m"):
         assert back.header[key] == getattr(plot.meta, key)
-    assert back.header["method"] == "lidar_world" and back.header["method_version"] == "0.1.0"
+    assert back.header["method"] == "lidar_world" and back.header["method_version"] == "0.1.1"
     assert back.header["params_hash"] == p.params_hash()
 
 
@@ -451,7 +451,7 @@ def test_wood_round_trip_and_layout(winter):
     )
     assert (np.linalg.norm(back.segment_a - back.segment_b, axis=1) >= 0.005 - 2 * step.max()).all()
     sk, pr = h["skeleton"], h["skeleton"]["pruning"]
-    assert (sk["method"], sk["method_version"]) == ("lidar_qsm", "0.1.0")
+    assert (sk["method"], sk["method_version"]) == ("lidar_qsm", "0.1.1")
     assert sk["params_hash"] == winter[5].producer.params_hash
     assert pr["method"] == "lidar_pruning" and pr["before_session_id"] == winter[0].meta.session_id
     assert pr["params_hash"] == winter[6].producer.params_hash

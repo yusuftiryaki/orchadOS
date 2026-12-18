@@ -12,6 +12,7 @@ from orchados_pipeline.lidar.cloud import (
     RegisteredCloud,
     TreeCloud,
     extract_trees,
+    ground_plane,
     sector_coverage,
 )
 from orchados_pipeline.lidar.crown import (
@@ -96,7 +97,7 @@ def test_presets_match_truth(presets_report, size):
     ):
         m = ms[metric]
         assert m.unit == unit and m.uncertainty > 0 and m.value_category is None
-        assert m.method == "lidar_crown" and m.method_version == "0.2.0"
+        assert m.method == "lidar_crown" and m.method_version == "0.2.1"
     assert ms["size_class"].value_numeric is None and ms["size_class"].unit is None
     assert not report.warnings
 
@@ -123,6 +124,47 @@ def test_slope_position_error_grass_and_noise():
         assert_close_to_truth(row, ms, tree.truth())
         size = next(k for k, v in SIZE_PRESETS.items() if v is tree.spec)
         assert ms["size_class"].value_category == size
+
+
+def walked_on_one_side(plot, slope=(0.02, -0.01), west_of_m: float = -0.5) -> None:
+    """Keep ground returns only west of the trunks, as when the walking path passes on
+    one side: beyond the trunk the ground is hidden and a cell's lowest point is the crown.
+    ``slope`` is the plot's ground slope (make_plot's default unless given)."""
+    trunk_e = np.array([c[0] for c in plot.true_centers.values()])
+    p = plot.points
+    ground = p[:, 2] < 0.3 + slope[0] * p[:, 0] + slope[1] * p[:, 1]
+    nearest = np.argmin(np.abs(p[:, :1] - trunk_e[None, :]), axis=1)
+    hidden = ground & (p[:, 0] - trunk_e[nearest] > west_of_m)
+    plot.points = p[~hidden]
+
+
+@pytest.mark.parametrize("slope", [(0.0, 0.0), (0.1, -0.06)])
+@pytest.mark.parametrize("size", ["productive", "old"])
+def test_ground_plane_holds_when_ground_is_seen_on_one_side(size, slope):
+    plot = make_plot([[size]], np.random.default_rng(7), leafy=True, slope=slope)
+    walked_on_one_side(plot, slope)
+    near = plot.points[(plot.points[:, :2] ** 2).sum(1) <= 25.0]
+    coef = ground_plane(near[:, :2], near[:, 2])
+    assert coef[0] == pytest.approx(0.0, abs=0.1)
+    assert coef[1:] == pytest.approx(slope, abs=0.04)
+
+
+def test_ground_plane_is_not_pulled_into_a_ditch_beside_the_tree():
+    plot = make_plot([["old"]], np.random.default_rng(5), leafy=True, slope=(0.0, 0.0))
+    p = plot.points
+    ditch = (p[:, 2] < 0.3) & (p[:, 0] > 3.0) & (p[:, 0] < 4.5)
+    p[ditch, 2] -= 0.6
+    near = p[(p[:, :2] ** 2).sum(1) <= 25.0]
+    assert ground_plane(near[:, :2], near[:, 2])[0] == pytest.approx(0.0, abs=0.12)
+
+
+def test_one_sided_ground_keeps_height_right():
+    plot = make_plot([["productive", "old"]], np.random.default_rng(31), leafy=True, spacing_m=9.0)
+    walked_on_one_side(plot)
+    report = run_plot(plot)
+    for tid, tree in plot.trees.items():
+        _, _, ms = by_tree(report, tid)
+        assert ms["tree_height"].value_numeric == pytest.approx(tree.truth()["height_m"], rel=H_TOL)
 
 
 def test_disconnected_fragment_is_dropped():

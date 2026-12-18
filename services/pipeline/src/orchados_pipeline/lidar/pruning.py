@@ -74,7 +74,7 @@ from .skeleton import (
 )
 
 METHOD = "lidar_pruning"
-METHOD_VERSION = "0.1.0"
+METHOD_VERSION = "0.1.1"  # 0.1.1: ground plane seeded from the low cells (one-sided scans)
 STAGE = "lidar_pruning"
 REPORT_FILE = "pruning.json"
 

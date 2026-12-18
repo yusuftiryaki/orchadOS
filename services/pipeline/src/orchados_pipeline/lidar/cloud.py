@@ -255,20 +255,15 @@ def _cell_minima(points_en: np.ndarray, z: np.ndarray, cell_m: float):
     return points_en[idx], z[idx]
 
 
-def ground_plane(points_en: np.ndarray, z: np.ndarray, cell_m: float = 0.5) -> np.ndarray:
-    """Robust ground plane z = c0 + c1*e + c2*n around a trunk.
+GROUND_SEED_PERCENTILE = 10.0
+GROUND_SEED_BAND_M = 0.5
+GROUND_SEED_AGREE_M = 0.25
+GROUND_INLIER_M = 0.15
 
-    Fitted to the lowest point of each grid cell, so crown points do not pull it
-    up; two rounds drop cells more than 2.5 MAD above the fit (low branches,
-    a cell with no ground return). Falls back to a flat median for few cells.
-    """
-    if len(z) == 0:
-        return np.array([np.nan, 0.0, 0.0])
-    xy, zm = _cell_minima(points_en, z, cell_m)
-    keep = np.ones(len(zm), dtype=bool)
-    coef = np.array([float(np.median(zm)), 0.0, 0.0])
-    if len(zm) < 12:
-        return coef
+
+def _robust_plane(xy: np.ndarray, zm: np.ndarray, keep: np.ndarray) -> np.ndarray:
+    """Three rounds of a least-squares plane, each refitted to the cells within 2.5 MAD
+    above the last one (cells below it always stay: they are ground)."""
     for _ in range(3):
         A = np.column_stack([np.ones(keep.sum()), xy[keep]])
         coef, *_ = np.linalg.lstsq(A, zm[keep], rcond=None)
@@ -276,6 +271,41 @@ def ground_plane(points_en: np.ndarray, z: np.ndarray, cell_m: float = 0.5) -> n
         mad = float(np.median(np.abs(res[keep] - np.median(res[keep])))) * 1.4826 + 1e-3
         keep = res < 2.5 * mad
     return coef
+
+
+def ground_plane(points_en: np.ndarray, z: np.ndarray, cell_m: float = 0.5) -> np.ndarray:
+    """Robust ground plane z = c0 + c1*e + c2*n around a trunk.
+
+    Fitted to the lowest point of each grid cell, so crown points do not pull it
+    up; _robust_plane drops cells above the fit (low branches). When the walking
+    path passed on one side, the ground beyond the trunk is hidden and the lowest
+    point of a cell there is the crown: a fit started from every cell tilts up
+    into it. So a second fit starts from the low cells only (within
+    GROUND_SEED_BAND_M of the GROUND_SEED_PERCENTILE of the cell minima). Where
+    the two planes part by more than GROUND_SEED_AGREE_M over the cells, the one
+    more cells lie on (within GROUND_INLIER_M) is the ground: the crown's
+    underside is not a plane, while a ditch beside the tree is only a few cells
+    under the ground the first fit found. Otherwise the first is kept (scans
+    that saw the ground all round give what they gave before). Falls back to a
+    flat median for few cells.
+    """
+    if len(z) == 0:
+        return np.array([np.nan, 0.0, 0.0])
+    xy, zm = _cell_minima(points_en, z, cell_m)
+    if len(zm) < 12:
+        return np.array([float(np.median(zm)), 0.0, 0.0])
+    every = _robust_plane(xy, zm, np.ones(len(zm), dtype=bool))
+    low = _robust_plane(
+        xy, zm, zm <= np.percentile(zm, GROUND_SEED_PERCENTILE) + GROUND_SEED_BAND_M
+    )
+    gap = np.abs((every[0] - low[0]) + xy @ (every[1:] - low[1:]))
+    if float(gap.max()) <= GROUND_SEED_AGREE_M:
+        return every
+
+    def on_plane(coef: np.ndarray) -> int:
+        return int((np.abs(zm - coef[0] - xy @ coef[1:]) < GROUND_INLIER_M).sum())
+
+    return low if on_plane(low) > on_plane(every) else every
 
 
 def tree_index(

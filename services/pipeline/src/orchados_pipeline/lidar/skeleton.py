@@ -84,7 +84,7 @@ from .cloud import TreeCloud, extract_trees, load_session_cloud, load_tree_posit
 from .models import CloudMeta, LidarMeasurement, LidarReport, TreeQuality
 
 METHOD = "lidar_qsm"
-METHOD_VERSION = "0.1.0"
+METHOD_VERSION = "0.1.1"  # 0.1.1: ground plane seeded from the low cells (one-sided scans)
 STAGE = "lidar_skeleton"
 REPORT_FILE = "skeleton.json"
 
