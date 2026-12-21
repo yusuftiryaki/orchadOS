@@ -6,7 +6,6 @@ import '../../core/ui/widgets.dart';
 import '../transfer/video_transfer_screen.dart';
 import 'gnss_health.dart';
 import 'gnss_logger.dart';
-import 'protocol/gnss_status.dart';
 
 /// Connect button shown while the logger is not connected.
 class GnssConnectBar extends ConsumerWidget {
@@ -123,9 +122,7 @@ class GnssPanel extends ConsumerWidget {
                   icon: Icons.videocam,
                   label: 'Kamera',
                   value: cameraLabel(s),
-                  health: kit.cameraState == KitCamera.absent
-                      ? Health.warn
-                      : cameraHealth(s),
+                  health: cameraHealth(s),
                 ),
                 // Overridden items stay visible for the whole recording.
                 if (kit.overrides.isNotEmpty)

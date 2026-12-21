@@ -3,9 +3,11 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:orchados_field/app/providers.dart';
+import 'package:orchados_field/core/ui/widgets.dart';
 import 'package:orchados_field/features/checklist/precheck_screen.dart';
 import 'package:orchados_field/features/checklist/scan_setup.dart';
 import 'package:orchados_field/features/gnss/fake_gnss_logger.dart';
+import 'package:orchados_field/features/gnss/gnss_health.dart';
 import 'package:orchados_field/features/gnss/protocol/gnss_command.dart';
 import 'package:orchados_field/features/gnss/protocol/gnss_status.dart';
 import 'package:orchados_field/features/notice/field_records.dart';
@@ -31,7 +33,7 @@ Future<TestHarness> openPrecheck(WidgetTester tester, {KitStatus? kit}) async {
   await settle(tester);
   await tapVisible(tester, find.byKey(const Key('check-lens')));
   // The kit starts the camera itself: no manual answer for it.
-  if (kit == null) {
+  if (find.byKey(const Key('check-camera')).evaluate().isNotEmpty) {
     await tapVisible(tester, find.byKey(const Key('check-camera')));
   }
   await tapVisible(tester, find.byKey(const Key('check-spraying-none')));
@@ -184,6 +186,24 @@ void main() {
     await h.dispose(tester);
   });
 
+  testWidgets('absent camera: warning row and the manual switch', (
+    tester,
+  ) async {
+    // Camera feature off or a 77-byte kit: precheck passes, QR is the way.
+    final h = await openPrecheck(tester, kit: const KitStatus());
+    expect(find.text('Bağlı değil'), findsOneWidget);
+    expect(
+      StatusLine.colorFor(cameraHealth(h.logger.lastStatus!.status)),
+      StatusLine.colorFor(Health.warn),
+    );
+    expect(find.byKey(const Key('check-camera')), findsOneWidget);
+    expect(continueButton(tester).onPressed, isNotNull);
+    await tester.tap(find.byKey(const Key('check-camera')));
+    await tester.pump();
+    expect(continueButton(tester).onPressed, isNull);
+    await h.dispose(tester);
+  });
+
   testWidgets('ESP32 keeps the manual camera switch', (tester) async {
     final h = await openPrecheck(tester);
     expect(find.byKey(const Key('check-camera')), findsOneWidget);
@@ -218,6 +238,11 @@ void main() {
     await tester.pumpAndSettle();
     expect(switchOn(tester, KitCheck.camera), isTrue);
     expect(find.byKey(const Key('kit-camera-qr-note')), findsOneWidget);
+    // The crew starts the camera by hand: the manual answer is back.
+    expect(find.byKey(const Key('check-camera')), findsOneWidget);
+    expect(continueButton(tester).onPressed, isNull);
+    await tapVisible(tester, find.byKey(const Key('check-camera')));
+    await tester.pump();
     expect(continueButton(tester).onPressed, isNotNull);
 
     // The mask goes to the kit with bit 0x20.

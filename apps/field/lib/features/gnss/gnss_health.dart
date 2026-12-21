@@ -151,8 +151,11 @@ String cameraLabel(GnssStatus s) {
   };
 }
 
-Health cameraHealth(GnssStatus s) =>
-    kitCheckOk(s, KitCheck.camera) ? Health.ok : Health.bad;
+/// An absent camera is not a pass: the QR fallback will be used.
+Health cameraHealth(GnssStatus s) {
+  if (!kitCheckOk(s, KitCheck.camera)) return Health.bad;
+  return s.kit?.cameraState == KitCamera.absent ? Health.warn : Health.ok;
+}
 
 /// Health and value of a kit pre-check item.
 ({Health health, String value}) kitCheckLine(GnssStatus s, KitCheck c) =>

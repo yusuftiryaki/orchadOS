@@ -304,15 +304,12 @@ void main() {
       expect(GnssStatus.decode(bytes).kit!.clock, KitClock.usb);
     });
 
-    test(
-      'clock_state codes: 0 unlocked, 1 usb, 2 pps; unknown is unlocked',
-      () {
-        expect(KitClock.fromCode(0), KitClock.unlocked);
-        expect(KitClock.fromCode(1), KitClock.usb);
-        expect(KitClock.fromCode(2), KitClock.pps);
-        expect(KitClock.fromCode(7), KitClock.unlocked);
-      },
-    );
+    test('clock_state codes: 0 unlocked, 1 usb, 2 pps; unknown is unlocked', () {
+      expect(KitClock.fromCode(0), KitClock.unlocked);
+      expect(KitClock.fromCode(1), KitClock.usb);
+      expect(KitClock.fromCode(2), KitClock.pps);
+      expect(KitClock.fromCode(7), KitClock.unlocked);
+    });
 
     test('51-byte status has no kit extension', () {
       final s = GnssStatus.decode(healthyStatus.encode(includePosition: true));

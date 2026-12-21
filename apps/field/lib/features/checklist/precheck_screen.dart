@@ -66,9 +66,15 @@ class PrecheckResult {
       gnssReady(status!) &&
       kitCheckOk(status!, KitCheck.gnss);
 
-  /// With the kit recorder the kit starts the camera itself (or the crew
-  /// skipped it on purpose), so there is no "camera is recording" answer.
-  bool get cameraConfirmed => cameraRecording || (status?.isKit ?? false);
+  /// The kit will start the camera itself: it has one and the crew is not
+  /// skipping that item. Otherwise (ESP32, no camera, skipped) the crew starts
+  /// the camera by hand and the QR fallback is used.
+  bool get kitCameraDrives =>
+      (status?.kit?.cameraState ?? KitCamera.absent) != KitCamera.absent &&
+      !kitOverrides.contains(KitCheck.camera);
+
+  /// The kit starts the camera, or the crew confirms it records.
+  bool get cameraConfirmed => cameraRecording || kitCameraDrives;
 
   List<KitCheck> get _kitFailed => status?.kit?.precheckFail ?? const [];
 
@@ -286,7 +292,7 @@ class _PrecheckScreenState extends ConsumerState<PrecheckScreen> {
             value: _lensClean,
             onChanged: (v) => setState(() => _lensClean = v),
           ),
-          if (kit == null)
+          if (!result.kitCameraDrives)
             _ManualItem(
               key: const Key('check-camera'),
               icon: Icons.videocam,
