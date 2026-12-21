@@ -186,6 +186,18 @@ def test_manual_never_rematches_a_bound_file(tmp_path):
     assert {p.session_id for p in plan} == {"S-1"}
 
 
+def test_unsettled_kit_session_is_not_matched_by_hand(tmp_path):
+    """A kit session's pending (power cut mid-session) waits for the late stop or
+    list; its window never takes files as a manual match."""
+    ssd, card = tmp_path / "ssd", tmp_path / "card"
+    put_card(card, [name("100500")])
+    d = make_session(ssd, "S-1")
+    (d / "video" / "camera_pending.json").write_text(
+        json.dumps({"session_id": "S-1", "camera_serial": "C", "start_unix_ns": 1})
+    )
+    assert plan_transfer(ssd, card, utc_offset_s=10800, clock_set={"C": "t"}, serial="C") == []
+
+
 # --- copying ------------------------------------------------------------------
 
 
