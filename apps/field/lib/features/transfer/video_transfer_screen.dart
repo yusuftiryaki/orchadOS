@@ -95,7 +95,7 @@ class _VideoTransferScreenState extends ConsumerState<VideoTransferScreen> {
             child: ListTile(
               leading: Icon(Icons.battery_charging_full, size: 36),
               title: Text(
-                'Aktarım ~30 dk sürer; kiti şarja takılıyken çalıştırın',
+                'Aktarım 30–60 dk sürer; kiti şarja takılıyken çalıştırın',
                 style: TextStyle(fontSize: 18),
               ),
             ),
@@ -155,8 +155,8 @@ class _VideoTransferScreenState extends ConsumerState<VideoTransferScreen> {
           _Note(
             icon: Icons.info_outline,
             text:
-                'Kamera kontrol kipindeyse kabloyu çıkarıp takın ve kamera '
-                'ekranından kipi seçin.',
+                'Kamera son seçilen USB kipini hatırlar; kablo çıkarılıp '
+                'takılınca sormaz. Kipi kameranın ekranından değiştirin.',
           ),
           LinearProgressIndicator(),
         ];

@@ -49,7 +49,7 @@ void main() {
   ) async {
     final h = await openTransfer(tester);
     expect(
-      find.text('Aktarım ~30 dk sürer; kiti şarja takılıyken çalıştırın'),
+      find.text('Aktarım 30–60 dk sürer; kiti şarja takılıyken çalıştırın'),
       findsOneWidget,
     );
     expect(startButton(tester).onPressed, isNotNull);
@@ -58,6 +58,12 @@ void main() {
     expect(h.logger.receivedCommands.single, isA<TransferVideo>());
     expect(
       find.text("Kamerada USB kipi olarak Dosya aktarımı'nı seçin"),
+      findsOneWidget,
+    );
+    // The camera remembers its last USB mode: replugging does not ask.
+    expect(find.textContaining('çıkarıp takın'), findsNothing);
+    expect(
+      find.textContaining('son seçilen USB kipini hatırlar'),
       findsOneWidget,
     );
     // Running: no second start.

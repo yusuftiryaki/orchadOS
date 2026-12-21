@@ -304,12 +304,15 @@ void main() {
       expect(GnssStatus.decode(bytes).kit!.clock, KitClock.usb);
     });
 
-    test('clock_state codes: 0 unlocked, 1 usb, 2 pps; unknown is unlocked', () {
-      expect(KitClock.fromCode(0), KitClock.unlocked);
-      expect(KitClock.fromCode(1), KitClock.usb);
-      expect(KitClock.fromCode(2), KitClock.pps);
-      expect(KitClock.fromCode(7), KitClock.unlocked);
-    });
+    test(
+      'clock_state codes: 0 unlocked, 1 usb, 2 pps; unknown is unlocked',
+      () {
+        expect(KitClock.fromCode(0), KitClock.unlocked);
+        expect(KitClock.fromCode(1), KitClock.usb);
+        expect(KitClock.fromCode(2), KitClock.pps);
+        expect(KitClock.fromCode(7), KitClock.unlocked);
+      },
+    );
 
     test('51-byte status has no kit extension', () {
       final s = GnssStatus.decode(healthyStatus.encode(includePosition: true));
@@ -420,7 +423,11 @@ void main() {
 
     test('busy result code', () {
       expect(CommandResult.fromCode(11), CommandResult.busy);
-      expect(CommandResult.busy.message, 'Aktarım sürüyor');
+      // A transfer, or (start_session) a camera delete or late stop.
+      expect(
+        CommandResult.busy.message,
+        'Kaydedici meşgul; biraz sonra yeniden deneyin',
+      );
     });
 
     test('camera may be overridden in the start byte', () {
