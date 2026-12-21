@@ -73,7 +73,9 @@ def compute_selection(
     p = ctx.params.frames
     interp = TrajectoryInterpolator(traj, p.max_trajectory_gap_s)
     parts = layout_parts(
-        ctx.session_dir, [(f.path, f.video) for f in manifest.by_role(FileRole.video)]
+        ctx.session_dir,
+        [(f.path, f.video) for f in manifest.by_role(FileRole.video)],
+        clock.part_starts_camera_s,
     )
     raw: list[dict] = []
     for part in parts:

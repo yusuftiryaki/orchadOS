@@ -8,6 +8,7 @@ Fine sync: cross-correlation of the camera gyro with a reference angular rate
 
 from __future__ import annotations
 
+import csv
 import re
 from dataclasses import dataclass
 from datetime import datetime
@@ -20,6 +21,7 @@ from .events import GnssEvent, read_events
 from .gpstime import utc_to_gps_ns
 from .ingest import EVENTS_PATH
 from .insta360 import is_insv
+from .insv_meta import first_timestamp_ms
 from .models import (
     ClockModel,
     FileRole,
@@ -221,13 +223,127 @@ def fit_clock(
     )
 
 
+def fit_camera_clock(pairs: list[tuple[int, int, int]], rtt_quantile: float) -> ClockFit:
+    """Fit gps = offset + media_s * 1e9 * (1 + drift) to the kit's clock pairs.
+
+    `pairs` are (gps_time_ns, rtt_us, media_ms). The pair's GPS time is the
+    midpoint of the media_time query, so a slow round trip means a larger and
+    asymmetric error: only the pairs in the lowest `rtt_quantile` of RTT are used.
+    The returned `inliers` mask refers to the kept pairs, not to `pairs`.
+    """
+    arr = np.array(pairs, dtype=np.int64).reshape(-1, 3)
+    rtt = arr[:, 1].astype(float)
+    keep = rtt <= np.quantile(rtt, rtt_quantile)
+    if keep.sum() < 2:
+        keep = rtt <= np.sort(rtt)[min(1, len(rtt) - 1)]
+    arr = arr[keep]
+    return fit_clock(arr[:, 2] / 1000.0, arr[:, 0], True)
+
+
+def read_camera_clock(session_dir) -> list[tuple[int, int, int]]:
+    """Locked (gps_time_ns, rtt_us, media_ms) rows of video/camera_clock.csv; [] if none."""
+    path = session_dir / "video" / "camera_clock.csv"
+    if not path.is_file():
+        return []
+    rows = []
+    with path.open(newline="", encoding="utf-8") as f:
+        for r in csv.DictReader(f):
+            try:
+                if not (r.get("gps_time_ns") or "").strip():
+                    continue
+                rows.append((int(r["gps_time_ns"]), int(r["rtt_us"]), int(r["media_ms"])))
+            except (KeyError, ValueError, TypeError):
+                continue
+    return rows
+
+
+def _camera_clock(
+    ctx: RunContext, manifest: Manifest, files, producer
+) -> tuple[ClockModel, list] | None:
+    """Clock model from the kit's clock pairs, or None when they cannot be used."""
+    p = ctx.params.sync
+    pairs = read_camera_clock(ctx.session_dir)
+    if len(pairs) < max(2, p.min_pairs):
+        return None
+    rels = [rel for rel, _ in sorted(files, key=lambda x: x[0])]
+    firsts = {}
+    for rel in rels:
+        ts = first_timestamp_ms(ctx.session_dir / rel)
+        if ts is None:
+            return None
+        firsts[rel] = ts
+    ref_ms = firsts[rels[0]]
+    starts = {rel: (firsts[rel] - ref_ms) / 1000.0 for rel in rels}
+    fit = fit_camera_clock(pairs, p.camera_rtt_quantile)
+    # Rebase from absolute media time to the first part's first frame.
+    drift = fit.drift_ppm * 1e-6
+    offset_ns = fit.offset_ns + round(ref_ms / 1000.0 * 1e9 * (1.0 + drift))
+    parts = layout_parts(ctx.session_dir, files, starts)
+    warnings: list[str] = []
+    back_to_back = layout_parts(ctx.session_dir, files)
+    for a, b in zip(parts, back_to_back, strict=True):
+        diff_ms = (a.start_camera_s - b.start_camera_s) * 1e3
+        if abs(diff_ms) > p.camera_qr_max_diff_ms:
+            warnings.append(
+                f"{a.rel}: starts {diff_ms:.0f} ms from the back-to-back layout "
+                "(gap between camera files; camera clock used)"
+            )
+    clock = ClockModel(
+        producer=producer,
+        method="camera_clock",
+        offset_ns=offset_ns,
+        drift_ppm=fit.drift_ppm,
+        residual_rms_ms=fit.residual_rms_ms,
+        n_start=0,
+        n_end=0,
+        scan_start_camera_s=0.0,
+        scan_end_camera_s=parts[-1].end_camera_s,
+        warnings=warnings,
+        part_starts_camera_s=starts,
+        camera_pairs=int(fit.inliers.sum()),
+    )
+    return clock, back_to_back
+
+
+def _compare_with_qr(ctx: RunContext, manifest: Manifest, clock: ClockModel, b2b) -> None:
+    """Warn when the QR codes put the middle of the scan elsewhere than the camera clock."""
+    p = ctx.params.sync
+    try:
+        qr = _qr_clock(ctx, manifest, b2b, ctx.producer("sync"))
+    except SyncError as e:
+        clock.warnings.append(f"QR comparison not possible: {e}")
+        return
+    if qr.method == "manual":
+        clock.warnings.append("QR comparison not possible: too few readable QR time codes")
+        return
+    mid = (qr.scan_start_camera_s + qr.scan_end_camera_s) / 2
+    part = next((x for x in b2b if x.start_camera_s <= mid <= x.end_camera_s), b2b[-1])
+    cam_axis = clock.part_starts_camera_s[part.rel] + (mid - part.start_camera_s)
+    diff_ms = (clock.camera_to_gps_ns(cam_axis) - qr.camera_to_gps_ns(mid)) / 1e6
+    if abs(diff_ms) > p.camera_qr_max_diff_ms:
+        clock.warnings.append(
+            f"camera clock and QR codes differ by {diff_ms:.0f} ms at mid-scan "
+            f"(limit {p.camera_qr_max_diff_ms:g} ms); camera clock used"
+        )
+
+
 def compute_clock(ctx: RunContext, manifest: Manifest) -> ClockModel:
     p = ctx.params.sync
     files = [(f.path, f.video) for f in manifest.by_role(FileRole.video)]
-    parts = layout_parts(ctx.session_dir, files)
+    producer = ctx.producer("sync")
+    camera = _camera_clock(ctx, manifest, files, producer)
+    if camera is not None:
+        clock, b2b = camera
+        if p.camera_qr_compare:
+            _compare_with_qr(ctx, manifest, clock, b2b)
+        return clock
+    return _qr_clock(ctx, manifest, layout_parts(ctx.session_dir, files), producer)
+
+
+def _qr_clock(ctx: RunContext, manifest: Manifest, parts, producer) -> ClockModel:
+    p = ctx.params.sync
     first, last = parts[0], parts[-1]
     total_end = last.end_camera_s
-    producer = ctx.producer("sync")
     warnings: list[str] = []
 
     ev = ctx.session_dir / EVENTS_PATH

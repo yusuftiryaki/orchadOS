@@ -46,6 +46,14 @@ class SyncParams(_Section):
     qr_event_video_max_gap_s: float = 10.0
     # Escape hatch when no QR is readable: camera_s -> gps_ns = offset + camera_s * 1e9.
     manual_offset_ns: int | None = None
+    # Kit-driven camera: clock pairs (video/camera_clock.csv) replace the QR codes.
+    # Only the pairs in the lowest `camera_rtt_quantile` of round-trip time are fitted.
+    camera_rtt_quantile: float = 0.3
+    # When True the QR codes are read too and compared with the camera clock; a
+    # difference above camera_qr_max_diff_ms (at mid-scan) is a warning. Off by
+    # default: reading QR codes from 8K video is slow.
+    camera_qr_compare: bool = False
+    camera_qr_max_diff_ms: float = 50.0
 
 
 class FrameParams(_Section):

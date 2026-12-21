@@ -65,10 +65,15 @@ class VideoPart:
         return self.start_camera_s + self.info.frame_count / self.info.fps
 
 
-def layout_parts(session_dir: Path, files: list[tuple[str, VideoInfo]]) -> list[VideoPart]:
+def layout_parts(
+    session_dir: Path,
+    files: list[tuple[str, VideoInfo]],
+    starts: dict[str, float] | None = None,
+) -> list[VideoPart]:
+    """Parts in name order; start times from `starts` (rel -> s), else back to back."""
     parts, t = [], 0.0
     for rel, info in sorted(files, key=lambda x: x[0]):
-        parts.append(VideoPart(session_dir / rel, rel, info, t))
+        parts.append(VideoPart(session_dir / rel, rel, info, t if starts is None else starts[rel]))
         t += info.frame_count / info.fps
     return parts
 
