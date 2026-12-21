@@ -4,10 +4,13 @@ from pathlib import Path
 import pytest
 
 from orchados_recorder.camera import (
+    SLOW_COMMANDS,
     CameraConfig,
+    CameraInfo,
     CameraMonitor,
     HelperError,
     HelperLink,
+    reply_data,
     usb_camera_mode,
 )
 from orchados_recorder.clock import FakeClock, Tracking
@@ -43,8 +46,13 @@ def _link(**kw):
 def test_helper_link_roundtrip():
     link = _link()
     try:
-        assert link.call("connect")["model"] == "Insta360 X4 Air"
+        assert link.call("connect") == {
+            "model": "Insta360 X4 Air",
+            "serial": "IAREA2312ABCD",
+            "firmware": "1.0.0",
+        }
         assert link.call("media_time") == {"media_ms": 1234}
+        assert link.call("sync_time", utc_s=1, tz_offset_s=10800) == {}
         assert link.events() == ["battery_low"]
         assert link.events() == []
         with pytest.raises(HelperError, match="boom"):
@@ -54,10 +62,55 @@ def test_helper_link_roundtrip():
         link.close()
 
 
+def test_reply_data_unwraps_the_envelope():
+    assert reply_data("x", {"id": 1, "ok": True, "data": {"a": 1}}) == {"a": 1}
+    assert reply_data("x", {"id": 1, "ok": True}) == {}
+    with pytest.raises(HelperError, match="x: nope"):
+        reply_data("x", {"id": 1, "ok": False, "error": "nope"})
+    with pytest.raises(HelperError, match="malformed"):
+        reply_data("x", {"id": 1, "ok": True, "data": [1]})
+
+
+def test_list_waits_like_the_slow_commands():
+    assert "list" in SLOW_COMMANDS
+
+
+def test_monitor_over_a_real_helper_link():
+    """The monitor and its commands through HelperLink and the helper's framing."""
+    clock = FakeClock()
+    mon = CameraMonitor(CameraConfig(), clock, _link, lambda: "control")
+    try:
+        step(clock, mon)  # connect, status, prepare
+        assert mon.info() == CameraInfo("Insta360 X4 Air", "IAREA2312ABCD", "1.0.0")
+        assert mon.last_serial == "IAREA2312ABCD"
+        s = mon.status()
+        assert s.storage_ok and s.free_bytes == 500_000_000_000 and s.battery_pct == 80
+        assert s.on_adapter is False and s.recording is False
+        assert mon.state() == CameraState.READY and mon.precheck_ok()
+        mon.begin_recording()
+        assert mon.state() == CameraState.RECORDING
+        step(clock, mon, 1, n=2)
+        pairs = mon.drain_pairs()
+        assert len(pairs) == 2 and all(isinstance(p.media_ms, int) for p in pairs)
+        files = mon.end_recording()
+        assert files == [
+            "/DCIM/Camera01/VID_20261221_101500_00_001.insv",
+            "/DCIM/Camera01/VID_20261221_101500_10_001.insv",
+        ]
+        assert mon.list_files() == files
+        assert mon.delete([files[0], "/DCIM/Camera01/x.insv"]) == (
+            [files[0]],
+            ["/DCIM/Camera01/x.insv"],
+        )
+        assert mon.list_files() == files[1:]
+    finally:
+        mon.close()
+
+
 def test_helper_hang_is_killed():
     link = _link(timeout_s=0.3)
     with pytest.raises(HelperError, match="killed"):
-        link.call("status")
+        link.call("hang")
     assert not link.alive()
     with pytest.raises(HelperError):
         link.call("media_time")
@@ -155,7 +208,12 @@ def test_begin_recording_order_and_clock_set():
     assert list(mon.clock_set_serials) == ["IAREA2312ABCD"]
     assert mon.clock_set_serials["IAREA2312ABCD"].startswith("2026-10-18T09:15:0")
     assert mon.state() == CameraState.RECORDING
-    assert mon.end_recording() == ["VID_0001_00_001.insv", "VID_0001_10_001.insv"]
+    # camera paths named by the camera's local time (UTC 09:15:0x + 3 h)
+    assert mon.end_recording() == [
+        f"/DCIM/Camera01/VID_20261018_1215{t}_{lens}_001.insv"
+        for t in [mon.clock_set_serials["IAREA2312ABCD"][17:19]]
+        for lens in ("00", "10")
+    ]
     assert mon.state() == CameraState.READY
 
 

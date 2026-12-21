@@ -647,7 +647,12 @@ def test_stop_writes_camera_record(tmp_path):
         "firmware": "1.0.0",
     }
     assert doc["settings"] == {"resolution": "7680_3840_30", "lens": "pano"}
-    assert doc["files"] == ["VID_0001_00_001.insv", "VID_0001_10_001.insv"]
+    start = rig.camera_helper._rec_unix_ns
+    assert doc["files"] == [
+        rig.camera_helper.local_name(start, "00"),
+        rig.camera_helper.local_name(start, "10"),
+    ]
+    assert doc["files"][0].startswith("/DCIM/Camera01/VID_20261018_1215")
     assert doc["start_command_gps_ns"] and doc["stop_command_gps_ns"]
     assert doc["stop_command_gps_ns"] > doc["start_command_gps_ns"]
     assert doc["clock_state_at_start"] == "pps"

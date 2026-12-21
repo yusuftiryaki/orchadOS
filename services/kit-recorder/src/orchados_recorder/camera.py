@@ -28,7 +28,7 @@ from .protocol import CameraState
 USB_VENDOR = "2e1a"
 USB_PRODUCT_CONTROL = "0002"  # "Android ile kontrol"
 USB_PRODUCT_TRANSFER = "1005"  # file-transfer (mass storage)
-SLOW_COMMANDS = {"connect", "prepare", "stop", "delete"}
+SLOW_COMMANDS = {"connect", "prepare", "stop", "list", "delete"}
 # Helper events that mean the camera is no longer recording.
 STOP_EVENTS = {"capture_stopped", "temperature_high", "storage_full", "battery_low"}
 WORKER_PERIOD_S = 0.2
@@ -36,6 +36,12 @@ USB_CHECK_US = 2_000_000
 BACKOFF_START_S = 2.0
 BACKOFF_MAX_S = 60.0
 BACKOFF_RESET_US = 60_000_000
+# After an unexpected error in a worker step: wait this long before the next one.
+ERROR_BACKOFF_S = 5.0
+# A failed `prepare` while idle is tried again after this long.
+PREPARE_RETRY_US = 30_000_000
+# `begin_recording` waits at most this long for the worker's current step.
+BEGIN_LOCK_WAIT_S = 1.0
 
 
 def usb_camera_mode(
@@ -63,7 +69,23 @@ def usb_camera_mode(
 
 
 class HelperError(RuntimeError):
-    """The helper answered `ok: false`, hung, or is gone."""
+    """The helper answered `ok: false`, hung, is gone, or sent a malformed reply."""
+
+
+def reply_data(cmd: str, msg: dict) -> dict:
+    """The `data` object of a helper reply (docs/arayuzler.md "Kamera yardımcısı").
+
+    `{"id", "ok": true, "data": {...}}` -> the data (`{}` when absent);
+    `{"id", "ok": false, "error": str}` -> HelperError.
+    """
+    if msg.get("ok") is not True:
+        raise HelperError(f"{cmd}: {msg.get('error', 'failed')}")
+    data = msg.get("data")
+    if data is None:
+        return {}
+    if not isinstance(data, dict):
+        raise HelperError(f"{cmd}: malformed reply (data is not an object)")
+    return data
 
 
 class HelperLink:
@@ -82,7 +104,7 @@ class HelperLink:
             argv,
             stdin=subprocess.PIPE,
             stdout=subprocess.PIPE,
-            stderr=subprocess.DEVNULL,
+            stderr=None,  # the SDK's own log goes to the journal
             text=True,
             bufsize=1,
         )
@@ -135,9 +157,7 @@ class HelperLink:
                     raise HelperError(f"{cmd}: helper exited")
                 if msg.get("id") != rid:
                     continue  # a late reply to an earlier request
-                if not msg.get("ok", False):
-                    raise HelperError(f"{cmd}: {msg.get('error', 'failed')}")
-                return {k: v for k, v in msg.items() if k not in ("id", "ok")}
+                return reply_data(cmd, msg)
 
     def events(self) -> list[str]:
         out = []

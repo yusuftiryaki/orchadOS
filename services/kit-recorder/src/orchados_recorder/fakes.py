@@ -210,10 +210,18 @@ class FakeRig:
 class FakeCameraHelper:
     """In-process stand-in for `HelperLink` and the camera behind it.
 
-    The media clock follows the fake clock while recording. `new_link` is the
-    monitor's `link_factory`: it revives a killed helper. `usb_mode` is the
+    Replies are built in the helper's exact framing (`{"id", "ok", "data"}`,
+    native/camera/orchados_camera.cpp) and unwrapped by the same
+    `camera.reply_data` that `HelperLink.call` uses. `stop` and `list` give
+    camera paths (`/DCIM/Camera01/VID_<local start>_00_001.insv`), named by the
+    camera's local time (the fake clock plus the offset of the last
+    `sync_time`). The media clock follows the fake clock while recording.
+    `cost_us` makes a command take that long on the fake clock. `new_link` is
+    the monitor's `link_factory`: it revives a killed helper. `usb_mode` is the
     monitor's `usb_mode`.
     """
+
+    CAMERA_DIR = "/DCIM/Camera01/"
 
     def __init__(
         self,
@@ -235,11 +243,16 @@ class FakeCameraHelper:
         self.calls: list[tuple[str, dict]] = []
         self.hang_next = False
         self.fail_commands: set[str] = set()  # these commands answer `ok: false`
+        self.cost_us: dict[str, int] = {}  # fake time a command takes
+        self.media_time_unix_ns: list[int] = []  # Unix time at each media_time request
         self.starts = 0
+        self.tz_offset_s = 0
         self._alive = True
         self._pending_events: list[str] = []
         self._rec_mono_us = 0
+        self._rec_unix_ns = 0
         self._take = 0
+        self._id = 0
 
     # monitor-facing hooks
     def new_link(self) -> FakeCameraHelper:
@@ -263,6 +276,11 @@ class FakeCameraHelper:
     def emit(self, event: str) -> None:
         self._pending_events.append(event)
 
+    def local_name(self, unix_ns: int, lens: str = "00", take: int = 1) -> str:
+        """The camera path of a recording started at `unix_ns` (camera local time)."""
+        t = time.gmtime(unix_ns // 1_000_000_000 + self.tz_offset_s)
+        return f"{self.CAMERA_DIR}VID_{time.strftime('%Y%m%d_%H%M%S', t)}_{lens}_{take:03d}.insv"
+
     # HelperLink surface
     def alive(self) -> bool:
         return self._alive
@@ -275,7 +293,7 @@ class FakeCameraHelper:
         self._alive = False
 
     def call(self, cmd: str, **args) -> dict:
-        from .camera import HelperError
+        from .camera import HelperError, reply_data
 
         if not self._alive:
             raise HelperError(f"{cmd}: helper exited")
@@ -283,11 +301,24 @@ class FakeCameraHelper:
             self.hang_next = False
             self._alive = False
             raise HelperError(f"{cmd}: no reply; helper killed")
+        self._id += 1
         if self.mode != "control":
-            raise HelperError(f"{cmd}: no camera")
+            msg = {"id": self._id, "ok": False, "error": "camera disconnected"}
+            return reply_data(cmd, msg)
         self.calls.append((cmd, args))
+        if cmd == "media_time":
+            self.media_time_unix_ns.append(self.clock.now_unix_ns())
+        if cmd in self.cost_us:
+            self.clock.advance_us(self.cost_us[cmd])
         if cmd in self.fail_commands:
-            raise HelperError(f"{cmd}: failed")
+            msg = {"id": self._id, "ok": False, "error": f"{cmd} failed"}
+        else:
+            msg = {"id": self._id, "ok": True, "data": self._data(cmd, args)}
+        return reply_data(cmd, msg)
+
+    def _data(self, cmd: str, args: dict) -> dict:
+        from .camera import HelperError
+
         if cmd == "connect":
             return {"model": "Insta360 X4 Air", "serial": "IAREA2312ABCD", "firmware": "1.0.0"}
         if cmd == "status":
@@ -301,15 +332,22 @@ class FakeCameraHelper:
         if cmd == "prepare":
             return {"resolution": args.get("resolution", "7680_3840_30")}
         if cmd == "sync_time":
+            self.tz_offset_s = int(args["tz_offset_s"])
             return {}
         if cmd == "start":
             self.recording = True
             self._rec_mono_us = self.clock.now_mono_us()
+            self._rec_unix_ns = self.clock.now_unix_ns()
             return {}
         if cmd == "stop":
+            if not self.recording:
+                raise HelperError("stop: StopRecording returned no file")
             self.recording = False
             self._take += 1
-            made = [f"VID_{self._take:04d}_00_001.insv", f"VID_{self._take:04d}_10_001.insv"]
+            made = [
+                self.local_name(self._rec_unix_ns, "00", self._take),
+                self.local_name(self._rec_unix_ns, "10", self._take),
+            ]
             self.files += made
             return {"files": made}
         if cmd == "media_time":
@@ -322,4 +360,4 @@ class FakeCameraHelper:
             gone = [f for f in args["files"] if f in self.files]
             self.files = [f for f in self.files if f not in gone]
             return {"deleted": gone, "failed": [f for f in args["files"] if f not in gone]}
-        raise HelperError(f"{cmd}: unknown command")
+        raise HelperError(f"{cmd}: unknown command {cmd}")
