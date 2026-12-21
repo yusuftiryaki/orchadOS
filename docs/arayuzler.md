@@ -75,7 +75,7 @@ esp_micros,gps_time_ns,event_type,payload,pps_esp_micros,pps_gps_time_ns
 | `corner` | Telefondan gelen metin (köşe numarası) |
 | `qr_sync` | Telefonun o anda gösterdiği QR'ın **metninin tamamı** (aşağıda) |
 | `pps_lost`, `pps_regained` | Boş |
-| `sd_error` | `gnss_write`, `events_write` ya da `sd_full`; kit kaydedicisinde ayrıca `lidar_write` (LiDAR kayıt süreci öldü; her ölüşte bir satır) ve `ssd_lost` (kayıt sırasında SSD çıkarıldı ya da durumu okunamıyor; SSD gitmişse satır yazılamamış olabilir) |
+| `sd_error` | `gnss_write`, `events_write` ya da `sd_full`; kit kaydedicisinde ayrıca `camera_write` (`camera_clock.csv` yazılamadı) ve `lidar_write` (LiDAR kayıt süreci öldü; her ölüşte bir satır) ve `ssd_lost` (kayıt sırasında SSD çıkarıldı ya da durumu okunamıyor; SSD gitmişse satır yazılamamış olabilir) |
 | `lidar_lost`, `lidar_regained` | Boş. Yalnız kit kaydedicisi: LiDAR verisi 3 sn kesildi / geri geldi |
 | `gnss_lost`, `gnss_regained` | Boş. Yalnız kit kaydedicisi: alıcıdan 3 sn veri gelmedi (USB koptu) / geri geldi |
 | `camera_started` | Boş. Yalnız kit kaydedicisi: kamera kaydı `start_session` içinde başladı |
@@ -350,16 +350,17 @@ Dosyalar oturumun `video/` klasöründedir (`camera/` klasörü kamera kartı d�
 | --- | --- | --- |
 | `session_id` | str | `gnss/session.json` ile aynı |
 | `camera` | nesne | `model`, `serial`, `firmware` |
-| `settings` | nesne | `resolution` (ör. `7680x3840@30`), `lens: "pano"` |
+| `settings` | nesne | `resolution` (ör. `7680_3840_30`), `lens: "pano"` |
 | `start_command_gps_ns`, `stop_command_gps_ns` | int, boş olabilir | Başlatma ve durdurma komutlarının GPS zamanı; saat kilitli değilse boş |
 | `files` | str[] | Kameradaki dosya yolları, parça sırasıyla (`stop`'un hepsi) |
 | `events` | nesne[] | Kopma, ısınma vb. (`events.csv`'deki `camera_*` olaylarının özeti) |
 | `clock_state_at_start` | str | `pps`, `usb`, `unlocked` |
-| `stop_failed` | bool | `stop_session`'da kamera durdurulamadıysa `true` (dosyalar o zaman bilinmez; `camera_pending.json` yazılır) |
+| `stop_failed` | bool | `stop_session`'da kamera durdurulamadıysa `true` (kayıt `camera_pending.json` üzerinden sonradan yazılır; `resolved_by` hangi yolla çözüldüğünü söyler) |
 | `late_stop` | bool | Yalnız durdurulamayan kayıt sonradan durdurulduysa `true`; `stop_command_gps_ns` gerçek durdurma zamanıdır |
+| `resolved_by` | str | Yalnız `stop_failed` kayıtlarında: `stop` (kamera hâlâ kaydediyordu, kaydedici durdurdu) ya da `list` (kamera dönmeden önce durmuştu; dosyalar karttaki `VID_YYYYMMDD_HHMMSS_…` adlarından, başlangıç zamanından sonraki ilk kayıt grubu olarak bulundu, `stop_command_gps_ns` boş; eşleşme yoksa `files` boştur) |
 | `source` | str | Yalnız elle çekilen video eşlendiyse `manual` ("Kayıtları aktar"); eşlemenin dayanağı (`match`: dosya zamanı, oturum aralığı, kamera saatinin Pi'dan son ayarlanışı) birlikte yazılır |
 
-**`video/camera_pending.json`**: `stop_session`'da durdurulamayan oturum. Alanlar: `session_id`, `start_gps_ns` (başlatma zamanı), `camera_serial`. Kamera kontrol kipinde yeniden göründüğünde kayıttaysa ve açık oturum yoksa kaydedici kaydı durdurur, `camera_record.json`'u (`late_stop: true`) yazar, `events.csv`'ye `camera_late_stop` ekler ve bu dosyayı kaldırır. Uygulama durumdaki `camera_state` = 2 ve kayıt yok bilgisini "Kamera hâlâ kaydediyor" diye gösterir.
+**`video/camera_pending.json`**: `stop_session`'da durdurulamayan oturum. Alanlar: `session_id`, `start_gps_ns` (başlatma zamanı), `camera_serial`, `events` (oturumun `camera_*` olayları; kayda aktarılır), `seen_idle` (başta `false`). Kamera kontrol kipinde yeniden göründüğünde kayıttaysa, açık oturum yoksa ve bu seri numarasının en yeni bekleyen dosyasında `seen_idle` `false` ise kaydedici kaydı durdurur, `camera_record.json`'u (`late_stop: true`) yazar, `events.csv`'ye `camera_late_stop` ekler ve bu dosyayı kaldırır. Kamera kontrol kipinde *kayıt yapmıyorken* görülürse bu seri numarasının bütün bekleyen dosyaları `seen_idle: true` olur (sonradan elle çekilen kayıt asla durdurulmaz) ve dosyalar `list` ile çözülür (`resolved_by: "list"`); dosya kaldırılır. Uygulama durumdaki `camera_state` = 2 ve kayıt yok bilgisini "Kamera hâlâ kaydediyor" diye gösterir.
 
 ### Kayıtları aktar
 

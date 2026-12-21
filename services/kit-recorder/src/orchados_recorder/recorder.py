@@ -13,18 +13,20 @@ from __future__ import annotations
 
 import json
 import logging
+import re
 import shutil
 import threading
 from collections import deque
 from collections.abc import Callable
 from dataclasses import dataclass
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
 from . import __version__
 from .camera import CameraMonitor, HelperError
 from .clock import ClockState, classify_clock, pps_anchor
-from .gpstime import unix_ns_to_gps_ns
+from .gpstime import gps_ns_to_unix_ns, unix_ns_to_gps_ns
 from .health import LiveHealth, Snapshot, precheck_failures
 from .lidar import BagRecorder, LidarMonitor, LidarSample
 from .protocol import (
@@ -81,6 +83,8 @@ RECORDING_SCHEMA = "orchados.lidar_recording/1"
 # After a write error the SSD error flag stays up at least this long.
 SD_ERROR_HOLD_S = 5
 _US = 1_000_000
+PENDING_SCAN_S = 5
+VID_RE = re.compile(r"^VID_(\d{8})_(\d{6})_\d{2}_\d{3}\.insv$")
 
 RX_CONFIG_CODES = {
     "pending": RxConfig.PENDING,
@@ -117,6 +121,24 @@ class Deps:
     ).start()
     # Seconds before a failed late stop is tried again.
     late_stop_retry_s: int = 30
+
+
+def files_since(files: list[str], start_local: datetime | None) -> list[str]:
+    """The first recording on the card that began at or after `start_local` (minus
+    5 s of slack), as every file with its `VID_YYYYMMDD_HHMMSS` prefix: both
+    lenses and the continuation parts. Names carry the camera's local time."""
+    if start_local is None:
+        return []
+    groups: dict[str, list[str]] = {}
+    for f in files:
+        m = VID_RE.match(Path(f).name)
+        if m:
+            groups.setdefault(m.group(1) + m.group(2), []).append(f)
+    limit = start_local - timedelta(seconds=5)
+    for key in sorted(groups):
+        if datetime.strptime(key, "%Y%m%d%H%M%S") >= limit:
+            return sorted(groups[key], key=lambda f: Path(f).name)
+    return []
 
 
 def _version_tuple(version: str) -> tuple[int, int, int]:
@@ -181,6 +203,7 @@ class Recorder:
         self._late_job: dict | None = None
         self._late_result: tuple[list[str] | None, Exception | None] | None = None
         self._late_retry_us = 0
+        self._pending_scan_us = 0
 
         # Sessions this process stopped but could not close (SSD gone): their
         # stop_reason, written when the SSD is back.
@@ -384,45 +407,79 @@ class Recorder:
         return events
 
     def _tick_camera_idle(self, snap: Snapshot) -> None:
-        """No session: drop what the monitor queued, and stop a recording left
-        running by a session whose camera would not stop (late stop)."""
+        """No session: drop what the monitor queued and settle the sessions whose
+        camera would not stop (docs/arayuzler.md, camera_pending.json).
+
+        Camera recording and the newest pending of its serial never saw it idle:
+        stop it (late stop). Camera idle: mark every pending of its serial as
+        seen idle (a later recording is not ours) and find the files by `list`.
+        """
         camera = self.deps.camera
         camera.poll(snap.mono_us)
         camera.drain_pairs()
         self._finish_late_stop()
+        info = camera.info()
+        state = camera.state()
         if (
             self._late_job is not None
             or snap.mono_us < self._late_retry_us
-            or camera.state() != CameraState.RECORDING
-            or camera.info() is None
+            or snap.mono_us < self._pending_scan_us
+            or state not in (CameraState.RECORDING, CameraState.READY)
+            or info is None
             or not self.ssd.present
         ):
             return
-        serial = camera.info().serial
-        for path in sorted(
-            (Path(self.deps.ssd_mount) / "sessions").glob("*/video/camera_pending.json")
-        ):
+        self._pending_scan_us = snap.mono_us + PENDING_SCAN_S * _US
+        pendings = self._pendings(info.serial)
+        if not pendings:
+            return
+        job = {"info": info, "resolution": camera.resolution, "stop": self._now()}
+        if state == CameraState.RECORDING:
+            path, pending = pendings[0]
+            if pending.get("seen_idle"):
+                return
+            job.update(kind="stop", items=[(path, pending)])
+            log.warning("camera is still recording session %s; stopping it", pending["session_id"])
+            work = self._late_stop_work
+        else:
+            for path, pending in pendings:
+                pending["seen_idle"] = True
+                try:
+                    write_json_atomic(path, pending)
+                except OSError as exc:
+                    log.warning("cannot update %s: %s", path, exc)
+            job.update(kind="list", items=pendings)
+            log.warning("camera is idle; finding the files of %d unstopped sessions", len(pendings))
+            work = self._late_list_work
+        self._late_job = job
+        self.deps.run_in_background(work)
+        self._finish_late_stop()
+
+    def _pendings(self, serial: str) -> list[tuple[Path, dict]]:
+        """The pending files of this camera, newest session first."""
+        found = []
+        sessions = Path(self.deps.ssd_mount) / "sessions"
+        for path in sessions.glob("*/video/camera_pending.json"):
             try:
                 pending = json.loads(path.read_text(encoding="utf-8"))
             except (OSError, ValueError):
                 continue
             if isinstance(pending, dict) and pending.get("camera_serial") == serial:
-                self._late_job = {
-                    "pending_path": path,
-                    "pending": pending,
-                    "stop_gps_ns": self._now().gps_ns,
-                    "info": camera.info(),
-                    "resolution": camera.resolution,
-                }
-                log.warning("camera is still recording session %s; stopping it", path.parts[-3])
-                self.deps.run_in_background(self._late_stop_work)
-                self._finish_late_stop()
-                return
+                pending.setdefault("session_id", path.parent.parent.name)
+                found.append((path, pending))
+        found.sort(key=lambda item: item[1].get("start_gps_ns") or 0, reverse=True)
+        return found
 
     def _late_stop_work(self) -> None:
         """Off the tick: the stop command can take seconds."""
         try:
             self._late_result = (self.deps.camera.end_recording(), None)
+        except HelperError as exc:
+            self._late_result = (None, exc)
+
+    def _late_list_work(self) -> None:
+        try:
+            self._late_result = (self.deps.camera.list_files(), None)
         except HelperError as exc:
             self._late_result = (None, exc)
 
@@ -433,10 +490,24 @@ class Recorder:
         self._late_job, self._late_result = None, None
         files, error = result
         if error is not None:
-            log.error("late camera stop failed: %s", error)
+            log.error("late camera %s failed: %s", job["kind"], error)
             self._late_retry_us = self.clock.now_mono_us() + self.deps.late_stop_retry_s * _US
             return
-        pending, path = job["pending"], job["pending_path"]
+        for path, pending in job["items"]:
+            if job["kind"] == "stop":
+                self._write_late_record(job, path, pending, files)
+            else:
+                start = self._local_time(pending.get("start_gps_ns"))
+                self._write_late_record(job, path, pending, files_since(files, start))
+
+    def _local_time(self, gps_ns: int | None) -> datetime | None:
+        if gps_ns is None:
+            return None
+        utc = datetime.fromtimestamp(gps_ns_to_unix_ns(gps_ns) / 1e9, UTC).replace(tzinfo=None)
+        return utc + timedelta(seconds=self.clock.utc_offset_s())
+
+    def _write_late_record(self, job: dict, path: Path, pending: dict, files: list[str]) -> None:
+        late = job["kind"] == "stop"
         session = path.parent.parent
         try:
             meta = json.loads((session / "gnss" / "session.json").read_text(encoding="utf-8"))
@@ -449,25 +520,31 @@ class Recorder:
             job["resolution"],
             files,
             pending.get("start_gps_ns"),
-            job["stop_gps_ns"],
+            job["stop"].gps_ns if late else None,
             clock_state,
-            [],
+            pending.get("events", []),
         )
-        doc["late_stop"] = True
+        doc.update(stop_failed=True, late_stop=late, resolved_by="stop" if late else "list")
         try:
             write_camera_record(path.parent, doc)
-            append_event_row(
-                session / "gnss" / "events.csv",
-                "camera_late_stop",
-                ",".join(files),
-                self._now(),
-                self.anchor,
-            )
+            if late:
+                append_event_row(
+                    session / "gnss" / "events.csv",
+                    "camera_late_stop",
+                    ",".join(files),
+                    job["stop"],
+                    self.anchor,
+                )
             path.unlink()
         except OSError as exc:
-            log.error("cannot write the late camera record for %s: %s", session.name, exc)
+            log.error("cannot write the camera record for %s: %s", session.name, exc)
             return
-        log.warning("camera stopped late for session %s: %d files", session.name, len(files))
+        log.warning(
+            "camera record of %s settled by %s: %d files",
+            session.name,
+            doc["resolved_by"],
+            len(files),
+        )
 
     @staticmethod
     def _camera_record(
@@ -790,6 +867,8 @@ class Recorder:
                         "session_id": writer.session_id,
                         "start_gps_ns": meta["start_gps_ns"],
                         "camera_serial": info.serial if info is not None else "",
+                        "seen_idle": False,
+                        "events": self._camera_events,
                     },
                 )
             except OSError as write_exc:

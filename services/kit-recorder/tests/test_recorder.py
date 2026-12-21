@@ -675,6 +675,8 @@ def test_stop_failure_writes_pending_then_late_stop(tmp_path):
     assert not rig.camera_helper.recording
     doc = record(rig)
     assert doc["late_stop"] is True and doc["files"]
+    assert doc["stop_failed"] is True and doc["resolved_by"] == "stop"
+    assert [e["type"] for e in doc["events"]] == ["camera_lost"]
     assert doc["stop_command_gps_ns"] > doc["start_command_gps_ns"]
     assert not session_path(rig, "video/camera_pending.json").exists()
     rows = list(csv.reader(session_path(rig, "gnss/events.csv").read_text().splitlines()))
@@ -689,3 +691,86 @@ def test_clock_set_state_file(tmp_path):
     state = json.loads((rig.ssd / "kit-camera-state.json").read_text())
     assert list(state["clock_set"]) == ["IAREA2312ABCD"]
     assert state["clock_set"]["IAREA2312ABCD"].startswith("2026-")
+
+
+def write_pending(rig, session_id, start_gps_ns, **extra):
+    d = rig.ssd / "sessions" / session_id
+    (d / "gnss").mkdir(parents=True)
+    (d / "video").mkdir()
+    (d / "gnss/events.csv").write_text("esp_micros,gps_time_ns,event_type,payload\n")
+    doc = {
+        "session_id": session_id,
+        "start_gps_ns": start_gps_ns,
+        "camera_serial": "IAREA2312ABCD",
+        "seen_idle": False,
+        "events": [{"type": "camera_lost", "payload": "", "mono_us": 5}],
+    }
+    (d / "video/camera_pending.json").write_text(json.dumps(doc | extra))
+
+
+def local_name(rig, gps_ns, plus_s, lens="00", part=1):
+    from datetime import UTC, datetime, timedelta
+
+    from orchados_recorder.gpstime import gps_ns_to_unix_ns
+
+    t = datetime.fromtimestamp(gps_ns_to_unix_ns(gps_ns) / 1e9, UTC).replace(tzinfo=None)
+    t += timedelta(seconds=10800 + plus_s)
+    return f"VID_{t:%Y%m%d_%H%M%S}_{lens}_{part:03d}.insv"
+
+
+def test_hand_stopped_camera_is_resolved_by_list(tmp_path):
+    rig = camera_rig(tmp_path)
+    rig.cmd(START)
+    rig.run(seconds=3)
+    rig.camera_helper.unplug()
+    rig.run(seconds=3)
+    rig.cmd("02 09")
+    start = json.loads(session_path(rig, "video/camera_pending.json").read_text())["start_gps_ns"]
+    names = [
+        local_name(rig, start, -600),  # an earlier recording
+        local_name(rig, start, 3),
+        local_name(rig, start, 3, "10"),
+        local_name(rig, start, 3, part=2),
+        local_name(rig, start, 3, "10", 2),
+        local_name(rig, start, 900),  # a later one
+    ]
+    rig.camera_helper.files = names
+    rig.camera_helper.recording = False  # the crew stopped it by hand
+    rig.camera_helper.replug()
+    rig.run(seconds=8)
+    doc = record(rig)
+    assert doc["files"] == sorted(names[1:5])
+    assert doc["stop_failed"] is True and doc["late_stop"] is False
+    assert doc["resolved_by"] == "list" and doc["stop_command_gps_ns"] is None
+    assert [e["type"] for e in doc["events"]] == ["camera_lost"]
+    assert not session_path(rig, "video/camera_pending.json").exists()
+    assert "camera_late_stop" not in event_types(rig)
+
+
+def test_manual_recording_after_idle_is_not_stopped(tmp_path):
+    rig = camera_rig(tmp_path)
+    write_pending(rig, "S-1", 1_450_000_000_000_000_000)
+    rig.camera_helper.recording = False
+    rig.camera_helper.fail_commands = {"list"}  # resolution fails; seen_idle stays
+    rig.run(seconds=8)
+    pending = json.loads(session_path(rig, "video/camera_pending.json").read_text())
+    assert pending["seen_idle"] is True
+    rig.camera_helper.recording = True  # a crew's manual recording
+    rig.run(seconds=40)
+    assert rig.camera_helper.recording
+    assert not any(c == "stop" for c, _ in rig.camera_helper.calls)
+
+
+def test_two_pendings_latest_is_stopped_older_is_listed(tmp_path):
+    rig = camera_rig(tmp_path)
+    write_pending(rig, "S-1", 1_450_000_000_000_000_000)
+    write_pending(rig, "S-2", 1_450_000_100_000_000_000)
+    rig.camera_helper.recording = True
+    rig.run(seconds=8)
+    assert not rig.camera_helper.recording
+    new = record(rig, "S-2")
+    assert new["late_stop"] is True and new["resolved_by"] == "stop" and new["files"]
+    old = record(rig, "S-1")  # idle afterwards: found by list, nothing matches
+    assert old["files"] == [] and old["resolved_by"] == "list" and old["late_stop"] is False
+    for sid in ("S-1", "S-2"):
+        assert not session_path(rig, "video/camera_pending.json", sid).exists()
