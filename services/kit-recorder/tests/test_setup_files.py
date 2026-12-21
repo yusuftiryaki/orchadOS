@@ -401,3 +401,19 @@ def test_ros_exec_gives_ros_a_log_directory_without_home(tmp_path):
         check=True,
     ).stdout.strip()
     assert out == "/elsewhere"
+
+
+def test_camera_udev_rule():
+    rule = (SETUP / "99-orchados-camera.rules").read_text()
+    assert 'ATTR{idVendor}=="2e1a"' in rule
+    assert 'ATTR{idProduct}=="0002"' in rule  # control mode; 1005 is file transfer
+    assert 'MODE="0660"' in rule
+
+
+def test_install_builds_camera_helper_when_sdk_present():
+    script = (SETUP / "install.sh").read_text()
+    assert "native/camera/build.sh" in script
+    assert "ORCHADOS_CAMERA_SDK:-/opt/orchados/insta360-camera-sdk" in script
+    assert "camera SDK not found; camera control off" in script
+    assert "99-orchados-camera.rules" in script
+    assert (ROOT / "native/camera/build.sh").exists()
