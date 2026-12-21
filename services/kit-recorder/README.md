@@ -206,11 +206,15 @@ Kamera üreticinin kapalı kaynaklı Camera SDK'sıyla (sürüm 2.1.8) sürülü
 1. **SDK'yı Pi'a kopyalayın.** SDK repoya girmez (lisansı yeniden dağıtıma izin vermez). Üreticiden indirilen aarch64 paketi (`gcc-arm-11.2`) Pi'da `/opt/orchados/insta360-camera-sdk` klasörüne açılır; başka bir yer için `install.sh`'a `ORCHADOS_CAMERA_SDK=<klasör>` verilir.
 2. **Kurulum betiğini çalıştırın:** `sudo services/kit-recorder/setup/install.sh --skip-lidar-driver`. SDK klasörü varsa betik yardımcıyı derler (`/opt/orchados/camera/orchados-camera`) ve udev kuralını kurar. Klasör yoksa "camera control off" yazıp geçer; kamera kapalı kalır, kayıt etkilenmez. Derleme başarısızsa uyarı verir ve yine kamerasız sürer. Kayıt sürerken çalıştırılmaz (yukarıda, "Güncelleme").
 3. **udev kuralı** (`setup/99-orchados-camera.rules`): kamera "Android ile kontrol" kipindeyken USB kimliği `2e1a:0002`'dir; SDK aygıta libusb ile bağlanır ve aygıt dosyası varsayılan olarak yalnız root'a açıktır. Kural dosyayı `plugdev` grubuna açar. "Dosya aktarımı" kipi (`2e1a:1005`) USB bellek gibi görünür ve kural gerektirmez.
-4. **Kamerada** USB kipi olarak **Android ile kontrol** seçilir. Kamera bağlanınca ekranında üç kip sorar; kayıt için bu, aktarım için "Dosya aktarımı"dır.
+4. **Kamerada** USB kipi olarak **Android ile kontrol** seçilir. Kamera ilk bağlanışta ekranında üç kip sorar; kayıt için bu, aktarım için "Dosya aktarımı"dır. Sonra son seçilen kipi hatırlar: kablo çıkarılıp takılınca sormadan aynı kipte bağlanır (ölçüldü 21 Aralık 2026). Kip kameranın ekranından değiştirilir.
 
 ### Ayarlar
 
-`[camera]` bölümü yukarıdaki "Ayarlar" tablosundadır. Ön kontrolün kamera maddesi şunları ister: kamera kontrol kipinde bağlı, kart durumu iyi, boş alan en az `min_free_gb`, pil en az `min_battery_pct` (ya da şarja bağlı), kamera kayıtta değil. Bu madde ön kontrol ekranındaki anahtarla atlanabilir; atlanırsa oturum kamerasız açılır, kamerayı elle başlatmak ve QR göstermek gerekir.
+`[camera]` bölümü aşağıdaki "Ayarlar" tablosundadır. Ön kontrolün kamera maddesi şunları ister: kamera kontrol kipinde bağlı ve kayda hazırlanmış, kart durumu iyi, boş alan en az `min_free_gb`, pil en az `min_battery_pct` (ya da şarja bağlı), kamera kayıtta değil. Bu madde ön kontrol ekranındaki anahtarla atlanabilir; atlanırsa oturum kamerasız açılır, kamerayı elle başlatmak ve QR göstermek gerekir.
+
+Kaydedici kamerayı boştayken kayda hazırlar (`prepare`: iki lens, normal video, 8K 30): bağlanınca ve her kayıt bittikten sonra. Bu birkaç saniye sürebilir; o sırada kamera maddesi geçmez. Böylece `start_session` yalnız saati ayarlayıp kaydı başlatır ve uygulamanın 3 sn'lik bekleyişine sığar. Kaydedici kameradan dosya silerken ya da önceki bir oturumun kaydını sonradan durdururken `start_session` `busy` döner; birkaç saniye sonra yeniden denenir.
+
+Kamera kayda başlar başlamaz oturumun `video/camera_pending.json`'u yazılır ve `camera_record.json` yazılınca kaldırılır. Güç kesilirse ya da servis çökerse kamera kaydetmeyi sürdürür; kaydedici yeniden açılıp kamerayı kontrol kipinde görünce kaydı durdurur ya da (kamera elle durdurulduysa) dosyaları karttaki listeden bulur ve videoyu oturuma bağlar (`docs/arayuzler.md` "Kamera").
 
 ### Yardımcının duman denemesi
 
@@ -225,12 +229,12 @@ Her satıra bir JSON cevabı gelmelidir: `connect` modeli, seri numarasını ve 
 
 ### Kayıtları aktar
 
-Kamera kayıt sırasında ~110–130 GB üretir; kontrol kipinde SDK ile indirme ~14 MB/s olduğu için ziyaretin videosu ~2,5 saat sürerdi. "Dosya aktarımı" kipinde karttan okuma ~67 MB/s'dir (~30 dk). Bu yüzden videolar ayrı bir adımda, kayıt yokken aktarılır:
+Kamera kayıt sırasında ~110–130 GB üretir; kontrol kipinde SDK ile indirme ~14 MB/s olduğu için ziyaretin videosu ~2,5 saat sürerdi. "Dosya aktarımı" kipinde karttan okuma ~67 MB/s'dir. Kopyalama, SHA-256 ve doğrulama için yeniden okumayla bir ziyaretin aktarımı 30–60 dk sürer (tahmin; kitte ölçülecek). Bu yüzden videolar ayrı bir adımda, kayıt yokken aktarılır:
 
-1. Kit şarja takılıdır (aktarım ~30 dk sürer). Saha uygulamasının kit panelinde **Kayıtları aktar** düğmesine basılır (kayıt sürerken düğme yoktur).
-2. Uygulama "Kamerada USB kipi olarak Dosya aktarımı'nı seçin" der; ekip kameranın ekranından kipi seçer. Kamera kontrol kipindeyse kabloyu çıkarıp takmak gerekir. Süre dolarsa aktarım "Kamera Dosya aktarımı kipine alınmadı, süre doldu." ile biter.
+1. Kit şarja takılıdır (aktarım 30–60 dk sürer). Saha uygulamasının kit panelinde **Kayıtları aktar** düğmesine basılır (kayıt sürerken düğme yoktur).
+2. Uygulama "Kamerada USB kipi olarak Dosya aktarımı'nı seçin" der; ekip kipi kameranın ekranından değiştirir. Kamera son seçilen kipi hatırlar; kabloyu çıkarıp takmak kipi sordurmaz. Kart göründükten sonra bağlama başarısız olursa 10 sn boyunca yeniden denenir. Süre dolarsa aktarım "Kamera Dosya aktarımı kipine alınmadı, süre doldu." ile biter.
 3. Kamera kartı `/run/orchados/camera-card` altında **salt okunur** bağlanır; kart hiç yazılmaz. `camera_record.json`'u olan her oturumun `.insv` dosyaları `sessions/<id>/video/` altına kopyalanır ve SHA-256 hesaplanır (`.lrv` önizlemeleri ve `MISC/` alınmaz). Sonra SSD'deki kopya baştan okunup yeniden hash'lenir. Günlük `video/transfer.json`'dır.
-4. Bitince uygulama "Kamerayı yeniden Android ile kontrol kipine alın" der. Kamera kontrol kipine dönünce kaydedici doğrulanmış dosyaları (ve aynı adın `.lrv`'sini) SDK ile kameradan siler. Silinmeyi bekleyen dosya sayısı panelde "Kayıtları aktar (N bekliyor)" olarak görünür; kamera dönene kadar silinmez, sonraki aktarımda ya da kamera dönünce tamamlanır.
+4. Bitince uygulama "Kamerayı yeniden Android ile kontrol kipine alın" der. Kamera kontrol kipine dönünce kaydedici doğrulanmış dosyaları (ve aynı adın `.lrv`'sini) SDK ile kameradan siler. Silinmeyi bekleyen dosya sayısı panelde "Kayıtları aktar (N bekliyor)" olarak görünür. Silme yalnız kamera kontrol kipindeyken yapılır, aktarım sırasında yapılmaz: kamera kontrol kipine dönene kadar sıra bekler. Kameranın dosya listesi boş dönerse hiçbir dosya silinmiş sayılmaz; sonra yeniden denenir.
 5. **Elle çekilen videolar:** kamera atlanarak açılmış bir oturumda video elle çekildiyse, dosya adındaki başlangıç zamanı oturumun aralığına (en çok 5 dk öncesine kadar) düşen video o oturumla eşlenir. Bunun için kameranın saatinin Pi'dan en az bir kez ayarlanmış olması gerekir; son ayarın zamanı `<ssd>/kit-camera-state.json`'da tutulur. Ayarlanmamış kameranın videoları eşlenmez.
 
 Kablo çekilirse yarım dosya silinir; komut yeniden verilince doğrulanmış dosyalar atlanır. SSD'de boş alan, kopyalanacak boyutu 20 GiB'den az aşıyorsa aktarım başlamaz ("SSD'de yer yok. Önce yer açın."). Diğer hata iletileri: "Kopyalama yarım kaldı. Kablo çekilmiş olabilir.", "Kopyalar doğrulanamadı.", "Kamera kartı bağlanamadı.".

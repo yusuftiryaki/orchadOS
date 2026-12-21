@@ -17,7 +17,7 @@ Sahip (21 Aralık 2026): kamera Pi'a kabloyla bağlı olacak, kit kaydedicisi on
 - **Saat:** `GetCameraMediaTime()` (ms) kameranın iç sayacıdır ve **`.insv`'nin meta verisindeki zamanlarla aynı saattir**: InsMetaData SDK'nın verdiği ilk zaman damgası ve 1 kHz'lik jiroskop ile pozlama kayıtları bu saatte, µs biriminde. 20 sn'lik denemede gidiş-dönüşü kısa çiftlerle kurulan doğru Pi saatine ~3 ms rms artıkla uydu (kayma −11 ppm). Doğrulama: bu eşlemeyle hesaplanan son karenin bitişi durdurma komutuyla 1 ms içinde çakıştı. Çiftlerin gidiş-dönüşü 5–30 ms.
 - **Kip hafızası:** Kamera açıkken kablo çıkarılıp takılınca (17.14) kamera sormadan, 11 sn içinde yine kontrol kipinde (`0002`) bağlandı: son seçilen kip hatırlanıyor. Kayıt sürerken çıkarıp takma ve kameranın kapanıp açılması henüz denenmedi.
 - **Silme:** SDK'nın `DeleteCameraFile`'ı kontrol kipinde çalışıyor (üç deneme kaydı ve `.lrv`'leri bununla silindi; `GetCameraFilesList` sonra onları göstermedi).
-- **Dosya indirme:** Kontrol kipinde SDK'yla indirme ~14 MB/s; dosya aktarım kipinde karttan okuma ~67 MB/s. Bir ziyaretin videosu 110–130 GB (aktarım kipinde ~30 dk).
+- **Dosya indirme:** Kontrol kipinde SDK'yla indirme ~14 MB/s; dosya aktarım kipinde karttan okuma ~67 MB/s. Bir ziyaretin videosu 110–130 GB (aktarım kipinde okuma ~30 dk; kopyalama, SHA-256 ve doğrulama için yeniden okumayla 30–60 dk tahmin, kitte ölçülecek).
 - **Güç:** Pi'ı besleyen powerbank 14 Aralık'ta 1 sa 20 dk dayandı.
 
 ## Hedefler
@@ -73,7 +73,7 @@ Sahip (21 Aralık 2026): kamera Pi'a kabloyla bağlı olacak, kit kaydedicisi on
   - kart durumu iyi ve boş alan ≥ 140 GB (ayar, `[camera] min_free_gb`; bir ziyaret ~108–132 GB);
   - pil ≥ %30 ya da şarja bağlı;
   - kamera kayıtta değil.
-- **`start_session`:** Bütün maddeler geçtiyse ve kamera atlanmadıysa sıra şöyle: `prepare` → `sync_time` → `start`. Biri başarısız olursa oturum açılmaz, sonuç `precheck_failed` (10) olur ve `precheck_fail`'de kamera biti kalkık durur. Ekip kamerayı atlayıp yeniden başlatırsa oturum kamerasız açılır (QR'a düşüş). Başarılı başlatma 3 sn'lik uygulama bekleyişine sığar (ölçülen toplam ~0,2 sn; bağlantı açık tutulur).
+- **`start_session`:** Bütün maddeler geçtiyse ve kamera atlanmadıysa sıra şöyle: `prepare` → `sync_time` → `start`. (Son incelemeden sonra, 21 Aralık 2026: `prepare` kamera boştayken önceden yapılır, bağlanınca ve her kayıttan sonra; `start_session` yalnız `sync_time` → `start`'ı gönderir. Hazırlanmamış kamera ön kontrolden geçmez. Ayrıntı [arayuzler.md](../../arayuzler.md) "Kamera".) Biri başarısız olursa oturum açılmaz, sonuç `precheck_failed` (10) olur ve `precheck_fail`'de kamera biti kalkık durur. Ekip kamerayı atlayıp yeniden başlatırsa oturum kamerasız açılır (QR'a düşüş). Başarılı başlatma 3 sn'lik uygulama bekleyişine sığar (ölçülen toplam ~0,2 sn; bağlantı açık tutulur).
 - **Kayıt sırasında:**
   - Saniyede bir `media_time` çifti `video/camera_clock.csv`'ye eklenir. Satır her yazılır, güç kesilse de kalır.
   - 5 sn'de bir `status` alınır.
@@ -120,7 +120,7 @@ Yeni BLE komutu `transfer_video` (op `0x04`, argümansız). Kayıt sürerken `al
 
 Akış (kaydedicide `transfer_state`):
 
-1. **`waiting_mode`.** Komut alındı; uygulama "Kamerada USB kipi olarak *Dosya aktarımı*'nı seçin" der. Kamera kontrol kipindeyse ekip kabloyu çıkarıp takar ve kipi seçer.
+1. **`waiting_mode`.** Komut alındı; uygulama "Kamerada USB kipi olarak *Dosya aktarımı*'nı seçin" der. Kamera son seçilen kipi hatırladığı için (yukarıda "Kip hafızası") kabloyu çıkarıp takmak kipi sordurmaz; ekip kipi kameranın ekranından değiştirir.
 2. Kaydedici kartı (`2e1a:1005`, exFAT) **salt okunur** bağlar.
 3. **`copying`.** SSD'deki oturumlar taranır. `camera_record.json`'da dosyası olan ve `transfer.json`'u o dosyalar için doğrulanmış olmayan her oturumun dosyaları karttan `sessions/<id>/video/<ad>`'a kopyalanır. Kopyalarken SHA-256 hesaplanır.
    - **Elle çekilen videolar (sahip, 21 Aralık 2026: kaydedici bunları da tanır).** Kamerasız (kamera maddesi atlanmış) bir oturumda video elle çekildiyse kaydedici onun adını bilmez. Aktarım, karttaki `VID_*` dosyalarından hiçbir oturuma bağlı olmayanları oturumların zamanıyla eşler: dosya adındaki başlangıç zamanı (kameranın yerel saati) bir oturumun `start` ve `stop` zamanları arasında ya da başlangıçtan en çok 5 dk önce ise o oturumun videosudur (en yakın başlangıç kazanır). Bu oturumlarda `video/camera_record.json` yazılır, `source: "manual"`, eşlemenin dayanağıyla (dosya zamanı, oturum aralığı, kameranın saati en son ne zaman Pi'dan ayarlandı). Kamera saati Pi'dan hiç ayarlanmamışsa (kaydedicinin kaydında o seri no'lu kamera için `sync_time` yok) eşleme yapılmaz ve dosya bırakılır. Oturum dışındaki dosyalara dokunulmaz.
@@ -149,7 +149,7 @@ Durum mesajına eklenen alanlar (77 baytın sonuna; ofsetler uygulamada kesinle�
 - **Saat kilitsizken (benim kararım):** `clock` maddesi atlandıysa kamera yine kaydı başlatır ama QR akışı da gösterilir; çünkü kilitsiz saatle `camera_clock.csv`'nin `gps_time_ns`'i boş kalır ve hat QR'a düşer. Saat oturum ortasında kilit kaybederse sorun yok: uyum yalnız kilitli satırlarla kurulur.
 - **Kayıt:** Kamera atlanmadıysa ve saat kilitliyse QR ekranları hiç gösterilmez; `session_start` olayına `data.camera = "kit"` yazılır. Atlandıysa bugünkü QR akışı aynen çalışır (`data.camera = "qr"`).
 - Kayıt sırasında `camera` uyarısında ses ve bant, diğer uyarılarla aynı kurallarla.
-- **"Kayıtları aktar":** Kaydedici bağlıyken ve kayıt yokken görünür. Adım adım yönerge, ilerleme çubuğu (MiB ve tahmini süre) ve bitince "kontrol kipine alın" hatırlatması gösterir. Pi'ın beslemesi hakkında bir uyarı satırı da olur: aktarım ~30 dk sürer, şarja takılıyken yapılması önerilir.
+- **"Kayıtları aktar":** Kaydedici bağlıyken ve kayıt yokken görünür. Adım adım yönerge, ilerleme çubuğu (MiB ve tahmini süre) ve bitince "kontrol kipine alın" hatırlatması gösterir. Pi'ın beslemesi hakkında bir uyarı satırı da olur: aktarım 30–60 dk sürer, şarja takılıyken yapılması önerilir.
 - Kameranın seri numarası `video/camera_record.json`'da durur; BLE'ye eklenmez, `visit_log`'un `equipment.camera_serial`'ı bugünkü gibi kalır (planda değişti: durum mesajı seri no taşımıyor).
 
 ### 7. Doğrulama
