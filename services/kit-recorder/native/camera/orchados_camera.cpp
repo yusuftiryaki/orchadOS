@@ -234,24 +234,30 @@ private:
         return out.str();
     }
 
-    // Both lenses, normal video, the named resolution. The sensor switch needs
-    // a moment before the resolution list reflects it.
+    // Both lenses, normal video, the named resolution. After the sensor switch
+    // the camera's resolution list needs a moment to reflect both lenses, so
+    // poll for the name (bounded, well inside the recorder's 15 s budget)
+    // instead of sleeping blindly.
     std::string prepare(const Request& req) {
         const std::string name = req.text("resolution", "7680_3840_30");
         const auto mode = ins_camera::CameraFunctionMode::FUNCTION_MODE_NORMAL_VIDEO;
         if (!camera_->SetActiveSensor(ins_camera::SENSOR_DEVICE_ALL))
             throw std::runtime_error("SetActiveSensor failed");
-        std::this_thread::sleep_for(std::chrono::seconds(2));
-        if (!camera_->SetVideoSubMode(ins_camera::SubVideoMode::VIDEO_NORMAL))
-            throw std::runtime_error("SetVideoSubMode failed");
+        const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(8);
         bool found = false;
         ins_camera::VideoResolution pick{};
-        for (auto res : camera_->GetSupportedVideoResolutions(mode)) {
-            if (camera_->GetVideoResolutionName(res) == name) {
-                pick = res;
-                found = true;
-                break;
+        while (true) {
+            if (!camera_->SetVideoSubMode(ins_camera::SubVideoMode::VIDEO_NORMAL))
+                throw std::runtime_error("SetVideoSubMode failed");
+            for (auto res : camera_->GetSupportedVideoResolutions(mode)) {
+                if (camera_->GetVideoResolutionName(res) == name) {
+                    pick = res;
+                    found = true;
+                    break;
+                }
             }
+            if (found || std::chrono::steady_clock::now() >= deadline) break;
+            std::this_thread::sleep_for(std::chrono::milliseconds(250));
         }
         if (!found) throw std::runtime_error("resolution " + name + " not supported (GetSupportedVideoResolutions)");
         ins_camera::RecordParams params;

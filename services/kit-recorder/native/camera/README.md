@@ -20,3 +20,8 @@ Protocol: see the header of `orchados_camera.cpp` and `docs/arayuzler.md`.
 Requests: `connect`, `status`, `prepare`, `sync_time`, `start`, `stop`,
 `media_time`, `list`, `delete`. Events: `capture_stopped`, `temperature_high`,
 `storage_full`, `battery_low`, `disconnected`.
+
+Timing: the recorder allows 15 s for `connect`, `prepare` and `stop` and 5 s
+for every other request. `prepare` polls (at most 8 s) until the camera lists
+the resolution after the switch to both lenses; the other commands are single
+SDK calls.

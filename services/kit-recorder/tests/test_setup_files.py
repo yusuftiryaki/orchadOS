@@ -417,3 +417,32 @@ def test_install_builds_camera_helper_when_sdk_present():
     assert "camera SDK not found; camera control off" in script
     assert "99-orchados-camera.rules" in script
     assert (ROOT / "native/camera/build.sh").exists()
+
+
+def test_camera_step_is_idempotent_on_rerun(tmp_path):
+    # install_file returns 1 when the file is already in place; under
+    # `set -e` that must not abort the install.
+    script = (SETUP / "install.sh").read_text()
+    start = script.index("install_camera_helper() {")
+    end = script.index("\n}\n", start) + 3
+    func = script[start:end]
+    sdk = tmp_path / "sdk"
+    sdk.mkdir()
+    (tmp_path / "native/camera").mkdir(parents=True)
+    build = tmp_path / "native/camera/build.sh"
+    build.write_text("#!/bin/sh\nexit 0\n")
+    build.chmod(0o755)
+    harness = f"""set -euo pipefail
+log() {{ :; }}; note() {{ :; }}; warn() {{ :; }}
+udevadm() {{ :; }}
+install_file() {{ return 1; }}
+SRC={tmp_path} SETUP={tmp_path} PREFIX={tmp_path}/out
+export ORCHADOS_CAMERA_SDK={sdk}
+{func}
+install_camera_helper
+install_camera_helper
+echo done
+"""
+    result = subprocess.run(["bash", "-c", harness], capture_output=True, text=True)
+    assert result.returncode == 0, result.stderr
+    assert "done" in result.stdout

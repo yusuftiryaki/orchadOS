@@ -205,8 +205,9 @@ install_camera_helper() {
     return
   fi
   if "$SRC/native/camera/build.sh" "$sdk" "$PREFIX/camera"; then
-    install_file "$SETUP/99-orchados-camera.rules" /etc/udev/rules.d/99-orchados-camera.rules &&
+    if install_file "$SETUP/99-orchados-camera.rules" /etc/udev/rules.d/99-orchados-camera.rules; then
       udevadm control --reload
+    fi
   else
     warn "the camera helper did not build; camera control stays off"
   fi
