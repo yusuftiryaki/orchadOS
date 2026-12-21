@@ -241,14 +241,28 @@ Kablo çekilirse yarım dosya silinir; komut yeniden verilince doğrulanmış do
 
 ### Kitte ölçümler (2026-12-21)
 
-<!-- TODO(controller): kitte yapılan denemelerin sayılarını buraya yazın (plan Task 8 Step 3):
-(a) 10 dk'lık oturum: `camera_record.json` var mı, `camera_clock.csv` kaç satır (~600 beklenir);
-(b) kablo 10 sn çekilip takıldı: `camera_lost`/`camera_regained`, kayıt sürdü mü;
-(c) kamera boştayken kapatılıp açıldı: kontrol kipinde yeniden bağlandı mı;
-(d) "Kayıtları aktar": süre, hız, sha256 doğrulaması, kameradan silme;
-(e) işleme hattı: `camera_clock` ile QR farkı (hedef ≤ 50 ms) ve `first_timestamp`'ın anlamı. -->
+Kamera Insta360 X4 Air, yazılımı v1.2.12, Pi 4'te USB 3 portunda. Ölçümler deneme programlarıyla yapıldı; kaydedicinin kendisiyle henüz değil.
 
-Henüz ölçülmedi.
+| Ölçülen | Sonuç |
+| --- | --- |
+| Bağlanma, durum okuma, saat ayarı, kayıt başlatma, durdurma | ~0,5 sn, ~40 ms, ~30 ms, ~80 ms, ~1,1 sn |
+| Başlatma komutundan ilk kareye | 1,27 sn |
+| Saat çifti gidiş-dönüşü | 5–30 ms |
+| Çiftlerden kurulan doğrunun artığı | ~3 ms rms; sürüklenme −11 ppm |
+| `.insv` içindeki zaman | kameranın `media_time` saatiyle aynı (`first_timestamp` µs, jiroskop 1 kHz) |
+| Kartı okuma, "Dosya aktarımı" kipinde | 67 MB/s |
+| SDK üzerinden indirme, kontrol kipinde | 14 MB/s |
+| SDK ile karttan silme | çalışıyor |
+| USB kipi | kamera son seçilen kipi hatırlar; kablo çıkarılıp takılınca aynı kipte (~11 sn) geri gelir |
+
+Kaydediciyle henüz yapılmayan denemeler (kamera ve GNSS alıcısı takılıyken):
+
+- (a) 10 dk'lık oturum: `camera_record.json` yazılıyor mu, `camera_clock.csv`'de ~600 satır var mı.
+- (b) Kayıt sırasında kablo 10 sn çekilip takılınca: `camera_lost` ve `camera_regained` olayları, kayıt sürüyor mu.
+- (c) Kamera boştayken kapatılıp açılınca: kontrol kipinde yeniden bağlanıyor mu.
+- (d) "Kayıtları aktar": gerçek süre (doğrulama okuması dahil), sha256 denetimi, kameradan silme.
+- (e) İşleme hattı: `camera_clock` ile QR farkı (hedef ≤ 50 ms).
+- Yardımcı kapatılınca ya da öldürülünce kaydın durmadığı; `prepare` süresi.
 
 ## Ayarlar
 
