@@ -27,7 +27,7 @@ def u16(st, off):
 
 def test_idle_status_before_a_session(rig):
     st = rig.status()
-    assert len(st) == 77 and st[0] == 1 and st[1] == 0 and st[51] == 1
+    assert len(st) == 93 and st[0] == 1 and st[1] == 0 and st[51] == 1
     assert st[2] & 0x01 and st[2] & 0x08  # SSD present, clock locked to PPS
     assert st[2] & 0x20 and st[2] & 0x40  # gnssFixOK, position valid
     assert st[3] == 1 and st[4] == 1  # receiver ok, PPS locked

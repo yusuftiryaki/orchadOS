@@ -18,6 +18,7 @@ from orchados_recorder.protocol import (
     StartSession,
     Status,
     StopSession,
+    TransferVideo,
     decode_command,
     encode_command,
     encode_status,
@@ -26,7 +27,9 @@ from orchados_recorder.protocol import (
 VECTORS = json.loads(
     (Path(__file__).resolve().parents[3] / "test-vectors" / "kit-protocol.json").read_text("utf-8")
 )
-OPS = {StartSession: "start_session", StopSession: "stop_session", MarkEvent: "mark_event"}
+OPS = {StartSession: "start_session", StopSession: "stop_session", MarkEvent: "mark_event",
+    TransferVideo: "transfer_video",
+}
 
 
 def test_vector_file_version():

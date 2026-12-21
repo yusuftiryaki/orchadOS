@@ -15,6 +15,7 @@ from orchados_recorder.protocol import (
     StartSession,
     Status,
     StopSession,
+    TransferVideo,
     check_names,
     decode_command,
     encode_command,
@@ -34,9 +35,9 @@ def test_constants():
     assert SERVICE_UUID == "cdee0001-a1bf-488e-8eda-a2c084827c6c"
     assert STATUS_UUID == "cdee0002-a1bf-488e-8eda-a2c084827c6c"
     assert COMMAND_UUID == "cdee0003-a1bf-488e-8eda-a2c084827c6c"
-    assert PROTOCOL_VERSION == 1 and STATUS_LEN == 77 and RECORDER_KIND_PI == 1
-    assert OVERRIDABLE == 0x07
-    assert Result.PRECHECK_FAILED == 10 and Result.NONE == 0xFF
+    assert PROTOCOL_VERSION == 1 and STATUS_LEN == 93 and RECORDER_KIND_PI == 1
+    assert OVERRIDABLE == 0x27 and Check.CAMERA == 0x20 and Alert.CAMERA == 0x80
+    assert Result.PRECHECK_FAILED == 10 and Result.BUSY == 11 and Result.NONE == 0xFF
 
 
 def test_first_51_bytes_match_firmware_readme_example():
@@ -63,8 +64,8 @@ def test_first_51_bytes_match_firmware_readme_example():
         height_mm=892340,
     )  # extension fields default to 0
     out = encode_status(s)
-    assert len(out) == 77 and out[:51] == README_STATUS and out[51] == RECORDER_KIND_PI
-    assert out[52:] == bytes(25)
+    assert len(out) == 93 and out[:51] == README_STATUS and out[51] == RECORDER_KIND_PI
+    assert out[52:77] == bytes(25)
 
 
 def test_extension_offsets():
@@ -92,6 +93,51 @@ def test_extension_offsets():
     assert int.from_bytes(out[69:73], "little") == 900
     assert out[55] == 4 and out[56] == 1 and out[57] == 1 and out[58] == 0
     assert int.from_bytes(out[73:77], "little", signed=True) == -12
+
+
+def test_status_is_93_bytes():
+    assert len(encode_status(Status.idle())) == 93 == STATUS_LEN
+
+
+def test_camera_offsets():
+    out = encode_status(
+        Status.idle(
+            camera_state=2,
+            camera_battery_pct=89,
+            camera_free_gib=155,
+            transfer_state=2,
+            transfer_error=4,
+            transfer_done_mib=1024,
+            transfer_total_mib=16000,
+            pending_delete=3,
+        )
+    )
+    assert out[77] == 2 and out[78] == 89
+    assert int.from_bytes(out[79:81], "little") == 155
+    assert out[81] == 2 and out[82] == 4
+    assert int.from_bytes(out[83:87], "little") == 1024
+    assert int.from_bytes(out[87:91], "little") == 16000
+    assert int.from_bytes(out[91:93], "little") == 3
+
+
+def test_camera_defaults_and_saturation():
+    out = encode_status(Status.idle())
+    assert out[77] == 0 and out[78] == 255 and out[79:93] == bytes(2) + bytes(12)
+    out = encode_status(Status.idle(camera_free_gib=70_000, transfer_total_mib=1 << 40))
+    assert out[79:81] == b"\xff\xff" and out[87:91] == b"\xff\xff\xff\xff"
+
+
+def test_transfer_video_roundtrip():
+    assert decode_command(bytes([0x04, 7])) == (TransferVideo(7), 7, Result.OK)
+    assert decode_command(bytes([0x04, 7, 0])) == (None, 7, Result.MALFORMED)
+    assert encode_command(TransferVideo(7)) == bytes([0x04, 7])
+
+
+def test_camera_override_allowed():
+    base = bytes.fromhex("010703532d3104502d3132")
+    assert decode_command(base + b"\x20")[2] == Result.OK
+    assert decode_command(base + b"\x27")[0].override_mask == 0x27
+    assert decode_command(base + b"\x40")[2] == Result.INVALID_ARGUMENT
 
 
 def test_idle_defaults():
@@ -172,4 +218,5 @@ def test_encode_command_round_trip():
 
 def test_check_names():
     assert check_names(Check.LIDAR | Check.CLOCK) == ["lidar", "clock"]
+    assert check_names(Check.CAMERA | Check.SSD) == ["ssd", "camera"]
     assert check_names(Check(0)) == []

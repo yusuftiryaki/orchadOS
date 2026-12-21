@@ -34,6 +34,8 @@ Bir tarama oturumu işleme istasyonuna tek bir klasör olarak gelir. Klasör ad�
     bag.1/, bag.2/ …  kayıt süreci oturum ortasında ölüp yeniden başlatıldıysa sonraki kayıtlar (aynı düzen, ör. bag.1/bag.1_0.mcap)
     recording.json    kayıt özeti (aşağıda)
   video/*.mp4|*.insv  kamera: equirectangular MP4 ya da kameranın ham .insv kaydı
+  video/camera_clock.csv, camera_record.json, camera_pending.json, transfer.json
+                      kit kaydedicisi: kameranın kontrolü ve aktarımı (aşağıda)
   base/*              operasyon (opsiyonel; baz/CORS RINEX)
   trees.json          operasyon (opsiyonel; normalde veritabanından okunur)
 ```
@@ -44,6 +46,7 @@ Bir tarama oturumu işleme istasyonuna tek bir klasör olarak gelir. Klasör ad�
 | `gnss/gnss.ubx`, `gnss/events.csv`, `gnss/session.json` | GNSS kaydedici (ESP32 ya da kit kaydedicisi) | Kayıt sırasında karta ya da SSD'ye. ESP32: operasyon kartın `/sessions/<session_id>/` klasörünü olduğu gibi `gnss/` altına kopyalar. Pi: SSD'deki `/sessions/<session_id>/` klasörü `gnss/` ve `lidar/` alt klasörleriyle yazılır ve olduğu gibi oturum **köküne** kopyalanır (`orchados-ingest push`, düzen `kit-ssd`) | Evet |
 | `lidar/raw/bag/*.mcap`, `lidar/raw/bag/metadata.yaml` (yeniden başlatmalardan sonra ayrıca `lidar/raw/bag.<n>/`), `lidar/raw/recording.json` | Kit kaydedicisi (Pi) | Kayıt sırasında SSD'ye; yukarıdaki kopyayla gelir | Hayır (LiDAR'lı kitte beklenir) |
 | `video/*.mp4` ya da `video/*.insv` | 360° kamera → operasyon | MP4: kameranın masaüstü yazılımıyla equirectangular (2:1) dışa aktarılır. `.insv`: kameranın kartındaki ham kayıt olduğu gibi kopyalanır; işleme hattı sadece seçilen kareleri Insta360 Media SDK ile birleştirir (SDK işleme makinesinde kurulu olmalı, `ORCHADOS_INSTA360_SDK`). Tek dosyalı kayıtlar (X4, X4 Air, X5) desteklenir; iki dosyalı eski kayıtlar (X3 ve öncesi) henüz değil. Kitin kamerası Insta360 X4 Air ([kit-siparis-listesi.md](kit-siparis-listesi.md)). Birden çok parça dosya adı sırasıyla ardışık kabul edilir | Evet |
+| `video/camera_clock.csv`, `video/camera_record.json`, `video/camera_pending.json`, `video/transfer.json` | Kit kaydedicisi (Pi) | Kamera kit tarafından sürüldüyse (`camera` ön kontrol maddesi atlanmadıysa); alanları [Kamera](#kamera) bölümünde | Hayır |
 | `base/*` | Operasyon | CORS ya da kendi baz istasyonundan RINEX gözlem + navigasyon | Hayır (yoksa PPK yok) |
 | `trees.json` | Operasyon | Ağaç konumları; `run --trees-from-db` ile gerekmez (aşağıda) | Hayır |
 
@@ -75,6 +78,11 @@ esp_micros,gps_time_ns,event_type,payload,pps_esp_micros,pps_gps_time_ns
 | `sd_error` | `gnss_write`, `events_write` ya da `sd_full`; kit kaydedicisinde ayrıca `lidar_write` (LiDAR kayıt süreci öldü; her ölüşte bir satır) ve `ssd_lost` (kayıt sırasında SSD çıkarıldı ya da durumu okunamıyor; SSD gitmişse satır yazılamamış olabilir) |
 | `lidar_lost`, `lidar_regained` | Boş. Yalnız kit kaydedicisi: LiDAR verisi 3 sn kesildi / geri geldi |
 | `gnss_lost`, `gnss_regained` | Boş. Yalnız kit kaydedicisi: alıcıdan 3 sn veri gelmedi (USB koptu) / geri geldi |
+| `camera_started` | Boş. Yalnız kit kaydedicisi: kamera kaydı `start_session` içinde başladı |
+| `camera_lost`, `camera_regained` | `camera_lost` payload'ı boş değilse nedeni taşır; `camera_regained` boş. Yalnız kit kaydedicisi: kamera USB'den koptu / geri geldi (kayıt kamerada sürer) |
+| `camera_stopped` | `capture_stopped`, `temperature_high`, `storage_full`, `battery_low` ya da `disconnected`. Yalnız kit kaydedicisi: kamera kayıt sırasında kendisi durdu |
+| `camera_stop_failed` | Boş. Yalnız kit kaydedicisi: `stop_session`'da kamera durdurulamadı (`camera_pending.json` yazılır) |
+| `camera_late_stop` | Virgülle birleştirilmiş kamera dosya yolları. Yalnız kit kaydedicisi: `stop_session`'da durdurulamayan kayıt, kamera kontrol kipinde dönünce durduruldu |
 | `precheck_override` | Yalnız kit kaydedicisi, `session_start`'tan hemen sonra: atlanan ön kontrol maddeleri `;` ile (ör. `lidar;clock`) |
 | `lidar_bag_restart` | Yalnız kit kaydedicisi: ölen LiDAR kayıt süreci (`ros2 bag`) yeniden başlatıldı; payload yeni klasör, `lidar/raw/`'a göre (`bag.1`, `bag.2`, …; süreç oturum başında hiç başlayamadıysa `bag`). Ölüşü önceki `sd_error`/`lidar_write` satırıdır; aradaki süre MCAP'te yoktur |
 
@@ -186,6 +194,8 @@ OQ1:<gps_time_ms>[:<oturum_etiketi>]
 
 Örnek: `OQ1:1476435618200:4f2a9c1e`
 
+Kit kamerayı kendisi sürüyorsa (`camera` ön kontrol maddesi atlanmadıysa) saat `video/camera_clock.csv`'den gelir; **QR yalnız kit kamerası atlandığında ya da saat kilitli olmadığında gösterilir** ([Kamera](#kamera)). Saha uygulaması bu durumu `session_start` olayının `data.camera` alanına yazar: `"kit"` ya da `"qr"`.
+
 Kurallar:
 
 - **Yenileme hızı:** QR en az 10 Hz yenilenir (100 ms; hattaki parametre `sync.qr_refresh_ms`). Değer, görüntünün belirdiği andır; hat okunan değere yenileme aralığının yarısını ekler. Ekranın bilinen bir gecikmesi varsa `sync.qr_display_latency_ms` ile verilir.
@@ -210,13 +220,13 @@ Kaynak: [firmware/gnss-logger/README.md → BLE protokolü](../firmware/gnss-log
 
   Konum yalnızca `gnssFixOK` (bit5), `fix_type` 2–4 ve NAV-PVT `invalidLlh` kalkıkken geçerlidir; o zaman `flags` bit6 (konum geçerli) 1'dir. Aksi halde üç alan `0`, bit6 `0`'dır; çözücü bit6'ya bakar. Saha uygulaması 51 bayttan kısa mesajda (firmware 0.2.0 ve öncesi) konumu "yok" kabul eder: köşe yine GPS zamanıyla kaydedilir, kapsama ve uzaklık gösterilmez. Konum PPK öncesidir; doğruluğu `h_acc_mm`'dedir.
 - `start_session`'a verilen `session_id` ve `parcel_id`, kök `session.json`'dakilerle aynı olmalıdır (yukarıdaki birleştirme kuralı).
-- Kit kaydedicisi aynı protokolü konuşur ve durum mesajının sonuna alan ekler (77 bayt), `start_session`'a isteğe bağlı bir atlama baytı ve `precheck_failed` (10) sonuç kodunu getirir: aşağıda.
+- Kit kaydedicisi aynı protokolü konuşur ve durum mesajının sonuna alan ekler (93 bayt), `start_session`'a isteğe bağlı bir atlama baytı `precheck_failed` (10) ve `busy` (11) sonuç kodlarını, `transfer_video` komutunu getirir: aşağıda.
 
 ## Kit kaydedicisi (Raspberry Pi)
 
 LiDAR'lı kitte kayıt bilgisayarı Raspberry Pi 4'tür; ESP32 kaydedici kitten çıktı (karar 16 Kasım 2026, tasarım: [superpowers/specs/2026-11-16-pi-kayit-yazilimi-design.md](superpowers/specs/2026-11-16-pi-kayit-yazilimi-design.md)). Pi'daki kayıt servisi (`services/kit-recorder/`) saha uygulamasına ve işleme hattına ESP32 gibi görünür: aynı BLE servisi ve cihaz adı biçimi (`orchados-gnss-XXXX`), aynı komutlar ve sonuç kodları, aynı `gnss/` dosyaları. Buna LiDAR kaydı ve kayıt sağlığı eklenir.
 
-### Durum mesajı (77 bayt)
+### Durum mesajı (93 bayt)
 
 İlk 51 bayt [BLE protokolü](#ble-protokolü)ndeki gibidir; `version` 1 kalır (aynı sürümde yalnız sona alan eklenir). Pi'da anlamları:
 
@@ -249,10 +259,20 @@ Eklenen alanlar:
 | 67 | u16 | `lidar_longest_gap_s` | Bu oturumdaki en uzun boşluk, saniye (doyar) |
 | 69 | u32 | `lidar_written_mib` | Bu oturumda MCAP'e yazılan |
 | 73 | i32 | `clock_offset_us` | chrony'nin sistem saati hatası tahmini; bilinmiyorsa 0 |
+| 77 | u8 | `camera_state` | 0 yok, 1 kontrol kipinde hazır, 2 kontrol kipinde kayıtta, 3 dosya aktarım kipinde, 4 hata (yardımcı açılamadı ya da SDK yok) |
+| 78 | u8 | `camera_battery_pct` | Kamera pili yüzde; bilinmiyorsa 255 |
+| 79 | u16 | `camera_free_gib` | Kamera kartında boş alan, GiB (doyar) |
+| 81 | u8 | `transfer_state` | 0 yok, 1 `waiting_mode`, 2 `copying`, 3 `verifying`, 4 `done`, 5 `error` |
+| 82 | u8 | `transfer_error` | `transfer_state` 5 iken neden: 0 yok, 1 kip beklenirken zaman aşımı, 2 kopyalama başarısız, 3 doğrulama başarısız, 4 SSD dolu, 5 kart bağlanamadı |
+| 83 | u32 | `transfer_done_mib` | Bu aktarımda kopyalanan, MiB |
+| 87 | u32 | `transfer_total_mib` | Bu aktarımda kopyalanacak toplam, MiB |
+| 91 | u16 | `pending_delete` | Kamerada silinmeyi bekleyen doğrulanmış dosya sayısı |
+
+ESP32 çözücüleri 31 bayt ve üzerini kabul etmeye devam eder (sona eklenen alanlar yok sayılır). Saha uygulaması 77 baytlık (kamera alanları öncesi kit) ve 93 baytlık mesajı kabul eder; 77 baytta kamera alanları varsayılandır (`camera_state` 0, `camera_battery_pct` 255, diğerleri 0). Uygulama 93 baytlık durumda `camera_state` 0 ise de kamerayı yok sayar.
 
 ### Ön kontrol ve atlama
 
-**Ön kontrol maskesi** (`precheck_fail`, `overrides` ve atlama baytında aynı): bit0 `lidar`, bit1 `lidar_mode`, bit2 `clock`, bit3 `ssd`, bit4 `gnss`. Atlanabilir maddeler yalnız `lidar`, `lidar_mode` ve `clock`'tur (maske `0x07`); SSD ve alıcı atlanamaz.
+**Ön kontrol maskesi** (`precheck_fail`, `overrides` ve atlama baytında aynı): bit0 `lidar`, bit1 `lidar_mode`, bit2 `clock`, bit3 `ssd`, bit4 `gnss`, bit5 `camera`. Atlanabilir maddeler yalnız `lidar`, `lidar_mode`, `clock` ve `camera`'dır (maske `0x27`); SSD ve alıcı atlanamaz.
 
 | Madde | Geçme koşulu |
 | --- | --- |
@@ -261,10 +281,11 @@ Eklenen alanlar:
 | `clock` | Saat kilitli: PPS'e (`clock_state` 2: chrony PPS'i seçmiş, hata ≤ 1 ms, son PPS kenarı < 1,5 sn) ya da alıcının USB zamanına (`clock_state` 1: chrony `GNSS`'i seçmiş, eşzamanlı, hata sınırı ≤ 5 ms) |
 | `ssd` | SSD bağlı, deneme yazısı başarılı, boş alan ≥ 30 GiB |
 | `gnss` | Alıcı yapılandırması `ok` ve son 3 sn içinde UBX geldi |
+| `camera` | Kamera kontrol kipinde bağlı (`camera_state` 1), kart durumu iyi ve boş alan ≥ 140 GB (`[camera] min_free_gb`), pil ≥ %30 ya da şarja bağlı, kamera kayıtta değil. Kamera aktarım kipindeyse ya da yoksa geçmez |
 
 Fix durumu ön kontrol maddesi değildir (saha uygulaması kendi ön kontrolünde fix'i ayrıca ister).
 
-**`start_session` atlama baytı:** `01 seq len session_id len parcel_id [override_mask]`. Bayt yoksa maske 0'dır; ESP32 fazla baytı `malformed` saydığı için saha uygulaması bu baytı yalnız `recorder_kind` 1 olan kaydediciye gönderir. Maskede `0x07` dışında bir bit varsa sonuç `invalid_argument` (3). Kit kaydedicisinde `start_session` sırası: kayıttaysa `already_recording`; SSD yoksa `sd_missing`, boş alan yetmiyorsa `sd_full`, SSD hatasıysa `sd_error`; geçmeyen ve maskede olmayan madde varsa **`precheck_failed` (10)**; oturum klasörü varsa `session_exists`; yoksa `ok`.
+**`start_session` atlama baytı:** `01 seq len session_id len parcel_id [override_mask]`. Bayt yoksa maske 0'dır; ESP32 fazla baytı `malformed` saydığı için saha uygulaması bu baytı yalnız `recorder_kind` 1 olan kaydediciye gönderir. Maskede `0x27` dışında bir bit varsa sonuç `invalid_argument` (3). Kit kaydedicisinde `start_session` sırası: kayıttaysa `already_recording`; aktarım sürüyorsa `busy`; SSD yoksa `sd_missing`, boş alan yetmiyorsa `sd_full`, SSD hatasıysa `sd_error`; geçmeyen ve maskede olmayan madde varsa **`precheck_failed` (10)**; oturum klasörü varsa `session_exists`; yoksa `ok`.
 
 Kit maskeyi başlatma anındaki kendi ön kontrolünde geçmeyen maddelerle keser; bu yüzden saha uygulaması ekibin onayladığı bütün atlanabilir maddeleri gönderir (son durumda geçmiş olsalar da) ve başlangıç olayına kitin uyguladığını (durumdaki `overrides`) yazar. Atlanan maddeler `gnss/session.json`'da `precheck_overrides`, `events.csv`'de `precheck_override` olayı ve durumda `overrides` olarak görünür.
 
@@ -276,6 +297,7 @@ Kayıt yokken servis L2'yi bekletir (motor durur, bulut ve IMU kesilir; karar 2 
 
 - Uyarılar (`alerts`) durum mesajıyla her saniye gider; saha uygulaması yeni bir uyarıda ses çalar, uyarı sürdükçe 10 sn'de bir tekrarlar ve uyarı bandını gösterir. Ses en sık 10 sn'de bir çalar (gidip gelen uyarı her gelişinde çalmaz); yalnız bu kayıtta henüz çalmamış bir uyarı türü son sesten 3 sn sonra çalabilir.
 - Atlanan maddenin (`overrides`) uyarısı oturum boyunca kalkık kalır; saha uygulaması onun için ses çalmaz, bantta ve özette yine gösterir: `lidar` atlandıysa `lidar_silent` ve `lidar_rate_low`, `clock` atlandıysa `clock_unlocked`. `lidar_mode`'un uyarısı yoktur. `lidar_not_written` susturulmaz: LiDAR sustuğunda kit bu uyarıyı kaldırmaz, uyarı kayıt sürecinin kendisinin bozulduğunu gösterir.
+- `camera` (bit7): kamera kayıt sırasında kendisi durdu (`events.csv`'de `camera_stopped`: ısınma, kart dolu, pil bitti ya da `capture_stopped`) ya da koptu ve dönmedi. Kaydedici kaydı kendiliğinden yeniden başlatmaz; ekip oturumu durdurup yenisini açar. Atlanan `camera` maddesinin uyarısı da diğerleri gibi oturum boyunca kalkık kalır.
 - `lidar_silent`: 3 sn'dir nokta yok. `lidar_rate_low`: nokta var ama hız beklenenin yarısının altında. `lidar_not_written`: kayıt süreci ölü ya da MCAP 10 sn'dir büyümüyor (oturumun ilk 10 sn'i hariç). `gnss_silent`: 3 sn'dir UBX yok. `clock_unlocked`: saat kilitli değil (ne PPS ne USB zamanı). `ssd_error`: yazma hatası. `ssd_low`: boş alan 20 GiB'ın altında.
 - Kopuşlar kaydı durdurmaz: LiDAR ya da alıcı geri gelince kayıt sürer, boşluk `events.csv`'ye ve `recording.json`'a yazılır. SSD çıkarılırsa ya da yazılamazsa oturum `sd_error`, boş alan 512 MiB'ın altına düşerse `sd_full` ile kapanır.
 - BLE bağlantısının kopması kaydı etkilemez.
@@ -302,6 +324,55 @@ LiDAR kayıt süreci (`ros2 bag`) oturum ortasında ölürse oturum kapanmaz: se
 | `alerts` | `[{type, first_mono_us, count}]` | Oturumda görülen uyarılar |
 
 MCAP konuları (varsayılan; donanımda doğrulanınca kesinleşir): `/unilidar/cloud` (`sensor_msgs/msg/PointCloud2`), `/unilidar/imu` (`sensor_msgs/msg/Imu`), `/orchados/gnss_ubx` (`std_msgs/msg/UInt8MultiArray`, `gnss.ubx`'e yazılan baytların aynısı).
+
+### Komut `transfer_video` ve sonuç `busy`
+
+`transfer_video`: op `0x04`, `04 seq`, argümansız (fazla bayt `malformed`). Kayıt sürerken `already_recording`, SSD yoksa `sd_missing` döner; bir aktarım zaten çalışıyorsa **`busy` (11)**. `busy` ayrıca aktarım sürerken gelen `start_session` için de döner (kayıt başlamaz). Aksi halde `ok`: aktarım başlar, ilerleme durumdaki `transfer_*` alanlarıyla izlenir.
+
+### Kamera
+
+Kit, takılı Insta360 X4 Air'i USB'den kendisi sürer (`orchados-camera` yardımcısı, kontrol kipi; tasarım: [superpowers/specs/2026-12-21-kit-kamera-kontrolu-design.md](superpowers/specs/2026-12-21-kit-kamera-kontrolu-design.md)). `camera` ön kontrol maddesi geçtiyse ve atlanmadıysa `start_session` kamerayı hazırlar (`prepare`), saatini Pi'dan ayarlar (`sync_time`) ve kaydı başlatır; biri başarısız olursa oturum açılmaz (`precheck_failed`, `precheck_fail`'de kamera biti kalkık). Madde atlanırsa oturum kamerasız açılır ve saat QR ile eşlenir (QR saat kodu). Saat kilitli değilse `camera_clock.csv`'nin `gps_time_ns` sütunu boş kalır; bu durumda da QR gösterilir. `stop_session` kaydı durdurur ve dosya yollarını `camera_record.json`'a yazar; kamera yoksa ya da cevap vermezse oturum yine kapanır.
+
+Dosyalar oturumun `video/` klasöründedir (`camera/` klasörü kamera kartı düzeninindir ve kullanılmaz):
+
+**`video/camera_clock.csv`**: kayıt sırasında saniyede bir satır eklenir, güç kesilse de kalır. Başlık `gps_time_ns,mono_us,rtt_us,media_ms`.
+
+| Sütun | Anlamı |
+| --- | --- |
+| `gps_time_ns` | Kameraya sorgunun gidiş ve dönüşünün ortasındaki Pi zamanı, GPS zamanı (ns). Saat kilitli değilse boş |
+| `mono_us` | Aynı anın Pi monotonik saati (µs); her zaman dolu |
+| `rtt_us` | Sorgunun gidiş-dönüş süresi (µs) |
+| `media_ms` | Kameranın cevabı: kaydın medya zamanı (ms) |
+
+**`video/camera_record.json`** (`schema: orchados.kit_camera/1`): dosyalar bilindiğinde bir kez yazılır, sonra değişmez.
+
+| Alan | Tür | Anlamı |
+| --- | --- | --- |
+| `session_id` | str | `gnss/session.json` ile aynı |
+| `camera` | nesne | `model`, `serial`, `firmware` |
+| `settings` | nesne | `resolution` (ör. `7680x3840@30`), `lens: "pano"` |
+| `start_command_gps_ns`, `stop_command_gps_ns` | int, boş olabilir | Başlatma ve durdurma komutlarının GPS zamanı; saat kilitli değilse boş |
+| `files` | str[] | Kameradaki dosya yolları, parça sırasıyla (`stop`'un hepsi) |
+| `events` | nesne[] | Kopma, ısınma vb. (`events.csv`'deki `camera_*` olaylarının özeti) |
+| `clock_state_at_start` | str | `pps`, `usb`, `unlocked` |
+| `stop_failed` | bool | `stop_session`'da kamera durdurulamadıysa `true` (dosyalar o zaman bilinmez; `camera_pending.json` yazılır) |
+| `late_stop` | bool | Yalnız durdurulamayan kayıt sonradan durdurulduysa `true`; `stop_command_gps_ns` gerçek durdurma zamanıdır |
+| `source` | str | Yalnız elle çekilen video eşlendiyse `manual` ("Kayıtları aktar"); eşlemenin dayanağı (`match`: dosya zamanı, oturum aralığı, kamera saatinin Pi'dan son ayarlanışı) birlikte yazılır |
+
+**`video/camera_pending.json`**: `stop_session`'da durdurulamayan oturum. Alanlar: `session_id`, `start_gps_ns` (başlatma zamanı), `camera_serial`. Kamera kontrol kipinde yeniden göründüğünde kayıttaysa ve açık oturum yoksa kaydedici kaydı durdurur, `camera_record.json`'u (`late_stop: true`) yazar, `events.csv`'ye `camera_late_stop` ekler ve bu dosyayı kaldırır. Uygulama durumdaki `camera_state` = 2 ve kayıt yok bilgisini "Kamera hâlâ kaydediyor" diye gösterir.
+
+### Kayıtları aktar
+
+Kayıt yokken kamera kartındaki videolar `transfer_video` ile SSD'ye alınır, doğrulanır ve kameradan silinir. `transfer_state` akışı: `waiting_mode` (1; ekip kameranın USB kipini *Dosya aktarımı*'na alır) → `copying` (2; kart `2e1a:1005`, **salt okunur** bağlanır, `camera_record.json`'da dosyası olan ve doğrulanmamış her oturumun dosyaları `sessions/<id>/video/<ad>`'a kopyalanır, SHA-256 hesaplanır) → `verifying` (3; SSD'deki kopya baştan okunup yeniden hash'lenir) → `done` (4; kart ayrılır, ekip kamerayı yeniden *Android ile kontrol* kipine alır) ya da `error` (5; `transfer_error`). Kopyalamada `.insv` alınır; `.lrv` önizleme ve `MISC/` yan dosyaları alınmaz. Kablo çekilirse yarım dosya silinir; komut yeniden verilince doğrulanmış dosyalar atlanır. SSD'de boş alan − kopyalanacak < 20 GiB ise aktarım başlamaz (`transfer_error` 4). Kamera kontrol kipine dönünce doğrulanmış dosyalar (ve aynı adın `.lrv`'si) silinir; bekleyen sayı `pending_delete`'tedir.
+
+**Elle çekilen videolar:** kamerasız açılan bir oturumda video elle çekildiyse, karttaki hiçbir oturuma bağlı olmayan `VID_*` dosyaları, dosya adındaki başlangıç zamanı (kameranın yerel saati) oturumun başlangıç ve bitişi arasındaysa ya da başlangıçtan en çok 5 dk önceyse o oturumla eşlenir (en yakın başlangıç kazanır); kamera saati Pi'dan hiç ayarlanmamışsa eşleme yapılmaz.
+
+**`video/transfer.json`** (`schema: orchados.kit_transfer/1`): aktarım sonrası eklenir; `camera_record.json` değişmez.
+
+| Alan | Tür | Anlamı |
+| --- | --- | --- |
+| `session_id` | str | |
+| `files` | nesne[] | `name`, `bytes`, `sha256`, `verified_at` (ISO 8601 UTC), `deleted_at` (kameradan silindiyse; silme bekliyorsa yok) |
 
 ### Saat
 

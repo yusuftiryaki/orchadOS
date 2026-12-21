@@ -1,8 +1,8 @@
 """BLE protocol: status message and commands.
 
 The first 51 bytes of the status and every command are the ESP32 logger's
-(firmware/gnss-logger/README.md, "BLE protokolü"). The kit recorder appends 26
-bytes (77 in total) and accepts an optional override byte at the end of
+(firmware/gnss-logger/README.md, "BLE protokolü"). The kit recorder appends 42
+bytes, then the camera and transfer fields (93 in total) and accepts an optional override byte at the end of
 start_session: docs/arayuzler.md, "Kit kaydedicisi (Raspberry Pi)".
 All multi-byte fields are little-endian.
 """
@@ -21,7 +21,7 @@ DEVICE_NAME_PREFIX = "orchados-gnss-"
 
 PROTOCOL_VERSION = 1
 ESP32_STATUS_LEN = 51
-STATUS_LEN = 77
+STATUS_LEN = 93
 RECORDER_KIND_PI = 1
 
 MAX_SESSION_ID_LEN = 36
@@ -41,6 +41,7 @@ class Result(IntEnum):
     SD_ERROR = 8
     SESSION_EXISTS = 9
     PRECHECK_FAILED = 10
+    BUSY = 11  # a video transfer is running
     NONE = 0xFF
 
 
@@ -52,10 +53,11 @@ class Check(IntFlag):
     CLOCK = 0x04
     SSD = 0x08
     GNSS = 0x10
+    CAMERA = 0x20
 
 
 # Only these can be skipped by the crew; SSD and receiver cannot.
-OVERRIDABLE = Check.LIDAR | Check.LIDAR_MODE | Check.CLOCK
+OVERRIDABLE = Check.LIDAR | Check.LIDAR_MODE | Check.CLOCK | Check.CAMERA
 
 CHECK_NAMES = {
     Check.LIDAR: "lidar",
@@ -63,6 +65,7 @@ CHECK_NAMES = {
     Check.CLOCK: "clock",
     Check.SSD: "ssd",
     Check.GNSS: "gnss",
+    Check.CAMERA: "camera",
 }
 
 
@@ -79,6 +82,7 @@ class Alert(IntFlag):
     CLOCK_UNLOCKED = 0x10
     SSD_ERROR = 0x20
     SSD_LOW = 0x40
+    CAMERA = 0x80
 
 
 ALERT_NAMES = {
@@ -89,6 +93,7 @@ ALERT_NAMES = {
     Alert.CLOCK_UNLOCKED: "clock_unlocked",
     Alert.SSD_ERROR: "ssd_error",
     Alert.SSD_LOW: "ssd_low",
+    Alert.CAMERA: "camera",
 }
 
 
@@ -130,9 +135,35 @@ class LidarModeCode(IntEnum):
     WRONG = 2
 
 
+class CameraState(IntEnum):
+    ABSENT = 0
+    READY = 1  # control mode, idle
+    RECORDING = 2  # control mode, recording
+    TRANSFER_MODE = 3  # file-transfer mode (mass storage)
+    ERROR = 4  # helper would not start or SDK missing
+
+
+class TransferState(IntEnum):
+    NONE = 0
+    WAITING_MODE = 1
+    COPYING = 2
+    VERIFYING = 3
+    DONE = 4
+    ERROR = 5
+
+
+class TransferError(IntEnum):
+    NONE = 0
+    MODE_TIMEOUT = 1
+    COPY_FAILED = 2
+    VERIFY_FAILED = 3
+    SSD_FULL = 4
+    MOUNT_FAILED = 5
+
+
 @dataclass
 class Status:
-    """Every field of the 77-byte status message, in byte order."""
+    """Every field of the 93-byte status message, in byte order."""
 
     version: int = PROTOCOL_VERSION
     recording: bool = False
@@ -168,6 +199,15 @@ class Status:
     lidar_longest_gap_s: int = 0
     lidar_written_mib: int = 0
     clock_offset_us: int = 0
+    # Camera and transfer (offset 77 on)
+    camera_state: int = 0
+    camera_battery_pct: int = 255  # unknown
+    camera_free_gib: int = 0
+    transfer_state: int = 0
+    transfer_error: int = 0
+    transfer_done_mib: int = 0
+    transfer_total_mib: int = 0
+    pending_delete: int = 0
 
     @classmethod
     def idle(cls, **overrides) -> Status:
@@ -179,7 +219,7 @@ class Status:
         return cls(**overrides)
 
 
-_STATUS = struct.Struct("<BBBBBBBBIIIHBBBIBBQiii" + "BBBBBBBBIHHHIi")
+_STATUS = struct.Struct("<BBBBBBBBIIIHBBBIBBQiii" + "BBBBBBBBIHHHIi" + "BBHBBIIH")
 assert _STATUS.size == STATUS_LEN
 
 
@@ -192,7 +232,7 @@ def _i(v: int, bits: int) -> int:
 
 
 def encode_status(s: Status) -> bytes:
-    """77 bytes; unsigned fields saturate, signed ones clamp."""
+    """93 bytes; unsigned fields saturate, signed ones clamp."""
     return _STATUS.pack(
         _u(s.version, 8),
         1 if s.recording else 0,
@@ -230,6 +270,14 @@ def encode_status(s: Status) -> bytes:
         _u(s.lidar_longest_gap_s, 16),
         _u(s.lidar_written_mib, 32),
         _i(s.clock_offset_us, 32),
+        _u(s.camera_state, 8),
+        _u(s.camera_battery_pct, 8),
+        _u(s.camera_free_gib, 16),
+        _u(s.transfer_state, 8),
+        _u(s.transfer_error, 8),
+        _u(s.transfer_done_mib, 32),
+        _u(s.transfer_total_mib, 32),
+        _u(s.pending_delete, 16),
     )
 
 
@@ -238,6 +286,7 @@ def encode_status(s: Status) -> bytes:
 OP_START_SESSION = 0x01
 OP_STOP_SESSION = 0x02
 OP_MARK_EVENT = 0x03
+OP_TRANSFER_VIDEO = 0x04
 MARK_TYPES = {0x01: "corner", 0x02: "qr_sync"}
 
 
@@ -261,7 +310,12 @@ class MarkEvent:
     payload: str
 
 
-Command = StartSession | StopSession | MarkEvent
+@dataclass(frozen=True)
+class TransferVideo:
+    seq: int
+
+
+Command = StartSession | StopSession | MarkEvent | TransferVideo
 
 
 def encode_command(cmd: Command) -> bytes:
@@ -272,6 +326,8 @@ def encode_command(cmd: Command) -> bytes:
         return out + (bytes([cmd.override_mask]) if cmd.override_mask else b"")
     if isinstance(cmd, StopSession):
         return bytes([OP_STOP_SESSION, cmd.seq])
+    if isinstance(cmd, TransferVideo):
+        return bytes([OP_TRANSFER_VIDEO, cmd.seq])
     kind = {v: k for k, v in MARK_TYPES.items()}[cmd.kind]
     payload = cmd.payload.encode()
     return bytes([OP_MARK_EVENT, cmd.seq, kind, len(payload)]) + payload
@@ -318,7 +374,7 @@ def decode_command(data: bytes) -> tuple[Command | None, int | None, Result]:
         mask = rest[0] if rest else 0
         sid = sid_raw.decode("ascii", errors="replace")
         pid = pid_raw.decode("ascii", errors="replace")
-        if not valid_session_id(sid) or not valid_parcel_id(pid) or mask & ~OVERRIDABLE:
+        if not valid_session_id(sid) or not valid_parcel_id(pid) or mask & ~int(OVERRIDABLE):
             return None, seq, Result.INVALID_ARGUMENT
         return StartSession(seq, sid, pid, mask), seq, Result.OK
 
@@ -326,6 +382,11 @@ def decode_command(data: bytes) -> tuple[Command | None, int | None, Result]:
         if len(data) != 2:
             return None, seq, Result.MALFORMED
         return StopSession(seq), seq, Result.OK
+
+    if op == OP_TRANSFER_VIDEO:
+        if len(data) != 2:
+            return None, seq, Result.MALFORMED
+        return TransferVideo(seq), seq, Result.OK
 
     if op == OP_MARK_EVENT:
         if len(data) < 3:
