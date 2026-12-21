@@ -7,7 +7,6 @@ from pathlib import Path
 from orchados_recorder.clock import FakeClock
 from orchados_recorder.fakes import FakeRig
 from orchados_recorder.protocol import (
-    CameraState,
     Result,
     TransferError,
     TransferState,
@@ -432,6 +431,120 @@ def test_delete_failure_keeps_the_item(tmp_path):
     assert status_fields(rig).pending_delete == 0
 
 
-def test_tick_does_not_block_on_helper_state(tmp_path):
-    rig, _n = rig_with_session(tmp_path)
-    assert rig.camera.state() in (CameraState.READY, CameraState.ABSENT, CameraState.TRANSFER_MODE)
+def test_tick_does_not_copy_or_wait_for_the_worker(tmp_path):
+    rig, _names = rig_with_session(tmp_path)
+    rig.camera_helper.mode = "transfer"
+    rig.run(seconds=3)
+    jobs = []
+    rig.recorder.deps.run_in_background = jobs.append
+    rig.command(transfer_cmd())
+    rig.run(seconds=3)  # ticks only queue the work
+    assert status_fields(rig).transfer_state == TransferState.WAITING_MODE
+    assert len(jobs) == 1  # one job at a time
+    assert not (rig.ssd / "sessions/S-1/video/transfer.json").exists()
+    jobs.pop()()  # the worker runs: now the copy proceeds
+    assert status_fields(rig).transfer_state == TransferState.DONE
+    assert transfer_doc(rig.ssd)["files"]
+
+
+def test_real_preview_name_is_deleted_with_the_video(tmp_path):
+    rig = FakeRig(tmp_path / "ssd", with_camera=True)
+    rig.run(seconds=3)
+    n = "VID_20261221_152459_00_010.insv"
+    put_card(rig.card, [n])
+    make_session(rig.ssd, "S-1", files=[DIR + n])
+    rig.camera_helper.files = [DIR + n, DIR + "LRV_20261221_152459_01_010.lrv", DIR + "other.insv"]
+    rig.camera_helper.mode = "transfer"
+    rig.run(seconds=3)
+    rig.command(transfer_cmd())
+    rig.run(seconds=4)
+    rig.camera_helper.mode = "control"
+    rig.run(seconds=40)
+    assert rig.camera_helper.files == [DIR + "other.insv"]
+
+
+def test_pending_file_gone_from_the_camera_clears(tmp_path):
+    rig, names = rig_with_session(tmp_path)
+    rig.camera_helper.mode = "transfer"
+    rig.run(seconds=3)
+    rig.command(transfer_cmd())
+    rig.run(seconds=4)
+    assert status_fields(rig).pending_delete == 2
+    rig.camera_helper.files = []  # deleted by hand on the camera
+    rig.camera_helper.mode = "control"
+    rig.run(seconds=40)
+    assert status_fields(rig).pending_delete == 0
+    assert all(f["deleted_at"] for f in transfer_doc(rig.ssd)["files"])
+    assert not [c for c, _ in rig.camera_helper.calls if c == "delete"]
+
+
+def test_fadvise_dontneed_on_the_copy_and_the_verify_read(tmp_path, monkeypatch):
+    calls = []
+    monkeypatch.setattr(
+        os, "posix_fadvise", lambda fd, off, ln, adv: calls.append(adv), raising=False
+    )
+    t, _ssd, _card, _c, _m, _names = one_session(tmp_path)
+    t.begin()
+    drive(t)
+    assert t.state == TransferState.DONE
+    # write + read-back for each of the two files
+    assert calls.count(os.POSIX_FADV_DONTNEED) == 4
+
+
+def manual_rig(tmp_path, serial_known=True):
+    rig = FakeRig(tmp_path / "ssd", with_camera=True)
+    rig.run(seconds=3)  # the monitor connects: last_serial is remembered
+    rig.camera.clock_set_serials["IAREA2312ABCD"] = "2026-12-20T10:00:00Z"
+    if not serial_known:
+        rig.camera.last_serial = None
+    make_session(rig.ssd, "S-2")  # camera skipped; 07:00Z-07:40Z = 10:00 local
+    put_card(rig.card, [name("095800"), name("095800", lens="10")])
+    rig.camera_helper.mode = "transfer"  # the monitor drops its info
+    rig.run(seconds=4)
+    assert rig.camera.info() is None
+    rig.command(transfer_cmd())
+    rig.run(seconds=4)
+    return rig
+
+
+def test_manual_match_uses_the_remembered_serial_in_transfer_mode(tmp_path):
+    rig = manual_rig(tmp_path)
+    assert status_fields(rig).transfer_state == TransferState.DONE
+    rec = json.loads((rig.ssd / "sessions/S-2/video/camera_record.json").read_text())
+    assert rec["source"] == "manual" and rec["camera"]["serial"] == "IAREA2312ABCD"
+    assert len(rec["files"]) == 2
+
+
+def test_no_manual_match_without_a_known_serial(tmp_path):
+    rig = manual_rig(tmp_path, serial_known=False)
+    assert status_fields(rig).transfer_state == TransferState.DONE
+    assert not (rig.ssd / "sessions/S-2/video/camera_record.json").exists()
+
+
+def test_last_serial_is_persisted_and_seeded(tmp_path):
+    rig = FakeRig(tmp_path / "ssd", with_camera=True)
+    rig.run(seconds=4)
+    state = json.loads((rig.ssd / "kit-camera-state.json").read_text())
+    assert state["last_serial"] == "IAREA2312ABCD"
+    rig2 = FakeRig(tmp_path / "ssd", with_camera=True)  # a restart: seeded before connecting
+    assert rig2.camera.last_serial == "IAREA2312ABCD"
+
+
+def test_ssd_vanishing_fails_the_transfer(tmp_path):
+    from orchados_recorder.ssd import SsdStatus
+
+    rig, _names = rig_with_session(tmp_path)
+    rig.camera_helper.mode = "absent"
+    rig.command(transfer_cmd())
+    rig.ssd_status = SsdStatus(present=False, free_mib=0, error=False)
+    rig.run(seconds=3)
+    st = status_fields(rig)
+    assert st.transfer_state == TransferState.ERROR
+    assert st.transfer_error == TransferError.COPY_FAILED
+
+
+def test_begin_is_busy_while_a_delete_runs(tmp_path):
+    rig, _names = rig_with_session(tmp_path)
+    rig.recorder._delete_busy = True
+    rig.command(transfer_cmd())
+    assert rig.recorder.last_cmd_result == Result.BUSY

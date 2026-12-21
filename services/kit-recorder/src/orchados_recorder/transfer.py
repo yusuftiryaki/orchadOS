@@ -137,8 +137,8 @@ def match_manual(
     lenses, every part: they share the name's start time) belongs to the session
     whose window holds its start, up to 5 min before the session; with several
     the nearest session start wins. No match while the camera's clock was never
-    set from the Pi."""
-    if not (serial in clock_set if serial is not None else bool(clock_set)):
+    set from the Pi or the camera's serial is unknown (nothing is guessed)."""
+    if serial is None or serial not in clock_set:
         return {}
     groups: dict[datetime, list[str]] = {}
     for f in files:
@@ -271,9 +271,21 @@ def _now_iso() -> str:
     return datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
+def _drop_cache(fd: int) -> None:
+    """Forget the file's cached pages, so the next read comes from the disk."""
+    advise = getattr(os, "posix_fadvise", None)
+    if advise is None:
+        return
+    try:
+        advise(fd, 0, 0, os.POSIX_FADV_DONTNEED)
+    except OSError:
+        pass
+
+
 def _sha256_file(path: Path, chunk: int = CHUNK_BYTES) -> tuple[str, int]:
     h, n = hashlib.sha256(), 0
     with open(path, "rb") as f:
+        _drop_cache(f.fileno())
         while block := f.read(chunk):
             h.update(block)
             n += len(block)
@@ -325,6 +337,7 @@ class VideoTransfer:
         self._copied: list[PlannedFile] = []
         self._card: dict[str, Path] = {}
         self._mounted = False
+        self._abort = False
         self._pending: dict[str, str] | None = None
         self._pending_at = 0
 
@@ -366,12 +379,20 @@ class VideoTransfer:
 
     # -- commands ------------------------------------------------------------------
 
+    def request_abort(self) -> None:
+        """The SSD is gone: fail the running transfer at its next step."""
+        self._abort = True
+
     def begin(self) -> Result:
         with self._lock:
             if self._state in ACTIVE:
                 return Result.BUSY
             if not self.ssd_root.is_dir():
                 return Result.SD_MISSING
+            self._abort = False
+            if os.path.ismount(self._mount_point):
+                self._mounted = True  # left over from a crash
+                self._unmount()
             self._state = TransferState.WAITING_MODE
             self._error = TransferError.NONE
             self._done_bytes = self._total_bytes = 0
@@ -388,6 +409,9 @@ class VideoTransfer:
                 break
 
     def _advance(self) -> bool:
+        if self._abort:
+            self._fail(TransferError.COPY_FAILED)
+            return False
         try:
             if self._state == TransferState.WAITING_MODE:
                 return self._wait_for_card()
@@ -462,9 +486,8 @@ class VideoTransfer:
         clock_set: Mapping[str, str],
     ) -> None:
         windows = {w.session_id: w for w in _windows(self.ssd_root, self._offset())}
-        if serial is None and clock_set:
-            serial = max(clock_set, key=lambda k: clock_set[k])
         for sid, names in manual.items():
+            (self.ssd_root / "sessions" / sid / "video").mkdir(exist_ok=True)
             w = windows[sid]
             meta = _read_json(self.ssd_root / "sessions" / sid / "gnss" / "session.json") or {}
             first = min(
@@ -521,7 +544,7 @@ class VideoTransfer:
         name = Path(p.camera_path).name
         src = self._card[name]
         video = self.ssd_root / "sessions" / p.session_id / "video"
-        video.mkdir(parents=True, exist_ok=True)
+        video.mkdir(exist_ok=True)  # a vanished SSD fails here (COPY_FAILED)
         part = video / (name + ".part")
         h = hashlib.sha256()
         n = 0
@@ -538,6 +561,7 @@ class VideoTransfer:
                         raise OSError("the camera card went away")
                 fo.flush()
                 os.fsync(fo.fileno())
+                _drop_cache(fo.fileno())
             if n != src.stat().st_size:
                 raise OSError("the file changed while it was copied")
             os.replace(part, video / name)
@@ -597,7 +621,11 @@ class VideoTransfer:
         for d in _session_dirs(self.ssd_root):
             doc = _read_json(d / "video" / "transfer.json") or {}
             for f in doc.get("files", []):
-                if f.get("verified_at") and not f.get("deleted_at"):
+                if (
+                    f.get("verified_at")
+                    and not f.get("deleted_at")
+                    and (d / "video" / str(f.get("name"))).exists()
+                ):
                     found[str(f["camera_path"])] = d.name
         with self._lock:
             self._pending, self._pending_at = found, now

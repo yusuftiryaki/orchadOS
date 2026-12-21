@@ -57,6 +57,7 @@ from .session import (
     TimeStamp,
     append_event_row,
     load_camera_state,
+    load_last_serial,
     recover_open_sessions,
     save_camera_state,
     session_dir,
@@ -119,7 +120,7 @@ class Deps:
     camera: CameraMonitor | None = None
     # Runs a blocking job off the tick (the late stop); the tests run it inline.
     run_in_background: Callable[[Callable[[], None]], None] = lambda fn: threading.Thread(
-        target=fn, name="camera-late-stop", daemon=True
+        target=fn, name="recorder-background", daemon=True
     ).start()
     # Seconds before a failed late stop (or camera delete) is tried again.
     late_stop_retry_s: int = 30
@@ -212,6 +213,7 @@ class Recorder:
         self._transfer_busy = False
         self._delete_busy = False
         self._delete_retry_us = 0
+        self._saved_serial: str | None = None
 
         # Sessions this process stopped but could not close (SSD gone): their
         # stop_reason, written when the SSD is back.
@@ -281,6 +283,9 @@ class Recorder:
         if self.ssd.present and not was_present and self.deps.camera is not None:
             for serial, when in load_camera_state(self.deps.ssd_mount).items():
                 self.deps.camera.clock_set_serials.setdefault(serial, when)
+            if self.deps.camera.last_serial is None:
+                self.deps.camera.last_serial = load_last_serial(self.deps.ssd_mount)
+                self._saved_serial = self.deps.camera.last_serial
         if self.ssd.present and not was_present and not self.recording:
             # At start and whenever the SSD comes (back): the mount may come
             # after the service (fstab nofail), so this is not done only once.
@@ -354,6 +359,15 @@ class Recorder:
         if self.recording:
             self.bag_bytes = self.deps.bag.written_bytes(self.writer.lidar_dir)
         snap = self._evaluate(write_test=not self.recording)
+        camera = self.deps.camera
+        if (
+            camera is not None
+            and self.ssd.present
+            and not self.recording
+            and camera.last_serial is not None
+            and camera.last_serial != self._saved_serial
+        ):
+            self._save_camera_state()
         if self.deps.transfer is not None:
             self._tick_transfer(snap)
         if self.recording:
@@ -407,6 +421,8 @@ class Recorder:
         it, to a worker: the tick never waits for file copying or the helper."""
         transfer, camera = self.deps.transfer, self.deps.camera
         if transfer.active:
+            if not self.ssd.present:
+                transfer.request_abort()
             if not self._transfer_busy:
                 self._transfer_busy = True
                 self.deps.run_in_background(self._transfer_work)
@@ -433,24 +449,28 @@ class Recorder:
             self._transfer_busy = False
 
     def _delete_work(self) -> None:
-        """Delete the verified files (and their .lrv previews) from the camera."""
+        """Delete the verified files (and their .lrv previews) from the camera.
+
+        A file the camera no longer lists is gone from the card (deleted by hand):
+        it is only marked, not sent to `delete`."""
         camera, transfer = self.deps.camera, self.deps.transfer
         try:
             pending = transfer.pending_deletes()
             listed = set(camera.list_files())
             by_name = {Path(f).name: f for f in listed}
-            resolved = {p: p if p in listed else by_name.get(Path(p).name, p) for p in pending}
-            wanted = list(dict.fromkeys(resolved.values()))
-            for path in list(wanted):
+            gone = [p for p in pending if p not in listed and Path(p).name not in by_name]
+            resolved = {
+                p: p if p in listed else by_name[Path(p).name] for p in pending if p not in gone
+            }
+            wanted = list(resolved.values())
+            for path in [*wanted, *gone]:
                 stem = Path(path).with_suffix("")
-                preview = stem.with_name(
-                    stem.name.replace("VID_", "LRV_", 1).replace("_00_", "_01_", 1)
-                )
-                for lrv in (f"{stem}.lrv", f"{preview}.lrv"):
+                preview = stem.name.replace("VID_", "LRV_", 1).replace("_00_", "_01_", 1)
+                for lrv in (f"{stem}.lrv", f"{stem.with_name(preview)}.lrv"):
                     if lrv in listed and lrv not in wanted:
                         wanted.append(lrv)
-            deleted, failed = camera.delete(wanted)
-            transfer.mark_deleted([p for p, r in resolved.items() if r in deleted])
+            deleted, failed = camera.delete(wanted) if wanted else ([], [])
+            transfer.mark_deleted(gone + [p for p, r in resolved.items() if r in deleted])
             if failed:
                 log.warning("the camera could not delete %d files", len(failed))
                 self._delete_retry_us = self.clock.now_mono_us() + self.deps.late_stop_retry_s * _US
@@ -635,7 +655,9 @@ class Recorder:
 
     def _save_camera_state(self) -> None:
         try:
-            save_camera_state(self.deps.ssd_mount, self.deps.camera.clock_set_serials)
+            camera = self.deps.camera
+            save_camera_state(self.deps.ssd_mount, camera.clock_set_serials, camera.last_serial)
+            self._saved_serial = camera.last_serial
         except OSError as exc:
             log.warning("cannot write the camera state file: %s", exc)
 
@@ -717,6 +739,8 @@ class Recorder:
             return Result.ALREADY_RECORDING
         if not self.ssd.present:
             return Result.SD_MISSING
+        if self._delete_busy:
+            return Result.BUSY
         return self.deps.transfer.begin()
 
     def _start(self, cmd: StartSession) -> Result:

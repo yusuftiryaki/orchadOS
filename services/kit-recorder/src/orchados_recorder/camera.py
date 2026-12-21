@@ -28,7 +28,7 @@ from .protocol import CameraState
 USB_VENDOR = "2e1a"
 USB_PRODUCT_CONTROL = "0002"  # "Android ile kontrol"
 USB_PRODUCT_TRANSFER = "1005"  # file-transfer (mass storage)
-SLOW_COMMANDS = {"connect", "prepare", "stop"}
+SLOW_COMMANDS = {"connect", "prepare", "stop", "delete"}
 # Helper events that mean the camera is no longer recording.
 STOP_EVENTS = {"capture_stopped", "temperature_high", "storage_full", "battery_low"}
 WORKER_PERIOD_S = 0.2
@@ -238,6 +238,8 @@ class CameraMonitor:
         self._status: CameraStatus | None = None
         self._pairs: list[ClockPair] = []
         self.clock_set_serials: dict[str, str] = {}
+        # The serial of the last camera connected; kept while it is in transfer mode.
+        self.last_serial: str | None = None
         self.resolution = "7680_3840_30"  # what `prepare` last confirmed
         self._io = threading.RLock()  # the link and the connection fields
         self._state_lock = threading.Lock()  # queued events and pairs
@@ -373,6 +375,7 @@ class CameraMonitor:
             return
         self._error = False
         self._connected = True
+        self.last_serial = self._info.serial or self.last_serial
         self._connected_at = now
         self._last_status = None
         self._last_pair = None

@@ -157,9 +157,7 @@ def cmd_run(args: argparse.Namespace) -> int:
         real_umount,
         clock=clock,
         clock_set=camera.clock_set_serials if camera is not None else None,
-        serial=(lambda: camera.info().serial if camera.info() else None)
-        if camera is not None
-        else None,
+        serial=(lambda: camera.last_serial) if camera is not None else None,
     )
     deps = Deps(
         clock=clock,

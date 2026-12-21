@@ -152,7 +152,7 @@ class FakeRig:
             clock=self.clock,
             mount_point=self.card,
             clock_set=cam.clock_set_serials if cam else None,
-            serial=(lambda: cam.info().serial if cam.info() else None) if cam else None,
+            serial=(lambda: cam.last_serial) if cam else None,
             free_bytes=lambda path: 1 << 50,
         )
         deps = Deps(

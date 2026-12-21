@@ -103,8 +103,22 @@ def load_camera_state(root: Path) -> dict[str, str]:
     return {str(k): str(v) for k, v in clock_set.items()}
 
 
-def save_camera_state(root: Path, clock_set: Mapping[str, str]) -> None:
-    write_json_atomic(Path(root) / CAMERA_STATE_FILE, {"clock_set": dict(clock_set)})
+def load_last_serial(root: Path) -> str | None:
+    """The serial of the last camera the kit connected to (kept in the state file)."""
+    try:
+        doc = json.loads((Path(root) / CAMERA_STATE_FILE).read_text(encoding="utf-8"))
+        serial = doc.get("last_serial")
+    except (OSError, ValueError, AttributeError):
+        return None
+    return serial if isinstance(serial, str) and serial else None
+
+
+def save_camera_state(
+    root: Path, clock_set: Mapping[str, str], last_serial: str | None = None
+) -> None:
+    write_json_atomic(
+        Path(root) / CAMERA_STATE_FILE, {"clock_set": dict(clock_set), "last_serial": last_serial}
+    )
 
 
 def append_event_row(
