@@ -2,8 +2,9 @@
 
 The first 51 bytes of the status and every command are the ESP32 logger's
 (firmware/gnss-logger/README.md, "BLE protokolü"). The kit recorder appends 42
-bytes, then the camera and transfer fields (93 in total) and accepts an optional override byte at the end of
-start_session: docs/arayuzler.md, "Kit kaydedicisi (Raspberry Pi)".
+bytes, then the camera and transfer fields (93 in total), and accepts an
+optional override byte at the end of start_session: docs/arayuzler.md, "Kit
+kaydedicisi (Raspberry Pi)".
 All multi-byte fields are little-endian.
 """
 
