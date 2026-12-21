@@ -172,3 +172,118 @@ class FakeRig:
             return
         with open(proc.out_dir / f"{proc.out_dir.name}_0.mcap", "ab") as f:
             f.write(bytes(self.bag_bytes_per_s))
+
+
+class FakeCameraHelper:
+    """In-process stand-in for `HelperLink` and the camera behind it.
+
+    The media clock follows the fake clock while recording. `new_link` is the
+    monitor's `link_factory`: it revives a killed helper. `usb_mode` is the
+    monitor's `usb_mode`.
+    """
+
+    def __init__(
+        self,
+        clock: FakeClock,
+        *,
+        battery_pct: int = 80,
+        on_adapter: bool = False,
+        free_bytes: int = 500_000_000_000,
+        rtt_us: int = 2000,
+    ) -> None:
+        self.clock = clock
+        self.battery_pct = battery_pct
+        self.on_adapter = on_adapter
+        self.free_bytes = free_bytes
+        self.rtt_us = rtt_us
+        self.mode = "control"  # "control" | "transfer" | "absent"
+        self.recording = False
+        self.files: list[str] = []
+        self.calls: list[tuple[str, dict]] = []
+        self.hang_next = False
+        self.starts = 0
+        self._alive = True
+        self._pending_events: list[str] = []
+        self._rec_mono_us = 0
+        self._take = 0
+
+    # monitor-facing hooks
+    def new_link(self) -> FakeCameraHelper:
+        self._alive = True
+        self.starts += 1
+        return self
+
+    def usb_mode(self) -> str:
+        return self.mode
+
+    # test controls
+    def unplug(self) -> None:
+        self.mode = "absent"
+
+    def replug(self) -> None:
+        self.mode = "control"
+
+    def crash(self) -> None:
+        self._alive = False
+
+    def emit(self, event: str) -> None:
+        self._pending_events.append(event)
+
+    # HelperLink surface
+    def alive(self) -> bool:
+        return self._alive
+
+    def events(self) -> list[str]:
+        out, self._pending_events = self._pending_events, []
+        return out
+
+    def close(self) -> None:
+        self._alive = False
+
+    def call(self, cmd: str, **args) -> dict:
+        from .camera import HelperError
+
+        if not self._alive:
+            raise HelperError(f"{cmd}: helper exited")
+        if self.hang_next:
+            self.hang_next = False
+            self._alive = False
+            raise HelperError(f"{cmd}: no reply; helper killed")
+        if self.mode != "control":
+            raise HelperError(f"{cmd}: no camera")
+        self.calls.append((cmd, args))
+        if cmd == "connect":
+            return {"model": "Insta360 X4 Air", "serial": "IAREA2312ABCD", "firmware": "1.0.0"}
+        if cmd == "status":
+            return {
+                "recording": self.recording,
+                "battery_pct": self.battery_pct,
+                "on_adapter": self.on_adapter,
+                "storage": "ok",
+                "free_bytes": self.free_bytes,
+            }
+        if cmd == "prepare":
+            return {"resolution": args.get("resolution", "7680_3840_30")}
+        if cmd == "sync_time":
+            return {}
+        if cmd == "start":
+            self.recording = True
+            self._rec_mono_us = self.clock.now_mono_us()
+            return {}
+        if cmd == "stop":
+            self.recording = False
+            self._take += 1
+            made = [f"VID_{self._take:04d}_00_001.insv", f"VID_{self._take:04d}_10_001.insv"]
+            self.files += made
+            return {"files": made}
+        if cmd == "media_time":
+            self.clock.advance_us(self.rtt_us)
+            ms = (self.clock.now_mono_us() - self._rec_mono_us) // 1000 if self.recording else 0
+            return {"media_ms": ms}
+        if cmd == "list":
+            return {"files": list(self.files)}
+        if cmd == "delete":
+            gone = [f for f in args["files"] if f in self.files]
+            self.files = [f for f in self.files if f not in gone]
+            return {"deleted": gone, "failed": [f for f in args["files"] if f not in gone]}
+        raise HelperError(f"{cmd}: unknown command")

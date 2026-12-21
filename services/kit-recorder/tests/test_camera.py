@@ -1,0 +1,212 @@
+import sys
+from pathlib import Path
+
+import pytest
+
+from orchados_recorder.camera import (
+    CameraConfig,
+    CameraMonitor,
+    HelperError,
+    HelperLink,
+    usb_camera_mode,
+)
+from orchados_recorder.clock import FakeClock, Tracking
+from orchados_recorder.fakes import FakeCameraHelper
+from orchados_recorder.protocol import CameraState
+
+FAKE_HELPER = Path(__file__).parent / "fake_helper.py"
+S = 1_000_000
+
+
+def _usb(tmp_path, vendor, product):
+    d = tmp_path / "1-1"
+    d.mkdir(parents=True)
+    (d / "idVendor").write_text(vendor + "\n")
+    (d / "idProduct").write_text(product + "\n")
+
+
+def test_usb_mode_from_sysfs(tmp_path):
+    assert usb_camera_mode(tmp_path / "none") == "absent"
+    assert usb_camera_mode(tmp_path) == "absent"
+    _usb(tmp_path, "2e1a", "0002")
+    assert usb_camera_mode(tmp_path) == "control"
+    (tmp_path / "1-1" / "idProduct").write_text("1005\n")
+    assert usb_camera_mode(tmp_path) == "transfer"
+    (tmp_path / "1-1" / "idVendor").write_text("1d6b\n")
+    assert usb_camera_mode(tmp_path) == "absent"
+
+
+def _link(**kw):
+    return HelperLink([sys.executable, "-I", str(FAKE_HELPER)], **kw)
+
+
+def test_helper_link_roundtrip():
+    link = _link()
+    try:
+        assert link.call("connect")["model"] == "Insta360 X4 Air"
+        assert link.call("media_time") == {"media_ms": 1234}
+        assert link.events() == ["battery_low"]
+        assert link.events() == []
+        with pytest.raises(HelperError, match="boom"):
+            link.call("fail")
+        assert link.alive()
+    finally:
+        link.close()
+
+
+def test_helper_hang_is_killed():
+    link = _link(timeout_s=0.3)
+    with pytest.raises(HelperError, match="killed"):
+        link.call("status")
+    assert not link.alive()
+    with pytest.raises(HelperError):
+        link.call("media_time")
+
+
+def make(**helper_kw):
+    clock = FakeClock()
+    fake = FakeCameraHelper(clock, **helper_kw)
+    mon = CameraMonitor(CameraConfig(), clock, fake.new_link, fake.usb_mode)
+    return clock, fake, mon
+
+
+def step(clock, mon, seconds=1.0, n=1):
+    """Poll, then advance, n times; returns all events."""
+    out = []
+    for _ in range(n):
+        out += mon.poll(clock.now_mono_us())
+        clock.advance_us(int(seconds * S))
+    return out
+
+
+def test_hang_backoff_doubles_and_restarts_the_link():
+    clock, fake, mon = make()
+    step(clock, mon, 5)  # t=0: connect + status; clock now t=5
+    assert fake.starts == 1 and mon.state() == CameraState.READY
+    fake.hang_next = True
+    step(clock, mon, 1)  # t=5: status due -> hang -> link killed, retry at t=7
+    assert mon.state() == CameraState.ABSENT
+    step(clock, mon, 1)  # t=6: backing off
+    assert fake.starts == 1
+    step(clock, mon, 1)  # t=7: new link
+    assert fake.starts == 2 and mon.state() == CameraState.READY
+    fake.crash()
+    step(clock, mon, 1)  # t=8: dead helper noticed, next attempt at t=12
+    assert mon.state() == CameraState.ABSENT
+    step(clock, mon, 1, n=3)  # t=9..11
+    assert fake.starts == 2
+    step(clock, mon, 1)  # t=12
+    assert fake.starts == 3
+
+
+def test_backoff_caps_and_resets():
+    clock, fake, mon = make()
+    step(clock, mon)
+    for _ in range(8):
+        fake.crash()
+        step(clock, mon, 70)  # detect
+        step(clock, mon, 70)  # reconnect (backoff <= 60 s)
+        assert mon.state() == CameraState.READY
+    assert mon._backoff_s <= 60
+    # after 60 s alive the backoff is back to the start
+    step(clock, mon, 5, n=13)
+    assert mon._backoff_s == 2.0
+
+
+def test_precheck_rules():
+    clock, fake, mon = make(free_bytes=141_000_000_000, battery_pct=31)
+    step(clock, mon)
+    assert mon.precheck_ok()
+
+    clock, fake, mon = make(free_bytes=139_000_000_000)
+    step(clock, mon)
+    assert not mon.precheck_ok()
+
+    clock, fake, mon = make(battery_pct=20, on_adapter=True)
+    step(clock, mon)
+    assert mon.precheck_ok()
+
+    clock, fake, mon = make(battery_pct=20, on_adapter=False)
+    step(clock, mon)
+    assert not mon.precheck_ok()
+
+    clock, fake, mon = make()
+    step(clock, mon)
+    mon.begin_recording()
+    step(clock, mon, 5, n=2)
+    assert mon.state() == CameraState.RECORDING and not mon.precheck_ok()
+
+    clock, fake, mon = make()
+    fake.mode = "transfer"
+    step(clock, mon)
+    assert mon.state() == CameraState.TRANSFER_MODE and not mon.precheck_ok()
+
+
+def test_begin_recording_order_and_clock_set():
+    clock, fake, mon = make()
+    step(clock, mon)
+    fake.calls.clear()
+    mon.begin_recording()
+    assert [c for c, _ in fake.calls] == ["prepare", "sync_time", "start"]
+    args = dict(fake.calls)["sync_time"]
+    assert args["tz_offset_s"] == clock.utc_offset_s() == 10800
+    assert args["utc_s"] == clock.now_unix_ns() // 1_000_000_000
+    assert list(mon.clock_set_serials) == ["IAREA2312ABCD"]
+    assert mon.clock_set_serials["IAREA2312ABCD"].startswith("2026-10-18T09:15:0")
+    assert mon.state() == CameraState.RECORDING
+    assert mon.end_recording() == ["VID_0001_00_001.insv", "VID_0001_10_001.insv"]
+    assert mon.state() == CameraState.READY
+
+
+def test_pairs_once_a_second():
+    clock, fake, mon = make(rtt_us=2000)
+    step(clock, mon)
+    mon.begin_recording()
+    step(clock, mon, 1, n=3)
+    pairs = mon.drain_pairs()
+    assert len(pairs) == 3 and mon.drain_pairs() == []
+    assert all(p.rtt_us == 2000 and p.gps_time_ns is not None for p in pairs)
+    assert abs(pairs[1].media_ms - pairs[0].media_ms - 1000) <= 5
+
+    clock.tracking_value = Tracking("", 0, False)  # unlocked
+    step(clock, mon, 1)
+    assert mon.drain_pairs()[0].gps_time_ns is None
+
+
+def test_camera_unplug_events():
+    clock, fake, mon = make()
+    step(clock, mon)
+    mon.begin_recording()
+    step(clock, mon, 2)
+    fake.unplug()
+    assert ("camera_lost", "") in step(clock, mon, 2)
+    assert mon.state() == CameraState.ABSENT
+    assert step(clock, mon, 2) == []  # reported once
+    fake.replug()
+    ev = step(clock, mon, 2, n=2)
+    assert ("camera_regained", "") in ev
+    assert mon.state() == CameraState.READY or mon.state() == CameraState.RECORDING
+    fake.emit("capture_stopped")
+    assert ("camera_stopped", "capture_stopped") in step(clock, mon, 1)
+
+
+def test_missing_helper_binary_is_error_state():
+    clock = FakeClock()
+
+    def factory():
+        raise FileNotFoundError("orchados-camera")
+
+    mon = CameraMonitor(CameraConfig(), clock, factory, lambda: "control")
+    step(clock, mon)
+    assert mon.state() == CameraState.ERROR
+
+
+def test_list_and_delete():
+    clock, fake, mon = make()
+    step(clock, mon)
+    mon.begin_recording()
+    mon.end_recording()
+    files = mon.list_files()
+    assert len(files) == 2
+    assert mon.delete([files[0], "nope.insv"]) == ([files[0]], ["nope.insv"])
+    assert mon.list_files() == [files[1]]

@@ -33,3 +33,13 @@ topics = ["/maraba/wheel_state", "/cmd_vel", "/battery_state", "/imu/data_raw", 
 [chrony]
 # chrony's SOCK refclock (refid GNSS); see setup/chrony-orchados.conf.
 sock = "/run/chrony.gnss.sock"
+
+[camera]
+# The Insta360 X4 Air on USB, in "Android ile kontrol" mode, driven by the
+# orchados-camera helper (native/camera). false: the camera is ignored.
+enabled = true
+helper = "/opt/orchados/camera/orchados-camera"
+# Pre-check: the camera's card needs at least this much free space (GB, 10^9
+# bytes) and this battery level (unless it is on the adapter).
+min_free_gb = 140
+min_battery_pct = 30
