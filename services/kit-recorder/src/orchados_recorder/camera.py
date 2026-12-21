@@ -238,6 +238,7 @@ class CameraMonitor:
         self._status: CameraStatus | None = None
         self._pairs: list[ClockPair] = []
         self.clock_set_serials: dict[str, str] = {}
+        self.resolution = "7680_3840_30"  # what `prepare` last confirmed
         self._io = threading.RLock()  # the link and the connection fields
         self._state_lock = threading.Lock()  # queued events and pairs
         self._events: list[tuple[str, str]] = []
@@ -447,7 +448,8 @@ class CameraMonitor:
 
     def _begin_recording(self) -> None:
         link = self._need_link()
-        link.call("prepare")
+        prepared = link.call("prepare")
+        self.resolution = str(prepared.get("resolution", self.resolution))
         utc_s = self.clock.now_unix_ns() // 1_000_000_000
         link.call("sync_time", utc_s=utc_s, tz_offset_s=self.clock.utc_offset_s())
         if self._info is not None:
@@ -457,6 +459,9 @@ class CameraMonitor:
         link.call("start")
         self._recording = True
         self._last_pair = None
+        # The camera may take a moment to report "recording": the first status
+        # read comes a full interval later, not at once (it would read as a stop).
+        self._last_status = self.clock.now_mono_us()
 
     def end_recording(self) -> list[str]:
         with self._io:

@@ -292,3 +292,14 @@ def test_worker_thread_runs_and_stops():
         assert not any(t.name == "camera-monitor" for t in threading.enumerate())
     finally:
         cam_mod.WORKER_PERIOD_S = old
+
+
+def test_status_read_right_after_start_is_not_a_stop():
+    clock, fake, mon = make()
+    step(clock, mon, 6)  # the next status read is due
+    mon.begin_recording()
+    fake.recording = False  # the camera has not reported "recording" yet
+    assert step(clock, mon, 1, n=3) == []  # no status read in the grace period
+    fake.recording = True
+    assert step(clock, mon, 6, n=2) == []
+    assert mon.state() == CameraState.RECORDING

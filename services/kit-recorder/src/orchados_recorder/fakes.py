@@ -12,6 +12,7 @@ import subprocess
 import time
 from pathlib import Path
 
+from .camera import CameraConfig, CameraMonitor
 from .clock import FakeClock
 from .gpstime import unix_ns_to_gps_ns
 from .lidar import BagRecorder, FakeLidarMonitor, LidarConfig
@@ -116,6 +117,7 @@ class FakeRig:
         version: str | None = None,
         ssd_status: SsdStatus | None = None,
         transport: FakeTransport | None = None,
+        with_camera: bool = False,
     ) -> None:
         self.ssd = Path(ssd)
         self.ssd.mkdir(parents=True, exist_ok=True)
@@ -127,6 +129,16 @@ class FakeRig:
         self.ssd_status = ssd_status or SsdStatus(present=True, free_mib=400 * 1024, error=False)
         self.bag_bytes_per_s = bag_bytes_per_s
         self.receiver_sending = True
+        self.camera_helper: FakeCameraHelper | None = None
+        self.camera: CameraMonitor | None = None
+        if with_camera:
+            self.camera_helper = FakeCameraHelper(self.clock)
+            self.camera = CameraMonitor(
+                CameraConfig(),
+                self.clock,
+                self.camera_helper.new_link,
+                self.camera_helper.usb_mode,
+            )
         deps = Deps(
             clock=self.clock,
             transport=self.transport,
@@ -135,6 +147,8 @@ class FakeRig:
             ssd_mount=self.ssd,
             probe_ssd=self._probe,
             receiver_timeout_s=0.05,
+            camera=self.camera,
+            run_in_background=lambda fn: fn(),  # late stops run inline
         )
         self.recorder = Recorder(deps) if version is None else Recorder(deps, version=version)
 
@@ -162,6 +176,8 @@ class FakeRig:
                     if i % 2 == 0:
                         self.transport.feed(synthetic_nav_pvt(now))
                 self.recorder.pump()
+                if self.camera is not None:
+                    self.camera.step(self.clock.now_mono_us())
             self._grow_bag()
             status = self.recorder.tick()
         return status
@@ -201,6 +217,7 @@ class FakeCameraHelper:
         self.files: list[str] = []
         self.calls: list[tuple[str, dict]] = []
         self.hang_next = False
+        self.fail_commands: set[str] = set()  # these commands answer `ok: false`
         self.starts = 0
         self._alive = True
         self._pending_events: list[str] = []
@@ -252,6 +269,8 @@ class FakeCameraHelper:
         if self.mode != "control":
             raise HelperError(f"{cmd}: no camera")
         self.calls.append((cmd, args))
+        if cmd in self.fail_commands:
+            raise HelperError(f"{cmd}: failed")
         if cmd == "connect":
             return {"model": "Insta360 X4 Air", "serial": "IAREA2312ABCD", "firmware": "1.0.0"}
         if cmd == "status":

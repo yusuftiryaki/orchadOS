@@ -11,7 +11,10 @@ Behaviour: docs/arayuzler.md, "Kit kaydedicisi (Raspberry Pi)".
 
 from __future__ import annotations
 
+import json
 import logging
+import shutil
+import threading
 from collections import deque
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -19,6 +22,7 @@ from pathlib import Path
 from typing import Any
 
 from . import __version__
+from .camera import CameraMonitor, HelperError
 from .clock import ClockState, classify_clock, pps_anchor
 from .gpstime import unix_ns_to_gps_ns
 from .health import LiveHealth, Snapshot, precheck_failures
@@ -26,6 +30,7 @@ from .lidar import BagRecorder, LidarMonitor, LidarSample
 from .protocol import (
     STATUS_LEN,
     Alert,
+    CameraState,
     Check,
     Flag,
     LidarModeCode,
@@ -42,7 +47,19 @@ from .protocol import (
     encode_status,
 )
 from .receiver import RECEIVER_INFO, Receiver, Transport
-from .session import Anchor, SessionWriter, TimeStamp, recover_open_sessions, session_dir
+from .session import (
+    CAMERA_RECORD_SCHEMA,
+    Anchor,
+    SessionWriter,
+    TimeStamp,
+    append_event_row,
+    load_camera_state,
+    recover_open_sessions,
+    save_camera_state,
+    session_dir,
+    write_camera_record,
+    write_json_atomic,
+)
 from .ssd import SsdStatus, probe_ssd
 from .standby import MotorControl
 from .thresholds import (
@@ -92,6 +109,14 @@ class Deps:
     receiver_timeout_s: float = 1.0
     # None: the L2 is left alone ([lidar] standby = false).
     motor: MotorControl | None = None
+    # None: the kit does not drive the camera (no helper, or [camera] enabled = false).
+    camera: CameraMonitor | None = None
+    # Runs a blocking job off the tick (the late stop); the tests run it inline.
+    run_in_background: Callable[[Callable[[], None]], None] = lambda fn: threading.Thread(
+        target=fn, name="camera-late-stop", daemon=True
+    ).start()
+    # Seconds before a failed late stop is tried again.
+    late_stop_retry_s: int = 30
 
 
 def _version_tuple(version: str) -> tuple[int, int, int]:
@@ -146,6 +171,16 @@ class Recorder:
         self._bag_started_us = 0
         self._bag_retry_us: int | None = None
         self._bag_quick_deaths = 0
+
+        # The kit camera in this session: started with it, stopped by itself, and
+        # the late stop of an earlier session whose camera would not stop.
+        self._camera_session = False
+        self._camera_stopped = False
+        self._camera_meta: dict = {}
+        self._camera_events: list[dict] = []
+        self._late_job: dict | None = None
+        self._late_result: tuple[list[str] | None, Exception | None] | None = None
+        self._late_retry_us = 0
 
         # Sessions this process stopped but could not close (SSD gone): their
         # stop_reason, written when the SSD is back.
@@ -212,6 +247,9 @@ class Recorder:
     def _probe(self, write_test: bool) -> None:
         was_present = self.ssd.present
         self.ssd = self.deps.probe_ssd(self.deps.ssd_mount, write_test=write_test)
+        if self.ssd.present and not was_present and self.deps.camera is not None:
+            for serial, when in load_camera_state(self.deps.ssd_mount).items():
+                self.deps.camera.clock_set_serials.setdefault(serial, when)
         if self.ssd.present and not was_present and not self.recording:
             # At start and whenever the SSD comes (back): the mount may come
             # after the service (fstab nofail), so this is not done only once.
@@ -252,6 +290,7 @@ class Recorder:
             bag_bytes=self.bag_bytes if self.recording else 0,
             bag_alive=self.deps.bag.alive(),
             gps_ns=now.gps_ns,
+            camera_ok=self.deps.camera.precheck_ok() if self.deps.camera is not None else None,
         )
 
     def _evaluate(self, write_test: bool) -> Snapshot:
@@ -286,6 +325,8 @@ class Recorder:
         snap = self._evaluate(write_test=not self.recording)
         if self.recording:
             self._tick_recording(snap)
+        elif self.deps.camera is not None:
+            self._tick_camera_idle(snap)
         return self.status()
 
     def _tick_recording(self, snap: Snapshot) -> None:
@@ -307,8 +348,19 @@ class Recorder:
         if locked != self._session_locked:
             self._session_locked = locked
             events.append(("pps_regained" if locked else "pps_lost", ""))
+        if self._camera_session:
+            events += self._camera_events_now()
+        elif Check.CAMERA in self.overrides:  # a skipped item's alert stays up
+            self.alerts |= Alert.CAMERA
         for event_type, payload in events:
             if not self._event(event_type, payload):
+                return
+        if self._camera_session:
+            try:
+                for pair in self.deps.camera.drain_pairs():
+                    self.writer.append_camera_pair(pair)
+            except OSError as exc:
+                self._fail("camera_write", exc)
                 return
         if not self._supervise_bag(snap.mono_us):
             return
@@ -316,6 +368,131 @@ class Recorder:
             self.writer.maybe_fsync(snap.mono_us)
         except OSError as exc:
             self._fail("gnss_write", exc)
+
+    def _camera_events_now(self) -> list[tuple[str, str]]:
+        """The monitor's events for the session; also sets the camera alert."""
+        camera = self.deps.camera
+        events = camera.poll(self.clock.now_mono_us())
+        for event_type, payload in events:
+            if event_type == "camera_stopped":
+                self._camera_stopped = True
+            self._camera_events.append(
+                {"type": event_type, "payload": payload, "mono_us": self.clock.now_mono_us()}
+            )
+        if self._camera_stopped or camera.state() != CameraState.RECORDING:
+            self.alerts |= Alert.CAMERA
+        return events
+
+    def _tick_camera_idle(self, snap: Snapshot) -> None:
+        """No session: drop what the monitor queued, and stop a recording left
+        running by a session whose camera would not stop (late stop)."""
+        camera = self.deps.camera
+        camera.poll(snap.mono_us)
+        camera.drain_pairs()
+        self._finish_late_stop()
+        if (
+            self._late_job is not None
+            or snap.mono_us < self._late_retry_us
+            or camera.state() != CameraState.RECORDING
+            or camera.info() is None
+            or not self.ssd.present
+        ):
+            return
+        serial = camera.info().serial
+        for path in sorted(
+            (Path(self.deps.ssd_mount) / "sessions").glob("*/video/camera_pending.json")
+        ):
+            try:
+                pending = json.loads(path.read_text(encoding="utf-8"))
+            except (OSError, ValueError):
+                continue
+            if isinstance(pending, dict) and pending.get("camera_serial") == serial:
+                self._late_job = {
+                    "pending_path": path,
+                    "pending": pending,
+                    "stop_gps_ns": self._now().gps_ns,
+                    "info": camera.info(),
+                    "resolution": camera.resolution,
+                }
+                log.warning("camera is still recording session %s; stopping it", path.parts[-3])
+                self.deps.run_in_background(self._late_stop_work)
+                self._finish_late_stop()
+                return
+
+    def _late_stop_work(self) -> None:
+        """Off the tick: the stop command can take seconds."""
+        try:
+            self._late_result = (self.deps.camera.end_recording(), None)
+        except HelperError as exc:
+            self._late_result = (None, exc)
+
+    def _finish_late_stop(self) -> None:
+        job, result = self._late_job, self._late_result
+        if job is None or result is None:
+            return
+        self._late_job, self._late_result = None, None
+        files, error = result
+        if error is not None:
+            log.error("late camera stop failed: %s", error)
+            self._late_retry_us = self.clock.now_mono_us() + self.deps.late_stop_retry_s * _US
+            return
+        pending, path = job["pending"], job["pending_path"]
+        session = path.parent.parent
+        try:
+            meta = json.loads((session / "gnss" / "session.json").read_text(encoding="utf-8"))
+            clock_state = meta.get("clock_state_at_start", "unlocked")
+        except (OSError, ValueError):
+            clock_state = "unlocked"
+        doc = self._camera_record(
+            pending.get("session_id", session.name),
+            job["info"],
+            job["resolution"],
+            files,
+            pending.get("start_gps_ns"),
+            job["stop_gps_ns"],
+            clock_state,
+            [],
+        )
+        doc["late_stop"] = True
+        try:
+            write_camera_record(path.parent, doc)
+            append_event_row(
+                session / "gnss" / "events.csv",
+                "camera_late_stop",
+                ",".join(files),
+                self._now(),
+                self.anchor,
+            )
+            path.unlink()
+        except OSError as exc:
+            log.error("cannot write the late camera record for %s: %s", session.name, exc)
+            return
+        log.warning("camera stopped late for session %s: %d files", session.name, len(files))
+
+    @staticmethod
+    def _camera_record(
+        session_id, info, resolution, files, start_gps_ns, stop_gps_ns, clock_state, events
+    ) -> dict:
+        return {
+            "schema": CAMERA_RECORD_SCHEMA,
+            "session_id": session_id,
+            "camera": {"model": info.model, "serial": info.serial, "firmware": info.firmware},
+            "settings": {"resolution": resolution, "lens": "pano"},
+            "start_command_gps_ns": start_gps_ns,
+            "stop_command_gps_ns": stop_gps_ns,
+            "files": list(files),
+            "events": events,
+            "clock_state_at_start": clock_state,
+            "stop_failed": False,
+            "late_stop": False,
+            "source": "kit",
+        }
+
+    def _save_camera_state(self) -> None:
+        try:
+            save_camera_state(self.deps.ssd_mount, self.deps.camera.clock_set_serials)
+        except OSError as exc:
+            log.warning("cannot write the camera state file: %s", exc)
 
     def _supervise_bag(self, now_us: int) -> bool:
         """Restart a dead `ros2 bag` with a growing wait (a new folder each time:
@@ -427,7 +604,31 @@ class Recorder:
             self._write_error_us = start.mono_us
             return Result.SD_ERROR
 
+        camera_started = False
+        if self.deps.camera is not None and Check.CAMERA not in overrides:
+            camera_start = self._now()
+            try:
+                self.deps.camera.begin_recording()
+            except HelperError as exc:
+                log.error("cannot start the camera: %s; the session is not opened", exc)
+                writer.abandon()
+                shutil.rmtree(writer.dir, ignore_errors=True)
+                self.precheck_fail |= Check.CAMERA
+                return Result.PRECHECK_FAILED
+            finally:
+                self._save_camera_state()
+            self.deps.camera.drain_pairs()  # none from an earlier recording
+            camera_started = True
+            self._camera_meta = {
+                "info": self.deps.camera.info(),
+                "resolution": self.deps.camera.resolution,
+                "start_gps_ns": camera_start.gps_ns,
+            }
+
         self.writer = writer
+        self._camera_session = camera_started
+        self._camera_stopped = False
+        self._camera_events = []
         self.health = LiveHealth(start.mono_us)
         self.overrides = overrides
         self.alerts = Alert(0)
@@ -451,6 +652,8 @@ class Recorder:
         self._bag_started_us = start.mono_us
         self._bag_retry_us = None
         self._bag_quick_deaths = 0
+        if camera_started:
+            self._event("camera_started", "")
         try:
             self.deps.bag.start(writer.lidar_dir)
         except OSError as exc:
@@ -510,6 +713,9 @@ class Recorder:
         ok = True
         # The stop time is now: closing the bag's last segment can take ~15 s.
         stop = self._now()
+        if self._camera_session:
+            ok = self._stop_camera(writer, stop) and ok
+        self._camera_session = False
         try:
             self.deps.bag.stop()
         except Exception as exc:
@@ -566,7 +772,63 @@ class Recorder:
         log.info("session %s stopped: %s", writer.session_id, reason)
         return ok
 
+    def _stop_camera(self, writer: SessionWriter, stop: TimeStamp) -> bool:
+        """Stop the camera and write camera_record.json. A camera that does not
+        answer leaves camera_pending.json and the session still closes (True);
+        False only when the files cannot be written."""
+        camera, meta = self.deps.camera, self._camera_meta
+        try:
+            files = camera.end_recording()
+        except HelperError as exc:
+            log.error("cannot stop the camera: %s; it is stopped when it is back", exc)
+            try:
+                writer.event("camera_stop_failed", "", stop, self.anchor)
+                info = meta["info"]
+                write_json_atomic(
+                    writer.video_dir / "camera_pending.json",
+                    {
+                        "session_id": writer.session_id,
+                        "start_gps_ns": meta["start_gps_ns"],
+                        "camera_serial": info.serial if info is not None else "",
+                    },
+                )
+            except OSError as write_exc:
+                log.error("cannot write camera_pending.json: %s", write_exc)
+                return False
+            return True
+        try:
+            for pair in camera.drain_pairs():
+                writer.append_camera_pair(pair)
+            doc = self._camera_record(
+                writer.session_id,
+                meta["info"],
+                meta["resolution"],
+                files,
+                meta["start_gps_ns"],
+                stop.gps_ns,
+                self._session_meta["clock_state_at_start"],
+                self._camera_events,
+            )
+            write_camera_record(writer.video_dir, doc)
+        except OSError as exc:
+            log.error("cannot write camera_record.json: %s", exc)
+            return False
+        return True
+
     # --- status --------------------------------------------------------------
+
+    def _camera_status_fields(self) -> dict:
+        camera = self.deps.camera
+        if camera is None:
+            return {}
+        s = camera.status()
+        fields = {"camera_state": int(camera.state())}
+        if s is not None:
+            if s.battery_pct is not None:
+                fields["camera_battery_pct"] = min(max(int(s.battery_pct), 0), 100)
+            if s.free_bytes is not None:
+                fields["camera_free_gib"] = min(s.free_bytes >> 30, 0xFFFF)
+        return fields
 
     def status(self) -> bytes:
         pvt = self.receiver.last_pvt
@@ -629,6 +891,7 @@ class Recorder:
             lidar_longest_gap_s=self.longest_gap_s,
             lidar_written_mib=self.bag_bytes >> 20,
             clock_offset_us=self.clock_offset_us,
+            **self._camera_status_fields(),
         )
         out = encode_status(s)
         assert len(out) == STATUS_LEN

@@ -149,3 +149,9 @@ def test_every_bag_death_is_logged_and_a_restart_gets_a_grace_period(healthy):
     assert Alert.LIDAR_NOT_WRITTEN in a
     _, ev = h.update(healthy(t=42 * s, bag_bytes=100, bag_alive=False))
     assert ev == [("sd_error", "lidar_write")]  # died again
+
+
+def test_camera_check_in_precheck(healthy):
+    assert precheck_failures(healthy(camera_ok=False)) == Check.CAMERA
+    assert precheck_failures(healthy(camera_ok=True)) == Check(0)
+    assert precheck_failures(healthy(camera_ok=None)) == Check(0)

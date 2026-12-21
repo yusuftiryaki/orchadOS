@@ -40,6 +40,7 @@ class Snapshot:
     bag_bytes: int  # MCAP bytes written so far in this session
     bag_alive: bool
     gps_ns: int | None = None  # GPS time at mono_us, with the clock locked (PPS or USB time)
+    camera_ok: bool | None = None  # None: no camera monitor, the item is not evaluated
 
 
 def _silent(last: int | None, now: int, limit_s: float) -> bool:
@@ -62,6 +63,8 @@ def precheck_failures(s: Snapshot) -> Check:
         fails |= Check.SSD
     if s.rx_config != "ok" or _silent(s.gnss_last_mono_us, s.mono_us, GNSS_SILENT_S):
         fails |= Check.GNSS
+    if s.camera_ok is False:
+        fails |= Check.CAMERA
     return fails
 
 

@@ -1,3 +1,4 @@
+import csv
 import json
 
 from orchados_recorder.clock import Tracking
@@ -514,3 +515,177 @@ def test_recording_is_never_interrupted_by_standby(rig):
 def test_set_connected_without_a_motor_is_harmless(rig):
     rig.recorder.set_connected(True)
     rig.run(2)
+
+
+# --- the kit camera ----------------------------------------------------------
+
+START_NO_CAMERA = START + " 20"  # override mask: camera
+CLOCK_HEADER = "gps_time_ns,mono_us,rtt_us,media_ms"
+
+
+def camera_rig(tmp_path, **kw):
+    r = FakeRig(tmp_path / "ssd", with_camera=True, **kw)
+    r.run(seconds=3)  # the monitor connects and reads the status
+    return r
+
+
+def session_path(rig, name, session_id="S-1"):
+    return rig.ssd / "sessions" / session_id / name
+
+
+def event_types(rig, session_id="S-1"):
+    return [e[2] for e in events(rig, session_id)]
+
+
+def record(rig, session_id="S-1"):
+    return json.loads(session_path(rig, "video/camera_record.json", session_id).read_text())
+
+
+def test_camera_precheck_fails_without_camera(tmp_path):
+    rig = camera_rig(tmp_path)
+    rig.camera_helper.unplug()
+    rig.run(seconds=3)
+    assert rig.status()[55] & 0x20
+    rig.cmd(START)
+    assert rig.status()[30] == Result.PRECHECK_FAILED
+    assert not (rig.ssd / "sessions" / "S-1").exists()
+
+
+def test_camera_skipped_starts_without_camera(tmp_path):
+    rig = camera_rig(tmp_path)
+    rig.camera_helper.unplug()
+    rig.run(seconds=3)
+    rig.cmd(START_NO_CAMERA)
+    assert rig.status()[30] == Result.OK
+    rig.run(seconds=5)
+    assert not session_path(rig, "video/camera_clock.csv").exists()
+    assert meta(rig)["precheck_overrides"] == ["camera"]
+    assert rig.status()[56] & 0x80  # the skipped item's alert stays up
+    rig.cmd("02 09")
+    assert not session_path(rig, "video/camera_record.json").exists()
+
+
+def test_start_starts_camera(tmp_path):
+    rig = camera_rig(tmp_path)
+    rig.camera_helper.calls.clear()
+    rig.cmd(START)
+    assert rig.status()[30] == Result.OK
+    assert [c for c, _ in rig.camera_helper.calls] == ["prepare", "sync_time", "start"]
+    assert "camera_started" in event_types(rig)
+    rig.run(seconds=2)
+    assert rig.status()[77] == 2
+    assert not rig.status()[56] & 0x80
+
+
+def test_camera_start_failure_refuses_session(tmp_path):
+    rig = camera_rig(tmp_path)
+    rig.camera_helper.fail_commands = {"start"}
+    rig.cmd(START)
+    assert rig.status()[30] == Result.PRECHECK_FAILED
+    assert rig.status()[55] & 0x20
+    assert not (rig.ssd / "sessions" / "S-1").exists()
+    assert not rig.recorder.recording
+
+
+def test_pairs_written(tmp_path):
+    rig = camera_rig(tmp_path)
+    rig.cmd(START)
+    rig.run(seconds=10)
+    lines = session_path(rig, "video/camera_clock.csv").read_text().splitlines()
+    assert lines[0] == CLOCK_HEADER
+    rows = [r.split(",") for r in lines[1:]]
+    assert len(rows) == 10
+    assert all(r[0] and int(r[2]) == 2000 for r in rows)
+    assert int(rows[3][3]) - int(rows[2][3]) in range(990, 1011)
+
+
+def test_camera_unplug_mid_session_resumes_pairs(tmp_path):
+    rig = camera_rig(tmp_path)
+    rig.cmd(START)
+    rig.run(seconds=3)
+    n_before = len(session_path(rig, "video/camera_clock.csv").read_text().splitlines())
+    rig.camera_helper.unplug()
+    st = rig.run(seconds=3)
+    assert st[56] & 0x80
+    rig.camera_helper.replug()
+    st = rig.run(seconds=6)
+    assert not st[56] & 0x80  # the fake kept recording
+    types = event_types(rig)
+    assert "camera_lost" in types and "camera_regained" in types
+    assert "camera_stopped" not in types
+    assert len(session_path(rig, "video/camera_clock.csv").read_text().splitlines()) > n_before + 3
+    assert rig.camera_helper.recording  # never stopped by the recorder
+
+
+def test_camera_stopped_alert(tmp_path):
+    rig = camera_rig(tmp_path)
+    rig.cmd(START)
+    rig.run(seconds=2)
+    rig.camera_helper.emit("temperature_high")
+    rig.camera_helper.recording = False
+    rig.run(seconds=2)
+    assert ["camera_stopped", "temperature_high"] in [e[2:4] for e in events(rig)]
+    assert rig.status()[56] & 0x80
+    rig.run(seconds=12)  # status reads agree; the alert stays until the end
+    assert rig.status()[56] & 0x80
+    rig.cmd("02 09")
+    assert not rig.status()[56] & 0x80
+
+
+def test_stop_writes_camera_record(tmp_path):
+    rig = camera_rig(tmp_path)
+    rig.cmd(START)
+    rig.run(seconds=4)
+    rig.cmd("02 09")
+    assert rig.status()[30] == Result.OK
+    doc = record(rig)
+    assert doc["schema"] == "orchados.kit_camera/1"
+    assert doc["session_id"] == "S-1"
+    assert doc["camera"] == {
+        "model": "Insta360 X4 Air",
+        "serial": "IAREA2312ABCD",
+        "firmware": "1.0.0",
+    }
+    assert doc["settings"] == {"resolution": "7680_3840_30", "lens": "pano"}
+    assert doc["files"] == ["VID_0001_00_001.insv", "VID_0001_10_001.insv"]
+    assert doc["start_command_gps_ns"] and doc["stop_command_gps_ns"]
+    assert doc["stop_command_gps_ns"] > doc["start_command_gps_ns"]
+    assert doc["clock_state_at_start"] == "pps"
+    assert doc["source"] == "kit" and doc["late_stop"] is False
+    assert doc["stop_failed"] is False
+    assert not session_path(rig, "video/camera_pending.json").exists()
+
+
+def test_stop_failure_writes_pending_then_late_stop(tmp_path):
+    rig = camera_rig(tmp_path)
+    rig.cmd(START)
+    rig.run(seconds=3)
+    rig.camera_helper.unplug()
+    rig.run(seconds=3)
+    rig.cmd("02 09")
+    assert rig.status()[30] == Result.OK
+    assert "camera_stop_failed" in event_types(rig)
+    pending = json.loads(session_path(rig, "video/camera_pending.json").read_text())
+    assert pending["session_id"] == "S-1" and pending["camera_serial"] == "IAREA2312ABCD"
+    assert pending["start_gps_ns"]
+    assert not session_path(rig, "video/camera_record.json").exists()
+
+    rig.camera_helper.replug()
+    st = rig.run(seconds=4)
+    assert not rig.camera_helper.recording
+    doc = record(rig)
+    assert doc["late_stop"] is True and doc["files"]
+    assert doc["stop_command_gps_ns"] > doc["start_command_gps_ns"]
+    assert not session_path(rig, "video/camera_pending.json").exists()
+    rows = list(csv.reader(session_path(rig, "gnss/events.csv").read_text().splitlines()))
+    late = [r for r in rows if r[2] == "camera_late_stop"]
+    assert len(late) == 1 and late[0][3] == ",".join(doc["files"])
+    assert st[77] == 1  # ready again
+
+
+def test_clock_set_state_file(tmp_path):
+    rig = camera_rig(tmp_path)
+    rig.cmd(START)
+    state = json.loads((rig.ssd / "kit-camera-state.json").read_text())
+    assert list(state["clock_set"]) == ["IAREA2312ABCD"]
+    assert state["clock_set"]["IAREA2312ABCD"].startswith("2026-")

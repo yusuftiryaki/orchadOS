@@ -23,6 +23,9 @@ from pathlib import Path
 from .gpstime import LEAP_SECONDS, gps_ns_to_utc_iso
 from .thresholds import FSYNC_INTERVAL_S
 
+CAMERA_RECORD_SCHEMA = "orchados.kit_camera/1"
+CAMERA_CLOCK_HEADER = "gps_time_ns,mono_us,rtt_us,media_ms"
+CAMERA_STATE_FILE = "kit-camera-state.json"
 EVENTS_HEADER = "esp_micros,gps_time_ns,event_type,payload,pps_esp_micros,pps_gps_time_ns"
 RECORDER_NAME = "kit-recorder"
 
@@ -80,6 +83,40 @@ def _fsync_dir(path: Path) -> None:
         os.close(fd)
 
 
+def write_camera_record(directory: Path, doc: dict) -> None:
+    """camera_record.json is written once and never changes (FileExistsError)."""
+    path = Path(directory) / "camera_record.json"
+    if path.exists():
+        raise FileExistsError(str(path))
+    write_json_atomic(path, doc)
+
+
+def load_camera_state(root: Path) -> dict[str, str]:
+    """Serial -> ISO time of the last clock sync (`<ssd>/kit-camera-state.json`)."""
+    try:
+        doc = json.loads((Path(root) / CAMERA_STATE_FILE).read_text(encoding="utf-8"))
+        clock_set = doc["clock_set"]
+    except (OSError, ValueError, KeyError, TypeError):
+        return {}
+    if not isinstance(clock_set, dict):
+        return {}
+    return {str(k): str(v) for k, v in clock_set.items()}
+
+
+def save_camera_state(root: Path, clock_set: Mapping[str, str]) -> None:
+    write_json_atomic(Path(root) / CAMERA_STATE_FILE, {"clock_set": dict(clock_set)})
+
+
+def append_event_row(
+    events_csv: Path, event_type: str, payload: str, at: TimeStamp, anchor: Anchor | None
+) -> None:
+    """One event row appended to a closed session's events.csv."""
+    with open(events_csv, "a", encoding="utf-8", newline="") as f:
+        f.write(format_event_row(event_type, payload, at, anchor))
+        f.flush()
+        os.fsync(f.fileno())
+
+
 def format_event_row(event_type: str, payload: str, at: TimeStamp, anchor: Anchor | None) -> str:
     out = io.StringIO()
     csv.writer(out, lineterminator="\n", quoting=csv.QUOTE_MINIMAL).writerow(
@@ -107,6 +144,7 @@ class SessionWriter:
         self.gnss_bytes = 0
         self._gnss = open(self.gnss_dir / "gnss.ubx", "ab")
         self._events = open(self.gnss_dir / "events.csv", "a", encoding="utf-8", newline="")
+        self._camera_clock = None
         self._last_fsync_us: int | None = None
         self._closed = False
 
@@ -162,6 +200,24 @@ class SessionWriter:
         self._gnss.write(data)
         self.gnss_bytes += len(data)
 
+    @property
+    def video_dir(self) -> Path:
+        """`<session>/video/`, created on demand."""
+        path = self.dir / "video"
+        path.mkdir(exist_ok=True)
+        return path
+
+    def append_camera_pair(self, pair) -> None:
+        """One camera_clock.csv row; the header goes in with the first one."""
+        if self._camera_clock is None:
+            path = self.video_dir / "camera_clock.csv"
+            fresh = not path.exists()
+            self._camera_clock = open(path, "a", encoding="utf-8", newline="", buffering=1)
+            if fresh:
+                self._camera_clock.write(CAMERA_CLOCK_HEADER + "\n")
+        gps = "" if pair.gps_time_ns is None else int(pair.gps_time_ns)
+        self._camera_clock.write(f"{gps},{pair.mono_us},{pair.rtt_us},{pair.media_ms}\n")
+
     def event(self, event_type: str, payload: str, at: TimeStamp, anchor: Anchor | None) -> None:
         self._events.write(format_event_row(event_type, payload, at, anchor))
         # Events are rare: hand each row to the OS at once, like the ESP32's flush.
@@ -175,7 +231,9 @@ class SessionWriter:
             self._fsync(now_mono_us)
 
     def _fsync(self, now_mono_us: int) -> None:
-        for f in (self._gnss, self._events):
+        for f in (self._gnss, self._events, self._camera_clock):
+            if f is None:
+                continue
             f.flush()
             os.fsync(f.fileno())
         self._last_fsync_us = now_mono_us
@@ -224,7 +282,9 @@ class SessionWriter:
     def abandon(self) -> None:
         """Close the file handles without writing anything more."""
         self._closed = True
-        for f in (self._gnss, self._events):
+        for f in (self._gnss, self._events, self._camera_clock):
+            if f is None:
+                continue
             try:
                 f.close()
             except OSError:
