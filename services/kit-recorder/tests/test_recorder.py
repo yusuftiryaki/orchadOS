@@ -941,3 +941,16 @@ def test_pending_of_a_recorded_session_is_dropped(tmp_path):
     rig.run(seconds=8)
     assert rig.camera_helper.recording
     assert not session_path(rig, "video/camera_pending.json").exists()
+
+
+def test_empty_listing_does_not_settle_a_pending(tmp_path):
+    rig = camera_rig(tmp_path)
+    start = 1_450_000_000_000_000_000
+    write_pending(rig, "S-1", start)
+    rig.camera_helper.files = []  # a transient empty listing
+    rig.run(seconds=8)
+    assert not session_path(rig, "video/camera_record.json").exists()
+    assert session_path(rig, "video/camera_pending.json").exists()
+    rig.camera_helper.files = ["/DCIM/Camera01/" + local_name(rig, start, 3)]
+    rig.run(seconds=40)
+    assert record(rig)["files"] == rig.camera_helper.files

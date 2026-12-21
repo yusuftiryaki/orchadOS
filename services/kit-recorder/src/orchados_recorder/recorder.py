@@ -455,11 +455,16 @@ class Recorder:
         """Delete the verified files (and their .lrv previews) from the camera.
 
         A file the camera no longer lists is gone from the card (deleted by hand):
-        it is only marked, not sent to `delete`."""
+        it is only marked, not sent to `delete`. An empty listing counts as a
+        failed `list` and is tried again later."""
         camera, transfer = self.deps.camera, self.deps.transfer
         try:
             pending = transfer.pending_deletes()
             listed = set(camera.list_files())
+            if pending and not listed:
+                # Never read "all gone" from an empty listing: a busy camera or
+                # an SDK quirk would leave every file on the card unmarked.
+                raise HelperError("list: empty listing while deletes are pending")
             by_name = {Path(f).name: f for f in listed}
             gone = [p for p in pending if p not in listed and Path(p).name not in by_name]
             resolved = {
@@ -587,7 +592,10 @@ class Recorder:
 
     def _late_list_work(self) -> None:
         try:
-            self._late_result = (self.deps.camera.list_files(), None)
+            files = self.deps.camera.list_files()
+            if not files:  # never settle a session from an empty listing
+                raise HelperError("list: empty listing")
+            self._late_result = (files, None)
         except HelperError as exc:
             self._late_result = (None, exc)
 

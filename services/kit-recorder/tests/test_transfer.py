@@ -470,12 +470,32 @@ def test_pending_file_gone_from_the_camera_clears(tmp_path):
     rig.command(transfer_cmd())
     rig.run(seconds=4)
     assert status_fields(rig).pending_delete == 2
-    rig.camera_helper.files = []  # deleted by hand on the camera
+    # deleted by hand on the camera; another recording is still listed
+    rig.camera_helper.files = [DIR + name("120000")]
     rig.camera_helper.mode = "control"
     rig.run(seconds=40)
     assert status_fields(rig).pending_delete == 0
     assert all(f["deleted_at"] for f in transfer_doc(rig.ssd)["files"])
     assert not [c for c, _ in rig.camera_helper.calls if c == "delete"]
+
+
+def test_empty_listing_never_marks_deletes(tmp_path):
+    rig, names = rig_with_session(tmp_path)
+    rig.camera_helper.mode = "transfer"
+    rig.run(seconds=3)
+    rig.command(transfer_cmd())
+    rig.run(seconds=4)
+    on_card = list(rig.camera_helper.files)
+    rig.camera_helper.files = []  # a transient empty listing (busy camera)
+    rig.camera_helper.mode = "control"
+    rig.run(seconds=40)
+    assert status_fields(rig).pending_delete == 2
+    assert all(f["deleted_at"] is None for f in transfer_doc(rig.ssd)["files"])
+    assert "list" in [c for c, _ in rig.camera_helper.calls]
+    rig.camera_helper.files = on_card  # the next listing is right
+    rig.run(seconds=40)
+    assert status_fields(rig).pending_delete == 0
+    assert rig.camera_helper.files == []
 
 
 def test_fadvise_dontneed_on_the_copy_and_the_verify_read(tmp_path, monkeypatch):
