@@ -367,12 +367,14 @@ Kayıt yokken kamera kartındaki videolar `transfer_video` ile SSD'ye alınır, 
 
 **Elle çekilen videolar:** kamerasız açılan bir oturumda video elle çekildiyse, karttaki hiçbir oturuma bağlı olmayan `VID_*` dosyaları, dosya adındaki başlangıç zamanı (kameranın yerel saati) oturumun başlangıç ve bitişi arasındaysa ya da başlangıçtan en çok 5 dk önceyse o oturumla eşlenir (en yakın başlangıç kazanır); kamera saati Pi'dan hiç ayarlanmamışsa eşleme yapılmaz.
 
-**`video/transfer.json`** (`schema: orchados.kit_transfer/1`): aktarım sonrası eklenir; `camera_record.json` değişmez.
+**`video/transfer.json`** (`schema: orchados.kit_video_transfer/1`): aktarım sonrası eklenir; `camera_record.json` değişmez.
 
 | Alan | Tür | Anlamı |
 | --- | --- | --- |
 | `session_id` | str | |
-| `files` | nesne[] | `name`, `bytes`, `sha256`, `verified_at` (ISO 8601 UTC), `deleted_at` (kameradan silindiyse; silme bekliyorsa yok) |
+| `files` | nesne[] | Her dosya için tam olarak: `name` (SSD'deki ad), `camera_path` (kameradaki yol), `bytes`, `sha256`, `copied_at`, `verified_at` (ISO 8601 UTC), `deleted_at` |
+
+`deleted_at` dosya kameranın kartından silinene kadar `null`'dır; silme, kamera kontrol kipine döndükten sonra SDK ile yapılır ve zamanı bu alana yazılır.
 
 ### Saat
 
