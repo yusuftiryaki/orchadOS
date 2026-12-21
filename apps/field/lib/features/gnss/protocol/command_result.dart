@@ -1,6 +1,6 @@
 /// Result of a logger command.
 ///
-/// Codes 0–9 and 255 come from the firmware (`last_cmd_result`), 10 only from
+/// Codes 0–9 and 255 come from the firmware (`last_cmd_result`), 10 and 11 only from
 /// the kit recorder (Raspberry Pi); [timeout], [disconnected] and [unknown]
 /// are produced by the app.
 enum CommandResult {
@@ -18,6 +18,10 @@ enum CommandResult {
   /// Kit recorder: a pre-check item failed and was not overridden; which
   /// one is in the status (`KitStatus.precheckFail`).
   precheckFailed(10, 'Ön kontrol geçmedi'),
+
+  /// Kit recorder: a video transfer is running; no recording starts and no
+  /// second transfer.
+  busy(11, 'Aktarım sürüyor'),
   none(255, 'Henüz komut yok'),
   timeout(null, 'Kaydedici yanıt vermedi'),
   disconnected(null, 'Kaydedici bağlı değil'),

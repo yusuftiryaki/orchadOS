@@ -135,6 +135,25 @@ String clockLabel(GnssStatus s) => switch (s.kit?.clock) {
   KitClock.unlocked || null => 'Kilitsiz',
 };
 
+/// "Kontrol kipinde, 155 GB boş, pil %89", or why the camera is not ready.
+String cameraLabel(GnssStatus s) {
+  final k = s.kit;
+  if (k == null) return '—';
+  final battery = k.cameraBatteryPct == null
+      ? ''
+      : ', pil %${k.cameraBatteryPct}';
+  return switch (k.cameraState) {
+    KitCamera.absent => 'Bağlı değil',
+    KitCamera.ready => 'Kontrol kipinde, ${k.cameraFreeGib} GB boş$battery',
+    KitCamera.recording => 'Kamera hâlâ kaydediyor',
+    KitCamera.transferMode => 'Dosya aktarım kipinde',
+    KitCamera.error => 'Kamera yardımcısı çalışmıyor',
+  };
+}
+
+Health cameraHealth(GnssStatus s) =>
+    kitCheckOk(s, KitCheck.camera) ? Health.ok : Health.bad;
+
 /// Health and value of a kit pre-check item.
 ({Health health, String value}) kitCheckLine(GnssStatus s, KitCheck c) =>
     switch (c) {
@@ -146,4 +165,5 @@ String clockLabel(GnssStatus s) => switch (s.kit?.clock) {
       KitCheck.clock => (health: clockHealth(s), value: clockLabel(s)),
       KitCheck.ssd => (health: sdHealth(s), value: sdLabel(s)),
       KitCheck.gnss => (health: gnssHealth(s), value: gnssLabel(s)),
+      KitCheck.camera => (health: cameraHealth(s), value: cameraLabel(s)),
     };

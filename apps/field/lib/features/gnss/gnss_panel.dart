@@ -3,8 +3,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../app/providers.dart';
 import '../../core/ui/widgets.dart';
+import '../transfer/video_transfer_screen.dart';
 import 'gnss_health.dart';
 import 'gnss_logger.dart';
+import 'protocol/gnss_status.dart';
 
 /// Connect button shown while the logger is not connected.
 class GnssConnectBar extends ConsumerWidget {
@@ -116,6 +118,15 @@ class GnssPanel extends ConsumerWidget {
                   value: clockLabel(s),
                   health: clockHealth(s),
                 ),
+                StatusLine(
+                  key: const Key('gnss-panel-camera'),
+                  icon: Icons.videocam,
+                  label: 'Kamera',
+                  value: cameraLabel(s),
+                  health: kit.cameraState == KitCamera.absent
+                      ? Health.warn
+                      : cameraHealth(s),
+                ),
                 // Overridden items stay visible for the whole recording.
                 if (kit.overrides.isNotEmpty)
                   StatusLine(
@@ -124,6 +135,28 @@ class GnssPanel extends ConsumerWidget {
                     label: 'Atlanan',
                     value: kit.overrides.map((c) => c.label).join(', '),
                     health: Health.warn,
+                  ),
+                if (!s.recording)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 8),
+                    child: OutlinedButton.icon(
+                      key: const Key('gnss-panel-transfer'),
+                      style: OutlinedButton.styleFrom(
+                        minimumSize: const Size.fromHeight(56),
+                      ),
+                      icon: const Icon(Icons.move_to_inbox),
+                      label: Text(
+                        kit.pendingDelete > 0
+                            ? 'Kayıtları aktar (${kit.pendingDelete} bekliyor)'
+                            : 'Kayıtları aktar',
+                        style: const TextStyle(fontSize: 18),
+                      ),
+                      onPressed: () => Navigator.of(context).push(
+                        MaterialPageRoute<void>(
+                          builder: (_) => const VideoTransferScreen(),
+                        ),
+                      ),
+                    ),
                   ),
               ],
             ],

@@ -97,7 +97,7 @@ class FakeGnssLogger extends GnssLoggerBase {
     tick();
   }
 
-  /// Kit recorder extension sent with every status (77-byte form); null
+  /// Kit recorder extension sent with every status (93-byte form); null
   /// imitates the ESP32.
   KitStatus? get kit => _kit;
 
@@ -198,6 +198,7 @@ class FakeGnssLogger extends GnssLoggerBase {
         // The ESP32 firmware takes no override byte.
         if (kit == null && overrideMask != null) return CommandResult.malformed;
         if (_status.recording) return CommandResult.alreadyRecording;
+        if (kit != null && kit.transferState.running) return CommandResult.busy;
         if (!_status.sdPresent) return CommandResult.sdMissing;
         if (_status.sdLowSpace) return CommandResult.sdFull;
         if (_status.sdError) return CommandResult.sdError;
@@ -211,9 +212,16 @@ class FakeGnssLogger extends GnssLoggerBase {
         }
         _status = _status.copyWith(recording: true, bytesWritten: 0);
         if (kit != null) {
+          final applied = KitCheck.fromMask(mask & failing);
           _kit = kit.copyWith(
             // The kit applies only the items that fail now.
-            overrides: KitCheck.fromMask(mask & failing),
+            overrides: applied,
+            // The kit starts the camera unless that item was skipped.
+            cameraState:
+                kit.cameraState == KitCamera.ready &&
+                    !applied.contains(KitCheck.camera)
+                ? KitCamera.recording
+                : kit.cameraState,
             lidarGapCount: 0,
             lidarLongestGapS: 0,
             lidarWrittenMib: 0,
@@ -223,7 +231,27 @@ class FakeGnssLogger extends GnssLoggerBase {
       case StopSession():
         if (!_status.recording) return CommandResult.notRecording;
         _status = _status.copyWith(recording: false);
-        if (kit != null) _kit = kit.copyWith(overrides: const []);
+        if (kit != null) {
+          _kit = kit.copyWith(
+            overrides: const [],
+            cameraState: kit.cameraState == KitCamera.recording
+                ? KitCamera.ready
+                : kit.cameraState,
+          );
+        }
+        return CommandResult.ok;
+      case TransferVideo():
+        if (kit == null) return CommandResult.unknownOpcode;
+        if (_status.recording) return CommandResult.alreadyRecording;
+        if (!_status.sdPresent) return CommandResult.sdMissing;
+        if (kit.transferState.running) return CommandResult.busy;
+        // The tests move the transfer along by setting [kit].
+        _kit = kit.copyWith(
+          transferState: KitTransfer.waitingMode,
+          transferError: 0,
+          transferDoneMib: 0,
+          transferTotalMib: 0,
+        );
         return CommandResult.ok;
       case MarkEvent():
         return _status.recording

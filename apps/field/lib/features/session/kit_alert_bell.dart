@@ -29,14 +29,15 @@ class KitAlertBell {
 
   /// Alerts that are the expected result of an overridden item. A dead or
   /// slow LiDAR raises `lidar_silent` or `lidar_rate_low`; the clock without
-  /// PPS raises `clock_unlocked`. `lidar_not_written` is not among them: the
-  /// kit holds it back while the LiDAR is silent, so it means the bag writer
+  /// PPS raises `clock_unlocked`; a skipped camera raises `camera`.
+  /// `lidar_not_written` is not among them: the kit holds it back while the LiDAR is silent, so it means the bag writer
   /// itself failed. The LiDAR mode raises no alert.
   static Set<KitAlert> silencedBy(Iterable<KitCheck> overrides) => {
     for (final c in overrides)
       ...switch (c) {
         KitCheck.lidar => const [KitAlert.lidarSilent, KitAlert.lidarRateLow],
         KitCheck.clock => const [KitAlert.clockUnlocked],
+        KitCheck.camera => const [KitAlert.camera],
         _ => const <KitAlert>[],
       },
   };

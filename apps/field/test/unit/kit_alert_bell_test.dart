@@ -117,4 +117,14 @@ void main() {
     expect(KitAlertBell.silencedBy(const [KitCheck.lidarMode]), isEmpty);
     expect(KitAlertBell.silencedBy(const []), isEmpty);
   });
+
+  test('the alert of a skipped camera does not ring', () {
+    final bell = KitAlertBell();
+    expect(
+      run(bell, 0, 12, (_) => [KitAlert.camera], overrides: [KitCheck.camera]),
+      isEmpty,
+    );
+    expect(bell.seen, [KitAlert.camera]);
+    expect(run(KitAlertBell(), 0, 0, (_) => [KitAlert.camera]), [0]);
+  });
 }

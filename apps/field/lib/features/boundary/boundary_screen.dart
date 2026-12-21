@@ -93,7 +93,7 @@ class BoundaryScreen extends ConsumerWidget {
               label: 'Köşe (${boundary.length})',
               busy: state.busy,
               color: Colors.indigo,
-              onPressed: state.isRecording && state.startQrShown
+              onPressed: state.isRecording && state.startSynced
                   ? controller.markCorner
                   : null,
             ),

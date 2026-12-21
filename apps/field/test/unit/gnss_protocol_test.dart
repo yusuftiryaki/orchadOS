@@ -247,9 +247,9 @@ void main() {
       clockOffsetUs: -12,
     );
 
-    test('77-byte status decodes the kit extension', () {
+    test('93-byte status decodes the kit extension', () {
       final bytes = healthyStatus.encode(includePosition: true, kit: kit);
-      expect(bytes.length, 77);
+      expect(bytes.length, 93);
       expect(bytes[51], 1);
       final s = GnssStatus.decode(bytes);
       expect(s.isKit, isTrue);
@@ -288,7 +288,7 @@ void main() {
           clockOffsetUs: -2,
         ),
       );
-      expect(bytes.length, 77);
+      expect(bytes.length, 93);
       expect(bytes.sublist(51, 59), [1, 2, 2, 1, 0x19, 0x48, 0x06, 0]);
       expect(bytes.sublist(59, 63), [0x04, 0x03, 0x02, 0x01]);
       expect(bytes.sublist(63, 65), [0x06, 0x05]);
@@ -296,16 +296,23 @@ void main() {
       expect(bytes.sublist(67, 69), [0x0A, 0x09]);
       expect(bytes.sublist(69, 73), [0x0E, 0x0D, 0x0C, 0x0B]);
       expect(bytes.sublist(73, 77), [0xFE, 0xFF, 0xFF, 0xFF]);
+      // Camera and transfer fields at their defaults.
+      expect(bytes.sublist(77, 93), [
+        0, 255, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, //
+      ]);
       expect(GnssStatus.decode(bytes).encode(), bytes);
       expect(GnssStatus.decode(bytes).kit!.clock, KitClock.usb);
     });
 
-    test('clock_state codes: 0 unlocked, 1 usb, 2 pps; unknown is unlocked', () {
-      expect(KitClock.fromCode(0), KitClock.unlocked);
-      expect(KitClock.fromCode(1), KitClock.usb);
-      expect(KitClock.fromCode(2), KitClock.pps);
-      expect(KitClock.fromCode(7), KitClock.unlocked);
-    });
+    test(
+      'clock_state codes: 0 unlocked, 1 usb, 2 pps; unknown is unlocked',
+      () {
+        expect(KitClock.fromCode(0), KitClock.unlocked);
+        expect(KitClock.fromCode(1), KitClock.usb);
+        expect(KitClock.fromCode(2), KitClock.pps);
+        expect(KitClock.fromCode(7), KitClock.unlocked);
+      },
+    );
 
     test('51-byte status has no kit extension', () {
       final s = GnssStatus.decode(healthyStatus.encode(includePosition: true));
@@ -333,12 +340,16 @@ void main() {
         KitCheck.gnss,
       ]);
       expect(KitCheck.toMask([KitCheck.clock, KitCheck.lidar]), 0x05);
-      expect(KitCheck.overridableMask, 0x07);
+      expect(KitCheck.overridableMask, 0x27);
       expect(KitCheck.values.where((c) => c.overridable), [
         KitCheck.lidar,
         KitCheck.lidarMode,
         KitCheck.clock,
+        KitCheck.camera,
       ]);
+      expect(KitCheck.camera.bit, 0x20);
+      expect(KitAlert.camera.bit, 0x80);
+      expect(KitAlert.camera.label, 'Kamera kaydetmiyor');
       expect(KitAlert.fromMask(0x41), [KitAlert.lidarSilent, KitAlert.ssdLow]);
       expect(KitCheck.values.map((c) => c.code), [
         'lidar',
@@ -346,7 +357,84 @@ void main() {
         'clock',
         'ssd',
         'gnss',
+        'camera',
       ]);
+    });
+
+    test('77-byte status (kit before the camera fields) has no camera', () {
+      final bytes = healthyStatus.encode(kit: kit).sublist(0, 77);
+      final k = GnssStatus.decode(bytes).kit!;
+      expect(k.cameraState, KitCamera.absent);
+      expect(k.cameraBatteryPct, isNull);
+      expect(k.cameraFreeGib, 0);
+      expect(k.transferState, KitTransfer.none);
+      expect(k.pendingDelete, 0);
+      expect(k.lidarWrittenMib, 900);
+    });
+
+    test('camera and transfer fields, offsets 77-92', () {
+      final bytes = healthyStatus.encode(
+        kit: const KitStatus(
+          cameraState: KitCamera.transferMode,
+          cameraBatteryPct: 89,
+          cameraFreeGib: 0x0102,
+          transferState: KitTransfer.copying,
+          transferError: 0,
+          transferDoneMib: 0x03040506,
+          transferTotalMib: 0x0708090A,
+          pendingDelete: 0x0B0C,
+        ),
+      );
+      expect(bytes.sublist(77, 93), [
+        3, 89, 0x02, 0x01, 2, 0, //
+        0x06, 0x05, 0x04, 0x03, //
+        0x0A, 0x09, 0x08, 0x07, //
+        0x0C, 0x0B,
+      ]);
+      final k = GnssStatus.decode(bytes).kit!;
+      expect(k.cameraState, KitCamera.transferMode);
+      expect(k.cameraBatteryPct, 89);
+      expect(k.cameraFreeGib, 0x0102);
+      expect(k.transferState, KitTransfer.copying);
+      expect(k.transferDoneMib, 0x03040506);
+      expect(k.transferTotalMib, 0x0708090A);
+      expect(k.pendingDelete, 0x0B0C);
+    });
+
+    test('camera battery 255 is unknown; unknown codes are safe', () {
+      final bytes = healthyStatus.encode(kit: kit)
+        ..[77] = 9
+        ..[81] = 9;
+      final k = GnssStatus.decode(bytes).kit!;
+      expect(k.cameraBatteryPct, isNull);
+      expect(k.cameraState, KitCamera.absent);
+      expect(k.transferState, KitTransfer.none);
+    });
+
+    test('transfer_video encodes [0x04, seq] and decodes back', () {
+      const cmd = TransferVideo(seq: 7);
+      expect(cmd.encode(), [0x04, 7]);
+      final d = GnssCommand.decode([0x04, 7]);
+      expect(d.result, CommandResult.ok);
+      expect(d.command, isA<TransferVideo>());
+      expect(d.command!.seq, 7);
+      expect(GnssCommand.decode([0x04, 7, 1]).result, CommandResult.malformed);
+    });
+
+    test('busy result code', () {
+      expect(CommandResult.fromCode(11), CommandResult.busy);
+      expect(CommandResult.busy.message, 'Aktarım sürüyor');
+    });
+
+    test('camera may be overridden in the start byte', () {
+      expect(
+        GnssCommand.decode(hex('01 07 03 53 2D 31 04 50 2D 31 32 20')).result,
+        CommandResult.ok,
+      );
+      expect(
+        GnssCommand.decode(hex('01 07 03 53 2D 31 04 50 2D 31 32 40')).result,
+        CommandResult.invalidArgument,
+      );
     });
 
     test('precheck_failed result code', () {

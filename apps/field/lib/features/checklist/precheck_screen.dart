@@ -66,6 +66,10 @@ class PrecheckResult {
       gnssReady(status!) &&
       kitCheckOk(status!, KitCheck.gnss);
 
+  /// With the kit recorder the kit starts the camera itself (or the crew
+  /// skipped it on purpose), so there is no "camera is recording" answer.
+  bool get cameraConfirmed => cameraRecording || (status?.isKit ?? false);
+
   List<KitCheck> get _kitFailed => status?.kit?.precheckFail ?? const [];
 
   /// Failed kit items that block the start: SSD and receiver always, the
@@ -90,7 +94,7 @@ class PrecheckResult {
       gnssOk &&
       kitBlocking.isEmpty &&
       lensClean &&
-      cameraRecording &&
+      cameraConfirmed &&
       spraying != null &&
       (!harvestAsked || harvest != null) &&
       platform != null &&
@@ -282,13 +286,14 @@ class _PrecheckScreenState extends ConsumerState<PrecheckScreen> {
             value: _lensClean,
             onChanged: (v) => setState(() => _lensClean = v),
           ),
-          _ManualItem(
-            key: const Key('check-camera'),
-            icon: Icons.videocam,
-            title: 'Kamerada video kaydı başladı',
-            value: _cameraRecording,
-            onChanged: (v) => setState(() => _cameraRecording = v),
-          ),
+          if (kit == null)
+            _ManualItem(
+              key: const Key('check-camera'),
+              icon: Icons.videocam,
+              title: 'Kamerada video kaydı başladı',
+              value: _cameraRecording,
+              onChanged: (v) => setState(() => _cameraRecording = v),
+            ),
           _SprayingItem(
             value: _spraying,
             onChanged: (v) => setState(() => _spraying = v),
@@ -399,6 +404,9 @@ String kitOverrideQuestion(KitCheck c) => switch (c) {
   KitCheck.clock =>
     "Saat GPS'e kilitli değil. Zaman eşlemesi kaba olacak. "
         'Yine de başlatılsın mı?',
+  KitCheck.camera =>
+    'Kamera kit tarafından kaydedilmeyecek. Kamerayı elle başlatın; '
+        'saat QR ile eşlenecek. Atlansın mı?',
   KitCheck.ssd || KitCheck.gnss => throw ArgumentError.value(c, 'check'),
 };
 
@@ -424,6 +432,7 @@ class _KitItem extends StatelessWidget {
     KitCheck.clock => Icons.timer_outlined,
     KitCheck.ssd => Icons.storage,
     KitCheck.gnss => Icons.satellite_alt,
+    KitCheck.camera => Icons.videocam,
   };
 
   @override
@@ -459,12 +468,21 @@ class _KitItem extends StatelessWidget {
             SwitchListTile(
               key: Key('kit-override-${check.code}'),
               minTileHeight: 60,
-              title: const Text(
-                'Yine de başlat',
-                style: TextStyle(fontSize: 18),
+              title: Text(
+                check == KitCheck.camera ? 'Atla' : 'Yine de başlat',
+                style: const TextStyle(fontSize: 18),
               ),
               value: overridden,
               onChanged: onOverride,
+            ),
+          if (overridden && check == KitCheck.camera)
+            const Padding(
+              key: Key('kit-camera-qr-note'),
+              padding: EdgeInsets.fromLTRB(16, 0, 16, 12),
+              child: Text(
+                'QR ile eşlenecek: kamerayı elle başlatın.',
+                style: TextStyle(fontSize: 16),
+              ),
             ),
         ],
       ),
