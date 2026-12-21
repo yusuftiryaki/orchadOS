@@ -555,11 +555,28 @@ class Recorder:
                 pending = json.loads(path.read_text(encoding="utf-8"))
             except (OSError, ValueError):
                 continue
+            if (path.parent / "camera_record.json").exists():
+                # Settled already; the pending outlived it (a crash in between).
+                try:
+                    path.unlink()
+                except OSError as exc:
+                    log.warning("cannot remove %s: %s", path, exc)
+                continue
             if isinstance(pending, dict) and pending.get("camera_serial") == serial:
                 pending.setdefault("session_id", path.parent.parent.name)
                 found.append((path, pending))
-        found.sort(key=lambda item: item[1].get("start_gps_ns") or 0, reverse=True)
+        found.sort(key=lambda item: self._pending_start_unix_ns(item[1]) or 0, reverse=True)
         return found
+
+    @staticmethod
+    def _pending_start_unix_ns(pending: dict) -> int | None:
+        """The session's camera start, Unix ns: `start_unix_ns`, or from the GPS
+        time in pendings written before that field."""
+        unix_ns = pending.get("start_unix_ns")
+        if isinstance(unix_ns, int):
+            return unix_ns
+        gps_ns = pending.get("start_gps_ns")
+        return gps_ns_to_unix_ns(gps_ns) if isinstance(gps_ns, int) else None
 
     def _late_stop_work(self) -> None:
         """Off the tick: the stop command can take seconds."""
@@ -588,13 +605,14 @@ class Recorder:
             if job["kind"] == "stop":
                 self._write_late_record(job, path, pending, files)
             else:
-                start = self._local_time(pending.get("start_gps_ns"))
+                start = self._local_time(self._pending_start_unix_ns(pending))
                 self._write_late_record(job, path, pending, files_since(files, start))
 
-    def _local_time(self, gps_ns: int | None) -> datetime | None:
-        if gps_ns is None:
+    def _local_time(self, unix_ns: int | None) -> datetime | None:
+        """The camera's local time (the Pi sets it) of a Unix time."""
+        if unix_ns is None:
             return None
-        utc = datetime.fromtimestamp(gps_ns_to_unix_ns(gps_ns) / 1e9, UTC).replace(tzinfo=None)
+        utc = datetime.fromtimestamp(unix_ns / 1e9, UTC).replace(tzinfo=None)
         return utc + timedelta(seconds=self.clock.utc_offset_s())
 
     def _write_late_record(self, job: dict, path: Path, pending: dict, files: list[str]) -> None:
@@ -797,6 +815,7 @@ class Recorder:
         camera_started = False
         if self.deps.camera is not None and Check.CAMERA not in overrides:
             camera_start = self._now()
+            camera_start_unix_ns = self.clock.now_unix_ns()
             try:
                 self.deps.camera.begin_recording()
             except HelperError as exc:
@@ -813,7 +832,14 @@ class Recorder:
                 "info": self.deps.camera.info(),
                 "resolution": self.deps.camera.resolution,
                 "start_gps_ns": camera_start.gps_ns,
+                "start_unix_ns": camera_start_unix_ns,
             }
+            # Until camera_record.json is written: a power cut or a crash leaves
+            # this, and the late stop or `list` settles it (docs/arayuzler.md).
+            try:
+                self._write_pending(writer, [])
+            except OSError as exc:
+                log.error("cannot write camera_pending.json: %s", exc)
 
         self.writer = writer
         self._camera_session = camera_started
@@ -973,17 +999,7 @@ class Recorder:
             log.error("cannot stop the camera: %s; it is stopped when it is back", exc)
             try:
                 writer.event("camera_stop_failed", "", stop, self.anchor)
-                info = meta["info"]
-                write_json_atomic(
-                    writer.video_dir / "camera_pending.json",
-                    {
-                        "session_id": writer.session_id,
-                        "start_gps_ns": meta["start_gps_ns"],
-                        "camera_serial": info.serial if info is not None else "",
-                        "seen_idle": False,
-                        "events": self._camera_events,
-                    },
-                )
+                self._write_pending(writer, self._camera_events)
             except OSError as write_exc:
                 log.error("cannot write camera_pending.json: %s", write_exc)
                 return False
@@ -1005,7 +1021,26 @@ class Recorder:
         except OSError as exc:
             log.error("cannot write camera_record.json: %s", exc)
             return False
+        try:
+            (writer.video_dir / "camera_pending.json").unlink(missing_ok=True)
+        except OSError as exc:  # the record exists: the idle scan drops it later
+            log.warning("cannot remove camera_pending.json: %s", exc)
         return True
+
+    def _write_pending(self, writer: SessionWriter, events: list[dict]) -> None:
+        meta = self._camera_meta
+        info = meta["info"]
+        write_json_atomic(
+            writer.video_dir / "camera_pending.json",
+            {
+                "session_id": writer.session_id,
+                "start_gps_ns": meta["start_gps_ns"],
+                "start_unix_ns": meta["start_unix_ns"],
+                "camera_serial": info.serial if info is not None else "",
+                "seen_idle": False,
+                "events": events,
+            },
+        )
 
     # --- status --------------------------------------------------------------
 

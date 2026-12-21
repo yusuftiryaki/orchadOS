@@ -844,3 +844,100 @@ def test_unprepared_camera_falls_back_like_a_failed_start(tmp_path):
     rig.cmd(START_NO_CAMERA)  # skipped: QR
     assert rig.status()[30] == Result.OK
     assert "start" not in [c for c, _ in rig.camera_helper.calls]
+
+
+# --- power cut or crash mid-session (camera_pending.json from the start) -----
+
+
+def test_pending_written_at_start_and_removed_at_stop(tmp_path):
+    rig = camera_rig(tmp_path)
+    t0 = rig.clock.now_unix_ns()
+    rig.cmd(START)
+    pending = json.loads(session_path(rig, "video/camera_pending.json").read_text())
+    assert pending["session_id"] == "S-1" and pending["camera_serial"] == "IAREA2312ABCD"
+    assert pending["start_gps_ns"] and pending["seen_idle"] is False
+    assert t0 <= pending["start_unix_ns"] <= rig.clock.now_unix_ns()
+    rig.run(seconds=2)
+    rig.cmd("02 09")
+    assert record(rig)["source"] == "kit"
+    assert not session_path(rig, "video/camera_pending.json").exists()
+
+
+def _restart(rig, tmp_path, recording):
+    """The power came back: a new recorder on the same SSD and clock; the camera
+    kept its state (still recording, or stopped by the crew)."""
+    old = rig.camera_helper
+    rig2 = FakeRig(rig.ssd, clock=rig.clock, with_camera=True)
+    new = rig2.camera_helper
+    new.recording = recording
+    new._rec_unix_ns, new._rec_mono_us, new.tz_offset_s = (
+        old._rec_unix_ns,
+        old._rec_mono_us,
+        old.tz_offset_s,
+    )
+    if not recording:  # the crew stopped it by hand: the files are on the card
+        start = old._rec_unix_ns
+        new.files = [
+            new.local_name(start - 600 * 10**9),  # an earlier recording
+            new.local_name(start, "00"),
+            new.local_name(start, "10"),
+        ]
+    return rig2
+
+
+def test_power_cut_mid_session_late_stops_the_camera(tmp_path):
+    rig = camera_rig(tmp_path)
+    rig.cmd(START)
+    rig.run(seconds=3)
+    rig2 = _restart(rig, tmp_path, recording=True)  # no stop ever came
+    rig2.run(seconds=8)
+    assert meta(rig2)["stop_reason"] == "power_loss"
+    assert not rig2.camera_helper.recording  # the kit stopped it
+    doc = record(rig2)
+    assert doc["late_stop"] is True and doc["resolved_by"] == "stop"
+    assert doc["files"] and doc["start_command_gps_ns"]
+    assert not session_path(rig2, "video/camera_pending.json").exists()
+    assert "camera_late_stop" in event_types(rig2)
+
+    # ... and the transfer binds the video to the session
+    card = rig2.card / "DCIM" / "Camera01"
+    card.mkdir(parents=True)
+    for f in doc["files"]:
+        (card / f.rsplit("/", 1)[1]).write_bytes(b"x" * 100)
+    rig2.camera_helper.mode = "transfer"
+    rig2.run(seconds=3)
+    rig2.command(bytes([0x04, 9]))
+    rig2.run(seconds=4)
+    copied = json.loads(session_path(rig2, "video/transfer.json").read_text())["files"]
+    assert sorted(f["camera_path"] for f in copied) == sorted(doc["files"])
+
+
+def test_crash_with_unlocked_clock_resolves_by_list_from_unix_time(tmp_path):
+    rig = camera_rig(tmp_path)
+    rig.clock.tracking_value = Tracking("", 0, False)  # unlocked
+    rig.run(seconds=2)
+    rig.cmd(START + " 04")  # clock skipped, camera on
+    assert rig.status()[30] == Result.OK
+    pending = json.loads(session_path(rig, "video/camera_pending.json").read_text())
+    assert pending["start_gps_ns"] is None and pending["start_unix_ns"]
+    rig.run(seconds=3)
+    rig2 = _restart(rig, tmp_path, recording=False)
+    rig2.run(seconds=8)
+    doc = record(rig2)
+    assert doc["resolved_by"] == "list" and doc["late_stop"] is False
+    assert doc["files"] == sorted(rig2.camera_helper.files[1:])
+    assert not session_path(rig2, "video/camera_pending.json").exists()
+
+
+def test_pending_of_a_recorded_session_is_dropped(tmp_path):
+    """camera_record.json written but the pending not removed (crash between)."""
+    rig = camera_rig(tmp_path)
+    rig.cmd(START)
+    rig.run(seconds=2)
+    pending = session_path(rig, "video/camera_pending.json").read_text()
+    rig.cmd("02 09")
+    session_path(rig, "video/camera_pending.json").write_text(pending)
+    rig.camera_helper.recording = True  # a manual recording; must not be stopped
+    rig.run(seconds=8)
+    assert rig.camera_helper.recording
+    assert not session_path(rig, "video/camera_pending.json").exists()
