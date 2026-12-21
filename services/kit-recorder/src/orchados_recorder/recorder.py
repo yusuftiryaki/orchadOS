@@ -777,11 +777,6 @@ class Recorder:
             return Result.ALREADY_RECORDING
         if self.deps.transfer is not None and self.deps.transfer.active:
             return Result.BUSY
-        if self.deps.camera is not None and not Check(cmd.override_mask) & Check.CAMERA:
-            # A camera delete or late stop/list holds the helper: try again shortly.
-            self._finish_late_stop()
-            if self._delete_busy or self._late_job is not None:
-                return Result.BUSY
         if self.deps.motor is not None:
             self.deps.motor.request(self.clock.now_mono_us())
         self.deps.lidar.apply_mode()
@@ -795,6 +790,12 @@ class Recorder:
         failing = precheck_failures(snap)
         if failing & ~Check(cmd.override_mask):
             return Result.PRECHECK_FAILED
+        camera_skipped = Check.CAMERA in Check(cmd.override_mask) & failing
+        if self.deps.camera is not None and not camera_skipped:
+            # A camera delete or late stop/list holds the helper: try again shortly.
+            self._finish_late_stop()
+            if self._delete_busy or self._late_job is not None:
+                return Result.BUSY
         if session_dir(self.deps.ssd_mount, cmd.session_id).exists():
             return Result.SESSION_EXISTS
 

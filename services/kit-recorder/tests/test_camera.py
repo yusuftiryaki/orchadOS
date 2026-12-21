@@ -455,7 +455,7 @@ def test_prepared_again_after_each_stop():
     assert not mon.precheck_ok()  # not prepared yet
     fake.calls.clear()
     step(clock, mon)
-    assert [c for c, _ in fake.calls] == ["prepare"]
+    assert [c for c, _ in fake.calls] == ["status", "prepare"]  # idle confirmed first
     assert mon.precheck_ok()
 
 
@@ -515,3 +515,32 @@ def test_begin_recording_does_not_wait_long_for_the_worker(monkeypatch):
     finally:
         release.set()
         t.join()
+
+
+def test_no_prepare_after_a_warning_event_while_still_recording():
+    """battery_low (and maybe temperature_high) can be a warning: the camera
+    goes on recording. prepare waits for a status read that shows it idle."""
+    clock, fake, mon = make()
+    step(clock, mon)
+    mon.begin_recording()
+    fake.calls.clear()
+    fake.emit("battery_low")
+    assert fake.recording  # the fake keeps recording on a warning
+    step(clock, mon, 1, n=8)
+    assert "prepare" not in [c for c, _ in fake.calls]
+    assert mon.state() == CameraState.RECORDING  # the status read says so
+    fake.recording = False
+    step(clock, mon, 1, n=6)
+    assert "prepare" in [c for c, _ in fake.calls]
+    assert mon.precheck_ok()
+
+
+def test_fake_stops_on_capture_stopped_only():
+    clock, fake, mon = make()
+    step(clock, mon)
+    mon.begin_recording()
+    for name in ("battery_low", "temperature_high"):
+        fake.emit(name)
+        assert fake.recording
+    fake.emit("capture_stopped")
+    assert not fake.recording

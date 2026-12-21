@@ -270,6 +270,9 @@ class CameraMonitor:
         # sync_time + start and fits the app's 3 s wait.
         self._prepared = False
         self._prepare_retry_at = 0
+        # A status read since the last start, stop or stop event showed the
+        # camera idle: only then is `prepare` sent (it changes the settings).
+        self._idle_confirmed = False
         self._io = threading.RLock()  # the link and the connection fields
         self._state_lock = threading.Lock()  # queued events and pairs
         self._events: list[tuple[str, str]] = []
@@ -419,6 +422,7 @@ class CameraMonitor:
         self._error = False
         self._connected = True
         self._prepared = False
+        self._idle_confirmed = False
         self._prepare_retry_at = 0
         self.last_serial = self._info.serial or self.last_serial
         self._connected_at = now
@@ -433,6 +437,8 @@ class CameraMonitor:
         try:
             for name in self._link.events():
                 if name in STOP_EVENTS:
+                    # The status read decides whether it really stopped.
+                    self._idle_confirmed = False
                     if self._recording:
                         self._recording = False
                         self._prepared = False
@@ -452,7 +458,12 @@ class CameraMonitor:
                 pair = self._read_pair()
                 with self._state_lock:
                     self._pairs.append(pair)
-            if not self._recording and not self._prepared and now >= self._prepare_retry_at:
+            if (
+                self._idle_confirmed
+                and not self._recording
+                and not self._prepared
+                and now >= self._prepare_retry_at
+            ):
                 self._prepare(now)
         except HelperError:
             self._fail(events, now)
@@ -472,6 +483,7 @@ class CameraMonitor:
         if self._recording != self._status.recording:
             self._prepared = False  # a recording began or ended: prepare again when idle
         self._recording = self._status.recording
+        self._idle_confirmed = not self._status.recording
 
     def _prepare(self, now: int) -> None:
         """Both lenses, normal video, 8K. A refusal is tried again later; a hang
@@ -543,6 +555,7 @@ class CameraMonitor:
             ).isoformat()
         link.call("start")
         self._recording = True
+        self._idle_confirmed = False
         self._prepared = False  # used up: prepared again after the stop
         self._last_pair = None
         # The camera may take a moment to report "recording": the first status
@@ -554,6 +567,8 @@ class CameraMonitor:
             files = self._need_link().call("stop").get("files", [])
             self._recording = False
             self._prepared = False
+            self._idle_confirmed = False
+            self._last_status = None  # read it at once: then prepare
         return [str(f) for f in files]
 
     def drain_pairs(self) -> list[ClockPair]:

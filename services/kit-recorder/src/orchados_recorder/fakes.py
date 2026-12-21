@@ -274,6 +274,11 @@ class FakeCameraHelper:
         self._alive = False
 
     def emit(self, event: str) -> None:
+        """Queue a helper event. `capture_stopped` and `storage_full` end the
+        recording; `battery_low` and `temperature_high` are warnings here (the
+        SDK's meaning is unverified): the camera goes on recording."""
+        if event in ("capture_stopped", "storage_full"):
+            self.recording = False
         self._pending_events.append(event)
 
     def local_name(self, unix_ns: int, lens: str = "00", take: int = 1) -> str:

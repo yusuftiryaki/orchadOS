@@ -825,9 +825,16 @@ def test_start_is_busy_while_a_camera_job_runs(tmp_path):
     rig.cmd(START)
     assert rig.status()[30] == Result.BUSY
     assert not rig.recorder.recording
-    rig.cmd(START_NO_CAMERA)  # the camera skipped: nothing waits for it
+    # the camera bit in the mask, but the camera passes: it is used, so busy
+    rig.cmd(START_NO_CAMERA)
+    assert rig.status()[30] == Result.BUSY
+    rig.camera_helper.unplug()
+    rig.run(seconds=3)
+    rig.cmd(START_NO_CAMERA)  # the camera really skipped: nothing waits for it
     assert rig.status()[30] == Result.OK
     rig.cmd("02 09")
+    rig.camera_helper.replug()
+    rig.run(seconds=3)
     rig.recorder._delete_busy = False
     rig.recorder._late_job = {"kind": "list", "items": []}
     rig.cmd(START.replace("53 2d 31", "53 2d 32"))
