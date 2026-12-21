@@ -19,6 +19,7 @@ from .lidar import BagRecorder, FakeLidarMonitor, LidarConfig
 from .receiver import FakeTransport
 from .recorder import Deps, Recorder
 from .ssd import SsdStatus
+from .transfer import VideoTransfer
 from .ubx import CLASS_NAV, CLASS_RXM, ID_NAV_PVT, ID_RXM_RAWX, NavPvt, build_nav_pvt, frame
 
 _WEEK_MS = 604_800_000
@@ -139,6 +140,21 @@ class FakeRig:
                 self.camera_helper.new_link,
                 self.camera_helper.usb_mode,
             )
+        self.card = self.ssd.parent / "card"  # the camera card, mounted by a no-op
+        self.card.mkdir(exist_ok=True)
+        helper, cam = self.camera_helper, self.camera
+        self.transfer = VideoTransfer(
+            self.ssd,
+            lambda part, mount_point: None,
+            lambda mount_point: None,
+            card_finder=lambda: Path("/dev/fake1"),
+            usb_mode=helper.usb_mode if helper else (lambda: "absent"),
+            clock=self.clock,
+            mount_point=self.card,
+            clock_set=cam.clock_set_serials if cam else None,
+            serial=(lambda: cam.info().serial if cam.info() else None) if cam else None,
+            free_bytes=lambda path: 1 << 50,
+        )
         deps = Deps(
             clock=self.clock,
             transport=self.transport,
@@ -148,6 +164,7 @@ class FakeRig:
             probe_ssd=self._probe,
             receiver_timeout_s=0.05,
             camera=self.camera,
+            transfer=self.transfer,
             run_in_background=lambda fn: fn(),  # late stops run inline
         )
         self.recorder = Recorder(deps) if version is None else Recorder(deps, version=version)

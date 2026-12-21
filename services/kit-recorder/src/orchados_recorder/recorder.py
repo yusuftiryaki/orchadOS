@@ -44,6 +44,7 @@ from .protocol import (
     StartSession,
     Status,
     StopSession,
+    TransferVideo,
     check_names,
     decode_command,
     encode_status,
@@ -75,6 +76,7 @@ from .thresholds import (
     SSD_MIN_FREE_START_GIB,
     SSD_STOP_MIB,
 )
+from .transfer import VideoTransfer
 from .ubx import NavPvt
 
 log = logging.getLogger(__name__)
@@ -119,8 +121,10 @@ class Deps:
     run_in_background: Callable[[Callable[[], None]], None] = lambda fn: threading.Thread(
         target=fn, name="camera-late-stop", daemon=True
     ).start()
-    # Seconds before a failed late stop is tried again.
+    # Seconds before a failed late stop (or camera delete) is tried again.
     late_stop_retry_s: int = 30
+    # "Kayıtları aktar": None leaves transfer_video unsupported.
+    transfer: VideoTransfer | None = None
 
 
 def files_since(files: list[str], start_local: datetime | None) -> list[str]:
@@ -204,6 +208,10 @@ class Recorder:
         self._late_result: tuple[list[str] | None, Exception | None] | None = None
         self._late_retry_us = 0
         self._pending_scan_us = 0
+        # Transfer and camera deletes run off the tick (one job of each at a time).
+        self._transfer_busy = False
+        self._delete_busy = False
+        self._delete_retry_us = 0
 
         # Sessions this process stopped but could not close (SSD gone): their
         # stop_reason, written when the SSD is back.
@@ -346,6 +354,8 @@ class Recorder:
         if self.recording:
             self.bag_bytes = self.deps.bag.written_bytes(self.writer.lidar_dir)
         snap = self._evaluate(write_test=not self.recording)
+        if self.deps.transfer is not None:
+            self._tick_transfer(snap)
         if self.recording:
             self._tick_recording(snap)
         elif self.deps.camera is not None:
@@ -391,6 +401,64 @@ class Recorder:
             self.writer.maybe_fsync(snap.mono_us)
         except OSError as exc:
             self._fail("gnss_write", exc)
+
+    def _tick_transfer(self, snap: Snapshot) -> None:
+        """Hand the transfer's next unit of work, and the camera deletes that follow
+        it, to a worker: the tick never waits for file copying or the helper."""
+        transfer, camera = self.deps.transfer, self.deps.camera
+        if transfer.active:
+            if not self._transfer_busy:
+                self._transfer_busy = True
+                self.deps.run_in_background(self._transfer_work)
+            return
+        if (
+            camera is None
+            or self._delete_busy
+            or self.recording
+            or snap.mono_us < self._delete_retry_us
+            or camera.state() != CameraState.READY
+            or not self.ssd.present
+            or not transfer.pending_deletes()
+        ):
+            return
+        self._delete_busy = True
+        self.deps.run_in_background(self._delete_work)
+
+    def _transfer_work(self) -> None:
+        try:
+            self.deps.transfer.step(budget_s=0.5)
+        except Exception:
+            log.exception("transfer step failed")
+        finally:
+            self._transfer_busy = False
+
+    def _delete_work(self) -> None:
+        """Delete the verified files (and their .lrv previews) from the camera."""
+        camera, transfer = self.deps.camera, self.deps.transfer
+        try:
+            pending = transfer.pending_deletes()
+            listed = set(camera.list_files())
+            by_name = {Path(f).name: f for f in listed}
+            resolved = {p: p if p in listed else by_name.get(Path(p).name, p) for p in pending}
+            wanted = list(dict.fromkeys(resolved.values()))
+            for path in list(wanted):
+                stem = Path(path).with_suffix("")
+                preview = stem.with_name(
+                    stem.name.replace("VID_", "LRV_", 1).replace("_00_", "_01_", 1)
+                )
+                for lrv in (f"{stem}.lrv", f"{preview}.lrv"):
+                    if lrv in listed and lrv not in wanted:
+                        wanted.append(lrv)
+            deleted, failed = camera.delete(wanted)
+            transfer.mark_deleted([p for p, r in resolved.items() if r in deleted])
+            if failed:
+                log.warning("the camera could not delete %d files", len(failed))
+                self._delete_retry_us = self.clock.now_mono_us() + self.deps.late_stop_retry_s * _US
+        except HelperError as exc:
+            log.warning("camera delete failed: %s", exc)
+            self._delete_retry_us = self.clock.now_mono_us() + self.deps.late_stop_retry_s * _US
+        finally:
+            self._delete_busy = False
 
     def _camera_events_now(self) -> list[tuple[str, str]]:
         """The monitor's events for the session; also sets the camera alert."""
@@ -637,12 +705,25 @@ class Recorder:
                 result = self._stop_command()
             elif isinstance(cmd, MarkEvent):
                 result = self._mark(cmd)
+            elif isinstance(cmd, TransferVideo):
+                result = self._transfer_command()
         self.last_cmd_result = int(result)
         log.info("command %s seq %s -> %s", type(cmd).__name__, seq, Result(result).name)
+
+    def _transfer_command(self) -> Result:
+        if self.deps.transfer is None:
+            return Result.UNKNOWN_OPCODE
+        if self.recording:
+            return Result.ALREADY_RECORDING
+        if not self.ssd.present:
+            return Result.SD_MISSING
+        return self.deps.transfer.begin()
 
     def _start(self, cmd: StartSession) -> Result:
         if self.recording:
             return Result.ALREADY_RECORDING
+        if self.deps.transfer is not None and self.deps.transfer.active:
+            return Result.BUSY
         if self.deps.motor is not None:
             self.deps.motor.request(self.clock.now_mono_us())
         self.deps.lidar.apply_mode()
@@ -909,6 +990,18 @@ class Recorder:
                 fields["camera_free_gib"] = min(s.free_bytes >> 30, 0xFFFF)
         return fields
 
+    def _transfer_status_fields(self) -> dict:
+        t = self.deps.transfer
+        if t is None:
+            return {}
+        return {
+            "transfer_state": int(t.state),
+            "transfer_error": int(t.error),
+            "transfer_done_mib": t.done_mib,
+            "transfer_total_mib": t.total_mib,
+            "pending_delete": min(len(t.pending_deletes()), 0xFFFF) if self.ssd.present else 0,
+        }
+
     def status(self) -> bytes:
         pvt = self.receiver.last_pvt
         locked = self.clock_state.locked
@@ -971,6 +1064,7 @@ class Recorder:
             lidar_written_mib=self.bag_bytes >> 20,
             clock_offset_us=self.clock_offset_us,
             **self._camera_status_fields(),
+            **self._transfer_status_fields(),
         )
         out = encode_status(s)
         assert len(out) == STATUS_LEN

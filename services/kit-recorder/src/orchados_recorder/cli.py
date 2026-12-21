@@ -31,6 +31,7 @@ from .protocol import (
     valid_parcel_id,
     valid_session_id,
 )
+from .transfer import VideoTransfer, real_mount, real_umount
 
 log = logging.getLogger("orchados_recorder")
 
@@ -150,6 +151,16 @@ def cmd_run(args: argparse.Namespace) -> int:
         camera = CameraMonitor(config.camera, clock, lambda: HelperLink([helper]))
     elif config.camera.enabled:
         log.warning("camera helper %s not found; the camera is not driven", config.camera.helper)
+    transfer = VideoTransfer(
+        config.ssd_mount,
+        real_mount,
+        real_umount,
+        clock=clock,
+        clock_set=camera.clock_set_serials if camera is not None else None,
+        serial=(lambda: camera.info().serial if camera.info() else None)
+        if camera is not None
+        else None,
+    )
     deps = Deps(
         clock=clock,
         transport=transport,
@@ -163,6 +174,7 @@ def cmd_run(args: argparse.Namespace) -> int:
             else None
         ),
         camera=camera,
+        transfer=transfer,
     )
     recorder = Recorder(deps)
     if camera is not None:
