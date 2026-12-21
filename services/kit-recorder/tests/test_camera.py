@@ -400,3 +400,45 @@ def test_pair_gps_time_is_the_midpoint_of_the_query():
     mon.set_clock_locked(False)
     step(clock, mon, 1)
     assert mon.drain_pairs()[0].gps_time_ns is None
+
+
+def test_malformed_reply_drops_the_link_not_the_worker():
+    clock, fake, mon = make()
+    step(clock, mon)
+    mon.begin_recording()
+    real = fake._data
+    fake._data = lambda cmd, args: {} if cmd == "media_time" else real(cmd, args)
+    assert ("camera_lost", "") in step(clock, mon, 1)  # KeyError is not raised
+    fake._data = real
+    ev = step(clock, mon, 3, n=2)
+    assert ("camera_regained", "") in ev
+    assert mon.state() == CameraState.RECORDING
+
+
+def test_worker_thread_survives_any_exception(monkeypatch, caplog):
+    import time
+
+    from orchados_recorder import camera as cam_mod
+
+    monkeypatch.setattr(cam_mod, "WORKER_PERIOD_S", 0.01)
+    monkeypatch.setattr(cam_mod, "ERROR_BACKOFF_S", 0.01)
+    clock, fake, mon = make()
+    real_step, failures = mon.step, [2]
+
+    def flaky(now):
+        if failures[0]:
+            failures[0] -= 1
+            raise RuntimeError("unexpected")
+        real_step(now)
+
+    mon.step = flaky
+    mon.start()
+    try:
+        deadline = time.monotonic() + 3
+        while mon.state() != CameraState.READY and time.monotonic() < deadline:
+            time.sleep(0.01)
+        assert mon.state() == CameraState.READY
+        assert mon._thread.is_alive()
+        assert "unexpected" in caplog.text
+    finally:
+        mon.close()

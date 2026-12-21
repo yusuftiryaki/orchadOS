@@ -11,6 +11,7 @@ in control mode, keeps the status fresh and, while recording, collects pairs of
 from __future__ import annotations
 
 import json
+import logging
 import queue
 import subprocess
 import threading
@@ -25,6 +26,7 @@ from .clock import classify_clock
 from .gpstime import unix_ns_to_gps_ns
 from .protocol import CameraState
 
+log = logging.getLogger(__name__)
 USB_VENDOR = "2e1a"
 USB_PRODUCT_CONTROL = "0002"  # "Android ile kontrol"
 USB_PRODUCT_TRANSFER = "1005"  # file-transfer (mass storage)
@@ -279,8 +281,13 @@ class CameraMonitor:
         self._thread.start()
 
     def _run(self) -> None:
+        """The worker never dies: an unexpected error is logged, then it waits."""
         while not self._stop.wait(WORKER_PERIOD_S):
-            self.step(self.clock.now_mono_us())
+            try:
+                self.step(self.clock.now_mono_us())
+            except Exception:
+                log.exception("camera monitor step failed; next try in %g s", ERROR_BACKOFF_S)
+                self._stop.wait(ERROR_BACKOFF_S)
 
     def close(self) -> None:
         self._stop.set()
@@ -335,7 +342,12 @@ class CameraMonitor:
             return
         with self._io:
             events: list[tuple[str, str]] = []
-            self._step(events, now_mono_us)
+            try:
+                self._step(events, now_mono_us)
+            except Exception:
+                # A malformed reply or a bug: treat it like a helper fault.
+                log.exception("camera monitor step failed; dropping the helper")
+                self._fail(events, now_mono_us)
         if events:
             with self._state_lock:
                 self._events += events
