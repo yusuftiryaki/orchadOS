@@ -283,7 +283,7 @@ def test_mode_timeout(tmp_path):
 
 
 def test_mount_failure(tmp_path):
-    t, _ssd, _card, _c, _m, _n = one_session(tmp_path)
+    t, _ssd, _card, clock, _m, _n = one_session(tmp_path)
 
     def bad(part, mp):
         raise OSError("no")
@@ -291,7 +291,32 @@ def test_mount_failure(tmp_path):
     t._mount = bad
     t.begin()
     drive(t)
+    assert t.state == TransferState.WAITING_MODE  # retried while the card settles
+    clock.advance_us(9_000_000)
+    drive(t)
+    assert t.state == TransferState.WAITING_MODE
+    clock.advance_us(2_000_000)
+    drive(t)
     assert t.error == TransferError.MOUNT_FAILED
+
+
+def test_mount_retried_while_the_card_settles(tmp_path):
+    t, ssd, _card, clock, _m, names = one_session(tmp_path)
+    tries = []
+
+    def late(part, mp):  # udev has not made the partition's node yet
+        tries.append(part)
+        if len(tries) < 3:
+            raise OSError("mount: wrong fs type")
+
+    t._mount = late
+    t.begin()
+    for _ in range(5):
+        t.step()
+        clock.advance_us(1_000_000)
+    drive(t)
+    assert t.state == TransferState.DONE and len(tries) == 3
+    assert (ssd / "sessions/S-1/video" / names[0]).exists()
 
 
 def test_begin_busy_and_idle_states(tmp_path):
@@ -320,9 +345,17 @@ def test_find_card_partition(tmp_path):
     sys_block.mkdir()
     os.symlink(blk, sys_block / "sdb")
     os.symlink(other, sys_block / "sda")
-    assert find_card_partition(sys_block) == Path("/dev/sdb1")
+    nodes = tmp_path / "dev"
+    nodes.mkdir()
+    assert find_card_partition(sys_block, nodes) is None  # no device node yet
+    (nodes / "sdb").touch()
+    assert find_card_partition(sys_block, nodes) is None  # the partition's node is coming
+    (nodes / "sdb1").touch()
+    assert find_card_partition(sys_block, nodes) == nodes / "sdb1"
+    (blk / "sdb1").rmdir()  # no partition table: the whole disk
+    assert find_card_partition(sys_block, nodes) == nodes / "sdb"
     (dev / "idProduct").write_text("1004\n")
-    assert find_card_partition(sys_block) is None
+    assert find_card_partition(sys_block, nodes) is None
 
 
 # --- the recorder -------------------------------------------------------------

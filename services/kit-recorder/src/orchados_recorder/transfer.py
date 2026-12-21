@@ -41,6 +41,9 @@ log = logging.getLogger(__name__)
 TRANSFER_SCHEMA = "orchados.kit_video_transfer/1"
 CARD_MOUNT = Path("/run/orchados/camera-card")
 MODE_WAIT_S = 600
+# The card's partition (and its /dev node) can come a moment after the disk:
+# a failed mount is tried again for this long after the card first shows up.
+MOUNT_RETRY_S = 10
 MIN_FREE_AFTER_GIB = 20
 MATCH_SLACK = timedelta(minutes=5)
 PENDING_TTL_US = 30_000_000
@@ -53,8 +56,11 @@ ACTIVE = (TransferState.WAITING_MODE, TransferState.COPYING, TransferState.VERIF
 # --- the card ------------------------------------------------------------------
 
 
-def find_card_partition(sysfs_block: Path = Path("/sys/block")) -> Path | None:
-    """The `/dev/sdX1` of the disk whose USB parent is the camera in transfer mode."""
+def find_card_partition(
+    sysfs_block: Path = Path("/sys/block"), dev: Path = Path("/dev")
+) -> Path | None:
+    """The `/dev/sdX1` of the disk whose USB parent is the camera in transfer mode
+    (the whole disk if it has no partition). None until udev has made the node."""
     try:
         disks = sorted(sysfs_block.iterdir())
     except OSError:
@@ -71,7 +77,8 @@ def find_card_partition(sysfs_block: Path = Path("/sys/block")) -> Path | None:
                 continue
             if vendor == USB_VENDOR and product == USB_PRODUCT_TRANSFER:
                 part = disk.name + "1"
-                return Path("/dev") / (part if (real / part).exists() else disk.name)
+                node = Path(dev) / (part if (real / part).exists() else disk.name)
+                return node if node.exists() else None
             break
     return None
 
@@ -340,6 +347,7 @@ class VideoTransfer:
         self._abort = False
         self._pending: dict[str, str] | None = None
         self._pending_at = 0
+        self._card_seen_us: int | None = None
 
     # -- state (any thread) ------------------------------------------------------
 
@@ -397,6 +405,7 @@ class VideoTransfer:
             self._error = TransferError.NONE
             self._done_bytes = self._total_bytes = 0
             self._queue, self._copied = [], []
+            self._card_seen_us = None
             self._deadline_us = self._now_us() + MODE_WAIT_S * 1_000_000
         return Result.OK
 
@@ -448,9 +457,15 @@ class VideoTransfer:
             if self._now_us() > self._deadline_us:
                 self._fail(TransferError.MODE_TIMEOUT)
             return False
+        now = self._now_us()
+        if self._card_seen_us is None:
+            self._card_seen_us = now
         try:
             self._mount(part, self._mount_point)
         except Exception as exc:
+            if now - self._card_seen_us < MOUNT_RETRY_S * 1_000_000:
+                log.warning("cannot mount the camera card %s yet: %s; trying again", part, exc)
+                return False
             log.error("cannot mount the camera card %s: %s", part, exc)
             self._fail(TransferError.MOUNT_FAILED)
             return False
