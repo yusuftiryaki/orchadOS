@@ -74,6 +74,7 @@ def step(clock, mon, seconds=1.0, n=1):
     """Poll, then advance, n times; returns all events."""
     out = []
     for _ in range(n):
+        mon.step(clock.now_mono_us())
         out += mon.poll(clock.now_mono_us())
         clock.advance_us(int(seconds * S))
     return out
@@ -210,3 +211,84 @@ def test_list_and_delete():
     assert len(files) == 2
     assert mon.delete([files[0], "nope.insv"]) == ([files[0]], ["nope.insv"])
     assert mon.list_files() == [files[1]]
+
+
+@pytest.mark.parametrize(
+    "name", ["capture_stopped", "temperature_high", "storage_full", "battery_low"]
+)
+def test_self_stop_events_map_to_camera_stopped(name):
+    clock, fake, mon = make()
+    step(clock, mon)
+    mon.begin_recording()
+    fake.emit(name)
+    assert step(clock, mon, 1) == [("camera_stopped", name)]
+    assert step(clock, mon, 6, n=2) == []  # the status read does not repeat it
+
+
+def test_event_and_status_drop_report_once():
+    clock, fake, mon = make()
+    step(clock, mon)
+    mon.begin_recording()
+    fake.emit("temperature_high")
+    fake.recording = False
+    ev = step(clock, mon, 6, n=3)
+    assert ev == [("camera_stopped", "temperature_high")]
+
+
+def test_silent_status_drop_is_reported_once():
+    clock, fake, mon = make()
+    step(clock, mon)
+    mon.begin_recording()
+    step(clock, mon, 1)
+    fake.recording = False  # the camera stopped without telling us
+    ev = step(clock, mon, 6, n=3)
+    assert ev == [("camera_stopped", "capture_stopped")]
+
+
+def test_disconnected_event_is_a_loss():
+    clock, fake, mon = make()
+    step(clock, mon)
+    mon.begin_recording()
+    fake.emit("disconnected")
+    assert ("camera_lost", "") in step(clock, mon, 1)
+
+
+def test_poll_never_calls_the_helper():
+    clock, fake, mon = make()
+    assert mon.poll(clock.now_mono_us()) == []
+    assert fake.calls == [] and fake.starts == 0
+
+
+def test_error_clears_when_the_camera_goes_away():
+    clock = FakeClock()
+    mode = ["control"]
+
+    def factory():
+        raise FileNotFoundError("orchados-camera")
+
+    mon = CameraMonitor(CameraConfig(), clock, factory, lambda: mode[0])
+    step(clock, mon)
+    assert mon.state() == CameraState.ERROR
+    mode[0] = "absent"
+    step(clock, mon, 2, n=2)
+    assert mon.state() == CameraState.ABSENT
+
+
+def test_worker_thread_runs_and_stops():
+    import threading
+    import time
+
+    from orchados_recorder import camera as cam_mod
+
+    cam_mod.WORKER_PERIOD_S, old = 0.01, cam_mod.WORKER_PERIOD_S
+    try:
+        clock, fake, mon = make()
+        mon.start()
+        deadline = time.monotonic() + 3
+        while mon.state() != CameraState.READY and time.monotonic() < deadline:
+            time.sleep(0.01)
+        assert mon.state() == CameraState.READY
+        mon.close()
+        assert not any(t.name == "camera-monitor" for t in threading.enumerate())
+    finally:
+        cam_mod.WORKER_PERIOD_S = old

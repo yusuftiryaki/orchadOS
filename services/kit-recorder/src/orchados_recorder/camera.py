@@ -29,6 +29,9 @@ USB_VENDOR = "2e1a"
 USB_PRODUCT_CONTROL = "0002"  # "Android ile kontrol"
 USB_PRODUCT_TRANSFER = "1005"  # file-transfer (mass storage)
 SLOW_COMMANDS = {"connect", "prepare", "stop"}
+# Helper events that mean the camera is no longer recording.
+STOP_EVENTS = {"capture_stopped", "temperature_high", "storage_full", "battery_low"}
+WORKER_PERIOD_S = 0.2
 USB_CHECK_US = 2_000_000
 BACKOFF_START_S = 2.0
 BACKOFF_MAX_S = 60.0
@@ -201,6 +204,13 @@ class ClockPair:
 
 
 class CameraMonitor:
+    """Follows the camera on a worker thread; `poll` never touches the helper.
+
+    The worker calls `step(now_mono_us)` every 0.2 s (tests call it directly).
+    Helper I/O is serialized through one lock, shared with the synchronous
+    commands (`begin_recording`, `end_recording`, `list_files`, `delete`).
+    """
+
     def __init__(
         self,
         config: CameraConfig,
@@ -228,6 +238,33 @@ class CameraMonitor:
         self._status: CameraStatus | None = None
         self._pairs: list[ClockPair] = []
         self.clock_set_serials: dict[str, str] = {}
+        self._io = threading.RLock()  # the link and the connection fields
+        self._state_lock = threading.Lock()  # queued events and pairs
+        self._events: list[tuple[str, str]] = []
+        self._thread: threading.Thread | None = None
+        self._stop = threading.Event()
+
+    # -- worker --------------------------------------------------------------
+
+    def start(self) -> None:
+        if self._thread is not None or not self.config.enabled:
+            return
+        self._stop.clear()
+        self._thread = threading.Thread(target=self._run, name="camera-monitor", daemon=True)
+        self._thread.start()
+
+    def _run(self) -> None:
+        while not self._stop.wait(WORKER_PERIOD_S):
+            self.step(self.clock.now_mono_us())
+
+    def close(self) -> None:
+        self._stop.set()
+        if self._thread is not None:
+            self._thread.join(timeout=20)
+            self._thread = None
+        with self._io:
+            if self._link is not None:
+                self._link.close()
 
     # -- state ---------------------------------------------------------------
 
@@ -262,21 +299,40 @@ class CameraMonitor:
     # -- polling -------------------------------------------------------------
 
     def poll(self, now_mono_us: int) -> list[tuple[str, str]]:
+        """Return and clear the queued events. Never calls the helper."""
+        with self._state_lock:
+            out, self._events = self._events, []
+        return out
+
+    def step(self, now_mono_us: int) -> None:
+        """One round of helper I/O; queues events for `poll`."""
         if not self.config.enabled:
-            return []
-        events: list[tuple[str, str]] = []
+            return
+        with self._io:
+            events: list[tuple[str, str]] = []
+            self._step(events, now_mono_us)
+        if events:
+            with self._state_lock:
+                self._events += events
+
+    def _step(self, events: list[tuple[str, str]], now_mono_us: int) -> None:
         if self._connected and self._link is not None and not self._link.alive():
             self._fail(events, now_mono_us)
         if self._last_usb is None or now_mono_us - self._last_usb >= USB_CHECK_US:
             self._last_usb = now_mono_us
             self._mode = self._usb_mode()
-            if self._mode != "control" and self._connected:
-                self._drop(events)
+            if self._mode != "control":
+                self._error = False
+                if self._connected:
+                    self._drop(events)
         if self._mode == "control" and not self._connected and now_mono_us >= self._next_attempt:
             self._connect(events, now_mono_us)
         if self._connected:
             self._service(events, now_mono_us)
-        return events
+
+    def _schedule_retry(self, now: int) -> None:
+        self._next_attempt = now + int(self._backoff_s * 1_000_000)
+        self._backoff_s = min(self._backoff_s * 2, BACKOFF_MAX_S)
 
     def _drop(self, events: list[tuple[str, str]]) -> None:
         if self._link is not None:
@@ -291,16 +347,14 @@ class CameraMonitor:
 
     def _fail(self, events: list[tuple[str, str]], now: int) -> None:
         self._drop(events)
-        self._next_attempt = now + int(self._backoff_s * 1_000_000)
-        self._backoff_s = min(self._backoff_s * 2, BACKOFF_MAX_S)
+        self._schedule_retry(now)
 
     def _connect(self, events: list[tuple[str, str]], now: int) -> None:
         try:
             link = self._link_factory()
         except OSError:
             self._error = True
-            self._next_attempt = now + int(self._backoff_s * 1_000_000)
-            self._backoff_s = min(self._backoff_s * 2, BACKOFF_MAX_S)
+            self._schedule_retry(now)
             return
         self._link = link
         try:
@@ -314,8 +368,7 @@ class CameraMonitor:
             self._error = False
             link.close()
             self._link = None
-            self._next_attempt = now + int(self._backoff_s * 1_000_000)
-            self._backoff_s = min(self._backoff_s * 2, BACKOFF_MAX_S)
+            self._schedule_retry(now)
             return
         self._error = False
         self._connected = True
@@ -330,19 +383,25 @@ class CameraMonitor:
         cfg = self.config
         try:
             for name in self._link.events():
-                if name == "capture_stopped":
-                    self._recording = False
-                    events.append(("camera_stopped", name))
+                if name in STOP_EVENTS:
+                    if self._recording:
+                        self._recording = False
+                        events.append(("camera_stopped", name))
                 elif name == "disconnected":
                     raise HelperError("camera disconnected")
             if self._last_status is None or now - self._last_status >= cfg.status_interval_s * 1e6:
                 self._last_status = now
+                was_recording = self._recording
                 self._read_status()
+                if was_recording and not self._recording:
+                    events.append(("camera_stopped", "capture_stopped"))
             if self._recording and (
                 self._last_pair is None or now - self._last_pair >= cfg.pair_interval_s * 1e6
             ):
                 self._last_pair = now
-                self._pairs.append(self._read_pair())
+                pair = self._read_pair()
+                with self._state_lock:
+                    self._pairs.append(pair)
         except HelperError:
             self._fail(events, now)
             return
@@ -383,6 +442,10 @@ class CameraMonitor:
 
     def begin_recording(self) -> None:
         """prepare (both lenses) -> sync_time -> start."""
+        with self._io:
+            self._begin_recording()
+
+    def _begin_recording(self) -> None:
         link = self._need_link()
         link.call("prepare")
         utc_s = self.clock.now_unix_ns() // 1_000_000_000
@@ -396,21 +459,21 @@ class CameraMonitor:
         self._last_pair = None
 
     def end_recording(self) -> list[str]:
-        files = self._need_link().call("stop").get("files", [])
-        self._recording = False
+        with self._io:
+            files = self._need_link().call("stop").get("files", [])
+            self._recording = False
         return [str(f) for f in files]
 
     def drain_pairs(self) -> list[ClockPair]:
-        pairs, self._pairs = self._pairs, []
+        with self._state_lock:
+            pairs, self._pairs = self._pairs, []
         return pairs
 
     def list_files(self) -> list[str]:
-        return [str(f) for f in self._need_link().call("list").get("files", [])]
+        with self._io:
+            return [str(f) for f in self._need_link().call("list").get("files", [])]
 
     def delete(self, files: list[str]) -> tuple[list[str], list[str]]:
-        r = self._need_link().call("delete", files=files)
+        with self._io:
+            r = self._need_link().call("delete", files=files)
         return list(r.get("deleted", [])), list(r.get("failed", []))
-
-    def close(self) -> None:
-        if self._link is not None:
-            self._link.close()
