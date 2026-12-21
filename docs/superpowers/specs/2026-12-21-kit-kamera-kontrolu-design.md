@@ -109,7 +109,7 @@ Aktarım sonrası (§5) aynı klasöre `video/transfer.json` eklenir; `camera_re
   1. Çiftlerden gidiş-dönüşü kısa olanlar seçilir (en kısa %30'luk dilim, benim kararım; eşik parametre). Bunlardan `gps = a + b·media` doğrusu kurulur.
   2. Videonun ilk karesi `first_timestamp` (µs → ms) ile bu doğruya oturtulur.
   3. Sonuç bugünkü `ClockModel`'e (`offset_ns`, `drift_ppm`) çevrilir; `method: camera_clock`, artık rms ve çift sayısı da yazılır.
-- Birden çok parça (benim kararım): tek saat modeli kalır (`ClockModel` ve `clock.json` değişmez). `camera_clock` yönteminde parçaların zaman çizgisindeki yeri dosya adı sırasıyla arka arkaya dizilerek değil, her parçanın kendi `first_timestamp`'inden kurulur (`camera_s` = parçanın ilk damgası − ilk parçanın ilk damgası + kare zamanı). Böylece parçalar arasında boşluk varsa da doğru kalır; arka arkaya dizmeyle 50 ms'den büyük fark çıkarsa uyarı yazılır.
+- Birden çok parça (benim kararım): tek saat modeli kalır (`offset_ns`, `drift_ppm`); `ClockModel`'e yalnız isteğe bağlı bir alan eklenir: `part_starts_camera_s` (parça yolu → zaman çizgisindeki başlangıcı). QR oturumlarında boş kalır ve hat bugünkü gibi parçaları arka arkaya dizer. `camera_clock` yönteminde parçaların zaman çizgisindeki yeri dosya adı sırasıyla arka arkaya dizilerek değil, her parçanın kendi `first_timestamp`'inden kurulur (`camera_s` = parçanın ilk damgası − ilk parçanın ilk damgası + kare zamanı). Böylece parçalar arasında boşluk varsa da doğru kalır; arka arkaya dizmeyle 50 ms'den büyük fark çıkarsa uyarı yazılır.
 - Çift yoksa, saat kilitli değilken alınmışsa ya da meta veri okunamazsa bugünkü QR yolu çalışır. QR de yoksa bugünkü hata.
 - QR okumaları da varsa (ikisi birden), iki yöntem karşılaştırılır; fark > 50 ms ise uyarı verilir (`sync.camera_qr_max_diff_ms`).
 - `first_timestamp`'in ilk karenin zamanı olduğu bir kez gerçek kayıtla doğrulanır (§7). Ölçümde durdurmayla çakışma bunu destekliyor ama kanıtlamıyor.
@@ -150,7 +150,7 @@ Durum mesajına eklenen alanlar (77 baytın sonuna; ofsetler uygulamada kesinle�
 - **Kayıt:** Kamera atlanmadıysa ve saat kilitliyse QR ekranları hiç gösterilmez; `session_start` olayına `data.camera = "kit"` yazılır. Atlandıysa bugünkü QR akışı aynen çalışır (`data.camera = "qr"`).
 - Kayıt sırasında `camera` uyarısında ses ve bant, diğer uyarılarla aynı kurallarla.
 - **"Kayıtları aktar":** Kaydedici bağlıyken ve kayıt yokken görünür. Adım adım yönerge, ilerleme çubuğu (MiB ve tahmini süre) ve bitince "kontrol kipine alın" hatırlatması gösterir. Pi'ın beslemesi hakkında bir uyarı satırı da olur: aktarım ~30 dk sürer, şarja takılıyken yapılması önerilir.
-- `visit_log`'un `equipment.camera_serial`'ı kaydedicinin bildirdiği seri numarasıyla dolar (benim kararım).
+- Kameranın seri numarası `video/camera_record.json`'da durur; BLE'ye eklenmez, `visit_log`'un `equipment.camera_serial`'ı bugünkü gibi kalır (planda değişti: durum mesajı seri no taşımıyor).
 
 ### 7. Doğrulama
 
