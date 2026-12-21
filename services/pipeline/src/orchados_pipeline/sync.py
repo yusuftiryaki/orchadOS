@@ -21,7 +21,7 @@ from .events import GnssEvent, read_events
 from .gpstime import utc_to_gps_ns
 from .ingest import EVENTS_PATH
 from .insta360 import is_insv
-from .insv_meta import first_timestamp_ms
+from .insv_meta import first_timestamp_ms, tool_path
 from .models import (
     ClockModel,
     FileRole,
@@ -40,6 +40,10 @@ SESSION_TAG_LEN = 8
 
 class SyncError(RuntimeError):
     pass
+
+
+class CameraMetaUnavailable(Exception):
+    """The kit's clock pairs exist, but a video's first timestamp cannot be read."""
 
 
 def encode_qr_payload(gps_time_ms: int, session_id: str | None = None) -> str:
@@ -260,7 +264,11 @@ def read_camera_clock(session_dir) -> list[tuple[int, int, int]]:
 def _camera_clock(
     ctx: RunContext, manifest: Manifest, files, producer
 ) -> tuple[ClockModel, list] | None:
-    """Clock model from the kit's clock pairs, or None when they cannot be used."""
+    """Clock model from the kit's clock pairs; None without (locked) pairs.
+
+    CameraMetaUnavailable when the pairs exist but a video's first timestamp
+    cannot be read (`ins_meta_dump` missing or failing).
+    """
     p = ctx.params.sync
     pairs = read_camera_clock(ctx.session_dir)
     if len(pairs) < max(2, p.min_pairs):
@@ -270,7 +278,10 @@ def _camera_clock(
     for rel in rels:
         ts = first_timestamp_ms(ctx.session_dir / rel)
         if ts is None:
-            return None
+            raise CameraMetaUnavailable(
+                f"the session has {len(pairs)} camera clock pairs, but ins_meta_dump "
+                f"({tool_path()}) gave no first timestamp for {rel}"
+            )
         firsts[rel] = ts
     ref_ms = firsts[rels[0]]
     starts = {rel: (firsts[rel] - ref_ms) / 1000.0 for rel in rels}
@@ -331,13 +342,26 @@ def compute_clock(ctx: RunContext, manifest: Manifest) -> ClockModel:
     p = ctx.params.sync
     files = [(f.path, f.video) for f in manifest.by_role(FileRole.video)]
     producer = ctx.producer("sync")
-    camera = _camera_clock(ctx, manifest, files, producer)
+    unread = None
+    try:
+        camera = _camera_clock(ctx, manifest, files, producer)
+    except CameraMetaUnavailable as e:
+        camera, unread = None, str(e)
     if camera is not None:
         clock, b2b = camera
         if p.camera_qr_compare:
             _compare_with_qr(ctx, manifest, clock, b2b)
         return clock
-    return _qr_clock(ctx, manifest, layout_parts(ctx.session_dir, files), producer)
+    try:
+        clock = _qr_clock(ctx, manifest, layout_parts(ctx.session_dir, files), producer)
+    except SyncError as e:
+        if unread is None:
+            raise
+        # A kit-camera session shows no QR: name the real cause.
+        raise SyncError(f"{e}. Camera clock not used: {unread}") from e
+    if unread is not None:
+        clock.warnings.append(f"camera clock not used: {unread}; QR codes used")
+    return clock
 
 
 def _qr_clock(ctx: RunContext, manifest: Manifest, parts, producer) -> ClockModel:

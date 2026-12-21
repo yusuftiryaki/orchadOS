@@ -140,6 +140,25 @@ def test_falls_back_to_qr(tmp_path, monkeypatch, case):
     assert clock.method == "qr_linear"
     assert calls == ["start", "end"]
     assert clock.part_starts_camera_s is None
+    unused = [w for w in clock.warnings if "camera clock pairs" in w]
+    if case == "no_meta":
+        assert unused and "ins_meta_dump" in unused[0] and "VID_1.insv" in unused[0]
+    else:
+        assert not unused
+
+
+def test_qr_error_names_the_unread_camera_clock(tmp_path, monkeypatch):
+    """A kit-camera session shows no QR: the error must say why the pairs were unused."""
+    write_csv(tmp_path, make_pairs())
+    ctx, manifest = make_ctx(tmp_path)
+    fake_meta.root = tmp_path
+    fake_meta(monkeypatch, {"video/VID_1.insv": None})
+    monkeypatch.setattr(sync, "scan_qr", lambda *a, **k: [])
+    with pytest.raises(sync.SyncError) as err:
+        compute_clock(ctx, manifest)
+    text = str(err.value)
+    assert "readable QR time codes" in text
+    assert "100 camera clock pairs" in text and "ins_meta_dump" in text
 
 
 def test_parts_with_gap(tmp_path, monkeypatch):
