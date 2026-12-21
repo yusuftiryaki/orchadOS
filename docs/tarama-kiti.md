@@ -164,8 +164,8 @@ Tüm sensörlerin zamanı GPS zamanına bağlanır:
 
 1. **Pi'ın saati:** Kayıt servisi alıcının USB'den gelen zamanını chrony'ye verir; chrony mesajın ~39 ms'lik varış gecikmesini (Pi 4'te ölçüldü) düşer ve Pi'ın sistem saatini birkaç ms içinde GPS zamanına bağlar. Radiolink F9P'de PPS hiçbir fişe çıkmadığı için kit PPS'siz çalışır (sahip, 20 Kasım 2026; [tasarım](superpowers/specs/2026-11-20-usb-saat-design.md)). ±5 ms'lik bir hata yürüyüşte 5 mm, ATV'de 1,5 cm kayma demek. PPS teli sonradan takılırsa (Pi'ın GPIO18'i) chrony onu kendiliğinden tercih eder ve hata 1 ms'nin altına iner. gpsd kullanılmaz, çünkü alıcının seri portunun tek sahibi kayıt servisidir. Ayrıntı: [arayuzler.md](arayuzler.md#saat).
 2. **LiDAR:** L2'nin kılavuzunda PTP ya da PPS girişi yok; LiDAR saatini dışarıdan alamaz. Nokta ve IMU paketleri Pi'a vardıkları anda Pi'ın GPS'e kilitli saatiyle damgalanır. SDK nokta ve IMU mesajlarında LiDAR'ın kendi zaman alanını da veriyor; nokta ile IMU arasındaki eşlemenin buna dayanması ve Pi'a varış gecikmesinden etkilenmemesi beklenir (doğrulanacak). Geriye Ethernet ve işletim sistemi gecikmesi kalır (birkaç milisaniye beklenir, ölçülmedi). 2 ms'lik bir hata yürüme ve robot hızında (~1 m/s) 2 mm, ATV hızında (~3 m/s) 6 mm konum hatası demek. Sabit kısmı kalibrasyonda ölçülüp düzeltilir.
-3. **360° kamera:** Dışarıdan tetiklenemez, kendi saatiyle kaydeder. İki adımda eşlenir:
-    - **Kaba eşleme:** Taramanın başında ve sonunda, telefon Pi'ın saatini QR kod olarak gösterir ve bu QR kameraya okutulur. İki işaret arasındaki saat kayması doğrusal olarak düzeltilir.
+3. **360° kamera:** Kamera kendi saatiyle kaydeder. Kit kamerayı USB'den kendisi sürüyorsa (Insta360 X4 Air, "Android ile kontrol" kipinde) QR gerekmez: kayıt boyunca her saniye Pi'ın GPS'e bağlı saati ile kameranın iç medya saati art arda okunur ve bu çiftler `video/camera_clock.csv`'ye yazılır; işleme hattı onlara doğru çizer. Gidiş-dönüşü kısa çiftlerde (5–30 ms) 20 sn'lik denemede artık ~3 ms rms bulundu; kitte uzun oturumla doğrulaması bekliyor. Kamera yoksa ya da ön kontrolde atlanmışsa eski yol kalır. İki adımda eşlenir:
+    - **Kaba eşleme (yalnız kamera kit tarafından sürülmüyorsa):** Taramanın başında ve sonunda, telefon Pi'ın saatini QR kod olarak gösterir ve bu QR kameraya okutulur. İki işaret arasındaki saat kayması doğrusal olarak düzeltilir.
     - **İnce eşleme:** Kameranın dahili jiroskop verisi ile LiDAR'ın IMU verisi karşılaştırılır. İkisi aynı direkte aynı dönüşleri yaşadığı için, zaman farkı milisaniye düzeyinde otomatik bulunur. Aynı karşılaştırma LiDAR'ın Pi'a varış gecikmesini de ortaya çıkarır.
 
 ## Sahadan merkeze iş akışı
@@ -177,15 +177,17 @@ Tüm sensörlerin zamanı GPS zamanına bağlanır:
     - GNSS alıcısı (ham veri geliyor mu), uydu sayısı ve konum durumu
     - Saat (alıcının zamanına kilitli mi: USB zamanı ya da PPS)
     - SSD (takılı, yazılabilir, boş alan)
-    - Kameranın kayıtta olduğu (personel onaylar)
+    - Kamera (kit sürüyorsa: kontrol kipinde bağlı, pil ve kart boş alanı yeterli; atlanırsa personel kamerayı elle başlatır ve QR gösterilir)
 
     LiDAR ve saat maddeleri geçmezse personel taramayı açık bir onayla yine de başlatabilir; atlanan madde kayda geçer. SSD ve alıcı maddeleri atlanamaz. Pi akü gerilimini ölçmez; akü kit açılmadan kontrol edilir. Ayrıntı: [arayuzler.md](arayuzler.md#ön-kontrol-ve-atlama).
-3. **Kayıt başlar:** Telefondan başlatılır, kamerada video başlatılır. Başlangıç QR'ı okutulur.
+3. **Kayıt başlar:** Telefondan başlatılır; kit kamerayı da başlatır. Kamera atlanmışsa video elle başlatılır ve başlangıç QR'ı okutulur.
 4. **Tarama:** Grid rotası boyunca gidilir. Telefon personelin elinde ya da taşıyıcıdaki tutucuda durur, ekranı açık ve uygulama öndedir. Ekranda GNSS izi parsel haritası üzerinde görünür; gezilmemiş koridorlar işaretlidir. LiDAR susarsa ya da kayda yazılmazsa, alıcı ya da saat koparsa, SSD sorun verirse telefon sesle ve ekranda uyarır. Kopuşlar kaydı durdurmaz; boşluklar kayda geçer.
-5. **Bitiş:** Bitiş QR'ı okutulur, kayıtlar durdurulur. Telefon kısa bir özet gösterir: süre, LiDAR verisi ve boşluklar, uyarılar. Oturum bilgisi (bahçe, personel, ekipman seri numaraları, kalibrasyon sürümü) saha uygulamasının ve Pi'ın oturum dosyalarına yazılır.
+5. **Bitiş:** Kayıtlar durdurulur (kit kamerayı da durdurur); kamera atlanmışsa önce bitiş QR'ı okutulur. Telefon kısa bir özet gösterir: süre, LiDAR verisi ve boşluklar, uyarılar. Oturum bilgisi (bahçe, personel, ekipman seri numaraları, kalibrasyon sürümü) saha uygulamasının ve Pi'ın oturum dosyalarına yazılır.
+
+**Sahada, kayıttan sonra (kit kamerayı sürdüyse):** Saha uygulamasında **Kayıtları aktar**: kamera "Dosya aktarımı" kipine alınır, videolar kitin SSD'sine kopyalanır, SHA-256 ile doğrulanır; kamera yeniden "Android ile kontrol" kipine alınınca doğrulanmış dosyalar kameradan silinir (~30 dk, kit şarjda). Ayrıntı: [services/kit-recorder/README.md](../services/kit-recorder/README.md) "Kayıtları aktar".
 
 **Merkezde (işleme istasyonu):**
-1. SSD ve kameranın microSD kartı istasyona takılır. SSD'deki oturum klasörü (`gnss/` ve `lidar/`) olduğu gibi oturumun köküne kopyalanır ([arayuzler.md](arayuzler.md#oturum-klasörü)).
+1. SSD ve (aktarım yapılmadıysa) kameranın microSD kartı istasyona takılır. SSD'deki oturum klasörü (`gnss/` ve `lidar/`) olduğu gibi oturumun köküne kopyalanır ([arayuzler.md](arayuzler.md#oturum-klasörü)).
 2. Alım betiği dosyaları NAS'a kopyalar, sağlama toplamıyla doğrular ve oturuma bağlar.
 3. Otomatik kalite kontrolü:
     - Tüm veri akışları tam mı?

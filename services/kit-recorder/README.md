@@ -62,6 +62,7 @@ Port bulunamazsa çıkış 2. `--json` raporu JSON olarak basar; `--out` ham UBX
 | `setup/config.txt.append` | `/boot/firmware/config.txt` sonuna | PPS overlay'i (GPIO18) |
 | `setup/fstab.append` | `/etc/fstab` | SSD'yi etiketle bağlar (`nofail`) |
 | `setup/99-orchados-ssd.rules`, `setup/orchados-ssd-mount.service` | `/etc/udev/rules.d/`, `/etc/systemd/system/` | Açılıştan sonra takılan SSD'yi de bağlar |
+| `native/camera/`, `setup/99-orchados-camera.rules` | `/opt/orchados/camera/orchados-camera`, `/etc/udev/rules.d/` | Kamera yardımcısı (C++) ve ona USB erişimi veren udev kuralı (aşağıda, "Kamera") |
 | `setup/netplan-orchados-lidar.yaml` | `/etc/netplan/90-orchados-lidar.yaml` | L2 için Ethernet adresi (`192.168.1.2/32` ve yalnız L2'ye giden yol), DHCP de açık |
 
 ## Kurulum
@@ -148,7 +149,7 @@ sudo mount /mnt/orchados-ssd
 ```
 
 - Açılıştan sonra takılan SSD de kendiliğinden bağlanır (udev kuralı). Çıkarmadan önce servis durdurulur ve SSD ayrılır: `sudo systemctl stop orchados-recorder && sudo umount /mnt/orchados-ssd`. Kayıt sürerken çıkarılırsa oturum `sd_error` ile kapanır; dosyalar o an yazılamadıysa SSD geri takılınca `gnss/session.json`'a `stop_reason: sd_error` yazılır (`stop` `null` kalır).
-- Oturumlar `/mnt/orchados-ssd/sessions/<session_id>/` altındadır (`gnss/`, `lidar/raw/`).
+- Oturumlar `/mnt/orchados-ssd/sessions/<session_id>/` altındadır (`gnss/`, `lidar/raw/`, kamera sürülmüşse `video/`). SSD'nin kökündeki `kit-camera-state.json` kameranın saatinin Pi'dan son ayarlanışını tutar.
 
 ## Pi 4
 
@@ -194,6 +195,57 @@ Kitin saati alıcıdan gelir; PPS teli şart değildir (sahip, 20 Kasım 2026; [
 - Bekleme (2 Aralık 2026): kayıt yokken servis L2'yi bekletir, telefon bağlanınca döndürür; kurallar [arayuzler.md](../../docs/arayuzler.md#lidarın-beklemesi), kod `standby.py`. Komut tek UDP paketidir (`USER_CMD_STANDBY_TYPE`, L2 `192.168.1.62:6101`), sürücünün yanında gönderilir, kalıcı ayar değildir. `work_mode` bit 4 = 0 olduğu için L2 güç alınca kendiliğinden döner; servis onu 1–2 sn içinde bekletir. Ölçülen: bekletince bulut ve IMU 1–2 sn'de kesilir; döndürünce IMU 1–2 sn, noktalar ~22 sn sonra gelir. Masada L2'yi elle sürekli döndürmek için `[lidar] standby = false`. Uyarı: `true` iken `ros2 topic hz` telefon bağlı değilken boş kalır; bu arıza değildir.
 - Sürücü ile kayıt servisi DDS'i yalnız bu makinede konuşur (`ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST`, `orchados-ros-exec`'te).
 
+## Kamera (Insta360 X4 Air)
+
+Kit, USB'ye takılı Insta360 X4 Air'i kendisi sürer: oturum açılınca kaydı başlatır, kapanınca durdurur, kameranın saatini Pi'dan ayarlar ve her saniye bir saat çifti yazar (`video/camera_clock.csv`). İşleme hattı bu çiftlerle videoyu GPS zamanına bağlar, QR kodu gerekmez. QR yalnız kamera yokken ya da ön kontrolde atlandığında kullanılır. Sözleşme: [docs/arayuzler.md](../../docs/arayuzler.md#kit-kaydedicisi-raspberry-pi) "Kamera"; tasarım: [kit-kamera-kontrolu](../../docs/superpowers/specs/2026-12-21-kit-kamera-kontrolu-design.md).
+
+Kamera üreticinin kapalı kaynaklı Camera SDK'sıyla (sürüm 2.1.8) sürülür. Python servisi SDK'yı doğrudan yüklemez: `orchados-camera` adlı küçük bir C++ yardımcısını başlatır ve onunla stdin/stdout üzerinden satır satır JSON konuşur. SDK çökerse yalnız yardımcı ölür; LiDAR ve GNSS kaydı sürer. Yardımcının komutları ve derleme notları: [native/camera/README.md](native/camera/README.md).
+
+### Kurulum
+
+1. **SDK'yı Pi'a kopyalayın.** SDK repoya girmez (lisansı yeniden dağıtıma izin vermez). Üreticiden indirilen aarch64 paketi (`gcc-arm-11.2`) Pi'da `/opt/orchados/insta360-camera-sdk` klasörüne açılır; başka bir yer için `install.sh`'a `ORCHADOS_CAMERA_SDK=<klasör>` verilir.
+2. **Kurulum betiğini çalıştırın:** `sudo services/kit-recorder/setup/install.sh --skip-lidar-driver`. SDK klasörü varsa betik yardımcıyı derler (`/opt/orchados/camera/orchados-camera`) ve udev kuralını kurar. Klasör yoksa "camera control off" yazıp geçer; kamera kapalı kalır, kayıt etkilenmez. Derleme başarısızsa uyarı verir ve yine kamerasız sürer. Kayıt sürerken çalıştırılmaz (yukarıda, "Güncelleme").
+3. **udev kuralı** (`setup/99-orchados-camera.rules`): kamera "Android ile kontrol" kipindeyken USB kimliği `2e1a:0002`'dir; SDK aygıta libusb ile bağlanır ve aygıt dosyası varsayılan olarak yalnız root'a açıktır. Kural dosyayı `plugdev` grubuna açar. "Dosya aktarımı" kipi (`2e1a:1005`) USB bellek gibi görünür ve kural gerektirmez.
+4. **Kamerada** USB kipi olarak **Android ile kontrol** seçilir. Kamera bağlanınca ekranında üç kip sorar; kayıt için bu, aktarım için "Dosya aktarımı"dır.
+
+### Ayarlar
+
+`[camera]` bölümü yukarıdaki "Ayarlar" tablosundadır. Ön kontrolün kamera maddesi şunları ister: kamera kontrol kipinde bağlı, kart durumu iyi, boş alan en az `min_free_gb`, pil en az `min_battery_pct` (ya da şarja bağlı), kamera kayıtta değil. Bu madde ön kontrol ekranındaki anahtarla atlanabilir; atlanırsa oturum kamerasız açılır, kamerayı elle başlatmak ve QR göstermek gerekir.
+
+### Yardımcının duman denemesi
+
+Kamera kontrol kipinde takılıyken kayıt başlatmadan yardımcıyı denemek için:
+
+```bash
+printf '{"id":1,"cmd":"connect"}\n{"id":2,"cmd":"status"}\n{"id":3,"cmd":"media_time"}\n' \
+  | /opt/orchados/camera/orchados-camera
+```
+
+Her satıra bir JSON cevabı gelmelidir: `connect` modeli, seri numarasını ve yazılım sürümünü, `status` pili, kart durumunu ve boş alanı, `media_time` kameranın iç saatini (ms) verir. Servis çalışırken kamerayı iki süreç birden açamaz; önce `sudo systemctl stop orchados-recorder`.
+
+### Kayıtları aktar
+
+Kamera kayıt sırasında ~110–130 GB üretir; kontrol kipinde SDK ile indirme ~14 MB/s olduğu için ziyaretin videosu ~2,5 saat sürerdi. "Dosya aktarımı" kipinde karttan okuma ~67 MB/s'dir (~30 dk). Bu yüzden videolar ayrı bir adımda, kayıt yokken aktarılır:
+
+1. Kit şarja takılıdır (aktarım ~30 dk sürer). Saha uygulamasının kit panelinde **Kayıtları aktar** düğmesine basılır (kayıt sürerken düğme yoktur).
+2. Uygulama "Kamerada USB kipi olarak Dosya aktarımı'nı seçin" der; ekip kameranın ekranından kipi seçer. Kamera kontrol kipindeyse kabloyu çıkarıp takmak gerekir. Süre dolarsa aktarım "Kamera Dosya aktarımı kipine alınmadı, süre doldu." ile biter.
+3. Kamera kartı `/run/orchados/camera-card` altında **salt okunur** bağlanır; kart hiç yazılmaz. `camera_record.json`'u olan her oturumun `.insv` dosyaları `sessions/<id>/video/` altına kopyalanır ve SHA-256 hesaplanır (`.lrv` önizlemeleri ve `MISC/` alınmaz). Sonra SSD'deki kopya baştan okunup yeniden hash'lenir. Günlük `video/transfer.json`'dır.
+4. Bitince uygulama "Kamerayı yeniden Android ile kontrol kipine alın" der. Kamera kontrol kipine dönünce kaydedici doğrulanmış dosyaları (ve aynı adın `.lrv`'sini) SDK ile kameradan siler. Silinmeyi bekleyen dosya sayısı panelde "Kayıtları aktar (N bekliyor)" olarak görünür; kamera dönene kadar silinmez, sonraki aktarımda ya da kamera dönünce tamamlanır.
+5. **Elle çekilen videolar:** kamera atlanarak açılmış bir oturumda video elle çekildiyse, dosya adındaki başlangıç zamanı oturumun aralığına (en çok 5 dk öncesine kadar) düşen video o oturumla eşlenir. Bunun için kameranın saatinin Pi'dan en az bir kez ayarlanmış olması gerekir; son ayarın zamanı `<ssd>/kit-camera-state.json`'da tutulur. Ayarlanmamış kameranın videoları eşlenmez.
+
+Kablo çekilirse yarım dosya silinir; komut yeniden verilince doğrulanmış dosyalar atlanır. SSD'de boş alan, kopyalanacak boyutu 20 GiB'den az aşıyorsa aktarım başlamaz ("SSD'de yer yok. Önce yer açın."). Diğer hata iletileri: "Kopyalama yarım kaldı. Kablo çekilmiş olabilir.", "Kopyalar doğrulanamadı.", "Kamera kartı bağlanamadı.".
+
+### Kitte ölçümler (2026-12-21)
+
+<!-- TODO(controller): kitte yapılan denemelerin sayılarını buraya yazın (plan Task 8 Step 3):
+(a) 10 dk'lık oturum: `camera_record.json` var mı, `camera_clock.csv` kaç satır (~600 beklenir);
+(b) kablo 10 sn çekilip takıldı: `camera_lost`/`camera_regained`, kayıt sürdü mü;
+(c) kamera boştayken kapatılıp açıldı: kontrol kipinde yeniden bağlandı mı;
+(d) "Kayıtları aktar": süre, hız, sha256 doğrulaması, kameradan silme;
+(e) işleme hattı: `camera_clock` ile QR farkı (hedef ≤ 50 ms) ve `first_timestamp`'ın anlamı. -->
+
+Henüz ölçülmedi.
+
 ## Ayarlar
 
 `/etc/orchados/recorder.toml` (örnek ve varsayılanlar: [config/recorder.toml](config/recorder.toml)). Bilinmeyen bölüm ya da anahtar servisi başlatmaz (yazım hatası yakalansın). Değiştirdikten sonra: `sudo systemctl restart orchados-recorder` (kayıt yokken).
@@ -207,6 +259,9 @@ Kitin saati alıcıdan gelir; PPS teli şart değildir (sahip, 20 Kasım 2026; [
 | `[lidar]` | `standby` | `true`: kayıt yokken L2 bekler |
 | `[lidar]` | `address` | `192.168.1.62:6101` |
 | `[robot]` | `topics` | `/maraba/wheel_state`, `/cmd_vel`, `/battery_state`, `/imu/data_raw`, `/maraba/events`; `[]`: robot konusu kaydedilmez |
+| `[camera]` | `enabled` | `true`: `false` ise kamera yok sayılır |
+| `[camera]` | `helper` | `/opt/orchados/camera/orchados-camera` |
+| `[camera]` | `min_free_gb`, `min_battery_pct` | `140` (GB, 10^9 bayt), `30` (şarja bağlıysa aranmaz) |
 | `[chrony]` | `sock` | `/run/chrony.gnss.sock` (chrony ayarıyla aynı olmalı) |
 
 ### Robot kaydı

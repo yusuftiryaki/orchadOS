@@ -158,6 +158,7 @@ Sözleşme robot reposunda (`maraba/docs/kit-soketi.md`, şema 1); test vektörl
 | `uv run orchados-recorder fake-run <klasör> --session-id S-1 --parcel-id P-12 --seconds 20 [--lidar-gap 5]` | Donanımsız, BLE'siz bir oturum yazar (`sessions/<id>/gnss/`, `lidar/raw/`); hat ve yükleme testleri için örnek |
 | `sudo setup/install.sh [--skip-lidar-driver]` | Pi'da (Ubuntu Server 24.04 arm64): ROS 2 Jazzy, L2 sürücüsü, chrony + PPS, BlueZ, SSD bağlama, systemd birimleri; tekrar çalıştırılabilir |
 | `uv run orchados-recorder gnss-check [--seconds 300] [--out bench.ubx]` | Alıcı, anten ve kablo denemesi (açık gökyüzü; Pi'da servis durdurulur): modül, ayarın ACK'si, mesaj hızları, 3D fix, ikinci bantta faz veren uydular, USB gecikmesi (saatin düzeltmesi); PASS / WARN / FAIL |
+| `printf '{"id":1,"cmd":"connect"}\n{"id":2,"cmd":"status"}\n{"id":3,"cmd":"media_time"}\n' \| /opt/orchados/camera/orchados-camera` | Pi'da kamera yardımcısının duman denemesi (kayıt başlatmaz; kamera "Android ile kontrol" kipinde, servis durdurulmuş olmalı). Derleme: `services/kit-recorder/native/camera/build.sh /opt/orchados/insta360-camera-sdk /opt/orchados/camera` (`install.sh` SDK klasörü varsa yapar; SDK repoya girmez). Ayrıntı: `services/kit-recorder/README.md` "Kamera" |
 | `systemctl status orchados-recorder` / `journalctl -u orchados-recorder -f` | Pi'da servis durumu ve günlüğü |
 
 BLE protokolü ve dosyalar ESP32 kaydediciyle aynı, farklar ve kit uzantısı `docs/arayuzler.md` "Kit kaydedicisi (Raspberry Pi)"; kurulum ve işletim `services/kit-recorder/README.md`.
