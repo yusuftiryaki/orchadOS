@@ -361,3 +361,42 @@ def test_status_read_right_after_start_is_not_a_stop():
     fake.recording = True
     assert step(clock, mon, 6, n=2) == []
     assert mon.state() == CameraState.RECORDING
+
+
+class SlowTrackingClock(FakeClock):
+    """`tracking()` costs 20 ms, like a `chronyc` fork on the Pi."""
+
+    def __init__(self, **kw):
+        super().__init__(**kw)
+        self.tracking_calls = 0
+
+    def tracking(self):
+        self.tracking_calls += 1
+        self.advance_us(20_000)
+        return super().tracking()
+
+
+def test_pair_gps_time_is_the_midpoint_of_the_query():
+    from orchados_recorder.gpstime import unix_ns_to_gps_ns
+
+    for fed in (True, False):
+        clock = SlowTrackingClock()
+        fake = FakeCameraHelper(clock, rtt_us=2000)
+        mon = CameraMonitor(CameraConfig(), clock, fake.new_link, fake.usb_mode)
+        if fed:  # the recorder hands over its once-a-second clock state
+            mon.set_clock_locked(True)
+        step(clock, mon)
+        mon.begin_recording()
+        calls_before = clock.tracking_calls
+        step(clock, mon, 1, n=3)
+        pairs = mon.drain_pairs()
+        assert len(pairs) == 3
+        for pair, entry_unix_ns in zip(pairs, fake.media_time_unix_ns, strict=True):
+            assert pair.rtt_us == 2000
+            assert pair.gps_time_ns == unix_ns_to_gps_ns(entry_unix_ns + 1_000_000)
+        if fed:
+            assert clock.tracking_calls == calls_before == 0
+
+    mon.set_clock_locked(False)
+    step(clock, mon, 1)
+    assert mon.drain_pairs()[0].gps_time_ns is None

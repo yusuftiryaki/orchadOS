@@ -779,3 +779,26 @@ def test_two_pendings_latest_is_stopped_older_is_listed(tmp_path):
     assert old["files"] == [] and old["resolved_by"] == "list" and old["late_stop"] is False
     for sid in ("S-1", "S-2"):
         assert not session_path(rig, "video/camera_pending.json", sid).exists()
+
+
+def test_clock_pairs_use_the_recorders_clock_state(tmp_path):
+    """No chronyc inside the media_time window: gps_time_ns is its midpoint."""
+    from orchados_recorder.clock import FakeClock
+    from orchados_recorder.gpstime import unix_ns_to_gps_ns
+
+    class SlowTracking(FakeClock):
+        def tracking(self):
+            self.advance_us(20_000)
+            return super().tracking()
+
+    rig = camera_rig(tmp_path, clock=SlowTracking())
+    rig.cmd(START)
+    rig.camera_helper.media_time_unix_ns.clear()
+    rig.run(seconds=5)
+    lines = session_path(rig, "video/camera_clock.csv").read_text().splitlines()[1:]
+    rows = [[int(v) for v in r.split(",")] for r in lines]
+    entries = rig.camera_helper.media_time_unix_ns[-len(rows) :]
+    assert len(rows) >= 4
+    for (gps, _mono, rtt, _media), entry in zip(rows, entries, strict=True):
+        assert rtt == 2000
+        assert gps == unix_ns_to_gps_ns(entry + 1_000_000)

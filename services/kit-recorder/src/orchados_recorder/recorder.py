@@ -248,6 +248,9 @@ class Recorder:
         age_s = (now_unix - pps[0]) / 1e9 if pps else None
         self.clock_state = classify_clock(tracking, age_s)
         self.clock_offset_us = tracking.offset_us if tracking else 0
+        if self.deps.camera is not None:
+            # The camera's clock pairs use this state (no chronyc per pair).
+            self.deps.camera.set_clock_locked(self.clock_state.locked)
         if pps is None:
             self.pps_state = PpsState.NEVER_SEEN
         elif age_s < PPS_LOST_S:

@@ -257,6 +257,8 @@ class CameraMonitor:
         self._info: CameraInfo | None = None
         self._status: CameraStatus | None = None
         self._pairs: list[ClockPair] = []
+        # Set by the recorder from its clock evaluation; None: evaluated here.
+        self._clock_locked: bool | None = None
         self.clock_set_serials: dict[str, str] = {}
         # The serial of the last camera connected; kept while it is in transfer mode.
         self.last_serial: str | None = None
@@ -443,16 +445,30 @@ class CameraMonitor:
         )
         self._recording = self._status.recording
 
-    def _read_pair(self) -> ClockPair:
-        t0 = self.clock.now_mono_us()
-        r = self._link.call("media_time")
-        t1 = self.clock.now_mono_us()
-        gps = None
-        if self._clock_locked():
-            gps = unix_ns_to_gps_ns(self.clock.now_unix_ns()) - (t1 - t0) * 500
-        return ClockPair(gps, (t0 + t1) // 2, t1 - t0, int(r["media_ms"]))
+    def set_clock_locked(self, locked: bool) -> None:
+        """The recorder's once-a-second clock state (PPS or USB time locked)."""
+        self._clock_locked = locked
 
-    def _clock_locked(self) -> bool:
+    def _read_pair(self) -> ClockPair:
+        """One media_time query between two tight reads of the Pi's clocks.
+
+        Nothing else runs inside the window (no chronyc): the GPS time is the
+        Unix time at the window's midpoint, `rtt_us` the window itself.
+        """
+        locked = self._clock_locked
+        if locked is None:  # no recorder feeding it: decide before the window
+            locked = self._clock_locked_now()
+        clock = self.clock
+        t0 = clock.now_mono_us()
+        u0 = clock.now_unix_ns()
+        r = self._link.call("media_time")
+        u1 = clock.now_unix_ns()
+        t1 = clock.now_mono_us()
+        media_ms = int(r["media_ms"])
+        gps = unix_ns_to_gps_ns((u0 + u1) // 2) if locked else None
+        return ClockPair(gps, (t0 + t1) // 2, t1 - t0, media_ms)
+
+    def _clock_locked_now(self) -> bool:
         pps = self.clock.pps_assert()
         age_s = (self.clock.now_unix_ns() - pps[0]) / 1e9 if pps else None
         return classify_clock(self.clock.tracking(), age_s).locked
