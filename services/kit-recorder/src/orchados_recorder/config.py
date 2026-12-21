@@ -9,6 +9,7 @@ import tomllib
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from .camera import CameraConfig
 from .lidar import LidarConfig
 
 DEFAULT_PATH = Path("/etc/orchados/recorder.toml")
@@ -26,6 +27,7 @@ _SCHEMA = {
     },
     "chrony": {"sock"},
     "robot": {"topics"},
+    "camera": {"enabled", "helper", "min_free_gb", "min_battery_pct"},
 }
 
 
@@ -35,6 +37,7 @@ class Config:
     receiver_port: str = "auto"
     lidar: LidarConfig = field(default_factory=LidarConfig)
     chrony_sock: Path = Path("/run/chrony.gnss.sock")
+    camera: CameraConfig = field(default_factory=CameraConfig)
 
 
 def load(path: Path) -> Config:
@@ -82,4 +85,17 @@ def load(path: Path) -> Config:
     chrony = data.get("chrony", {})
     if "sock" in chrony:
         c.chrony_sock = Path(chrony["sock"])
+    camera = data.get("camera", {})
+    if "enabled" in camera:
+        if not isinstance(camera["enabled"], bool):
+            raise ValueError(f"{path}: [camera] enabled must be true or false")
+        c.camera.enabled = camera["enabled"]
+    if "helper" in camera:
+        c.camera.helper = Path(camera["helper"])
+    for key in ("min_free_gb", "min_battery_pct"):
+        if key in camera:
+            value = camera[key]
+            if isinstance(value, bool) or not isinstance(value, int) or value < 0:
+                raise ValueError(f"{path}: [camera] {key} must be a non-negative integer")
+            setattr(c.camera, key, value)
     return c

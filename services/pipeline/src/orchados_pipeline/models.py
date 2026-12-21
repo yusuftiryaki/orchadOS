@@ -212,7 +212,7 @@ class ClockModel(Model):
     """gps_ns = offset_ns + camera_s * 1e9 * (1 + drift_ppm * 1e-6)."""
 
     producer: Producer
-    method: Literal["qr_linear", "qr_offset_only", "manual"]
+    method: Literal["qr_linear", "qr_offset_only", "manual", "camera_clock"]
     offset_ns: int
     drift_ppm: float
     residual_rms_ms: float | None
@@ -225,6 +225,10 @@ class ClockModel(Model):
     qr_sync_events: int = 0
     qr_sync_checks: list[QrSyncCheck] = Field(default_factory=list)
     warnings: list[str] = Field(default_factory=list)
+    # camera_clock only: start of every video part on the camera axis (rel path -> s)
+    # and the number of clock pairs the fit used.
+    part_starts_camera_s: dict[str, float] | None = None
+    camera_pairs: int = 0
 
     def camera_to_gps_ns(self, camera_s: float) -> int:
         return self.offset_ns + round(camera_s * 1e9 * (1.0 + self.drift_ppm * 1e-6))

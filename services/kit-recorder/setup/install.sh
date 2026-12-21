@@ -197,6 +197,22 @@ install_recorder() {
   install_once "$SETUP/unilidar-params.yaml" "$ETC/unilidar-params.yaml"
 }
 
+install_camera_helper() {
+  local sdk="${ORCHADOS_CAMERA_SDK:-/opt/orchados/insta360-camera-sdk}"
+  log "Camera helper (Insta360 Camera SDK in $sdk)"
+  if [[ ! -d $sdk ]]; then
+    note "camera SDK not found; camera control off"
+    return
+  fi
+  if "$SRC/native/camera/build.sh" "$sdk" "$PREFIX/camera"; then
+    if install_file "$SETUP/99-orchados-camera.rules" /etc/udev/rules.d/99-orchados-camera.rules; then
+      udevadm control --reload
+    fi
+  else
+    warn "the camera helper did not build; camera control stays off"
+  fi
+}
+
 configure_boot() {
   log "Boot config: PPS overlay (GPIO18)"
   if [[ ! -f $BOOT_CONFIG ]]; then
@@ -395,6 +411,7 @@ main() {
   # The wrapper is needed by the rclpy check and the driver build below.
   install_file "$SETUP/orchados-ros-exec" /usr/local/bin/orchados-ros-exec 0755 || true
   install_recorder
+  install_camera_helper
   configure_boot
   configure_chrony
   configure_bluetooth

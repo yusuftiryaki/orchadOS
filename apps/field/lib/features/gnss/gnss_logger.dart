@@ -56,6 +56,10 @@ abstract interface class GnssLogger {
   Future<CommandResult> stopSession();
   Future<CommandResult> markEvent(MarkType type, String payload);
 
+  /// Starts the copy of the session videos from the camera card to the SSD
+  /// (kit recorder only); progress is in `KitStatus.transferState`.
+  Future<CommandResult> transferVideo();
+
   Future<void> dispose();
 }
 
@@ -173,6 +177,10 @@ abstract class GnssLoggerBase implements GnssLogger {
   @override
   Future<CommandResult> markEvent(MarkType type, String payload) =>
       _send((seq) => MarkEvent(seq: seq, type: type, payload: payload));
+
+  @override
+  Future<CommandResult> transferVideo() =>
+      _send((seq) => TransferVideo(seq: seq));
 
   @override
   @mustCallSuper

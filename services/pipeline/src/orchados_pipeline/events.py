@@ -47,6 +47,13 @@ KNOWN_TYPES = frozenset(
         "gnss_regained",
         "precheck_override",
         "lidar_bag_restart",
+        # Kit recorder with the camera (docs/arayuzler.md "Kamera").
+        "camera_started",
+        "camera_lost",
+        "camera_regained",
+        "camera_stopped",
+        "camera_stop_failed",
+        "camera_late_stop",
     }
 )
 # Recompute GPS time from a stale anchor only this far away. The ESP32 crystal

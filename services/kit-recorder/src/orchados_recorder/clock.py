@@ -171,6 +171,10 @@ class SystemClock:
     def now_unix_ns(self) -> int:
         return time.time_ns()
 
+    def utc_offset_s(self) -> int:
+        """The local time zone's offset from UTC, seconds (east positive)."""
+        return time.localtime().tm_gmtoff or 0
+
     def pps_assert(self) -> tuple[int, int] | None:
         try:
             return parse_pps_assert(self.pps_path.read_text())
@@ -200,11 +204,13 @@ class FakeClock:
         unix_ns: int = 1_792_314_900_000_000_000,  # 2026-10-18T09:15:00Z
         tracking: Tracking | None = None,
         pps_enabled: bool = True,
+        utc_offset_s: int = 10800,
     ) -> None:
         self.mono_us = mono_us
         self.unix_ns = unix_ns
         self.tracking_value = tracking if tracking is not None else Tracking("PPS", 5, True)
         self.pps_enabled = pps_enabled
+        self.utc_offset = utc_offset_s
         self._last_edge: int | None = None
         self._seq = 0
 
@@ -217,6 +223,9 @@ class FakeClock:
 
     def now_unix_ns(self) -> int:
         return self.unix_ns
+
+    def utc_offset_s(self) -> int:
+        return self.utc_offset
 
     def pps_assert(self) -> tuple[int, int] | None:
         if self.pps_enabled:

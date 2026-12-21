@@ -31,6 +31,12 @@ KIT_ONLY_TYPES = {
     "gnss_regained",
     "precheck_override",
     "lidar_bag_restart",
+    "camera_started",
+    "camera_lost",
+    "camera_regained",
+    "camera_stopped",
+    "camera_stop_failed",
+    "camera_late_stop",
 }
 EVENTS = DATA / "ip2_readme_events.csv"
 LOGGER_SESSION = DATA / "ip2_readme_session.json"
@@ -68,6 +74,12 @@ def test_interfaces_doc_lists_every_event_type():
     assert KIT_ONLY_TYPES <= KNOWN_TYPES
     for kind in KNOWN_TYPES:
         assert f"`{kind}`" in section
+
+
+def test_kit_camera_events_are_known():
+    from orchados_pipeline.events import KNOWN_TYPES
+
+    assert {e for e in KIT_ONLY_TYPES if e.startswith("camera_")} <= KNOWN_TYPES
 
 
 def test_readme_events_parse():

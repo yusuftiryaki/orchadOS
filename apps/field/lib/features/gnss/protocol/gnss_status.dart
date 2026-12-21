@@ -60,7 +60,8 @@ enum KitCheck {
   lidarMode(0x02, 'lidar_mode', 'LiDAR kipi'),
   clock(0x04, 'clock', 'Saat'),
   ssd(0x08, 'ssd', 'SSD'),
-  gnss(0x10, 'gnss', 'GNSS alıcısı');
+  gnss(0x10, 'gnss', 'GNSS alıcısı'),
+  camera(0x20, 'camera', 'Kamera');
 
   const KitCheck(this.bit, this.code, this.label);
   final int bit;
@@ -69,9 +70,9 @@ enum KitCheck {
   final String code;
   final String label;
 
-  /// Items the crew may override: LiDAR, LiDAR mode and clock. SSD and the
-  /// receiver cannot be skipped.
-  static const int overridableMask = 0x07;
+  /// Items the crew may override: LiDAR, LiDAR mode, clock and camera. SSD
+  /// and the receiver cannot be skipped.
+  static const int overridableMask = 0x27;
 
   bool get overridable => bit & overridableMask != 0;
 
@@ -92,7 +93,8 @@ enum KitAlert {
   gnssSilent(0x08, 'GNSS alıcısı sustu'),
   clockUnlocked(0x10, "Saat GPS'e kilitli değil"),
   ssdError(0x20, 'SSD hatası'),
-  ssdLow(0x40, "SSD'de yer azaldı");
+  ssdLow(0x40, "SSD'de yer azaldı"),
+  camera(0x80, 'Kamera kaydetmiyor');
 
   const KitAlert(this.bit, this.label);
   final int bit;
@@ -144,9 +146,48 @@ enum KitClock {
       code < values.length ? values[code] : unlocked;
 }
 
+/// `camera_state` of the 360° camera the kit drives over USB.
+enum KitCamera {
+  absent,
+
+  /// Control mode, idle.
+  ready,
+
+  /// Control mode, recording.
+  recording,
+
+  /// File-transfer mode (mass storage).
+  transferMode,
+
+  /// The helper would not start or the SDK is missing.
+  error;
+
+  /// Unknown codes read as absent.
+  static KitCamera fromCode(int code) =>
+      code < values.length ? values[code] : absent;
+}
+
+/// `transfer_state` of the video transfer ("Kayıtları aktar").
+enum KitTransfer {
+  none,
+  waitingMode,
+  copying,
+  verifying,
+  done,
+  error;
+
+  /// Unknown codes read as none.
+  static KitTransfer fromCode(int code) =>
+      code < values.length ? values[code] : none;
+
+  /// The transfer is under way (the kit refuses a new one and a recording).
+  bool get running =>
+      this == waitingMode || this == copying || this == verifying;
+}
+
 /// Fields the kit recorder (Raspberry Pi) appends to the status (offsets
-/// 51–76; docs/arayuzler.md, "Kit kaydedicisi (Raspberry Pi)"). The defaults
-/// describe a healthy kit.
+/// 51–92; docs/arayuzler.md, "Kit kaydedicisi (Raspberry Pi)"). The defaults
+/// describe a healthy kit without a camera.
 class KitStatus {
   const KitStatus({
     this.lidarState = LidarState.streaming,
@@ -161,6 +202,14 @@ class KitStatus {
     this.lidarLongestGapS = 0,
     this.lidarWrittenMib = 0,
     this.clockOffsetUs = 0,
+    this.cameraState = KitCamera.absent,
+    this.cameraBatteryPct,
+    this.cameraFreeGib = 0,
+    this.transferState = KitTransfer.none,
+    this.transferError = 0,
+    this.transferDoneMib = 0,
+    this.transferTotalMib = 0,
+    this.pendingDelete = 0,
   });
 
   /// `recorder_kind` of the kit recorder.
@@ -191,6 +240,28 @@ class KitStatus {
   /// chrony's estimate of the system clock error (µs); 0 when unknown.
   final int clockOffsetUs;
 
+  final KitCamera cameraState;
+
+  /// Camera battery in percent; null when the kit does not know (255).
+  final int? cameraBatteryPct;
+
+  /// Free space on the camera card (GiB, saturating).
+  final int cameraFreeGib;
+
+  final KitTransfer transferState;
+
+  /// Reason while [transferState] is `error`: 0 none, 1 mode wait timed out,
+  /// 2 copy failed, 3 verification failed, 4 SSD full, 5 card mount failed.
+  final int transferError;
+  final int transferDoneMib;
+  final int transferTotalMib;
+
+  /// Verified files waiting to be deleted from the camera.
+  final int pendingDelete;
+
+  /// Marks an unknown camera battery in [copyWith].
+  static const int batteryUnknown = 255;
+
   KitStatus copyWith({
     LidarState? lidarState,
     LidarMode? lidarMode,
@@ -204,6 +275,14 @@ class KitStatus {
     int? lidarLongestGapS,
     int? lidarWrittenMib,
     int? clockOffsetUs,
+    KitCamera? cameraState,
+    int? cameraBatteryPct,
+    int? cameraFreeGib,
+    KitTransfer? transferState,
+    int? transferError,
+    int? transferDoneMib,
+    int? transferTotalMib,
+    int? pendingDelete,
   }) => KitStatus(
     lidarState: lidarState ?? this.lidarState,
     lidarMode: lidarMode ?? this.lidarMode,
@@ -217,22 +296,48 @@ class KitStatus {
     lidarLongestGapS: lidarLongestGapS ?? this.lidarLongestGapS,
     lidarWrittenMib: lidarWrittenMib ?? this.lidarWrittenMib,
     clockOffsetUs: clockOffsetUs ?? this.clockOffsetUs,
+    cameraState: cameraState ?? this.cameraState,
+    cameraBatteryPct: cameraBatteryPct ?? this.cameraBatteryPct,
+    cameraFreeGib: cameraFreeGib ?? this.cameraFreeGib,
+    transferState: transferState ?? this.transferState,
+    transferError: transferError ?? this.transferError,
+    transferDoneMib: transferDoneMib ?? this.transferDoneMib,
+    transferTotalMib: transferTotalMib ?? this.transferTotalMib,
+    pendingDelete: pendingDelete ?? this.pendingDelete,
   );
 
-  static KitStatus _decode(ByteData b) => KitStatus(
-    lidarState: LidarState.fromCode(b.getUint8(52)),
-    lidarMode: LidarMode.fromCode(b.getUint8(53)),
-    clock: KitClock.fromCode(b.getUint8(54)),
-    precheckFail: KitCheck.fromMask(b.getUint8(55)),
-    alerts: KitAlert.fromMask(b.getUint8(56)),
-    overrides: KitCheck.fromMask(b.getUint8(57)),
-    lidarPointsPerS: b.getUint32(59, Endian.little),
-    imuHz: b.getUint16(63, Endian.little),
-    lidarGapCount: b.getUint16(65, Endian.little),
-    lidarLongestGapS: b.getUint16(67, Endian.little),
-    lidarWrittenMib: b.getUint32(69, Endian.little),
-    clockOffsetUs: b.getInt32(73, Endian.little),
-  );
+  static KitStatus _decode(ByteData b) {
+    final withCamera = b.lengthInBytes >= GnssStatus.lengthWithKit;
+    final battery = withCamera ? b.getUint8(78) : batteryUnknown;
+    return KitStatus(
+      lidarState: LidarState.fromCode(b.getUint8(52)),
+      lidarMode: LidarMode.fromCode(b.getUint8(53)),
+      clock: KitClock.fromCode(b.getUint8(54)),
+      precheckFail: KitCheck.fromMask(b.getUint8(55)),
+      alerts: KitAlert.fromMask(b.getUint8(56)),
+      overrides: KitCheck.fromMask(b.getUint8(57)),
+      lidarPointsPerS: b.getUint32(59, Endian.little),
+      imuHz: b.getUint16(63, Endian.little),
+      lidarGapCount: b.getUint16(65, Endian.little),
+      lidarLongestGapS: b.getUint16(67, Endian.little),
+      lidarWrittenMib: b.getUint32(69, Endian.little),
+      clockOffsetUs: b.getInt32(73, Endian.little),
+      // A 77-byte status (kit before the camera fields) leaves the camera
+      // defaults: absent, battery unknown.
+      cameraState: withCamera
+          ? KitCamera.fromCode(b.getUint8(77))
+          : KitCamera.absent,
+      cameraBatteryPct: battery == batteryUnknown ? null : battery,
+      cameraFreeGib: withCamera ? b.getUint16(79, Endian.little) : 0,
+      transferState: withCamera
+          ? KitTransfer.fromCode(b.getUint8(81))
+          : KitTransfer.none,
+      transferError: withCamera ? b.getUint8(82) : 0,
+      transferDoneMib: withCamera ? b.getUint32(83, Endian.little) : 0,
+      transferTotalMib: withCamera ? b.getUint32(87, Endian.little) : 0,
+      pendingDelete: withCamera ? b.getUint16(91, Endian.little) : 0,
+    );
+  }
 
   void _encode(ByteData b) => b
     ..setUint8(51, recorderKind)
@@ -248,7 +353,15 @@ class KitStatus {
     ..setUint16(65, lidarGapCount, Endian.little)
     ..setUint16(67, lidarLongestGapS, Endian.little)
     ..setUint32(69, lidarWrittenMib, Endian.little)
-    ..setInt32(73, clockOffsetUs, Endian.little);
+    ..setInt32(73, clockOffsetUs, Endian.little)
+    ..setUint8(77, cameraState.index)
+    ..setUint8(78, cameraBatteryPct ?? batteryUnknown)
+    ..setUint16(79, cameraFreeGib, Endian.little)
+    ..setUint8(81, transferState.index)
+    ..setUint8(82, transferError)
+    ..setUint32(83, transferDoneMib, Endian.little)
+    ..setUint32(87, transferTotalMib, Endian.little)
+    ..setUint16(91, pendingDelete, Endian.little);
 }
 
 /// Decoded status characteristic of the GNSS logger (protocol version 1).
@@ -262,8 +375,9 @@ class KitStatus {
 /// `lat`, `lon`, `height` at offsets 39, 43, 47; see [position]), valid when
 /// `flags` bit6 is set.
 ///
-/// The kit recorder (Raspberry Pi) sends 77 bytes: the same first 51 bytes
-/// and the kit extension ([kit]). A shorter message is the ESP32.
+/// The kit recorder (Raspberry Pi) sends 93 bytes: the same first 51 bytes
+/// and the kit extension ([kit]); a 77-byte message (kit before the camera
+/// fields) is accepted too. A shorter message is the ESP32.
 class GnssStatus {
   const GnssStatus({
     required this.version,
@@ -299,8 +413,12 @@ class GnssStatus {
   /// Length with the trailing position block (see [position]).
   static const int lengthWithPosition = 51;
 
-  /// Length of the kit recorder's status, with [kit].
-  static const int lengthWithKit = 77;
+  /// Length of the kit recorder's status before the camera fields.
+  static const int lengthWithKitLegacy = 77;
+
+  /// Length of the kit recorder's status, with [kit] and its camera and
+  /// transfer fields.
+  static const int lengthWithKit = 93;
 
   static const int flagSdPresent = 0x01;
   static const int flagSdLowSpace = 0x02;
@@ -419,7 +537,7 @@ class GnssStatus {
       heightMm = b.getInt32(47, Endian.little);
     }
     final kit =
-        bytes.length >= lengthWithKit &&
+        bytes.length >= lengthWithKitLegacy &&
             b.getUint8(51) == KitStatus.recorderKind
         ? KitStatus._decode(b)
         : null;
@@ -453,7 +571,7 @@ class GnssStatus {
   /// produced, otherwise the 31-byte form of 0.1.0. With [includePosition]
   /// the 51-byte form with the position block (implies the GPS time field).
   /// With a [kit] extension (or this status's own) the kit recorder's
-  /// 77-byte form (implies the GPS time and position fields).
+  /// 93-byte form (implies the GPS time and position fields).
   Uint8List encode({
     bool includeGpsTime = false,
     bool includePosition = false,

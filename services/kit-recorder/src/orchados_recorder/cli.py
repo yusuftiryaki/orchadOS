@@ -31,6 +31,7 @@ from .protocol import (
     valid_parcel_id,
     valid_session_id,
 )
+from .transfer import VideoTransfer, real_mount, real_umount
 
 log = logging.getLogger("orchados_recorder")
 
@@ -142,6 +143,22 @@ def cmd_run(args: argparse.Namespace) -> int:
     transport = QueuedTransport(SerialTransport(config.receiver_port))
     feed = ChronySockFeed(config.chrony_sock)
     clock = SystemClock()
+    camera = None
+    if config.camera.enabled and config.camera.helper.exists():
+        from .camera import CameraMonitor, HelperLink
+
+        helper = str(config.camera.helper)
+        camera = CameraMonitor(config.camera, clock, lambda: HelperLink([helper]))
+    elif config.camera.enabled:
+        log.warning("camera helper %s not found; the camera is not driven", config.camera.helper)
+    transfer = VideoTransfer(
+        config.ssd_mount,
+        real_mount,
+        real_umount,
+        clock=clock,
+        clock_set=camera.clock_set_serials if camera is not None else None,
+        serial=(lambda: camera.last_serial) if camera is not None else None,
+    )
     deps = Deps(
         clock=clock,
         transport=transport,
@@ -154,8 +171,12 @@ def cmd_run(args: argparse.Namespace) -> int:
             if config.lidar.standby
             else None
         ),
+        camera=camera,
+        transfer=transfer,
     )
     recorder = Recorder(deps)
+    if camera is not None:
+        camera.start()
     lock = threading.Lock()
     stop = threading.Event()
 
@@ -179,6 +200,8 @@ def cmd_run(args: argparse.Namespace) -> int:
         # The pump publishes over ROS and reads the receiver: it ends first, then ROS.
         stop.set()
         pump.join(timeout=5)
+        if camera is not None:
+            camera.close()
         lidar.close()
         transport.close()
 

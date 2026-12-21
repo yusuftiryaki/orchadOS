@@ -312,6 +312,7 @@ void main() {
     final start = events.firstWhere((e) => e.eventType == 'session_start');
     expect(jsonDecode(start.dataJson!), {
       'version': 1,
+      'camera': 'qr',
       'precheck': {
         'spraying': 'waiting_period_passed',
         'platform': 'walk',
@@ -549,6 +550,177 @@ void main() {
     );
     expect(h.logger.receivedCommands.whereType<StartSession>(), hasLength(1));
 
+    await h.dispose(tester);
+  });
+
+  /// The pre-check answered; the kit overrides are the crew's choice.
+  void confirm(TestHarness h, {Set<KitCheck> kitOverrides = const {}}) => h
+      .container
+      .read(sessionControllerProvider.notifier)
+      .confirmPrecheck(
+        spraying: SprayingCheck.none,
+        platform: ScanPlatform.walk,
+        cameraHeightM: 1.8,
+        notice: const NoticeSign(sign: true, badge: true),
+        kitOverrides: kitOverrides,
+      );
+
+  Future<String> sessionStartCamera(WidgetTester tester, TestHarness h) async {
+    final repo = h.container.read(fieldRepositoryProvider);
+    final sessionId = h.container.read(sessionControllerProvider).sessionId!;
+    final events = (await tester.runAsync(() => repo.events(sessionId)))!;
+    final start = events.firstWhere((e) => e.eventType == 'session_start');
+    return (jsonDecode(start.dataJson!) as Map)['camera'] as String;
+  }
+
+  const kitCamera = KitStatus(
+    cameraState: KitCamera.ready,
+    cameraBatteryPct: 89,
+    cameraFreeGib: 155,
+  );
+
+  test('usesKitCamera: camera present, neither camera nor clock skipped', () {
+    expect(usesKitCamera(kitCamera), isTrue);
+    expect(
+      usesKitCamera(kitCamera.copyWith(cameraState: KitCamera.recording)),
+      isTrue,
+    );
+    expect(usesKitCamera(const KitStatus()), isFalse, reason: 'no camera');
+    expect(
+      usesKitCamera(
+        const KitStatus(
+          cameraState: KitCamera.recording,
+          overrides: [KitCheck.camera],
+        ),
+      ),
+      isFalse,
+    );
+    expect(
+      usesKitCamera(
+        const KitStatus(
+          cameraState: KitCamera.recording,
+          overrides: [KitCheck.clock],
+        ),
+      ),
+      isFalse,
+    );
+    expect(
+      usesKitCamera(
+        const KitStatus(
+          cameraState: KitCamera.recording,
+          overrides: [KitCheck.lidar],
+        ),
+      ),
+      isTrue,
+    );
+  });
+
+  testWidgets('kit camera: no QR buttons, boundary and stop are open', (
+    tester,
+  ) async {
+    final h = await openSession(tester, kit: kitCamera);
+    confirm(h);
+    await tapVisible(tester, find.byKey(const Key('session-start')));
+    await settle(tester);
+    expect(h.container.read(sessionControllerProvider).usesKitCamera, isTrue);
+    expect(h.logger.lastStatus!.status.kit!.cameraState, KitCamera.recording);
+    expect(find.byKey(const Key('session-kit-camera')), findsOneWidget);
+    expect(find.byKey(const Key('session-start-qr')), findsNothing);
+    expect(find.byKey(const Key('session-end-qr')), findsNothing);
+    FilledButton button(String key) => tester.widget<FilledButton>(
+      find.descendant(
+        of: find.byKey(Key(key)),
+        matching: find.byType(FilledButton),
+      ),
+    );
+    expect(button('session-boundary').onPressed, isNotNull);
+    expect(button('session-stop').onPressed, isNotNull);
+    expect(await sessionStartCamera(tester, h), 'kit');
+
+    await tapVisible(tester, find.byKey(const Key('session-stop')));
+    await settle(tester);
+    expect(
+      h.container.read(sessionControllerProvider).phase,
+      SessionPhase.stopped,
+    );
+    expect(find.text('Kayıt durdu. Kamera da durdu.'), findsOneWidget);
+    await h.dispose(tester);
+  });
+
+  testWidgets('camera skipped: the QR flow as before', (tester) async {
+    final h = await openSession(
+      tester,
+      kit: const KitStatus(
+        cameraState: KitCamera.transferMode,
+        precheckFail: [KitCheck.camera],
+      ),
+    );
+    confirm(h, kitOverrides: {KitCheck.camera});
+    await tapVisible(tester, find.byKey(const Key('session-start')));
+    await settle(tester);
+    expect(h.container.read(sessionControllerProvider).usesKitCamera, isFalse);
+    expect(find.byKey(const Key('session-start-qr')), findsOneWidget);
+    expect(find.byKey(const Key('session-end-qr')), findsOneWidget);
+    FilledButton button(String key) => tester.widget<FilledButton>(
+      find.descendant(
+        of: find.byKey(Key(key)),
+        matching: find.byType(FilledButton),
+      ),
+    );
+    expect(button('session-stop').onPressed, isNull);
+    expect(await sessionStartCamera(tester, h), 'qr');
+    await showQr(tester, 'session-start-qr');
+    await showQr(tester, 'session-end-qr');
+    expect(button('session-stop').onPressed, isNotNull);
+    await tapVisible(tester, find.byKey(const Key('session-stop')));
+    await settle(tester);
+    expect(
+      find.text('Kayıt durdu. Kameradaki videoyu da durdurun.'),
+      findsOneWidget,
+    );
+    await h.dispose(tester);
+  });
+
+  testWidgets('clock skipped: the QR is shown although the camera works', (
+    tester,
+  ) async {
+    final h = await openSession(
+      tester,
+      kit: kitCamera.copyWith(
+        clock: KitClock.unlocked,
+        precheckFail: [KitCheck.clock],
+      ),
+    );
+    confirm(h, kitOverrides: {KitCheck.clock});
+    await tapVisible(tester, find.byKey(const Key('session-start')));
+    await settle(tester);
+    expect(h.logger.lastStatus!.status.kit!.cameraState, KitCamera.recording);
+    expect(h.container.read(sessionControllerProvider).usesKitCamera, isFalse);
+    expect(find.byKey(const Key('session-start-qr')), findsOneWidget);
+    expect(await sessionStartCamera(tester, h), 'qr');
+    await h.dispose(tester);
+  });
+
+  testWidgets('ESP32 start event says camera qr', (tester) async {
+    final h = await openSession(tester, inventory: false);
+    await tapVisible(tester, find.byKey(const Key('session-start')));
+    await settle(tester);
+    expect(await sessionStartCamera(tester, h), 'qr');
+    await h.dispose(tester);
+  });
+
+  testWidgets('camera alert shows a banner and sounds', (tester) async {
+    final h = await openSession(tester, kit: kitCamera);
+    confirm(h);
+    await tapVisible(tester, find.byKey(const Key('session-start')));
+    await settle(tester);
+    h.logger.kit = kitCamera.copyWith(
+      cameraState: KitCamera.error,
+      alerts: [KitAlert.camera],
+    );
+    await statusArrives(tester);
+    expect(find.text('Kamera kaydetmiyor'), findsOneWidget);
+    expect(h.alertSound.count, 1);
     await h.dispose(tester);
   });
 

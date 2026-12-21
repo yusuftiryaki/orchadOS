@@ -72,6 +72,17 @@ void main() {
         expect(k.lidarLongestGapS, f['lidar_longest_gap_s']);
         expect(k.lidarWrittenMib, f['lidar_written_mib']);
         expect(k.clockOffsetUs, f['clock_offset_us']);
+        expect(k.cameraState.index, f['camera_state']);
+        expect(
+          k.cameraBatteryPct ?? KitStatus.batteryUnknown,
+          f['camera_battery_pct'],
+        );
+        expect(k.cameraFreeGib, f['camera_free_gib']);
+        expect(k.transferState.index, f['transfer_state']);
+        expect(k.transferError, f['transfer_error']);
+        expect(k.transferDoneMib, f['transfer_done_mib']);
+        expect(k.transferTotalMib, f['transfer_total_mib']);
+        expect(k.pendingDelete, f['pending_delete']);
 
         // The fake logger's encoder produces the same bytes as the Pi.
         expect(_hex(s.encode()), c['hex']);
@@ -100,6 +111,8 @@ void main() {
             expect(cmd.overrideMask ?? 0, want['override_mask']);
           case StopSession():
             expect(want['op'], 'stop_session');
+          case TransferVideo():
+            expect(want['op'], 'transfer_video');
           case MarkEvent():
             expect(want['op'], 'mark_event');
             expect(cmd.type.name, _camel(want['kind'] as String));

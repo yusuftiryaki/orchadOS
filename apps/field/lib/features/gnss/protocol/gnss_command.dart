@@ -23,6 +23,7 @@ sealed class GnssCommand {
   static const int opStartSession = 0x01;
   static const int opStopSession = 0x02;
   static const int opMarkEvent = 0x03;
+  static const int opTransferVideo = 0x04;
 
   static const int maxSessionIdLength = 36;
   static const int maxParcelIdLength = 64;
@@ -93,6 +94,11 @@ sealed class GnssCommand {
             payload: utf8.decode(payload, allowMalformed: true),
           ),
         );
+      case opTransferVideo:
+        if (!reader.atEnd) {
+          return GnssCommandDecode.failure(CommandResult.malformed, seq);
+        }
+        return GnssCommandDecode.success(TransferVideo(seq: seq));
       default:
         return GnssCommandDecode.failure(CommandResult.unknownOpcode, seq);
     }
@@ -213,6 +219,21 @@ final class MarkEvent extends GnssCommand {
 
   @override
   String toString() => 'MarkEvent($seq, ${type.name}, $payload)';
+}
+
+/// Copies the session videos from the camera card to the kit's SSD (kit
+/// recorder only; no arguments).
+final class TransferVideo extends GnssCommand {
+  const TransferVideo({required int seq}) : super(seq);
+
+  @override
+  Uint8List encode() {
+    _checkSeq();
+    return Uint8List.fromList([GnssCommand.opTransferVideo, seq]);
+  }
+
+  @override
+  String toString() => 'TransferVideo($seq)';
 }
 
 /// Outcome of [GnssCommand.decode].

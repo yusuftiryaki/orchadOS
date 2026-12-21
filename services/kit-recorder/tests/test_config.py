@@ -67,3 +67,18 @@ def test_lidar_standby_must_be_a_boolean(tmp_path):
     p.write_text('[lidar]\nstandby = "no"\n')
     with pytest.raises(ValueError, match="standby"):
         load(p)
+
+
+def test_config_camera_section(tmp_path):
+    c = Config()
+    assert c.camera.enabled and c.camera.min_free_gb == 140 and c.camera.min_battery_pct == 30
+    p = tmp_path / "r.toml"
+    p.write_text(
+        '[camera]\nenabled = false\nhelper = "/x/cam"\nmin_free_gb = 100\nmin_battery_pct = 20\n'
+    )
+    c = load(p)
+    assert c.camera.enabled is False and c.camera.helper == Path("/x/cam")
+    assert (c.camera.min_free_gb, c.camera.min_battery_pct) == (100, 20)
+    p.write_text("[camera]\nmin_free = 100\n")
+    with pytest.raises(ValueError, match="min_free"):
+        load(p)

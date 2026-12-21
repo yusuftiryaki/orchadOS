@@ -230,12 +230,13 @@ Envanter her parselin dijital haritasını bir kez çıkarır. Sonraki her ziyar
 1. **Bugünkü görevler:** Uygulamada günün ziyaretleri görünür.
 2. **Ön kontrol:** Lens, pil, depolama, GNSS ham kaydı. Liste tamamlanmadan tarama başlamaz.
 3. **Kaydediciyi bağla:** Uygulama Bluetooth ile GNSS kaydediciye bağlanır ve konum kalitesini gösterir (fix/float).
-4. **QR saat:** Telefonda GPS saatini gösteren QR kodu 360° kameraya okutulur. Böylece video ile GPS zamanı eşlenir.
+4. **Kamera ve saat:** Kamera "Android ile kontrol" kipinde kite USB ile takılıdır ve ön kontrolde "Kamera" maddesi geçer; kayıt başlayınca kit kamerayı kendisi başlatır ve saati kendisi eşler, bu durumda QR gerekmez (ekranda "Kamera kitten kaydediliyor; QR gerekmiyor" yazar). QR yalnız kamera atlandığında kullanılır: kamera için "Kamera kit tarafından kaydedilmeyecek. Kamerayı elle başlatın; saat QR ile eşlenecek. Atlansın mı?" sorusuna evet denir, kamera elle başlatılır ve telefonda GPS saatini gösteren QR kod başta ve sonda kameraya okutulur.
 5. **Bahçede bulunanlar:** Taramadan önce bahçe girişine levha konur; tanıtım kartı ve sözlü bilgi bölüm 3.2'deki gibidir.
 6. **Sınır yürüyüşü:** Sahibin ya da yetkilendirdiği kişinin gösterdiği sınır boyunca yürünür. Her köşede uygulamada "köşe" işaretlenir; sınır işaretleri fotoğraflanır.
     - **Sınırı gösteren kişi** (T16, H07, H32): Sınır ekranında kişiye kısa sözlü bilgi okunur ve adı ile rolü (sahip, sahibin yakını, bahçe çalışanı, komşu, diğer) kaydedilir; telefon yazılmaz. Kayıt envanterle birlikte saklanır; ops parsel sayfasında ve uzman envanter görünümünde görünür, sahip görmez.
 7. **Grid tarama:** Robotla, ATV ile ya da arabayı çekerek önce sıra boyunca, sonra dik koridorlar, en son kenarlar.
-8. **Bitir:** Ziyaret özeti ekranında kayıtların gönderildiği görülür. Kameranın hafıza kartı ofise getirilir; ham video telefondan gönderilmez.
+8. **Bitir:** Ziyaret özeti ekranında kayıtların gönderildiği görülür. Ham video telefondan gönderilmez.
+9. **Kayıtları aktar** (kit kamerayı sürdüyse; kayıt bittikten sonra, kit şarjdayken, 30–60 dk): kit panelinde **Kayıtları aktar**'a basılır. Uygulama "Kamerada USB kipi olarak Dosya aktarımı'nı seçin" der; kip kameranın ekranından değiştirilir (kamera son seçilen kipi hatırlar; kablo çıkarılıp takılınca kip sormaz). Kopyalama ve doğrulama bitince "Kamerayı yeniden Android ile kontrol kipine alın" yazar; kamera o kipe alınınca doğrulanmış videolar kameradan silinir. Kamerayı kontrol kipine almayı unutmak videoları kaybettirmez, yalnız silmeyi geciktirir (panelde "Kayıtları aktar (N bekliyor)"). Kamera atlanıp elle çekilen videolar da, kamera saati kitten en az bir kez ayarlanmışsa, zamanlarına göre doğru oturuma konur. Aktarım yapılmazsa kameranın hafıza kartı ofise getirilir.
 
 | Adım | Durum |
 | --- | --- |

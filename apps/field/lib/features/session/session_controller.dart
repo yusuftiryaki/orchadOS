@@ -104,9 +104,21 @@ class SessionState {
     this.pointerRole,
     this.kitAtStop,
     this.kitAlertsSeen = const [],
+    this.usesKitCamera = false,
   });
 
   final FieldTask? task;
+
+  /// The kit drives the camera and its clock comes from the kit, so no QR
+  /// is shown ([usesKitCamera]); decided at the start.
+  final bool usesKitCamera;
+
+  /// The start of the recording is tied to the video: by the kit, or by the
+  /// start QR the camera has seen.
+  bool get startSynced => usesKitCamera || startQrShown;
+
+  /// Same for the end of the recording.
+  bool get endSynced => usesKitCamera || endQrShown;
 
   /// Kit recorder status just before the stop (LiDAR summary); null for the
   /// ESP32 and before the stop.
@@ -171,6 +183,7 @@ class SessionState {
     PointerRole? pointerRole,
     KitStatus? kitAtStop,
     List<KitAlert>? kitAlertsSeen,
+    bool? usesKitCamera,
   }) => SessionState(
     task: task ?? this.task,
     phase: phase ?? this.phase,
@@ -190,8 +203,20 @@ class SessionState {
     pointerRole: pointerRole ?? this.pointerRole,
     kitAtStop: kitAtStop ?? this.kitAtStop,
     kitAlertsSeen: kitAlertsSeen ?? this.kitAlertsSeen,
+    usesKitCamera: usesKitCamera ?? this.usesKitCamera,
   );
 }
+
+/// Whether the kit drives the camera and the QR clock code is not needed
+/// (docs/arayuzler.md, "QR saat kodu"): the kit has a camera, and neither
+/// the camera nor the clock item was skipped at the start. [k] is the kit's
+/// status right after the start, so [KitStatus.overrides] holds what it
+/// applied. Without a locked clock the kit's `camera_clock.csv` has no GPS
+/// time and the pipeline falls back to the QR.
+bool usesKitCamera(KitStatus k) =>
+    k.cameraState != KitCamera.absent &&
+    !k.overrides.contains(KitCheck.camera) &&
+    !k.overrides.contains(KitCheck.clock);
 
 /// Method version of the "Sorun gördüm" mark (`measurement.method_version`).
 const problemMarkMethodVersion = 'scan-mark-v1';
@@ -554,7 +579,9 @@ class SessionController extends Notifier<SessionState> {
     }
     // What the kit applied (its status after the start): an item that
     // passed is not recorded as skipped.
-    final overrides = logger.lastStatus?.status.kit?.overrides ?? const [];
+    final kitAfterStart = logger.lastStatus?.status.kit;
+    final overrides = kitAfterStart?.overrides ?? const [];
+    final kitCamera = kitAfterStart != null && usesKitCamera(kitAfterStart);
     final time = _now();
     final now = ref.read(clockProvider).now();
     await repo.createSession(
@@ -595,7 +622,13 @@ class SessionController extends Notifier<SessionState> {
       payload: 'parcel_id=${task.parcelId}',
       time: time,
       loggerResult: result.name,
-      data: precheck.isEmpty ? null : {'version': 1, 'precheck': precheck},
+      data: {
+        'version': 1,
+        // How the video clock is tied to the recording (docs/arayuzler.md,
+        // "QR saat kodu").
+        'camera': kitCamera ? 'kit' : 'qr',
+        if (precheck.isNotEmpty) 'precheck': precheck,
+      },
     );
     if (notice != null) {
       await repo.addFieldRecord(
@@ -612,6 +645,7 @@ class SessionController extends Notifier<SessionState> {
       startedAt: now,
       busy: false,
       route: const RouteView(),
+      usesKitCamera: kitCamera,
     );
     _startTrack(task);
     _known = latestRoute(task.route, await repo.localRoute(task.parcelId));

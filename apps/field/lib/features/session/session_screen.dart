@@ -71,11 +71,18 @@ class SessionScreen extends ConsumerWidget {
                 if (loggerStopped)
                   Card(
                     color: Colors.red.shade50,
-                    child: const ListTile(
-                      leading: Icon(Icons.warning, color: Colors.red, size: 36),
+                    child: ListTile(
+                      leading: const Icon(
+                        Icons.warning,
+                        color: Colors.red,
+                        size: 36,
+                      ),
                       title: Text(
-                        'Kaydedici kaydı durdurdu (SD kart dolu ya da hatalı). '
-                        'Bitiş QR’ını gösterip oturumu durdurun.',
+                        state.usesKitCamera
+                            ? 'Kaydedici kaydı durdurdu. Oturumu durdurun.'
+                            : 'Kaydedici kaydı durdurdu (SD kart dolu ya da '
+                                  'hatalı). Bitiş QR’ını gösterip oturumu '
+                                  'durdurun.',
                       ),
                     ),
                   ),
@@ -123,16 +130,24 @@ class SessionScreen extends ConsumerWidget {
       case SessionPhase.recording:
       case SessionPhase.stopping:
         return [
-          _Step(
-            done: state.startQrShown,
-            text: '1. Başlangıç QR’ını kameraya göster',
-          ),
-          BigButton(
-            key: const Key('session-start-qr'),
-            icon: Icons.qr_code_2,
-            label: 'Başlangıç QR',
-            onPressed: () => openQr(QrMoment.start),
-          ),
+          if (state.usesKitCamera)
+            const _Step(
+              key: Key('session-kit-camera'),
+              done: true,
+              text: 'Kamera kitten kaydediliyor; QR gerekmiyor',
+            )
+          else ...[
+            _Step(
+              done: state.startQrShown,
+              text: '1. Başlangıç QR’ını kameraya göster',
+            ),
+            BigButton(
+              key: const Key('session-start-qr'),
+              icon: Icons.qr_code_2,
+              label: 'Başlangıç QR',
+              onPressed: () => openQr(QrMoment.start),
+            ),
+          ],
           if (state.task?.isInventory ?? false) ...[
             gap,
             _Step(
@@ -144,7 +159,7 @@ class SessionScreen extends ConsumerWidget {
               icon: Icons.flag,
               label: 'Sınır (${state.cornerCount} köşe)',
               color: Colors.indigo,
-              onPressed: state.startQrShown ? openBoundary : null,
+              onPressed: state.startSynced ? openBoundary : null,
             ),
           ],
           if (state.task?.kind == VisitKind.periodic &&
@@ -169,16 +184,18 @@ class SessionScreen extends ConsumerWidget {
           gap,
           const FieldInstructionCard(),
           gap,
-          _Step(
-            done: state.endQrShown,
-            text: 'Tarama bitince bitiş QR’ını göster',
-          ),
-          BigButton(
-            key: const Key('session-end-qr'),
-            icon: Icons.qr_code_2,
-            label: 'Bitiş QR',
-            onPressed: state.startQrShown ? () => openQr(QrMoment.end) : null,
-          ),
+          if (!state.usesKitCamera) ...[
+            _Step(
+              done: state.endQrShown,
+              text: 'Tarama bitince bitiş QR’ını göster',
+            ),
+            BigButton(
+              key: const Key('session-end-qr'),
+              icon: Icons.qr_code_2,
+              label: 'Bitiş QR',
+              onPressed: state.startQrShown ? () => openQr(QrMoment.end) : null,
+            ),
+          ],
           gap,
           BigButton(
             key: const Key('session-stop'),
@@ -186,15 +203,23 @@ class SessionScreen extends ConsumerWidget {
             label: 'Kaydı durdur',
             busy: state.busy,
             color: Colors.red.shade700,
-            onPressed: state.endQrShown ? controller.stop : null,
+            onPressed: state.endSynced ? controller.stop : null,
           ),
         ];
       case SessionPhase.stopped:
         final hasTrees = state.task?.closeupTrees.isNotEmpty ?? false;
         return [
-          const ListTile(
-            leading: Icon(Icons.check_circle, color: Colors.green, size: 40),
-            title: Text('Kayıt durdu. Kameradaki videoyu da durdurun.'),
+          ListTile(
+            leading: const Icon(
+              Icons.check_circle,
+              color: Colors.green,
+              size: 40,
+            ),
+            title: Text(
+              state.usesKitCamera
+                  ? 'Kayıt durdu. Kamera da durdu.'
+                  : 'Kayıt durdu. Kameradaki videoyu da durdurun.',
+            ),
           ),
           if (state.kitAtStop != null)
             Card(
@@ -358,7 +383,7 @@ class _KeepScreenOnState extends ConsumerState<KeepScreenOn> {
 }
 
 class _Step extends StatelessWidget {
-  const _Step({required this.done, required this.text});
+  const _Step({super.key, required this.done, required this.text});
 
   final bool done;
   final String text;

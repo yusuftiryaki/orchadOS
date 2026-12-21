@@ -3,9 +3,11 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:orchados_field/app/providers.dart';
+import 'package:orchados_field/core/ui/widgets.dart';
 import 'package:orchados_field/features/checklist/precheck_screen.dart';
 import 'package:orchados_field/features/checklist/scan_setup.dart';
 import 'package:orchados_field/features/gnss/fake_gnss_logger.dart';
+import 'package:orchados_field/features/gnss/gnss_health.dart';
 import 'package:orchados_field/features/gnss/protocol/gnss_command.dart';
 import 'package:orchados_field/features/gnss/protocol/gnss_status.dart';
 import 'package:orchados_field/features/notice/field_records.dart';
@@ -30,7 +32,10 @@ Future<TestHarness> openPrecheck(WidgetTester tester, {KitStatus? kit}) async {
   await tester.pumpWidget(h.wrap(const PrecheckScreen()));
   await settle(tester);
   await tapVisible(tester, find.byKey(const Key('check-lens')));
-  await tapVisible(tester, find.byKey(const Key('check-camera')));
+  // The kit starts the camera itself: no manual answer for it.
+  if (find.byKey(const Key('check-camera')).evaluate().isNotEmpty) {
+    await tapVisible(tester, find.byKey(const Key('check-camera')));
+  }
   await tapVisible(tester, find.byKey(const Key('check-spraying-none')));
   await tapVisible(tester, find.byKey(const Key('check-platform-walk')));
   await tester.enterText(find.byKey(const Key('check-camera-height')), '1,85');
@@ -160,6 +165,101 @@ void main() {
     await tester.tap(find.byKey(const Key('kit-override-confirm')));
     await tester.pumpAndSettle();
     expect(continueButton(tester).onPressed, isNotNull);
+    await h.dispose(tester);
+  });
+
+  testWidgets('camera row shows mode, free space and battery', (tester) async {
+    final h = await openPrecheck(
+      tester,
+      kit: const KitStatus(
+        cameraState: KitCamera.ready,
+        cameraBatteryPct: 89,
+        cameraFreeGib: 155,
+      ),
+    );
+    expect(find.byKey(const Key('check-kit-camera')), findsOneWidget);
+    expect(find.text('Kontrol kipinde, 155 GB boş, pil %89'), findsOneWidget);
+    // It passes: nothing to skip, and the crew need not confirm recording.
+    expect(find.byKey(const Key('kit-override-camera')), findsNothing);
+    expect(find.byKey(const Key('check-camera')), findsNothing);
+    expect(continueButton(tester).onPressed, isNotNull);
+    await h.dispose(tester);
+  });
+
+  testWidgets('absent camera: warning row and the manual switch', (
+    tester,
+  ) async {
+    // Camera feature off or a 77-byte kit: precheck passes, QR is the way.
+    final h = await openPrecheck(tester, kit: const KitStatus());
+    expect(find.text('Bağlı değil'), findsOneWidget);
+    expect(
+      StatusLine.colorFor(cameraHealth(h.logger.lastStatus!.status)),
+      StatusLine.colorFor(Health.warn),
+    );
+    expect(find.byKey(const Key('check-camera')), findsOneWidget);
+    expect(continueButton(tester).onPressed, isNotNull);
+    await tester.tap(find.byKey(const Key('check-camera')));
+    await tester.pump();
+    expect(continueButton(tester).onPressed, isNull);
+    await h.dispose(tester);
+  });
+
+  testWidgets('ESP32 keeps the manual camera switch', (tester) async {
+    final h = await openPrecheck(tester);
+    expect(find.byKey(const Key('check-camera')), findsOneWidget);
+    expect(find.byKey(const Key('check-kit-camera')), findsNothing);
+    await h.dispose(tester);
+  });
+
+  testWidgets('failed camera offers "Atla"; skipping says QR will be used', (
+    tester,
+  ) async {
+    final h = await openPrecheck(
+      tester,
+      kit: const KitStatus(
+        cameraState: KitCamera.transferMode,
+        precheckFail: [KitCheck.camera],
+      ),
+    );
+    expect(find.text('Dosya aktarım kipinde'), findsOneWidget);
+    expect(find.text('Atla'), findsOneWidget);
+    expect(continueButton(tester).onPressed, isNull);
+
+    await tapVisible(tester, find.byKey(const Key('kit-override-camera')));
+    await tester.pumpAndSettle();
+    expect(
+      find.text(
+        'Kamera kit tarafından kaydedilmeyecek. Kamerayı elle başlatın; '
+        'saat QR ile eşlenecek. Atlansın mı?',
+      ),
+      findsOneWidget,
+    );
+    await tester.tap(find.byKey(const Key('kit-override-confirm')));
+    await tester.pumpAndSettle();
+    expect(switchOn(tester, KitCheck.camera), isTrue);
+    expect(find.byKey(const Key('kit-camera-qr-note')), findsOneWidget);
+    // The crew starts the camera by hand: the manual answer is back.
+    expect(find.byKey(const Key('check-camera')), findsOneWidget);
+    expect(continueButton(tester).onPressed, isNull);
+    await tapVisible(tester, find.byKey(const Key('check-camera')));
+    await tester.pump();
+    expect(continueButton(tester).onPressed, isNotNull);
+
+    // The mask goes to the kit with bit 0x20.
+    await tapVisible(tester, find.byKey(const Key('precheck-continue')));
+    await tester.pumpAndSettle();
+    final controller = h.container.read(sessionControllerProvider.notifier);
+    expect(await tester.runAsync(controller.start), isTrue);
+    final start = h.logger.receivedCommands.single as StartSession;
+    expect(start.overrideMask, 0x20);
+    final repo = h.container.read(fieldRepositoryProvider);
+    final sessionId = h.container.read(sessionControllerProvider).sessionId!;
+    final events = (await tester.runAsync(() => repo.events(sessionId)))!;
+    final event = events.firstWhere((e) => e.eventType == 'session_start');
+    final data = jsonDecode(event.dataJson!) as Map;
+    expect(data['camera'], 'qr');
+    expect((data['precheck'] as Map)['kit_overrides'], ['camera']);
+    await tester.pump(const Duration(seconds: 5));
     await h.dispose(tester);
   });
 

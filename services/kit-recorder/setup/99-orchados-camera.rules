@@ -1,0 +1,4 @@
+# Insta360 X4 Air in "Android ile kontrol" (control) mode: the Camera SDK talks
+# to it over libusb, so the kit user (plugdev) needs read/write access.
+# Product 1005 is file transfer (USB mass storage) and needs no rule.
+SUBSYSTEM=="usb", ATTR{idVendor}=="2e1a", ATTR{idProduct}=="0002", MODE="0660", GROUP="plugdev"
