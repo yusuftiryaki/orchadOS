@@ -199,9 +199,10 @@ def test_precheck_rules():
 def test_begin_recording_order_and_clock_set():
     clock, fake, mon = make()
     step(clock, mon)
+    assert [c for c, _ in fake.calls] == ["connect", "status", "prepare"]  # idle: prepared
     fake.calls.clear()
     mon.begin_recording()
-    assert [c for c, _ in fake.calls] == ["prepare", "sync_time", "start"]
+    assert [c for c, _ in fake.calls] == ["sync_time", "start"]
     args = dict(fake.calls)["sync_time"]
     assert args["tz_offset_s"] == clock.utc_offset_s() == 10800
     assert args["utc_s"] == clock.now_unix_ns() // 1_000_000_000
@@ -442,3 +443,75 @@ def test_worker_thread_survives_any_exception(monkeypatch, caplog):
         assert "unexpected" in caplog.text
     finally:
         mon.close()
+
+
+def test_prepared_again_after_each_stop():
+    clock, fake, mon = make()
+    step(clock, mon)
+    mon.begin_recording()
+    step(clock, mon, 1, n=2)
+    assert "prepare" not in [c for c, _ in fake.calls[3:]]  # never while recording
+    mon.end_recording()
+    assert not mon.precheck_ok()  # not prepared yet
+    fake.calls.clear()
+    step(clock, mon)
+    assert [c for c, _ in fake.calls] == ["prepare"]
+    assert mon.precheck_ok()
+
+
+def test_no_prepare_while_the_camera_records():
+    clock, fake, mon = make()
+    fake.recording = True  # a recording the kit did not start (or a late stop)
+    step(clock, mon, 1, n=3)
+    assert "prepare" not in [c for c, _ in fake.calls]
+    fake.recording = False
+    step(clock, mon, 5, n=2)
+    assert "prepare" in [c for c, _ in fake.calls]
+
+
+def test_unprepared_camera_fails_the_precheck_and_the_start():
+    from orchados_recorder.camera import PREPARE_RETRY_US
+
+    clock, fake, mon = make()
+    fake.fail_commands = {"prepare"}
+    step(clock, mon)
+    assert mon.state() == CameraState.READY and not mon.precheck_ok()
+    fake.calls.clear()
+    with pytest.raises(HelperError, match="not prepared"):
+        mon.begin_recording()
+    assert fake.calls == []  # nothing sent, the camera does not record
+    fake.fail_commands = set()
+    step(clock, mon, 1)
+    assert not mon.precheck_ok()  # retried only after a while
+    clock.advance_us(PREPARE_RETRY_US)
+    step(clock, mon, 1)
+    assert mon.precheck_ok()
+
+
+def test_begin_recording_does_not_wait_long_for_the_worker(monkeypatch):
+    import threading
+    import time
+
+    from orchados_recorder import camera as cam_mod
+
+    monkeypatch.setattr(cam_mod, "BEGIN_LOCK_WAIT_S", 0.05)
+    clock, fake, mon = make()
+    step(clock, mon)
+    held, release = threading.Event(), threading.Event()
+
+    def worker():  # a worker step stuck in the helper
+        with mon._io:
+            held.set()
+            release.wait(5)
+
+    t = threading.Thread(target=worker)
+    t.start()
+    held.wait(1)
+    t0 = time.monotonic()
+    try:
+        with pytest.raises(HelperError, match="busy"):
+            mon.begin_recording()
+        assert time.monotonic() - t0 < 1
+    finally:
+        release.set()
+        t.join()

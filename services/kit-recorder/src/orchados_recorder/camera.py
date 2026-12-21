@@ -265,6 +265,11 @@ class CameraMonitor:
         # The serial of the last camera connected; kept while it is in transfer mode.
         self.last_serial: str | None = None
         self.resolution = "7680_3840_30"  # what `prepare` last confirmed
+        # `prepare` (both lenses, 8K) runs on the worker while the camera is idle:
+        # after connecting and after each recording, so a start is only
+        # sync_time + start and fits the app's 3 s wait.
+        self._prepared = False
+        self._prepare_retry_at = 0
         self._io = threading.RLock()  # the link and the connection fields
         self._state_lock = threading.Lock()  # queued events and pairs
         self._events: list[tuple[str, str]] = []
@@ -318,9 +323,12 @@ class CameraMonitor:
         return self._status
 
     def precheck_ok(self) -> bool:
-        """Control mode, idle, enough card space and battery (or on the adapter)."""
+        """Control mode, idle and prepared, enough card space and battery (or on
+        the adapter)."""
         s = self._status
         if self.state() != CameraState.READY or s is None or not s.storage_ok:
+            return False
+        if not self._prepared:
             return False
         if s.free_bytes is None or s.free_bytes < self.config.min_free_gb * 1_000_000_000:
             return False
@@ -376,6 +384,7 @@ class CameraMonitor:
             self._link.close()
         self._link = None
         self._connected = False
+        self._prepared = False
         self._info = None
         self._status = None
         if self._recording and not self._lost:
@@ -409,6 +418,8 @@ class CameraMonitor:
             return
         self._error = False
         self._connected = True
+        self._prepared = False
+        self._prepare_retry_at = 0
         self.last_serial = self._info.serial or self.last_serial
         self._connected_at = now
         self._last_status = None
@@ -424,6 +435,7 @@ class CameraMonitor:
                 if name in STOP_EVENTS:
                     if self._recording:
                         self._recording = False
+                        self._prepared = False
                         events.append(("camera_stopped", name))
                 elif name == "disconnected":
                     raise HelperError("camera disconnected")
@@ -440,6 +452,8 @@ class CameraMonitor:
                 pair = self._read_pair()
                 with self._state_lock:
                     self._pairs.append(pair)
+            if not self._recording and not self._prepared and now >= self._prepare_retry_at:
+                self._prepare(now)
         except HelperError:
             self._fail(events, now)
             return
@@ -455,7 +469,21 @@ class CameraMonitor:
             storage_ok=r.get("storage") == "ok",
             free_bytes=r.get("free_bytes"),
         )
+        if self._recording != self._status.recording:
+            self._prepared = False  # a recording began or ended: prepare again when idle
         self._recording = self._status.recording
+
+    def _prepare(self, now: int) -> None:
+        """Both lenses, normal video, 8K. A refusal is tried again later; a hang
+        kills the helper and the next step reconnects."""
+        try:
+            prepared = self._link.call("prepare")
+        except HelperError as exc:
+            log.warning("camera prepare failed: %s; trying again later", exc)
+            self._prepare_retry_at = now + PREPARE_RETRY_US
+            return
+        self.resolution = str(prepared.get("resolution", self.resolution))
+        self._prepared = True
 
     def set_clock_locked(self, locked: bool) -> None:
         """The recorder's once-a-second clock state (PPS or USB time locked)."""
@@ -493,14 +521,20 @@ class CameraMonitor:
         return self._link
 
     def begin_recording(self) -> None:
-        """prepare (both lenses) -> sync_time -> start."""
-        with self._io:
+        """sync_time -> start, on a camera the worker has prepared. HelperError if
+        it is not prepared, or if the worker holds the helper for more than
+        BEGIN_LOCK_WAIT_S (a hung call): the start must fit the app's 3 s."""
+        if not self._io.acquire(timeout=BEGIN_LOCK_WAIT_S):
+            raise HelperError("camera busy (the helper did not come free)")
+        try:
             self._begin_recording()
+        finally:
+            self._io.release()
 
     def _begin_recording(self) -> None:
         link = self._need_link()
-        prepared = link.call("prepare")
-        self.resolution = str(prepared.get("resolution", self.resolution))
+        if not self._prepared:
+            raise HelperError("camera not prepared (both lenses, 8K)")
         utc_s = self.clock.now_unix_ns() // 1_000_000_000
         link.call("sync_time", utc_s=utc_s, tz_offset_s=self.clock.utc_offset_s())
         if self._info is not None:
@@ -509,6 +543,7 @@ class CameraMonitor:
             ).isoformat()
         link.call("start")
         self._recording = True
+        self._prepared = False  # used up: prepared again after the stop
         self._last_pair = None
         # The camera may take a moment to report "recording": the first status
         # read comes a full interval later, not at once (it would read as a stop).
@@ -518,6 +553,7 @@ class CameraMonitor:
         with self._io:
             files = self._need_link().call("stop").get("files", [])
             self._recording = False
+            self._prepared = False
         return [str(f) for f in files]
 
     def drain_pairs(self) -> list[ClockPair]:

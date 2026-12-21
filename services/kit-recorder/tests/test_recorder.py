@@ -570,7 +570,7 @@ def test_start_starts_camera(tmp_path):
     rig.camera_helper.calls.clear()
     rig.cmd(START)
     assert rig.status()[30] == Result.OK
-    assert [c for c, _ in rig.camera_helper.calls] == ["prepare", "sync_time", "start"]
+    assert [c for c, _ in rig.camera_helper.calls] == ["sync_time", "start"]
     assert "camera_started" in event_types(rig)
     rig.run(seconds=2)
     assert rig.status()[77] == 2
@@ -802,3 +802,45 @@ def test_clock_pairs_use_the_recorders_clock_state(tmp_path):
     for (gps, _mono, rtt, _media), entry in zip(rows, entries, strict=True):
         assert rtt == 2000
         assert gps == unix_ns_to_gps_ns(entry + 1_000_000)
+
+
+def test_start_fits_the_apps_wait_even_with_a_slow_prepare(tmp_path):
+    """prepare (up to 8 s on the camera) runs while idle; start only sync_time + start."""
+    rig = FakeRig(tmp_path / "ssd", with_camera=True)
+    rig.camera_helper.cost_us = {"prepare": 8_000_000, "sync_time": 50_000, "start": 60_000}
+    rig.run(seconds=3)
+    t0 = rig.clock.now_mono_us()
+    rig.cmd(START)
+    assert rig.status()[30] == Result.OK
+    assert rig.clock.now_mono_us() - t0 < 3_000_000
+    n = len(rig.camera_helper.calls)
+    rig.cmd("02 09")
+    rig.run(seconds=2)  # prepared again while idle
+    assert "prepare" in [c for c, _ in rig.camera_helper.calls[n:]]
+
+
+def test_start_is_busy_while_a_camera_job_runs(tmp_path):
+    rig = camera_rig(tmp_path)
+    rig.recorder._delete_busy = True
+    rig.cmd(START)
+    assert rig.status()[30] == Result.BUSY
+    assert not rig.recorder.recording
+    rig.cmd(START_NO_CAMERA)  # the camera skipped: nothing waits for it
+    assert rig.status()[30] == Result.OK
+    rig.cmd("02 09")
+    rig.recorder._delete_busy = False
+    rig.recorder._late_job = {"kind": "list", "items": []}
+    rig.cmd(START.replace("53 2d 31", "53 2d 32"))
+    assert rig.status()[30] == Result.BUSY
+
+
+def test_unprepared_camera_falls_back_like_a_failed_start(tmp_path):
+    rig = FakeRig(tmp_path / "ssd", with_camera=True)
+    rig.camera_helper.fail_commands = {"prepare"}
+    rig.run(seconds=3)
+    assert rig.status()[55] & 0x20  # the camera row fails
+    rig.cmd(START)
+    assert rig.status()[30] == Result.PRECHECK_FAILED
+    rig.cmd(START_NO_CAMERA)  # skipped: QR
+    assert rig.status()[30] == Result.OK
+    assert "start" not in [c for c, _ in rig.camera_helper.calls]
