@@ -1,6 +1,6 @@
 # /// script
 # requires-python = ">=3.10"
-# dependencies = ["manifold3d>=3.0", "numpy", "matplotlib"]
+# dependencies = ["manifold3d>=3.0,<3.4", "numpy", "matplotlib"]
 # ///
 """Assembly guide (PDF, Turkish) for the printed test rig of make_test_stl.py.
 
@@ -49,7 +49,7 @@ def box_mounted(m, z_bottom):
 
 
 PROFILE_HALF = S.PROFILE / 2
-T4_Z, T5_Z = 100.0, 300.0         # bottom edges of the boxes (OKU.txt)
+T4_Z, T5_Z = 53.0, 300.0          # bottom edges of the boxes (OKU.txt); T4 ends 4.5 below T5
 CAMERA = (S.TUBE_TOP + 25, S.TUBE_TOP + 149)   # approx. camera body, z range
 
 
@@ -330,7 +330,7 @@ def page_overview(pdf):
         ["T1 lidar plakası", "1.2", "L2 yuvası, kolun ucunda"],
         ["T2 kafa ve kafes", "1.3–1.8", "kamera, anten, F9P"],
         ["T3 anten bileziği", "1.11", "anteni ortalar"],
-        ["T4 akü kutusu", "1.10", "powerbank ve 4S; arka kanalda"],
+        ["T4 akü kutusu", "1.10", "P300 powerbank ve 4S; arka kanalda"],
         ["T5 elektronik kutusu", "1.9", "Pi, DC-DC, SSD; arka kanalda"],
     ], [0.15, 0.11, 0.19])
     y -= 0.015
@@ -428,9 +428,9 @@ PARTS = [
      "1/4\" somun yerine; delik 5,4/5,6/5,8"),
     ("T3_anten_bilezigi", S.antenna_collar, ISO, "T3", "Ø40 × 15", "PETG", "5", "%30", "1 (+1 deneme)",
      "iç çap anten + 0,5"),
-    ("T4_aku_kutusu", lambda: box_mounted(S.battery_box(), 0), ISO_REAR, "T4", "118 × 162 × 50",
+    ("T4_aku_kutusu", lambda: box_mounted(S.battery_box(), 0), ISO_REAR, "T4", "136 × 243 × 50",
      "PETG", "5", "%30", "1", "taban tablada"),
-    ("T4b_aku_kapagi", None, None, "T4", "134 × 43 × 2", "PETG", "5", "%30", "1", "düz; yarım kapak"),
+    ("T4b_aku_kapagi", None, None, "T4", "152 × 58 × 2", "PETG", "5", "%30", "1", "düz; yarım kapak"),
     ("T5_elektronik_kutusu", lambda: box_mounted(S.electronics_box(), 0), ISO_REAR, "T5", "160 × 240 × 55",
      "PETG", "5", "%30", "1", "taban tablada"),
     ("T5b_kutu_kapagi", None, None, "T5", "160 × 240 × 2", "PETG", "5", "%30", "1", "düz; ortası ızgara"),
@@ -565,8 +565,12 @@ def page_assembly(pdf):
         "     kovanı profile bastırıp vidaları çapraz sırayla sıkın.",
         f"8.  Alt uçtan arka kanala dört M6 kayar somun; T4'ü ve T5'i M6×16 ile (T5'te içeriden, elektronikten önce): alt kenarları ≈ {T4_Z:.0f}"
         f" ve ≈ {T5_Z:.0f} mm.",
-        "9.  Kamerayı kafese yandan sokun, B14 vidalarla tutturun; F9P arka yüzde köpük bant ve kayışla; aküler T4'e:",
-        "     üst uçları T4b'nin altına sürülür, alt uçları alt duvara oturur; her bölmeye bir kayış, tabandaki yarıklardan.",
+        "9.  Kamerayı kafese yandan sokun, B14 vidalarla tutturun; F9P arka yüzde köpük bant ve kayışla. Aküler T4'e, kapak",
+        "     takılmadan (sağ ve sol arkadan bakınca): P300 sağ bölmede kaburgalara, ekranı dışa, portları yukarı, düğmesi sağ",
+        "     duvarın penceresinde; 4S sol bölmede. Her bölmeye bir kayış, tabandaki yarıklardan. Kablolar takılı, üst çentikten",
+        "     T5'in alt çentiğine (Pi'ye ortadaki yeşil USB-A'dan, düz fişli kablo); sonra T4b (2 × M3). L2 kablosu T4'ün",
+        "     sol duvarının dışından, iki kablo bağıyla yukarı.",
+        "     P300 yerinde, çentikten şarj olur.",
         "     Pi (kutusuyla), DC-DC'ler ve SSD T5'in tabanına yapışkanlı cırtla; kablolar alt ve üst çentikten, tabandaki",
         "     bağlama köprülerine kablo bağıyla; kapak dört M3 ile. Kablolar LiDAR'ın görüşünün önünden geçmesin.",
         "10. Hiza çizgisi: kolun ve her parçanın kenarına profil üzerinde boya kalemiyle çizgi çekin.",
