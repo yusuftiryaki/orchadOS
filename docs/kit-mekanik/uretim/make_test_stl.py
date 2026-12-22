@@ -1,6 +1,6 @@
 # /// script
 # requires-python = ">=3.10"
-# dependencies = ["manifold3d>=3.0", "numpy"]
+# dependencies = ["manifold3d>=3.0,<3.4", "numpy"]
 # ///
 """3D-printable test rig for the scan kit (STL, mm), for a 256 x 256 x 256 bed.
 
@@ -251,21 +251,56 @@ def antenna_collar():
 
 
 # ---------------------------------------------------------------- D: battery box
-# Battery box (T4) on the profile's rear face, below T5. Sized for the two packs on
-# hand (measured 11 Dec 2026): the MagSafe power bank 65 x 105 x 20 (the Pi) and the
-# 4S pack 40 x 75 x 40 (LiDAR through its step-down), side by side in two bays.
+# Battery box (T4) on the profile's rear face, just below T5. Sized for the two packs
+# on hand: the S-link P300 power bank 168 x 83 x 33 (the Pi; measured 22 Dec 2026)
+# and the 4S pack 40 x 75 x 40 (LiDAR through its step-down; measured 11 Dec 2026),
+# side by side in two bays. Both stand upright on the bottom wall.
+# P300 (owner, 22 Dec 2026): USB-A and Type-C ports on the top short end (83 x 33),
+# LCD on the broad face, power button on the right long side, upper half, as seen
+# with the LCD towards you and the ports up. In the box the LCD faces out (-z), so
+# the bank goes in the -x bay (the kit's right, -y; on the right when seen from behind),
+# its button against that bay's outer wall, and its ports face the top end wall; the
+# plugs and their cables bend in the room above the bank.
 # Modelled like T5: x across, y up the profile, z = 0 the floor's back face on the
 # profile, the box opens towards -z.
-BATT_BAYS = (67.0, 42.0)              # bay widths inside: power bank 65, 4S 40
+P300_W, P300_L, P300_T = 83.0, 168.0, 33.0
+PACK_W, PACK_L, PACK_T = 40.0, 75.0, 40.0             # 4S
+BATT_BAYS = (P300_W + 2.0, PACK_W + 2.0)              # bay widths inside: 85, 42
 BATT_DIV, BATT_WALL, BATT_FLOOR = 2.5, 3.0, 5.5
-BATT_IN_L, BATT_IN_H = 112.0, 44.0    # inside length (up the profile) and depth
-BATT_TAB = 22.0                       # screw tabs beyond the end walls
+BATT_IN_H = 44.0                                      # inside depth
+P300_PAD = BATT_IN_H - P300_T - 1.0                   # = 10: ribs lift the bank to 1 mm under the rim
+PLUG_ROOM = 35.0                                      # above the bank: plug (≤ 25) + cable bend
+BATT_IN_L = P300_L + 1.5 + PLUG_ROOM                  # inside length (up the profile) = 204.5
+BATT_TAB = 16.0                                       # screw tabs beyond the end walls
 BATT_W = sum(BATT_BAYS) + BATT_DIV + 2 * BATT_WALL
 BATT_L = BATT_IN_L + 2 * BATT_WALL + 2 * BATT_TAB
 BATT_H = BATT_FLOOR + BATT_IN_H
-BATT_SCREWS_Y = (11.0, BATT_L - 11.0)
-BATT_LID = 40.0                       # the half lid covers the top 40 mm of the bays
-BATT_STRAP_Y = (48.0, 75.0)           # strap slots and groove, 25 mm strap
+BATT_SCREWS_Y = (BATT_TAB / 2, BATT_L - BATT_TAB / 2)
+BATT_STRAP_Y = (48.0, 75.0)                           # strap slots and groove, 25 mm strap
+# P300 port end (owner's photo, 22 Dec 2026; scaled from the 12.5 mm USB-A openings):
+# a row of three USB-A across the face, centres about 18, 40 and 61 mm from one side,
+# openings 12 mm from that side and 15 mm from the other, centred 15-18 mm from either
+# broad face; above them Type-C, micro-USB in and a slot, centred 10 mm from one face.
+# Which broad face carries the LCD is not known, so nothing may cover the face between
+# the outer ports' plugs: the P300 is stopped by two corner posts at the bay's sides.
+P300_STOP_Y = P300_L + 1.5                            # from the bay's bottom (inside)
+P300_POST = 6.0                                       # post width: 5 mm over each side margin
+PACK_STOP_Y = PACK_L + 1.5
+PACK_STOP_Z = -(BATT_FLOOR + 20.0)                    # 4S: low cross wall = -25.5
+BATT_LID = PLUG_ROOM + 1.5 + 18.0                     # half lid: plug room + 18 mm over the bank's top
+# Power button window in the -x bay's outer wall, upper half of the bank up to its top
+# end: open from the rim down to BUTTON_Z (the wall keeps 8.5 mm against the back).
+BUTTON_Y = (P300_L / 2 + 4.0, P300_L)                 # from the bay's bottom (inside)
+BUTTON_Z = -(BATT_FLOOR + P300_PAD + 8.5)             # = -24
+# Cable notch in the top end wall, at the rim under the lid, over the same x as T5's
+# bottom notch (x ±55, z -55 to -30). It reaches down to z = -22, 6.5 mm from the
+# P300's back, so a straight plug in either port row passes: the USB-A row (z -31 to -33)
+# runs straight into T5; a Type-C near the back face (z -26) bends 4 mm across the gap.
+TOP_NOTCH_X, TOP_NOTCH_D = 55.0, 27.5
+# Cable-tie slot pairs in the +x bay's outer wall (kit's left), above the 4S, for the L2 cable
+# on its way up to T5 (it passes outside the box, on the side away from the button).
+TIE_Y = (PACK_STOP_Y + 40.0, BATT_IN_L - 20.0)        # from the bay's bottom (inside)
+TIE_Z = (-14.0, -36.0)
 
 
 def _batt_ears():
@@ -274,42 +309,60 @@ def _batt_ears():
 
 
 def battery_box():
-    """1.10: open box with two bays, 117.5 x 162 x 49.5.
+    """1.10: open box with two bays, 135.5 x 242.5 x 49.5 (ears add 8 a side).
 
     - Two M6 socket heads on tabs beyond the end walls, on the slot centre line,
       into sliding nuts in the rear slot; the box slides along the slot.
-    - The bottom wall carries the packs (the spine stands upright); the half lid
-      (T4b) holds their top ends; a 25 mm strap or 20 mm hook-and-loop strap per bay
-      holds them to the floor: down through a slot at each side of the bay, along
-      a groove in the floor's back face, up through the other slot.
-    - Cable notches in the top edges of both end walls; foam tape on the floor and
-      the walls takes up the slack.
+    - -x bay (the kit's right): the P300 on two 10 mm ribs, LCD out, ports up; above
+      it 35 mm for the plugs. +x bay (the kit's left): the 4S. The bottom wall carries both (the spine stands upright);
+      two corner posts above the P300 (clear of its ports) and a low wall above the
+      4S keep them from jumping up; the half lid (T4b)
+      (on last) holds the P300's top end; a 25 mm strap or 20 mm hook-and-loop strap per bay holds
+      the packs to the floor: down through a slot at each side of the bay, along a
+      groove in the floor's back face, up through the other slot.
+    - Window in the -x bay's outer wall for the P300's power button.
+    - Cables: out through a 110 x 27.5 notch in the top end wall, at the rim under the
+      lid, straight into T5's bottom notch. The L2 cable runs up outside the +x
+      wall, tied through two slot pairs. A notch in the bottom end wall is left free.
     - Ears outside the side walls at the top end with Ø2.9 holes for the lid's
       M3 x 12 machine screws (they cut their own thread).
     """
     w, t, f, h = BATT_W / 2, BATT_WALL, BATT_FLOOR, BATT_H
     y0, y1 = BATT_TAB, BATT_L - BATT_TAB                    # outside of the end walls
+    yi = y0 + t                                             # inside of the bottom wall
     shell = box(-w, w, y0, y1, -h, 0) - box(-w + t, w - t, y0 + t, y1 - t, -h - 1, -f)
     xd = -w + t + BATT_BAYS[0]                              # divider's left face
     divider = box(xd, xd + BATT_DIV, y0, y1, -h, 0)
     tabs = box(-25, 25, 0, BATT_L, -f, 0)
     ears = [box(x - 4, x + 4, y - 5, y + 5, -h, 0) for x, y in _batt_ears()]
-    body = union(shell, divider, tabs, *ears)
+    bays = [(-w + t, xd), (xd + BATT_DIV, w - t)]
+    (a0, b0), (a1, b1) = bays
+    ribs = [box(x, x + 10, yi, yi + P300_L, -f - P300_PAD, -f) for x in (a0 + 12, b0 - 22)]
+    ys = yi + P300_STOP_Y
+    stops = [box(a0, a0 + P300_POST, ys, ys + 3, -h, -f),
+             box(b0 - P300_POST, b0, ys, ys + 3, -h, -f),
+             box(a1, b1, yi + PACK_STOP_Y, yi + PACK_STOP_Y + 3, PACK_STOP_Z, -f)]
+    body = union(shell, divider, tabs, *ears, *ribs, *stops)
     cut = [cyl_z(0, y, -f - 1, 1, M6) for y in BATT_SCREWS_Y]
     cut += [cyl_z(x, y, -h - 1, -h + 15, 2.9) for x, y in _batt_ears()]
     sy0, sy1 = BATT_STRAP_Y
-    bays = [(-w + t, xd), (xd + BATT_DIV, w - t)]
     for a, b in bays:
         for x0 in (a + 0.5, b - 4.5):
-            cut.append(box(x0, x0 + 4, y0 + t + sy0, y0 + t + sy1, -f - 1, 1))
-    cut.append(box(bays[0][0] + 0.5, bays[1][1] - 0.5, y0 + t + sy0, y0 + t + sy1, -2.5, 1))
-    cut += [box(-40, 40, y - 1, y + t + 1, -h - 1, -h + 12) for y in (y0, y1 - t)]
+            cut.append(box(x0, x0 + 4, yi + sy0, yi + sy1, -f - P300_PAD - 1, 1))
+    cut.append(box(a0 + 0.5, b1 - 0.5, yi + sy0, yi + sy1, -2.5, 1))
+    cut.append(box(-40, 40, y0 - 1, y0 + t + 1, -h - 1, -h + 12))                 # bottom
+    cut.append(box(-TOP_NOTCH_X, TOP_NOTCH_X, y1 - t - 1, y1 + 1, -h - 1, -h + TOP_NOTCH_D))
+    cut.append(box(-w - 1, -w + t + 1, yi + BUTTON_Y[0], yi + BUTTON_Y[1], -h - 1, BUTTON_Z))
+    for y in TIE_Y:
+        cut += [box(w - t - 1, w + 1, yi + y - 2.5, yi + y + 2.5, z - 1.5, z + 1.5) for z in TIE_Z]
     return body - union(*cut)
 
 
 def battery_lid():
-    """1.10: half lid, 133.5 x 43 x 2, over the top 40 mm of both bays and the ears;
-    two M3 x 12 into the ears. The packs slide in top end first, under the lid."""
+    """1.10: half lid, 151.5 x 57.5 x 2, over the plug room and the top 18 mm of the
+    P300, and over the ears; two M3 x 12 into the ears. It goes on last: packs in,
+    cables plugged in and laid through the top notch, then the lid. The P300 is
+    charged in place through the notch; the lid comes off only to take it out."""
     w, h = BATT_W / 2 + 8, BATT_H
     y1 = BATT_L - BATT_TAB
     lid = box(-w, w, y1 - BATT_WALL - BATT_LID, y1, -h - 2, -h)
