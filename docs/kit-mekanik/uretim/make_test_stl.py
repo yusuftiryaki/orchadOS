@@ -250,123 +250,95 @@ def antenna_collar():
     return ring - holes
 
 
-# ---------------------------------------------------------------- D: battery box
-# Battery box (T4) on the profile's rear face, just below T5. Sized for the two packs
-# on hand: the S-link P300 power bank 168 x 83 x 33 (the Pi; measured 22 Dec 2026)
-# and the 4S pack 40 x 75 x 40 (LiDAR through its step-down; measured 11 Dec 2026),
-# side by side in two bays. Both stand upright on the bottom wall.
+# ---------------------------------------------------------------- D: battery frame
+# Battery frame (T4) on the profile's rear face, just below T5. An open frame instead of
+# a box (30 Dec 2026): the kit is carried by hand, so every gram counts. It holds the two
+# packs: the S-link P300 power bank 168 x 83 x 33 (the Pi; measured 22 Dec 2026)
+# and the 4S pack 40 x 75 x 40 (LiDAR through its step-down; measured 11 Dec 2026).
+# Both stand upright on the frame's bottom, each held by its own strap; no lid.
 # P300 (owner, 22 Dec 2026): USB-A and Type-C ports on the top short end (83 x 33),
 # LCD on the broad face, power button on the right long side, upper half, as seen
-# with the LCD towards you and the ports up. In the box the LCD faces out (-z), so
-# the bank goes in the -x bay (the kit's right, -y; on the right when seen from behind),
-# its button against that bay's outer wall, and its ports face the top end wall; the
-# plugs and their cables bend in the room above the bank.
-# Modelled like T5: x across, y up the profile, z = 0 the floor's back face on the
-# profile, the box opens towards -z.
+# with the LCD towards you and the ports up. In the frame the LCD faces out (-z), on the
+# -x side (the kit's right, -y; on the right when seen from behind).
+# Modelled like T5: x across, y up the profile, z = 0 the back face on the profile,
+# the packs go in from -z.
 P300_W, P300_L, P300_T = 83.0, 168.0, 33.0
 PACK_W, PACK_L, PACK_T = 40.0, 75.0, 40.0             # 4S
-BATT_BAYS = (P300_W + 2.0, PACK_W + 2.0)              # bay widths inside: 85, 42
-BATT_DIV, BATT_WALL, BATT_FLOOR = 2.5, 3.0, 5.5
-BATT_IN_H = 44.0                                      # inside depth
-P300_PAD = BATT_IN_H - P300_T - 1.0                   # = 10: ribs lift the bank to 1 mm under the rim
-PLUG_ROOM = 35.0                                      # above the bank: plug (≤ 25) + cable bend
-BATT_IN_L = P300_L + 1.5 + PLUG_ROOM                  # inside length (up the profile) = 204.5
-BATT_TAB = 16.0                                       # screw tabs beyond the end walls
-BATT_W = sum(BATT_BAYS) + BATT_DIV + 2 * BATT_WALL
-BATT_L = BATT_IN_L + 2 * BATT_WALL + 2 * BATT_TAB
-BATT_H = BATT_FLOOR + BATT_IN_H
-BATT_SCREWS_Y = (BATT_TAB / 2, BATT_L - BATT_TAB / 2)
-BATT_STRAP_Y = (48.0, 75.0)                           # strap slots and groove, 25 mm strap
-# P300 port end (owner's photo, 22 Dec 2026; scaled from the 12.5 mm USB-A openings):
-# a row of three USB-A across the face, centres about 18, 40 and 61 mm from one side,
-# openings 12 mm from that side and 15 mm from the other, centred 15-18 mm from either
-# broad face; above them Type-C, micro-USB in and a slot, centred 10 mm from one face.
-# Which broad face carries the LCD is not known, so nothing may cover the face between
-# the outer ports' plugs: the P300 is stopped by two corner posts at the bay's sides.
-P300_STOP_Y = P300_L + 1.5                            # from the bay's bottom (inside)
-P300_POST = 6.0                                       # post width: 5 mm over each side margin
-PACK_STOP_Y = PACK_L + 1.5
-PACK_STOP_Z = -(BATT_FLOOR + 20.0)                    # 4S: low cross wall = -25.5
-BATT_LID = PLUG_ROOM + 1.5 + 18.0                     # half lid: plug room + 18 mm over the bank's top
-# Power button window in the -x bay's outer wall, upper half of the bank up to its top
-# end: open from the rim down to BUTTON_Z (the wall keeps 8.5 mm against the back).
-BUTTON_Y = (P300_L / 2 + 4.0, P300_L)                 # from the bay's bottom (inside)
-BUTTON_Z = -(BATT_FLOOR + P300_PAD + 8.5)             # = -24
-# Cable notch in the top end wall, at the rim under the lid, over the same x as T5's
-# bottom notch (x ±55, z -55 to -30). It reaches down to z = -22, 6.5 mm from the
-# P300's back, so a straight plug in either port row passes: the USB-A row (z -31 to -33)
-# runs straight into T5; a Type-C near the back face (z -26) bends 4 mm across the gap.
-TOP_NOTCH_X, TOP_NOTCH_D = 55.0, 27.5
-# Cable-tie slot pairs in the +x bay's outer wall (kit's left), above the 4S, for the L2 cable
-# on its way up to T5 (it passes outside the box, on the side away from the button).
-TIE_Y = (PACK_STOP_Y + 40.0, BATT_IN_L - 20.0)        # from the bay's bottom (inside)
-TIE_Z = (-14.0, -36.0)
+FR_T = 2.4                                            # every wall and rib
+FR_PAD = 5.5                                          # under the M6 heads
+FR_REST = 12.5                                        # P300's back plane: 1 mm over the M6 heads
+FR_WEB_X = 19.0                                       # the two webs' centres, on the profile's edges
+FR_Y0 = 14.4                                          # top of the bottom shelf (gussets below it)
+FR_BANK_X = (-58.0, 27.0)                             # P300 bay: 85; both packs balance about x = 0
+FR_CUP_X = (31.8, 75.8)                               # 4S bay: 44, 2 mm a side for the strap
+FR_CUP_FLOOR = 1.2
+FR_MID_Y = FR_Y0 + PACK_L + 2.0                       # rib above the 4S, under the P300
+P300_STOP_Y = FR_Y0 + P300_L + 2.0                    # top rib; 2 mm so the bank can tilt in
+P300_POST = 6.0                                       # corner posts stay clear of the ports
+# The posts and the side lips rise 8.5 mm over the P300's back: clear of the power button.
+FR_LIP_Z = -(FR_REST + 8.5)                           # = -21
+FR_FRONT_Z = -(FR_REST + P300_T + 0.5)                # = -46: the bottom hooks start here
+FR_HOOK = 3.5
+P300_STRAP_Y = (FR_Y0 + 49.0, FR_Y0 + 76.0)           # 25 mm strap, below the button
+PACK_STRAP_Y = (FR_Y0 + 24.0, FR_Y0 + 51.0)
+BATT_SCREWS_Y = (FR_Y0 + 20.0, FR_Y0 + 130.0)         # under the P300
+BATT_W = FR_CUP_X[1] - FR_BANK_X[0] + 2 * FR_T
+BATT_L = P300_STOP_Y + FR_T
+BATT_H = -FR_FRONT_Z + FR_HOOK
 
 
-def _batt_ears():
-    y = BATT_TAB + BATT_WALL + BATT_IN_L - 5
-    return [(s * (BATT_W / 2 + 4), y) for s in (-1, 1)]
+def battery_frame():
+    """1.10: open frame, about 139 x 187 x 50.
 
-
-def battery_box():
-    """1.10: open box with two bays, 135.5 x 242.5 x 49.5 (ears add 8 a side).
-
-    - Two M6 socket heads on tabs beyond the end walls, on the slot centre line,
-      into sliding nuts in the rear slot; the box slides along the slot.
-    - -x bay (the kit's right): the P300 on two 10 mm ribs, LCD out, ports up; above
-      it 35 mm for the plugs. +x bay (the kit's left): the 4S. The bottom wall carries both (the spine stands upright);
-      two corner posts above the P300 (clear of its ports) and a low wall above the
-      4S keep them from jumping up; the half lid (T4b)
-      (on last) holds the P300's top end; a 25 mm strap or 20 mm hook-and-loop strap per bay holds
-      the packs to the floor: down through a slot at each side of the bay, along a
-      groove in the floor's back face, up through the other slot.
-    - Window in the -x bay's outer wall for the P300's power button.
-    - Cables: out through a 110 x 27.5 notch in the top end wall, at the rim under the
-      lid, straight into T5's bottom notch. The L2 cable runs up outside the +x
-      wall, tied through two slot pairs. A notch in the bottom end wall is left free.
-    - Ears outside the side walls at the top end with Ø2.9 holes for the lid's
-      M3 x 12 machine screws (they cut their own thread).
+    - Two webs along the profile's edges, tied by the bottom, middle and top ribs and by
+      two pads with an M6 socket head each, into sliding nuts in the rear slot. The
+      heads sit under the P300: the frame goes on first, then the packs.
+    - P300: lies on the webs, stands on two gusseted fingers in line with the webs, whose
+      45° hooks catch its lower front edge (tilt it in, bottom first). Its strap runs
+      behind it through a window in each web. Corner posts at the top end keep it from
+      jumping up; ports, LCD and power button stay open.
+    - 4S: a shallow cup beside the profile; its strap goes through two floor slots.
+    - Cable-tie slots in the cup's outer wall and in the left web for the L2 cable.
     """
-    w, t, f, h = BATT_W / 2, BATT_WALL, BATT_FLOOR, BATT_H
-    y0, y1 = BATT_TAB, BATT_L - BATT_TAB                    # outside of the end walls
-    yi = y0 + t                                             # inside of the bottom wall
-    shell = box(-w, w, y0, y1, -h, 0) - box(-w + t, w - t, y0 + t, y1 - t, -h - 1, -f)
-    xd = -w + t + BATT_BAYS[0]                              # divider's left face
-    divider = box(xd, xd + BATT_DIV, y0, y1, -h, 0)
-    tabs = box(-25, 25, 0, BATT_L, -f, 0)
-    ears = [box(x - 4, x + 4, y - 5, y + 5, -h, 0) for x, y in _batt_ears()]
-    bays = [(-w + t, xd), (xd + BATT_DIV, w - t)]
-    (a0, b0), (a1, b1) = bays
-    ribs = [box(x, x + 10, yi, yi + P300_L, -f - P300_PAD, -f) for x in (a0 + 12, b0 - 22)]
-    ys = yi + P300_STOP_Y
-    stops = [box(a0, a0 + P300_POST, ys, ys + 3, -h, -f),
-             box(b0 - P300_POST, b0, ys, ys + 3, -h, -f),
-             box(a1, b1, yi + PACK_STOP_Y, yi + PACK_STOP_Y + 3, PACK_STOP_Z, -f)]
-    body = union(shell, divider, tabs, *ears, *ribs, *stops)
-    cut = [cyl_z(0, y, -f - 1, 1, M6) for y in BATT_SCREWS_Y]
-    cut += [cyl_z(x, y, -h - 1, -h + 15, 2.9) for x, y in _batt_ears()]
-    sy0, sy1 = BATT_STRAP_Y
-    for a, b in bays:
-        for x0 in (a + 0.5, b - 4.5):
-            cut.append(box(x0, x0 + 4, yi + sy0, yi + sy1, -f - P300_PAD - 1, 1))
-    cut.append(box(a0 + 0.5, b1 - 0.5, yi + sy0, yi + sy1, -2.5, 1))
-    cut.append(box(-40, 40, y0 - 1, y0 + t + 1, -h - 1, -h + 12))                 # bottom
-    cut.append(box(-TOP_NOTCH_X, TOP_NOTCH_X, y1 - t - 1, y1 + 1, -h - 1, -h + TOP_NOTCH_D))
-    cut.append(box(-w - 1, -w + t + 1, yi + BUTTON_Y[0], yi + BUTTON_Y[1], -h - 1, BUTTON_Z))
-    for y in TIE_Y:
-        cut += [box(w - t - 1, w + 1, yi + y - 2.5, yi + y + 2.5, z - 1.5, z + 1.5) for z in TIE_Z]
+    t, r, y0 = FR_T, FR_REST, FR_Y0
+    (a0, a1), (c0, c1) = FR_BANK_X, FR_CUP_X
+    yt, ym = P300_STOP_Y, FR_MID_Y
+    parts = [box(a0 - t, c1 + t, y0 - t, y0, -r, 0),               # bottom rib
+             box(a0 - t, c1 + t, ym, ym + t, -r, 0),               # middle rib
+             box(a0 - t, a1 + t, yt, yt + t, -r, 0),               # top rib
+             box(c0 - t, c1 + t, y0 - t, ym + t, -FR_CUP_FLOOR, 0),   # cup floor
+             box(c0 - t, c0, y0 - t, ym + t, -r, 0),
+             box(c1, c1 + t, y0 - t, ym + t, -r, 0)]
+    for s in (-1, 1):
+        x = s * FR_WEB_X
+        parts.append(box(x - t / 2, x + t / 2, y0 - t, yt + t, -r, 0))
+    parts += [box(-FR_WEB_X, FR_WEB_X, y - 9, y + 9, -FR_PAD, 0) for y in BATT_SCREWS_Y]
+
+    def finger(x, half, z):
+        """Shelf finger down to z with a 12 mm gusset under it."""
+        return [box(x - half, x + half, y0 - t, y0, z, 0),
+                prism_yz([(y0 - t + 0.5, 0), (0, 0), (0, -4), (y0 - t + 0.5, z)], x - t / 2, x + t / 2)]
+
+    zf, zh = FR_FRONT_Z, FR_FRONT_Z - FR_HOOK
+    for x, half in ((-FR_WEB_X, 9.0), (FR_WEB_X, 8.0)):
+        parts += finger(x, half, zh)
+        parts.append(prism_yz([(y0 - 0.5, zf), (y0, zf), (y0 + FR_HOOK, zh), (y0 - 0.5, zh)], x - half, x + half))
+    parts += finger((c0 + c1) / 2, 9.0, -30.0)
+    # side lips at the P300's four corners; the upper ones carry the end posts
+    for x0, x1, px0, px1 in ((a0 - t, a0, a0 - t, a0 + P300_POST), (a1, a1 + t, a1 - P300_POST, a1 + t)):
+        parts += [box(x0, x1 + (0.1 if x0 > 0 else 0), y0 - t, y0 + 12, FR_LIP_Z, 0),
+                  box(x0, x1, yt - 14, yt + t, FR_LIP_Z, 0),
+                  box(px0, px1, yt, yt + t, FR_LIP_Z, 0)]
+    body = union(*parts)
+
+    cut = [cyl_z(0, y, -FR_PAD - 1, 1, M6) for y in BATT_SCREWS_Y]
+    s0, s1 = P300_STRAP_Y
+    cut += [box(x - t, x + t, s0, s1, -8.5, -2.5) for x in (-FR_WEB_X, FR_WEB_X)]
+    s0, s1 = PACK_STRAP_Y
+    cut += [box(x, x + 4, s0, s1, -FR_CUP_FLOOR - 1, 1) for x in (c0, c1 - 4)]
+    for x, y in ((c1 + t / 2, y0 + 64), (FR_WEB_X, yt - 22)):
+        cut += [box(x - t, x + t, y - 2.5, y + 2.5, z - 1.25, z + 1.25) for z in (-4.0, -9.0)]
     return body - union(*cut)
-
-
-def battery_lid():
-    """1.10: half lid, 151.5 x 57.5 x 2, over the plug room and the top 18 mm of the
-    P300, and over the ears; two M3 x 12 into the ears. It goes on last: packs in,
-    cables plugged in and laid through the top notch, then the lid. The P300 is
-    charged in place through the notch; the lid comes off only to take it out."""
-    w, h = BATT_W / 2 + 8, BATT_H
-    y1 = BATT_L - BATT_TAB
-    lid = box(-w, w, y1 - BATT_WALL - BATT_LID, y1, -h - 2, -h)
-    return lid - union(*(cyl_z(x, y, -h - 3, -h + 1, 3.4) for x, y in _batt_ears()))
 
 
 # Electronics box (T5) on the profile's rear face: Pi 4 in its fan case, the two
@@ -515,8 +487,7 @@ PARTS = {
     "T2_kafa_kafes": (head, (0, 0, 0)),          # sleeve opening down on the bed
     "T2b_kamera_somunu_seti": (camera_nut_set, (0, 0, 0)),
     "T3_anten_bilezigi": (antenna_collar, (0, 0, 0)),
-    "T4_aku_kutusu": (battery_box, (180, 0, 0)),      # floor on the bed
-    "T4b_aku_kapagi": (battery_lid, (0, 0, 0)),
+    "T4_aku_cercevesi": (battery_frame, (180, 0, 0)),  # back face on the bed
     "T5_elektronik_kutusu": (electronics_box, (180, 0, 0)),   # floor on the bed
     "T5b_kutu_kapagi": (box_lid, (0, 0, 0)),
 }

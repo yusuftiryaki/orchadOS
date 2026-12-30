@@ -43,23 +43,16 @@ DÜZEN
                                                            5,4 / 5,6 / 5,8 (üstte 1–3 nokta); adaptör deliğe
                                                            kendi dişini açar; elle sıkı dönen kullanılır
   T3_anten_bilezigi   1.11             Ø40 x 15            iç çap = anten çapı + 0,5 (ANTENNA_D = 28, ölçüldü 9 Aralık)
-  T4_aku_kutusu       1.10             136 x 243 x 50      iki bölmeli açık kutu, arka kanalda kayar (2 M6,
-                                                           uç dillerinde). Arkadan bakınca sağ bölme S-link P300
-                                                           powerbank (168 x 83 x 33; Pi'yi besler), sol bölme 4S
-                                                           (40 x 75 x 40); iç 85 + 42 x 204,5 x 44. P300 iki 10 mm
-                                                           kaburgaya oturur, ekranı dışa, portları yukarı; üstünde
-                                                           fişler için 35 mm; düğmesi sağ duvardaki pencerede.
-                                                           P300'ün üstünde iki köşe direği (portlara değmez), 4S'in
-                                                           üstünde alçak bir durdurma duvarı. Alt duvar
-                                                           taşır; her bölmede 25 mm kayış ya da 20 mm cırt için iki
-                                                           taban yarığı ve arkada oluk. Kablolar üst duvardaki
-                                                           110 x 27,5 çentikten (kapağın altında) doğrudan T5'in alt
-                                                           çentiğine; L2 kablosu sol duvarın dışından, iki çift
-                                                           kablo bağı yarığıyla
-  T4b_aku_kapagi      1.10             152 x 58 x 2        yarım kapak: fiş boşluğu ve P300'ün üst 18 mm'si, 2 x M3 x 12
-                                                           kulaklara (Ø2,9, cıvata kendi dişini açar). En son takılır:
-                                                           aküler, kablolar, sonra kapak. P300 yerinde, çentikten
-                                                           şarj olur; kapak yalnız P300'ü çıkarmak için açılır
+  T4_aku_cercevesi    1.10             139 x 187 x 50      açık çerçeve, kapaksız, ≈ 55 g (eski kutu ve kapağı 293 g);
+                                                           arka kanalda kayar, 2 M6 P300'ün altında kalır: önce
+                                                           çerçeve, sonra aküler. Arkadan bakınca sağda S-link P300
+                                                           (168 x 83 x 33; Pi'yi besler), solda sığ bir kapta 4S
+                                                           (40 x 75 x 40). P300 alttaki iki kancalı parmağa oturur,
+                                                           ekranı dışa, portları yukarı; portlar, ekran ve düğme
+                                                           açıkta. Üstte portlara değmeyen iki köşe direği. Her akü
+                                                           25 mm kayış ya da 20 mm cırtla tutulur: P300'ünki akünün
+                                                           arkasındaki iki pencereden, 4S'inki kabın tabanındaki iki
+                                                           yarıktan. L2 kablosu için iki çift kablo bağı yarığı
   T5_elektronik_kutusu 1.9             160 x 240 x 55      açık kutu (iç 154 x 234 x 50), arka kanalda kayar:
                                                            Pi (kendi kutusuyla), iki DC-DC, SSD tabana
                                                            yapışkanlı cırtla; kablo çentikleri altta ve üstte,
@@ -84,7 +77,9 @@ BASKI
   yumuşar. PLA yoksa denemeler de PETG ile basılır.
   Önce T0'ı, sonra T2 ve T3'ü basıp profili, kamerayı, anteni ve F9P'yi deneyin.
   0,2 mm katman, 5 duvar (T2'de 6), alt/üst 6 katman, %40 gyroid (T1, T2), %30 (T3–T5b).
-  Toplam yaklaşık 1 kg PETG (T5 ve T5b yarısı).
+  T4 bu ayarla 2 sa 46 dk sürdü, ≈ 55 g (Centauri Carbon 2, siyah PETG; 30 Aralık 2026'da basıldı,
+  yerine oturdu).
+  Toplam yaklaşık 0,8 kg PETG (T5 tek başına ≈ 285 g).
   ElegooSlicer ayarları: uretim/elegooslicer/orchados-kit-petg-30.json, -40.json ve
   -40-duvar6.json (T2)
   (Dosya > İçe aktar > Ayarları içe aktar; Elegoo'nun "0.20mm Standard @Elegoo CC2 0.4 nozzle"
@@ -97,7 +92,7 @@ PROFİL VE YERLEŞİM
     LiDAR kolu            50–90
     üst köşe bağlantısı   90–130
     T1                    90–103 (kolun üstünde; ucu kolun ucuyla aynı hizada)
-    T4                    yaklaşık 53–296 (arka kanal; üstü T5'in 4,5 mm altında)
+    T4                    yaklaşık 58–245 (arka kanal; T5'e 55 mm kalır: fişler ve kablolar)
     T5                    yaklaşık 300–540 (arka kanal)
     T2                    930–1176 (omurganın üst ucu tavana dayanır)
   T4 ve T5 arka kanalda kayar; yükseklikleri serbesttir. Ön kanalı yalnız köşe
@@ -135,7 +130,6 @@ BAĞLANTI ELEMANLARI (paslanmaz A2/A4 tercih; robotta pusula var, test düzenind
                                                  cıvata alyanla çevrilince plastiğe kendi dişini açar
   M3 x 12 imbus                              2–4 T5b kapağı T5'in köşe direklerine (Ø2,9; cıvata kendi dişini
                                                  açar); çapraz iki köşe yeter
-  M3 x 12 imbus                              2   T4b kapağı T4'ün kulaklarına (Ø2,9)
   Küçük kulisli anahtar KCD1 (delik 19 x 13) 1   T5 sağ duvarı, akü girişinde
   5 x 20 panel sigorta yuvası (Ø12) + 3 A    1   T5 sağ duvarı
   Yapışkanlı cırt bant 20–25 mm, ≈ 1 m           Pi, DC-DC'ler ve SSD T5'in tabanına
@@ -153,12 +147,13 @@ TAKMA SIRASI
      sonuna kadar geçirin. Somunları deliklerin altına getirip vidaları (pullu) takın. Önce
      kovanı profile bastırın, sonra iki yüzdeki vidaları sırayla sıkın.
   5. Omurganın alt ucundan arka kanala dört M6 kayar somun sürün; T4 ve T5'i bunlara takın. T4'ün vidaları
-     uç dillerinde. Aküler, kapak takılmadan (sağ ve sol arkadan bakınca): P300 sağ bölmede kaburgalara,
-     ekranı dışa, portları yukarı, düğmesi sağ duvarın penceresinde; 4S sol bölmede. Her bölmede kayışı
-     tabandaki yarıklardan geçirip aküyü tabana bastırın. Kabloları takın ve üst duvarın çentiğinden T5'in
-     alt çentiğine yatırın: P300 → Pi (ortadaki yeşil USB-A → USB-C, düz fişli, kısa ve kalın), 4S → T5 (anahtar,
-     sigorta, 12 V düşürücü). Sonra T4b, 2 x M3. L2 kablosu T4'ün sol duvarının dışından yukarı çıkar,
-     iki kablo bağıyla duvardaki yarık çiftlerine bağlanır, T5'e alt çentikten girer.
+     P300'ün altında kalır: önce çerçeveyi vidalayın, sonra aküleri takın (sağ ve sol arkadan bakınca).
+     P300 sağda: kayışı önce iki pencereden geçirin; aküyü eğik tutup alt kenarını kancaların altına
+     sokun, sonra üstünü çerçeveye yatırın (ekranı dışa, portları yukarı, düğmesi sağda) ve kayışı sıkın.
+     4S solda, kabın içinde; kayışı tabandaki iki yarıktan. Kabloları T5'in alt çentiğine yatırın:
+     P300 → Pi (ortadaki yeşil USB-A → USB-C, düz fişli, kısa ve kalın), 4S → T5 (anahtar, sigorta,
+     12 V düşürücü). P300 yerinde şarj olur. L2 kablosu iki kablo bağıyla kabın dış duvarındaki ve sol
+     kirişteki yarık çiftlerine bağlanır, T5'e alt çentikten girer.
      T5'in iki vidası kutunun içinden sıkılır: önce
      kutuyu takın, sonra elektroniği yapıştırın. Kablolar alt ve üst çentiklerden fişleriyle
      birlikte yatırılır, tabandaki köprülere kablo bağıyla tutturulur; kapak 4 x M3.
